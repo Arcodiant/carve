@@ -4,7 +4,7 @@ description: >-
 ---
 # T-215 — The wheel and the barrel from primitives
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
