@@ -286,9 +286,9 @@ public sealed class DisplaceToolTests() : FileToolTests("carve-displace")
     private const string SchemaHash = "C02CB7D7C7EE9B6D141AC972CFEE40FF03C2D7016BF58A7E42DFEE2263B2F3EC";
 
     /// <summary>
-    /// RV-109: the checks run before the bake move nothing. On the L-block subdivided 3 levels, a mesh-reading graph whose output is 0
-    /// everywhere, at amount -0.3 and midlevel 0, moves no vertex and is made; a stand-in at 0.5 would have sunk every vertex 0.15 and
-    /// been refused as folding a face.
+    /// RV-109, RV-110: the checks run before the bake move nothing. On the L-block subdivided 3 levels, a mesh-reading graph whose
+    /// output is 0 everywhere, at amount -0.3 and midlevel 0, and one whose output is 1, at amount 0.3 and midlevel 1, each move no vertex
+    /// and are made; a stand-in of any one height other than the midlevel would have sunk every vertex in one of them, folding a face.
     /// </summary>
     [Fact]
     public async Task The_checks_before_the_bake_refuse_nothing_the_displace_would_make()
@@ -299,14 +299,18 @@ public sealed class DisplaceToolTests() : FileToolTests("carve-displace")
               "flat": { "type": "levels", "inputs": { "in": "curv" }, "params": { "out_high": 0, "out_low": 0 } },
               "h": { "type": "output", "inputs": { "in": "flat" }, "params": { "name": "h" } } } }
             """);
+        File.WriteAllText(Path.Combine(Root, "full.texgraph"), File.ReadAllText(Path.Combine(Root, "none.texgraph"))
+            .Replace("\"out_high\": 0, \"out_low\": 0", "\"out_high\": 1, \"out_low\": 1"));
         var (carve, _) = await StartAsync(SaveOpenToolTests.MeshJson(TestMeshes.LBlock()));
         using var __ = carve;
         Ok(await carve.CallToolAsync("subdivide", """{"levels":3}"""));
         Ok(await carve.CallToolAsync("project_uvs", """{"method":"box"}"""));
         var before = Positions(Ok(await carve.CallToolAsync("get_mesh", "{}")));
-        var body = Ok(await carve.CallToolAsync("displace", """{"source":{"graph":"none.texgraph","output":"h"},"amount":-0.3,"midlevel":0}"""));
-        Assert.Equal(0, body.GetProperty("largest").GetDouble());
-        Assert.Equal(before, Positions(Ok(await carve.CallToolAsync("get_mesh", "{}"))));
+        foreach (var call in new[] { """{"source":{"graph":"none.texgraph","output":"h"},"amount":-0.3,"midlevel":0}""", """{"source":{"graph":"full.texgraph","output":"h"},"amount":0.3,"midlevel":1}""" })
+        {
+            Assert.Equal(0, Ok(await carve.CallToolAsync("displace", call)).GetProperty("largest").GetDouble());
+            Assert.Equal(before, Positions(Ok(await carve.CallToolAsync("get_mesh", "{}"))));
+        }
     }
 
     /// <summary>T-236 (RV-90): displace's tools/list entry as served: its description is the tool's text, and its whole input schema.</summary>
