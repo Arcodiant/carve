@@ -28,6 +28,11 @@ public sealed class ShapesScenario : IScenario
             await stage.RunAsync(driver);
         }
 
+        foreach (var (key, p) in ShapesChecks.Weakest.OrderBy(k => k.Key))
+        {
+            Console.Error.WriteLine($"PEAK {key}: weakest brightest pixel ({p.R}, {p.G}, {p.B})");
+        }
+
         if (Failures.Count > 0)
         {
             driver.Fail($"{Failures.Count} check(s) failed:\n" + string.Join("\n", Failures.Select(f => "  " + f)));

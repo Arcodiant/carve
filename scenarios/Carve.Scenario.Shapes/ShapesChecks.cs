@@ -124,6 +124,9 @@ internal static class ShapesChecks
     /// The wireframe line rule of every shape stage (the person's decision, 2026-11-29): a stretch of an edge is drawn when the brightest
     /// pixel touching it is nearer <paramref name="colour"/> than <see cref="Fill"/> is, so past the midpoint between the two; no tuned number.
     /// </summary>
+    /// <summary>The weakest brightest pixel that passed, per frame and expected colour, for the run's log.</summary>
+    public static readonly Dictionary<string, (byte R, byte G, byte B, byte A)> Weakest = [];
+
     public static void Present(ScenarioFrame frame, Vector2 from, Vector2 to, Rgb colour, string what)
     {
         var best = (Sum: -1, X: 0, Y: 0, P: default((byte R, byte G, byte B, byte A)));
@@ -143,6 +146,12 @@ internal static class ShapesChecks
         }
 
         static double Gap(Rgb a, (byte R, byte G, byte B, byte A) b) => Math.Pow(a.R - b.R, 2) + Math.Pow(a.G - b.G, 2) + Math.Pow(a.B - b.B, 2);
+        var key = $"{frame.Name} {(colour == Orange ? "orange" : "edge")}";
+        if (!Weakest.TryGetValue(key, out var low) || best.Sum < low.R + low.G + low.B)
+        {
+            Weakest[key] = best.P;
+        }
+
         if (Gap(colour, best.P) >= Gap(Fill, best.P))
         {
             Note($"{frame.Name}: {what}, {from} to {to}: the brightest pixel {best.P} at ({best.X}, {best.Y}) is nearer Fill {Fill} than {colour}");
