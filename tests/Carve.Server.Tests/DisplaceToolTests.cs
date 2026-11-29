@@ -1,3 +1,4 @@
+extern alias carve;
 using System.Text.Json;
 using Carve.Core.Tests;
 using static Carve.Server.Tests.CarveProcess;
@@ -131,22 +132,113 @@ public sealed class DisplaceToolTests() : FileToolTests("carve-displace")
         Assert.Equal(before, Positions(Ok(await carve.CallToolAsync("get_mesh", "{}"))));
     }
 
-    [Fact]
+    /// <summary>A one-node graph whose grey output <c>h</c> is <paramref name="node"/>, a mesh node.</summary>
+    private static string MeshGraph(string node) => $$"""
+        { "version": 1, "size": 64, "seed": 0, "nodes": {
+          "m": {{node}},
+          "h": { "type": "output", "inputs": { "in": "m" }, "params": { "name": "h" } } } }
+        """;
+
+    private static string ByGraph(string file, string output = "h") =>
+        $$"""{"source":{"graph":{{JsonSerializer.Serialize(file)}},"output":"{{output}}"},"amount":0.1,"midlevel":0,"axis":[0,1,0]}""";
+
     /// <summary>
-    /// The rebase onto T-223: displace reads a graph through Patina.Graphs' built-in registry, not M-29's Carve.Graphs, so a
-    /// graph with a mesh-input node is refused as a fault and the mesh left as it was (the wording is a finding for the person).
+    /// T-236: a mesh node is evaluated on the mesh being displaced. The mask of group <c>top</c> (the unit cube's face 3, at y = 1,
+    /// tessellated flat) is 1 on the top and 0 elsewhere, so a vertex inside the top rises the whole amount, one inside any other face stays,
+    /// and the top's rim (whose UVs are also on side faces) rises part of it; with no mesh bound the mask reads 1 everywhere
+    /// and every vertex would rise the whole amount.
     /// </summary>
-    public async Task A_mesh_reading_graph_is_refused_and_changes_nothing()
+    [Fact]
+    public async Task A_mesh_reading_graph_is_evaluated_on_the_mesh_before_it_moves()
     {
-        var weathered = Path.Combine(Path.GetDirectoryName(SamplePath())!, "graphs", "weathered-iron.texgraph");
+        File.WriteAllText(Path.Combine(Root, "top.texgraph"), MeshGraph("""{ "type": "mesh_mask", "params": { "group": "top" } }"""));
         var (carve, _) = await StartAsync();
         using var __ = carve;
+        Ok(await carve.CallToolAsync("define_group", """{"name":"top","faces":[3]}"""));
+        Ok(await carve.CallToolAsync("tessellate", """{"max_edge":0.3}"""));
+        Ok(await carve.CallToolAsync("project_uvs", """{"method":"box"}"""));
+        var before = At(Ok(await carve.CallToolAsync("get_mesh", "{}")));
+        Ok(await carve.CallToolAsync("displace", ByGraph("top.texgraph")));
+        var after = At(Ok(await carve.CallToolAsync("get_mesh", "{}")));
+        var (middle, below, rim) = (0, 0, 0);
+        for (var v = 0; v < before.Length; v++)
+        {
+            var rose = after[v][1] - before[v][1];
+            var onSides = before[v].Count(c => c < 1e-4 || c > 1 - 1e-4);
+            if (onSides > 1)
+            {
+                // On a cube edge: its UVs are on island borders, where a sample may reach a neighbouring island's texels.
+                if (before[v][1] > 1 - 1e-4 && rose > 1e-4 && rose < 0.1 - 1e-4) rim++;
+            }
+            else if (before[v][1] > 1 - 1e-4)
+            {
+                middle++;
+                Assert.True(Math.Abs(rose - 0.1) < 1e-4, $"vertex {v} inside the top rose {rose}");
+            }
+            else
+            {
+                below++;
+                Assert.True(Math.Abs(rose) < 1e-4, $"vertex {v} inside a side or the bottom rose {rose}");
+            }
+        }
+        Assert.True(middle > 0 && below > 0 && rim > 0, $"{middle} inside the top, {below} inside the others, {rim} on the top's rim");
+        static double[][] At(JsonElement mesh) => [.. mesh.GetProperty("vertices").EnumerateArray().Select(p => p.GetProperty("at").EnumerateArray().Select(c => c.GetDouble()).ToArray())];
+    }
+
+    /// <summary>
+    /// T-236 (RV-90): weathered-iron's wear, a valid graph patina opens with no fault, displaces; so does a mesh node in a nested
+    /// file; a mesh node with a bad parameter is a fault of its own, not an unknown type; a mask naming a group the mesh lacks, and
+    /// a mesh with no UVs, are refused and change nothing.
+    /// </summary>
+    [Fact]
+    public async Task A_mesh_reading_graph_displaces_and_its_real_faults_are_named_truly()
+    {
+        var weathered = Path.Combine(Path.GetDirectoryName(SamplePath())!, "graphs", "weathered-iron.texgraph");
+        File.WriteAllText(Path.Combine(Root, "top.texgraph"), MeshGraph("""{ "type": "mesh_mask", "params": { "group": "top" } }"""));
+        File.WriteAllText(Path.Combine(Root, "nested.texgraph"), """
+            { "version": 2, "size": 64, "seed": 0, "nodes": {
+              "inner": { "type": "graph", "params": { "path": "top.texgraph" } },
+              "h": { "type": "output", "inputs": { "in": "inner.h" }, "params": { "name": "h" } } } }
+            """);
+        File.WriteAllText(Path.Combine(Root, "bad.texgraph"), MeshGraph("""{ "type": "mesh_curvature", "params": { "width": -1 } }"""));
+        File.WriteAllText(Path.Combine(Root, "lid.texgraph"), MeshGraph("""{ "type": "mesh_mask", "params": { "group": "lid" } }"""));
+        var (carve, _) = await StartAsync();
+        using var __ = carve;
+        var bare = Positions(Ok(await carve.CallToolAsync("get_mesh", "{}")));
+        Assert.Contains("no UVs", Refused(await carve.CallToolAsync("displace", ByGraph("top.texgraph"))));
+        Assert.Equal(bare, Positions(Ok(await carve.CallToolAsync("get_mesh", "{}"))));
+
+        Ok(await carve.CallToolAsync("define_group", """{"name":"top","faces":[3]}"""));
         Ok(await carve.CallToolAsync("subdivide", """{"levels":2}"""));
         Ok(await carve.CallToolAsync("project_uvs", """{"method":"box"}"""));
         var before = Positions(Ok(await carve.CallToolAsync("get_mesh", "{}")));
-        var refused = Refused(await carve.CallToolAsync("displace", $$"""{"source":{"graph":{{JsonSerializer.Serialize(weathered)}},"output":"wear"},"amount":0.1}"""));
-        Assert.Contains("unknown type 'mesh_curvature'", refused);
+        var lid = Refused(await carve.CallToolAsync("displace", ByGraph("lid.texgraph")));
+        Assert.Contains("source.graph: ", lid);
+        Assert.Contains("'lid'", lid);
+        var bad = Refused(await carve.CallToolAsync("displace", ByGraph("bad.texgraph")));
+        Assert.Contains("fault", bad);
+        Assert.DoesNotContain("unknown type", bad);
         Assert.Equal(before, Positions(Ok(await carve.CallToolAsync("get_mesh", "{}"))));
+
+        Assert.True(Ok(await carve.CallToolAsync("displace", ByGraph("nested.texgraph"))).GetProperty("largest").GetDouble() > 0.03);
+        Ok(await carve.CallToolAsync("undo", "{}"));
+        var worn = Ok(await carve.CallToolAsync("displace", ByGraph(weathered, "wear")));
+        Assert.True(worn.GetProperty("largest").GetDouble() > 0);
+        Assert.NotEqual(before, Positions(Ok(await carve.CallToolAsync("get_mesh", "{}"))));
+    }
+
+    /// <summary>T-236 (RV-90): displace's tools/list entry as served: its description is the tool's text, and its arguments and required ones.</summary>
+    [Fact]
+    public async Task Displaces_tools_list_entry_is_pinned()
+    {
+        var (carve, tools) = await StartAsync(mesh: null);
+        using var __ = carve;
+        Assert.Equal(carve::Carve.Server.DisplaceTool.Text, Description(tools, "displace"));
+        var schema = Tool(tools, "displace").GetProperty("inputSchema");
+        Assert.Equal("amount,axis,faces,group,mesh,midlevel,pin_border,source,verbosity,vertices",
+            string.Join(",", schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)));
+        Assert.Equal("""["source","amount"]""", schema.GetProperty("required").GetRawText());
+        Assert.Contains("A graph that reads the mesh (mesh_curvature, mesh_occlusion, mesh_mask, mesh_position", Description(tools, "displace"));
     }
 
     [Fact]

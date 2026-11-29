@@ -32,8 +32,8 @@ Claude Code's cut of a tool description (4,096 characters; carve holds each to
 render's full reference (every look, caption and error), and likewise `export`
 (what is written, the limits file), `bake`, `check`, `save`, `open` (the .carve
 format and the part tree), `select` (every error), `define_material` and
-`get_mesh` (where ids come from, the worked examples); `help {}` lists the nine
-entries and the topics. `help {"topic":"warnings"}` gives every warning, its fix, how
+`get_mesh` (where ids come from, the worked examples), `unwrap` and `displace`
+(the result fields, every error); `help {}` lists the eleven entries and the topics. `help {"topic":"warnings"}` gives every warning, its fix, how
 warnings are grouped and the verbosity levels. A description ends with `More: help ...` when it
 has one.
 
@@ -244,7 +244,7 @@ A model holds named meshes. `define_mesh` with a `name` adds a mesh, or replaces
 - `set_shading` makes a mesh `smooth` (or `flat`, the default): `{"shading":"smooth"}`. Under smooth, `mark_edges` keeps chosen edges creased: `{"edges":[[0,1]],"hard":true}`.
 - `subdivide` rounds a mesh off by Catmull-Clark, 1 to 3 levels: `{"levels":1}`. Every id stays, new ones are appended, and hard edges stay sharp.
 - `tessellate` cuts faces into flat triangles no edge longer than `max_edge`, ready to displace without changing the shape: `{"max_edge":0.75,"group":"wear"}`. `faces` or `group` picks them (neither is every face); no existing vertex moves, holes stay holes, and a bordering face gains the new edge points in its loop, so the mesh stays closed.
-- `displace` roughens a mesh in its geometry: each vertex moves along its normal by `amount` x (h - `midlevel`), h read from a patina graph's greyscale output at the vertex's UVs (`{"source":{"graph":"rock.texgraph","output":"height"},"amount":0.1}`) or from seeded 3D noise at its position (`{"source":{"noise":{"seed":7,"scale":0.35,"octaves":5}},"amount":0.6}`). `axis` moves along one direction instead (terrain), and `vertices`, `faces` or `group` displace part of the mesh; `pin_border` (with `faces` or `group`) keeps every vertex also on a face outside them where it is, so a worn patch has a crisp edge and the faces round it stay flat. Only positions change. `samples/boulder.carve` is the cube subdivided 3 levels, displaced by that noise and set smooth; `samples/boulder.png` is its front frame from scenario-cuts.
+- `displace` roughens a mesh in its geometry: each vertex moves along its normal by `amount` x (h - `midlevel`), h read from a patina graph's greyscale output at the vertex's UVs (`{"source":{"graph":"rock.texgraph","output":"height"},"amount":0.1}`) or from seeded 3D noise at its position (`{"source":{"noise":{"seed":7,"scale":0.35,"octaves":5}},"amount":0.6}`). `axis` moves along one direction instead (terrain), and `vertices`, `faces` or `group` displace part of the mesh; `pin_border` (with `faces` or `group`) keeps every vertex also on a face outside them where it is, so a worn patch has a crisp edge and the faces round it stay flat. Only positions change. A graph with mesh nodes (`mesh_curvature`, `mesh_occlusion`, `mesh_mask`, `mesh_position`, as in `samples/graphs/weathered-iron.texgraph`'s `wear`) is evaluated on the mesh being displaced as it is before any vertex moves, so wear found on its edges raises or sinks them. `help {"tool":"displace"}` gives the result fields and every error. `samples/boulder.carve` is the cube subdivided 3 levels, displaced by that noise and set smooth; `samples/boulder.png` is its front frame from scenario-cuts.
 
 `render` and `export` draw the same normals, so a smooth mesh looks the same in the game.
 

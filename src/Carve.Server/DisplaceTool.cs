@@ -3,11 +3,13 @@ using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Carve.Core;
+using Carve.Graphs;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Patina.Graphs;
 using Patina.Graphs.Evaluation;
 using Patina.Graphs.Imaging;
+using Patina.Graphs.Nodes;
 using static Carve.Server.MeshToolSupport;
 
 namespace Carve.Server;
@@ -21,18 +23,24 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
         "Roughens a mesh in its geometry: moves each selected vertex along its vertex normal (its faces' normals weighted by area, taken before any vertex moves) by amount x (h - midlevel), where h is a height 0 to 1, as one edit that one undo takes back. "
         + "Meant for a mesh with vertices to spare (subdivide it first): a rock, a cliff, bark, a dented hull. "
         + "source is one of: {graph, output}, a Patina .texgraph file (absolute or relative to carve's working directory) and one of its greyscale outputs (default height), evaluated at the graph's own size and sampled bilinearly at the vertex's UVs, wrapping; a vertex on a UV seam takes the mean of its corners' samples, so the seam does not tear; the mesh needs UVs (project_uvs or unwrap). "
+        + "A graph that reads the mesh (mesh_curvature, mesh_occlusion, mesh_mask, mesh_position, in it or a nested file) is evaluated on the mesh being displaced as it is before any vertex moves, as the normals are: on its UV layout at the graph's size, occlusion cast against every mesh of the model, so a wear output raises or sinks the edges it finds; a second displace reads the moved mesh. "
         + "Or {noise: {seed, scale, octaves}}: seeded 3D gradient noise summed over octaves (1 to 8, default 4; each twice the detail at half the strength) at the vertex's position in the mesh's own coordinates, scale the size in metres of the largest bumps (default 1), seed a whole number from -2147483648 to 2147483647 (default 0); it needs no UVs and has no seams, and the same arguments always give the same positions. "
         + "amount is in metres and may be negative (dents instead of bumps); midlevel (0 to 1, default 0.5) is the height that does not move; axis [x, y, z], when given, replaces every normal with that one direction (for terrain). "
         + "Give vertices, faces (every corner) or group (a face group from define_group) to displace part of the mesh, or none of them for every vertex. "
         + "pin_border (boolean, default false), with faces or group, leaves every vertex that is also a corner of a face outside them where it is, so the faces round a worn patch stay flat and unmoved and the patch's edge stays crisp; with vertices, or with no selection, it is an error (there is no border), and moved and largest count only the vertices that moved. "
         + "Ids, faces, UVs, groups, colours and weights are kept; only positions change. A vertex with no normal (on no face, or its faces facing opposite ways) stays without axis, and a warning names it. "
-        + "Returns JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], created:{vertices:[],faces:[]}, deleted:{vertices:[], faces:[]}, split:[], moved: the vertices moved, {count, first: the first 10 ids, ascending} at the default summary verbosity and the whole ascending id list at full, largest: the largest offset in metres}; "
-        + "a kind of warning past 3 is one line, as in every report, and a warning says when the mesh is too coarse for the source to show (fewer than two vertices to a bump). "
-        + "Errors, each a tool error that changes nothing: no source, or both graph and noise; a graph file that is missing (the error lists the .texgraph files in its folder), will not read or has faults; an output the graph has not, or a colour one; a mesh without UVs for a graph; amount missing or zero; midlevel outside 0 to 1; a zero axis; octaves outside 1 to 8; scale not above 0; an unknown vertex, face or group; a selection that matches no vertex; a face that would cross itself. "
+        + "Returns JSON with moved (the vertices moved) and largest (the largest offset in metres) beside the usual edit fields; every error is a tool error that changes nothing. "
         + "Needs a mesh, from define_mesh or open, first; when the model has several meshes, mesh names the one to displace. "
         + PartSpaceText
         + "Worked example on define_mesh's unit cube after subdivide levels 3, a rough boulder:\n"
-        + ExampleMarker + Example;
+        + ExampleMarker + Example + "\n"
+        + """More: help {"tool":"displace"} gives the result fields and every error.""";
+
+    /// <summary>What left the description (T-236), in the same words: <c>help {"tool":"displace"}</c> returns it.</summary>
+    public const string Reference =
+        "Returns JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], created:{vertices:[],faces:[]}, deleted:{vertices:[], faces:[]}, split:[], moved: the vertices moved, {count, first: the first 10 ids, ascending} at the default summary verbosity and the whole ascending id list at full, largest: the largest offset in metres}; "
+        + "a kind of warning past 3 is one line, as in every report, and a warning says when the mesh is too coarse for the source to show (fewer than two vertices to a bump). "
+        + "Errors, each a tool error that changes nothing: no source, or both graph and noise; a graph file that is missing (the error lists the .texgraph files in its folder), will not read or has faults; an output the graph has not, or a colour one; a mesh without UVs for a graph; for a graph that reads the mesh, overlapping UVs or a mesh_mask naming a group or material the mesh lacks; amount missing or zero; midlevel outside 0 to 1; a zero axis; octaves outside 1 to 8; scale not above 0; an unknown vertex, face or group; a selection that matches no vertex; a face that would cross itself.";
 
     public static McpServerTool Create() => MeshToolSupport.Create<DisplaceTool>("displace", Text, WithVerbosity(WithMesh(new JsonObject
     {
@@ -82,11 +90,17 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
         if (errors.Count > 0) return Failed(tool, errors);
 
         DisplaceReport? report = null;
-        string? noGroup = null;
-        var snapshot = store.Edit(tool, name,
-            m => Displacement.Displace(m, v, from!, by!.Value, mid, direction, out report, FacesOrGroup(m, f, groupName, ref noGroup), pin),
+        string? noGroup = null, onMesh = null;
+        var snapshot = store.Edit(tool, name, (model, target) =>
+            {
+                var heights = from is MeshReadingGraph g ? OnMesh(g, model, target, ref onMesh) : from!;
+                // A graph that would not evaluate on this mesh selects nothing, so the edit is refused and onMesh says why.
+                return Displacement.Displace(target.Mesh, onMesh is null ? v : [], heights, by!.Value, mid, direction, out report,
+                    onMesh is null ? FacesOrGroup(target.Mesh, f, groupName, ref noGroup) : null, onMesh is null && pin);
+            },
             out var result, out var problem);
         if (problem is not null) return Failed(tool, [problem]);
+        if (onMesh is not null) return Failed(tool, [onMesh]);
         if (noGroup is not null) return Failed(tool, [noGroup]);
         if (snapshot is null) return Error($"{tool}: " + NoMesh);
         if (!result!.Succeeded) return Failed(tool, result.Errors.Select(x => x.ToString()));
@@ -163,7 +177,46 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
         return errors.Count == before ? new NoiseSource(seed, scale, octaves) : null;
     }
 
-    private FieldSource? Graph(JsonElement graph, JsonElement output, List<string> errors)
+    /// <summary>A graph with a mesh node: evaluated by <see cref="OnMesh"/> on the mesh being displaced, under the store's lock.</summary>
+    private sealed record MeshReadingGraph(string Path, string Output) : DisplaceSource;
+
+    /// <summary>
+    /// <paramref name="graph"/>'s output evaluated on <paramref name="target"/> as it is now, before the displace moves it (T-236): the mesh
+    /// nodes bound to a <see cref="MeshBakeSource"/> of it in <paramref name="model"/>. A problem goes in <paramref name="problem"/>, in
+    /// <see cref="GraphSlotProblem"/>'s wording, with a stand-in field returned.
+    /// </summary>
+    private static DisplaceSource OnMesh(MeshReadingGraph graph, Model model, NamedMesh target, ref string? problem)
+    {
+        var blank = new FieldSource(new HeightField(1, 1, [0.5f]), graph.Output);
+        // No UVs: the stand-in, so Displacement refuses the mesh in its own words, as for any graph.
+        if (target.Mesh.Uvs is not { IsEmpty: false } uvs || uvs.MappedFaces.Count == 0) return blank;
+        try
+        {
+            var registry = MeshNodes.Register(NodeRegistry.BuiltIn, new MeshBakeSource(model, target.Name));
+            var read = TexGraphFile.ReadFile(graph.Path, registry);
+            if (read.Graph is not { } loaded) throw new GraphSlotException($"the graph file '{graph.Path}' cannot be read: {read.Error}");
+            return Field(new GraphEvaluator(loaded, registry), loaded.Size, graph.Output);
+        }
+        catch (Exception e) when (GraphSlotProblem.IsCause(e))
+        {
+            problem = GraphSlotProblem.Of("source.graph", e);
+            return blank;
+        }
+    }
+
+    /// <summary><paramref name="output"/> evaluated at <paramref name="size"/> into a height field.</summary>
+    private static FieldSource Field(GraphEvaluator evaluator, int size, string output)
+    {
+        var values = new float[size * size];
+        evaluator.Evaluate(output, size, tile =>
+        {
+            for (var y = tile.Rect.Y; y < tile.Rect.Bottom; y++)
+                tile.Row(y).CopyTo(values.AsSpan(y * size + tile.Rect.X, tile.Rect.Width));
+        });
+        return new FieldSource(new HeightField(size, size, values), output);
+    }
+
+    private DisplaceSource? Graph(JsonElement graph, JsonElement output, List<string> errors)
     {
         if (graph.ValueKind != JsonValueKind.String)
         {
@@ -193,7 +246,7 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
         TexGraphReadResult read;
         try
         {
-            read = TexGraphFile.ReadFile(target.FullPath);
+            read = TexGraphFile.ReadFile(target.FullPath, GraphSlotBake.Unbound);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -212,7 +265,7 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
             return null;
         }
 
-        var evaluator = new GraphEvaluator(loaded);
+        var evaluator = new GraphEvaluator(loaded, GraphSlotBake.Unbound);
         if (!evaluator.Has(outputName))
         {
             errors.Add($"source.output: {target.FileName} has no {outputName} output; it has {string.Join(", ", evaluator.Outputs)}");
@@ -226,13 +279,16 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
             return null;
         }
 
-        var size = loaded.Size;
-        var values = new float[size * size];
-        evaluator.Evaluate(outputName, size, tile =>
+        bool readsMesh;
+        try
         {
-            for (var y = tile.Rect.Y; y < tile.Rect.Bottom; y++)
-                tile.Row(y).CopyTo(values.AsSpan(y * size + tile.Rect.X, tile.Rect.Width));
-        });
-        return new FieldSource(new HeightField(size, size, values), outputName);
+            readsMesh = GraphSlotBake.Read(target.FullPath).ReadsMesh;
+        }
+        catch (GraphSlotException e)
+        {
+            errors.Add("source.graph: " + GraphSlotProblem.Cause(e));
+            return null;
+        }
+        return readsMesh ? new MeshReadingGraph(target.FullPath, outputName) : Field(evaluator, loaded.Size, outputName);
     }
 }

@@ -21,5 +21,6 @@ internal static class CutsStages
         new KnifeStage(),
         new DisplaceStage(),
         new TessellateStage(),
+        new WornEdgesStage(),
     ];
 }
