@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-247
 
-**Verify:** server-unit
+**Verify:** server-unit, scenario-stairs
 
 **Perf:** skip: Carve declares no heavy suites
 
@@ -48,3 +48,15 @@ On the real `carve`, the staircase sample is shown at three settings of `steps` 
 - **Ask, don't land.** A tolerance or region that a check needs and this file does not give goes back to the person.
 - Runs beside T-249. Both add to `Carve.slnx` and `tests.json`: on a conflict, keep both sides.
 - Hand off at about 60 tool calls. Rebase (never merge) onto `origin/milestone/M-35`. Run `finish` from inside the worktree and leave the folder.
+
+### Hand-off
+
+Sonnet 5.5 (`claude-sonnet-5-5`), about 44 calls, stopped on a question the spec does not settle.
+
+**Done (committed, builds):** `scenarios/Carve.Scenario.Stairs` (`StairsStages.cs` the list, `StairsWorld.cs` the boxes, ray-test prediction, risers counted from pixels and the `CARVE_STAIRS_BREAK` breaks, `Stages.cs` the five stages), `Carve.slnx`, the `scenario-stairs` suite in `tests.json` (est 60 s), and `scenario-stairs` on `**Verify:**`. The run got through Build, the six frames and the Edit stage (hand edit, detach, undo) to the budget stage with no recorded failure up to there; the checks of those stages were not read from a finished run (no `check(s) failed` summary was ever reached).
+
+**Blocker:** `steps: 50000` (the only way to pass 250,000 faces with this sample: at least 41,667 meshes) does not finish in over 600 s on this machine; the run is stopped by the runner's 300 s limit (exit 124) long before the 120 s the Notes allow. It is the engine, not the scenario: the cost grows with the number of meshes. The spec's budget stage cannot run as written. Options for the person: (a) a copy of the script in the run folder that makes a few meshes with many faces (not `steps: 50000`); (b) the engine's per-statement face count made cheap (an engine need); (c) drop the face-budget refusal from the scenario (unit tests hold it). Nothing was decided.
+
+**Also not settled:** the spec names `step0`/`step1`; the sample names steps `step1`..`stepN`, so the scenario edits `step1` and detaches `step2`.
+
+**Left:** the budget stage; `samples/stairs.carve` (copy the run folder's `stairs.carve` after a clean run; the scenario compares bytes, it holds `"script": "stairs.carvescript"` since it is saved beside the script copy); the four breaks run and `breaks.tsv` (not written); the frame review subagent; README and CLAUDE.md (Layout row, samples row); `cairn lint`, `verify`, `finish`. No image was opened.

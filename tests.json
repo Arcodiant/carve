@@ -682,6 +682,34 @@
       "est-seconds": 60
     },
     {
+      "id": "scenario-stairs",
+      "tier": "regression",
+      "build": "solution",
+      "run": "pwsh -NoProfile -File scripts/run-scenario.ps1 stairs -NoBuild",
+      "inputs": [
+        {
+          "dotnet-closure": "scenarios/Carve.Scenario.Stairs/Carve.Scenario.Stairs.csproj"
+        },
+        {
+          "dotnet-closure": "src/Carve.Server/Carve.Server.csproj"
+        },
+        "scenarios/Carve.Scenario.Shed/ShedChecks.cs",
+        "scenarios/Carve.Scenario.Shed/ShedGeometry.cs",
+        "scenarios/Carve.Scenario.Cuts/CutsGeometry.cs",
+        "scenarios/Carve.Scenario.Cuts/CutsChecks.cs",
+        "scenarios/Carve.Scenario.Crate/ColourRule.cs",
+        "samples/stairs.carvescript",
+        "samples/stairs.carve",
+        "scripts/run-scenario.ps1",
+        "scripts/bounded-run.ps1"
+      ],
+      "resources": "gpu",
+      "requires": [
+        "vulkan"
+      ],
+      "est-seconds": 60
+    },
+    {
       "id": "scenario-replay",
       "tier": "regression",
       "build": "solution",
