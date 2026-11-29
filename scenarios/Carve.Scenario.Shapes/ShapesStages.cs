@@ -14,5 +14,7 @@ internal static class ShapesStages
     public static readonly IReadOnlyList<IShapesStage> All =
     [
         new PrimitivesStage(),
+        new TurnStage(),
+        new MirrorStage(),
     ];
 }

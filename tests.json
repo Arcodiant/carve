@@ -25,6 +25,7 @@
         "scenarios/Carve.Scenario.Cuts/CutsGeometry.cs",
         "scenarios/Carve.Scenario.Gatehouse/GatehousePlan.cs",
         "scenarios/Carve.Scenario.Shapes/ShapesPlan.cs",
+        "scenarios/Carve.Scenario.Shapes/TurnMirrorPlan.cs",
         "samples/textures/*.png"
       ],
       "resources": "cpu",
