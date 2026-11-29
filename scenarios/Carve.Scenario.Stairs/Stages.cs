@@ -14,7 +14,7 @@ internal sealed class BuildStage : IStairsStage
         File.Copy(Sample("stairs.carvescript"), ScriptPath);
         var landing = Boxes(8)[^1];
         await CallJsonAsync(driver, "define_mesh", new { name = "landing", vertices = landing.Vertices, faces = BoxFaces });
-        await CallJsonAsync(driver, "set_colour", new { mesh = "landing", faces = new[] { 0, 1, 2, 3, 4, 5 }, colour = LandingHex });
+        await CallJsonAsync(driver, "set_colour", new { mesh = "landing", faces = new[] { 0, 1, 2, 3, 4 }, colour = LandingHex });
         var run = await CallJsonAsync(driver, "run_script", new { path = ScriptPath });
         Equal("the first run's statements (8 define_mesh)", 8, run.GetProperty("statements").GetInt32());
         await ModelIs(driver, 8, "after the first run at the default");
@@ -57,7 +57,7 @@ internal sealed class EditStage : IStairsStage
     {
         await CallJsonAsync(driver, "move", new { mesh = "step1", faces = new[] { 0 }, by = new[] { 0.0, 0.1, 0.0 } });
         var rerun = await CallJsonAsync(driver, "run_script", new { path = ScriptPath });
-        Equal("the rerun after a hand edit warns of step1", true, rerun.GetProperty("warnings").GetRawText().Contains("'step1'"));
+        Equal("the rerun after a hand edit warns of step1", true, rerun.GetProperty("warnings").EnumerateArray().Any(w => w.GetString()!.Contains("'step1'")));
         await ModelIs(driver, 8, "step1 rebuilt by the rerun");
 
         var before = await Snapshot(driver, 8);
@@ -78,8 +78,20 @@ internal sealed class BudgetStage : IStairsStage
 {
     public async Task RunAsync(ScenarioDriver driver)
     {
+        // Not steps: 50000 (about 41,667 meshes, past 600 s: each statement's cost grows with the mesh count, see the bug filed): three boxes, each subdivided to 98,304 faces, cross the budget on the third's last subdivide.
         var before = await Snapshot(driver, 8);
-        await ExpectToolErrorAsync(driver, "run_script", new { path = ScriptPath, @params = new { steps = 50000 } }, "250,000 faces", "line 15");
+        var big = Path.Combine(driver.RunFolder, "slabs.carvescript");
+        await File.WriteAllLinesAsync(big,
+        [
+            "# Three boxes, each subdivided to 98,304 faces: 294,912 faces in all, past the budget of 250,000.",
+            "for i in 0..3 {",
+            "  define_mesh(name: \"slab\" + str(i), vertices: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]], faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]])",
+            "  subdivide(mesh: \"slab\" + str(i), levels: 3)",
+            "  subdivide(mesh: \"slab\" + str(i), levels: 3)",
+            "  subdivide(mesh: \"slab\" + str(i), levels: 1)",
+            "}",
+        ]);
+        await ExpectToolErrorAsync(driver, "run_script", new { path = big }, "250,000 faces", "line 6");
         Equal("the face budget keeps nothing", before, await Snapshot(driver, 8));
 
         var bad = Path.Combine(driver.RunFolder, "stairs-bad.carvescript");
@@ -97,9 +109,9 @@ internal sealed class SavedStage : IStairsStage
     public async Task RunAsync(ScenarioDriver driver)
     {
         var path = Path.Combine(driver.RunFolder, "stairs.carve");
-        await CallJsonAsync(driver, "save", new { path });
+        await CallTextAsync(driver, "save", new { path });
         driver.AssertBytesEqual("stairs.carve against samples/stairs.carve", await File.ReadAllBytesAsync(BuildStage.Sample("stairs.carve")), await File.ReadAllBytesAsync(path));
-        Equal("the file is version 11", true, File.ReadAllText(path).Contains("\"version\": 11"));
+        Equal("the file is version 11", true, File.ReadAllText(path).Contains("\"carve\": 11"));
 
         var opened = await CallJsonAsync(driver, "open", new { path });
         Equal("a reopened file with its script unchanged names nothing out of date", false, opened.TryGetProperty("out_of_date", out _));

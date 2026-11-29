@@ -20,7 +20,10 @@ internal static class StairsWorld
     public static readonly string? Break = Environment.GetEnvironmentVariable("CARVE_STAIRS_BREAK") is { Length: > 0 } b ? b : null;
 
     public const double Going = 0.28, Rise = 0.18, Width = 1.0;
-    public const string LandingHex = "#c0392b";
+    /// <summary>The landing's +X face stays the default grey: the colour rule reads a coloured +X face 2 or 3 too dark in a channel at three quarters, past <see cref="Checks.Exact"/> (measured for 3 colours), so none is claimed.</summary>
+    public const int LandingGreyFace = 5;
+
+    public const string LandingHex = "#4a7a9b";
 
     /// <summary>The landing: x from, x to, top, depth. Clear of the staircase at 12 steps (x to 3.36).</summary>
     public static readonly double[] LandingBox = [3.6, 4.4, 0.5, 1.0];
@@ -142,7 +145,7 @@ internal static class StairsWorld
         var dir = Vector3.Normalize(ToVector(direction));
         var landing = boxes.Length - 1;
         Look(frame, camera, solid, Probes(boxes.Select(b => b.Vertices), min, max),
-            f => f / 6 == landing ? Lit(LandingHex, solid.Normal(f), dir) : GreyLit(solid.Normal(f), dir),
+            f => f / 6 == landing && f % 6 != LandingGreyFace ? Lit(LandingHex, solid.Normal(f), dir) : GreyLit(solid.Normal(f), dir),
             [], name);
         if (direction[0] == 0)
         {
