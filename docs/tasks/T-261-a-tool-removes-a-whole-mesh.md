@@ -37,3 +37,14 @@ An agent can remove a whole mesh through carve's own tools. Today nothing does: 
 ## Notes
 
 - Make the strictest choice where this does not settle a rule, list each one in `### As built`, and ask the person about any that would change a check.
+
+### As built
+
+Run on Sonnet 5.5.
+
+- `src/Carve.Server/DeleteMeshTool.cs`: `delete_mesh {mesh}`, registered after `detach`. One `store.Change` step (so one undo step, journalled like every tool). Refuses, changing nothing: an unknown name (lists the meshes), a mesh another part uses as `instance_of` or `parent` (names the part). Removes the mesh through `Model.WithoutMeshes` (which also drops a part of the same name) and drops it from `generated`, an emptied run entry with it.
+- Inside `run_script` no new code: T-247's per-statement ownership comparison sees the mesh gone and refuses with `line N: delete_mesh: 'x' was made by hand, not by this script`; a mesh the script made itself may be removed and is then not recorded.
+- Description 3,686 or fewer (HelpToolTests passes), one worked example; the tool pin is 50. `delete_mesh` joins `EveryToolStage.ModelChanging` and the every-tool session (a scratch quad made then removed, after `detach`), and `VerbosityToolTests`. Test: `RerunToolTests.Delete_mesh_removes_one_mesh_...`.
+- README: one sentence in the reruns paragraph naming `delete_mesh`. `help scripts` (`ScriptsTopic.cs`) says to call it before the run to clear a hand-made mesh out of a script's way.
+- Strict choices the spec left open: a part with the mesh's own name is removed with it, and a part pointing at it blocks it even when called directly (no override).
+- **For T-250:** T-249's note that no tool removes a mesh is out of date: `delete_mesh` now does, so a hand-made `post_3` can be cleared with it. The briefs, `start.carve` and the checks are unchanged.

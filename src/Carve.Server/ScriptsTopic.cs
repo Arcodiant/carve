@@ -57,6 +57,7 @@ public static class ScriptsTopic
         + "A rerun that would remove a mesh a part still points at is refused, naming the part. A recorded mesh edited by hand since is still replaced, and the result warns that its hand edits were lost; undo takes the whole rerun back. "
         + "A script that runs clear() or a whole-model open replaces everything and records every mesh it made after it. A script may change a mesh a script it ran made earlier in the same run; the mesh stays recorded under that script, so the change reads as a hand edit. "
         + "detach {\"meshes\":[...]} cuts meshes loose from the record, hand-made from then on, so a rerun leaves them alone and is refused if it would make them again; it may be a statement. "
+        + "To clear a hand-made mesh out of a script's way, call delete_mesh {\"mesh\":\"post_3\"} before the run (or as a statement before the script makes that name); it refuses a mesh a part uses. "
         + "save_script ends with detach(meshes: [...]) naming every mesh no run recorded, in the model's order, so a replay records what the session recorded and no more. "
         + "A whole-model open names in out_of_date each recorded script that is missing or has changed, with its meshes, and reruns nothing.\n"
         + "Example, the sample staircase (samples/stairs.carvescript):\n"
