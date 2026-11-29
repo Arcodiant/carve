@@ -62,30 +62,75 @@ A script runs as one undo step. An error names the script's line and leaves the 
 
 ### The language
 
-**Certainty:** Open · **Strictness:** Rule
+**Certainty:** Settled · **Strictness:** Rule
 
-**Options:**
+The person ruled it at M-35's planning, 2026-11-28: *"our own, a superset of M-34's statement format, run by a tree-walking interpreter in `Carve.Core.Scripts`, with no dependency. Every existing `.carvescript` stays valid, and `save_script`'s format is unchanged."* The syntax ruled with it: `#` comments, `param name = literal`, block-scoped `let` (a `let` may be reassigned, a `param` may not), `for i in a..b { }` (b exclusive), `if` / `else`, `fn name(args) { ... return expr }` (a fn may not call a tool), numbers as doubles with `+ - * / %`, comparisons and `and`/`or`/`not`, `+` joining strings and lists, immutable lists, the built-ins `len sin cos sqrt floor round min max abs pi` (and `push(list, v)`), a named result `let r = extrude(...)`, and a literal keeping its raw text. `ScriptReader.Parse` (T-243) reads it into a tree; T-245 runs the tree.
 
-- *An existing language, embedded* (JavaScript or Lua in an interpreter with time and memory limits and no file or network access). Agents write it fluently and it needs no description. A dependency, and a larger surface to keep deterministic.
-- *Our own small language, compiled to a stack machine whose words are the tools.* No dependency, nothing to sandbox, determinism and a step budget by construction, and the compiled form is small flat data the Carve file could hold. The same machine could later run atomic edits (below). A parser, scoping and line-accurate errors to write and keep, and every session pays to learn the syntax.
-- *A flat list of calls with named results*, produced by one of the above. No control flow in what Carve stores; loops unroll.
+**The grammar** (EBNF; `{ x }` is zero or more, `[ x ]` optional; `NL` a newline). Between any two tokens may stand spaces, tabs and a `#` comment (to the end of the line, not inside a string); a newline may stand between tokens only inside `( )`, `[ ]` and an object's `{ }`. Elsewhere a newline ends a statement, and two statements never share a line.
 
-Raw postfix as the syntax an agent writes is not an option under consideration: an exported tool call has named arguments, and the request asks for named parameters, loops and small functions.
+```
+script     = { NL } [ statement { NL { NL } statement } ] { NL } ;
+statement  = param | let | assign | for | if | fn | toolcall ;
+param      = "param" name "=" ( number | string | "true" | "false" ) ;       (* top level, before every other statement *)
+let        = "let" name "=" ( toolcall | expr ) ;                             (* a toolcall here is a named result *)
+assign     = name "=" expr ;                                                  (* name is a let in scope *)
+for        = "for" name "in" expr ".." expr block ;                           (* the end is exclusive *)
+if         = "if" expr block [ "else" ( if | block ) ] ;                      (* "else" on the line of the "}" *)
+fn         = "fn" name "(" [ name { "," name } ] ")" "{" NL { statement NL } "return" expr NL "}" ;   (* top level *)
+block      = "{" NL { statement NL } "}" ;                                    (* "{" ends its line, "}" stands on its own *)
+toolcall   = name "(" [ name ":" expr { "," name ":" expr } ] ")" ;          (* name is no fn or built-in; no NL before "(" *)
 
-**Working assumption:** a conventional surface syntax (calls with named arguments, `let`, `for`, functions). M-34 needs only [the statement format](#the-statement-format), which every option shares.
-**Decided by:** M-35's planning, with M-34's exported scripts as examples to write in each candidate. The person's call.
+expr       = and { "or" and } ;
+and        = not { "and" not } ;
+not        = "not" not | comparison ;
+comparison = sum [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) sum ] ;         (* does not chain *)
+sum        = product { ( "+" | "-" ) product } ;
+product    = unary { ( "*" | "/" | "%" ) unary } ;
+unary      = "-" unary | postfix ;
+postfix    = primary { "." name | "[" expr "]" } ;                            (* no space before "." or "[" *)
+primary    = number | string | "true" | "false" | "null" | list | object
+           | name | name "(" [ expr { "," expr } ] ")" | "(" expr ")" ;       (* the call: a fn or built-in *)
+list       = "[" [ expr { "," expr } ] "]" ;
+object     = "{" [ string ":" expr { "," string ":" expr } ] "}" ;
+name       = [a-z_][a-z0-9_]* , not a reserved word ;
+number     = a JSON number (RFC 8259), its raw text kept; a "-" written against its digits is its own ;
+string     = a JSON string (RFC 8259), on one line ;
+```
+
+No trailing comma anywhere. A call's arguments are all named (a tool) or all positional (a `fn` or built-in): whether `f(...)` is a tool call is settled by the name, a `fn` declared above or a built-in being called positionally, anything else being a tool. **Reserved words:** `let param for in if else fn return true false null and or not`; none may be a `param`, `let`, loop variable, `fn`, fn argument, field or tool name, though one may name a tool's argument (`name:` is unambiguous, and M-34 read it). No name may be a built-in either.
+
+**Precedence**, tightest first (a row binds before the rows below it; every binary row is left-associative except comparison, which does not chain):
+
+| Row | Operators | Example |
+|---|---|---|
+| 1 | postfix `.field`, `[index]`, call `f(...)` | `a.f[0]` is `(a.f)[0]` |
+| 2 | unary `-` | `-a * b` is `(-a) * b` |
+| 3 | `*` `/` `%` | `a % b * 2` is `(a % b) * 2` |
+| 4 | `+` `-` | `1 + 2 * 3` is `1 + (2 * 3)` |
+| 5 | `==` `!=` `<` `<=` `>` `>=` | `a < b + 1` is `a < (b + 1)`; `a < b < c` is refused |
+| 6 | `not` | `not a == b` is `not (a == b)` |
+| 7 | `and` | `not a and b` is `(not a) and b` |
+| 8 | `or` | `a or b and c` is `a or (b and c)` |
+
+**Checked at read** (the first error stops the read, `line L, column C: <what was expected, what was found>`): a name used is in scope (block-scoped, declared before use, no shadowing); a `param` is never assigned and a loop variable or fn argument neither; a fn is called with its own number of arguments, a built-in with its (`pi()` takes none, `min`, `max` and `push` two, the rest one); a tool call stands only as a statement or a `let`'s whole value, and never in a fn; nesting stops at 64. The interpreter's are the rest: types, values, the budget.
+
+**Defaults open to loosening** (T-243, refused in the strictest form because nothing settles them): a `param` precedes every other statement; a fn sees only its arguments, fns and built-ins (no `param`); a fn's `return` is its last statement and its only one; a fn is declared before it is called (it may call itself); a named result is a new `let`, never an assignment; `pi` is called, `pi()`; `min` and `max` take two arguments; `{` ends its line and `}` stands on its own; a field name and a `.`/`[` stand against what they follow.
+
+**Alternatives:** an embedded JavaScript engine (Jint 4.18.1, probed at planning: a deterministic statement cap, errors with lines, `Math.random` and `Date` present), weighed and not taken; our own language compiled to a stack machine whose words are the tools, not built; a flat list of calls with named results (loops unrolled). Raw postfix as the syntax an agent writes was never under consideration.
+**Would change if:** an agent's scripts keep tripping over a default above, or a statement form is needed that this grammar cannot write.
+**Enforced by:** `ScriptLanguageTests` and `ScriptReaderTests` in `tests/Carve.Core.Tests/Scripts/`.
 
 ### The statement format
 
-**Certainty:** Settled for M-34's statements · **Strictness:** Rule
+**Certainty:** Settled · **Strictness:** Rule
+
+M-35 made this format the subset of [the language](#the-language) whose statements are all tool calls with JSON values; it is what `save_script` writes, and every file M-34 read still reads, to the same statements (T-243). Since then `#` begins a comment, and a value is an expression of which a JSON value is one form; what follows is M-34's text.
 
 A `.carvescript` is statements separated by newlines, each one tool call: `tool(name: <json>, name: <json>, ...)`, or `tool()` with no arguments. The tool name is `[a-z_][a-z0-9_]*`, as is each argument name; each value is one JSON value (RFC 8259), written as the MCP call took it, its numbers kept as their raw text. Whitespace, newlines included, may stand between any two tokens, so a statement may span lines, but two statements never share one; the one exception is that a newline may not stand between the tool name and its `(`, which the reader refuses. Nothing else is in the grammar: no comments, variables, keywords, loops or expressions, and no trailing comma. The person ruled the format on 2026-11-26 (M-34's planning); refusing a trailing comma and refusing a newline before the `(` are the implementer's defaults under T-230's Notes (refuse what the spec does not settle), not rulings, and open to loosening; `Carve.Core.Scripts` reads and writes it (T-230), the writer keeping a statement of 120 characters or less on one line and a longer one an argument a line.
 
-M-35 decides everything around it ([The language](#the-language)): whether a statement may name its result, what a variable or loop looks like, and comments.
-
 **Alternatives:** the JSON of a `tools/call` per line (no new syntax, but a name for every value twice over and hard to edit by hand); positional arguments.
-**Would change if:** M-35's language needs a statement form this one cannot be written in.
-**Enforced by:** `ScriptReaderTests` and `ScriptWriterTests` in `tests/Carve.Core.Tests/Scripts/`.
+**Would change if:** the language needs a statement form `save_script` must write that this one cannot.
+**Enforced by:** `ScriptReaderTests` and `ScriptWriterTests` in `tests/Carve.Core.Tests/Scripts/`, and `ScriptLanguageTests`' gatehouse digest.
 
 ### Addressing in a script
 
