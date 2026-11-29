@@ -97,7 +97,7 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
                 EditResult By(DisplaceSource heights) => Displacement.Displace(target.Mesh, v, heights, by!.Value, mid, direction, out report, selected, pin);
                 if (from is not MeshReadingGraph g) return By(from!);
                 // Every other check first, on a stand-in field, so a wrong argument is told before the mesh's maps are baked under the lock.
-                var dry = By(Blank(g));
+                var dry = By(Blank(g, mid));
                 if (!dry.Succeeded) return dry;
                 var heights = OnMesh(g, model, target, ref onMesh);
                 // A graph that would not evaluate on this mesh selects nothing, so the edit is refused and onMesh says why.
@@ -207,12 +207,15 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
         catch (Exception e) when (GraphSlotProblem.IsCause(e) || e is UnauthorizedAccessException)
         {
             problem = GraphSlotProblem.Of("source.graph", e);
-            return Blank(graph);
+            return Blank(graph, 0.5f);
         }
     }
 
-    /// <summary>A one-texel stand-in for a graph not yet evaluated on the mesh: what the other checks of an edit run on.</summary>
-    private static FieldSource Blank(MeshReadingGraph graph) => new(new HeightField(1, 1, [0.5f]), graph.Output);
+    /// <summary>
+    /// A one-texel stand-in of <paramref name="height"/> for a graph not yet evaluated on the mesh. At midlevel it moves no vertex, so
+    /// the dry run of the other checks refuses nothing the real displace would make (RV-109).
+    /// </summary>
+    private static FieldSource Blank(MeshReadingGraph graph, float height) => new(new HeightField(1, 1, [height]), graph.Output);
 
     /// <summary><paramref name="output"/> evaluated at <paramref name="size"/> into a height field.</summary>
     private static FieldSource Field(GraphEvaluator evaluator, int size, string output)

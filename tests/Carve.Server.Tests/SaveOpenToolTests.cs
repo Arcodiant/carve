@@ -11,7 +11,7 @@ namespace Carve.Server.Tests;
 public sealed class SaveOpenToolTests() : FileToolTests("carve-saveopen")
 {
     /// <summary>define_mesh's arguments for a mesh, every coordinate in the shortest text that reads back to the same float.</summary>
-    private static string MeshJson(Carve.Core.PolygonMesh mesh)
+    internal static string MeshJson(Carve.Core.PolygonMesh mesh)
     {
         static string N(float x) => x.ToString("R", CultureInfo.InvariantCulture);
         var vertices = string.Join(",", mesh.Vertices.Select(v => $"[{N(v.X)},{N(v.Y)},{N(v.Z)}]"));
