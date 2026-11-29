@@ -1,0 +1,50 @@
+<#
+.SYNOPSIS
+    T-249: makes the folder of one fence acceptance round (M-35).
+.DESCRIPTION
+    -Round is the folder to make. It gets start.carve (the client's gate and the planted hand-made post_3, scripts/script-round/start.carve),
+    prompt.txt and prompt-2.txt (the two briefs), .mcp.json for carve published (Release) from this worktree into -Servers (not the published
+    copy in %LOCALAPPDATA%\carve-mcp), and run-session.cmd: one headless session in the folder for brief 1 and a resumed one for brief 2, the
+    model pinned by -Model (claude-opus-5-5 for round 1, claude-sonnet-5-5 for round 2), carve's tools and Read, Write and Edit only.
+    -NoPublish reuses the server already in -Servers.
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Round,
+    [ValidateSet('claude-opus-5-5', 'claude-sonnet-5-5')][string]$Model = 'claude-opus-5-5',
+    [string]$Servers = (Join-Path $env:TEMP 'carve-m35-t249'),
+    [switch]$NoPublish
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+$here = Join-Path $PSScriptRoot 'script-round'
+New-Item -ItemType Directory -Force $Round | Out-Null
+$Round = (Resolve-Path $Round).Path
+
+foreach ($f in 'start.carve', 'prompt.txt', 'prompt-2.txt') { Copy-Item (Join-Path $here $f) (Join-Path $Round $f) -Force }
+
+if (-not $NoPublish) {
+    $running = Get-CimInstance Win32_Process -Filter "Name='carve.exe'" |
+        Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith((Join-Path $Servers 'carve'), [StringComparison]::OrdinalIgnoreCase) }
+    foreach ($p in $running) { Stop-Process -Id $p.ProcessId -Force -Confirm:$false }
+    dotnet publish (Join-Path $root 'src/Carve.Server') -c Release -o (Join-Path $Servers 'carve') --nologo -v q 2>&1 | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE -ne 0) { throw 'publish of carve failed' }
+}
+
+# ConvertTo-Json writes the path's backslashes escaped, as JSON needs.
+@{ mcpServers = @{ carve = @{ command = (Join-Path $Servers 'carve/carve.exe'); args = @() } } } |
+    ConvertTo-Json -Depth 5 | Set-Content (Join-Path $Round '.mcp.json') -Encoding utf8NoBOM
+
+$session = [guid]::NewGuid().ToString()
+$common = "--model $Model --allowedTools `"mcp__carve__*`" Read Write Edit --tools `"Read,Write,Edit`" --mcp-config .mcp.json --strict-mcp-config --output-format stream-json --verbose"
+@"
+@echo off
+rem One fresh headless session in this folder: brief 1, then brief 2 resumed in the same session. Model pinned to $Model (the person's ruling of 2026-11-28),
+rem --strict-mcp-config with carve's tools allowed, file tools Read, Write and Edit only (the prompt holds every path to this folder), each prompt on stdin.
+cd /d "%~dp0"
+claude -p --session-id $session $common < prompt.txt > transcript.jsonl 2> stderr.txt
+claude -p --resume $session $common < prompt-2.txt >> transcript.jsonl 2>> stderr.txt
+"@ | Set-Content (Join-Path $Round 'run-session.cmd') -Encoding ascii
+
+Write-Output $Round

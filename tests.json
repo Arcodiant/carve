@@ -141,6 +141,9 @@
           "dotnet-closure": "tests/Carve.ScriptAcceptance.Tests/Carve.ScriptAcceptance.Tests.csproj"
         },
         {
+          "dotnet-closure": "tests/Carve.ModelScriptAcceptance.Tests/Carve.ModelScriptAcceptance.Tests.csproj"
+        },
+        {
           "dotnet-closure": "tests/Carve.PartsAcceptance.Tests/Carve.PartsAcceptance.Tests.csproj"
         },
         {
@@ -152,6 +155,7 @@
         "tests/Carve.Server.Tests/Fixtures/*.png",
         "samples/gatehouse.*",
         "samples/stairs.carvescript",
+        "scripts/script-round/*",
         "README.md",
         "tests/Carve.Core.Tests/TestMeshes.cs",
         "tests/Carve.Core.Tests/RoverSpec.cs",
