@@ -84,7 +84,7 @@ before any vertex moves.
   `displace`, and its count is corrected to eleven; it had said nine since `unwrap`'s entry was added.
 - **The frames:** a subagent reviewed `worn-edges-before` and `worn-edges-after`. Wear shows only along the convex
   edges, the face middles are pixel-identical, and the silhouette is still a cube; the edges look chipped. That look went
-  to the person as a review on 2026-11-28 (round 1, `G:\My Drivertifacts\carve\off-milestone\T-236ound-1`) with
+  to the person as a review on 2026-11-28 (round 1, `G:\My Drive\artifacts\carve\off-milestone\T-236\round-1`) with
   options A (accept it, file the cause), B (nudge the sampling in this task) and C (a mask emboss instead). The review
   came back commented, with no choice and no note, so A, the recommendation, was taken by default. The cause is B-16.
 - **Found, not fixed (bake and sampling, not displace; B-16):** a vertex on a UV island's border samples half a texel into its
