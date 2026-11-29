@@ -208,11 +208,9 @@ public class GeneratedFileTests : IDisposable
     public void The_stairs_sample_reads_with_its_record_and_writes_back_byte_for_byte()
     {
         var folder = Path.Combine(RepoRoot(), "samples");
-        var text = File.ReadAllText(Path.Combine(folder, "stairs.carve")).ReplaceLineEndings("
-");
+        var text = File.ReadAllText(Path.Combine(folder, "stairs.carve")).ReplaceLineEndings("\n");
         var read = CarveFile.Read(text, folder);
-        Assert.True(read.Succeeded, string.Join("
-", read.Errors));
+        Assert.True(read.Succeeded, string.Join("\n", read.Errors));
         Assert.Equal(11, read.Version);
         Assert.NotEmpty(read.Model!.Generated);
         Assert.Equal(text, CarveFile.Write(read.Model, folder));
