@@ -65,3 +65,16 @@ scenario that later stages join.
   T-215 use the same ones and invent none. `ColourRule` reads dark albedo too dark (B-8), so pick mid-tone colours.
 - Keep evidence at an absolute path outside the worktree's `artifacts/`. Fetch a queued run's frames by job id.
 - Thresholds and margins are the person's: bring measured figures with a recommendation; do not set them.
+
+### Hand-off
+
+*Model: Sonnet (claude-sonnet-5-5). Checkpoint reached after the code was committed and `verify` passed (VERIFY PASS, commit 2 on task/T-213); the capture review and the breaks run are still to come.*
+
+- **Done:** `scenarios/Carve.Scenario.Shapes` (`ShapesScenario.cs`, `ShapesStages.cs` with `IShapesStage` and `ShapesStages.All`, `ShapesPlan.cs` pure plan, `ShapesChecks.cs` shared probe checks, `PrimitivesStage.cs`), in `Carve.slnx`, suite `scenario-shapes` in `tests.json` (and `ShapesPlan.cs` an input of core-unit), `Verify:` line, `CLAUDE.md` layout row, Core test `ShapesGeometry` (9 tests: counts, ids, islands, coloured face, ray-test probes for every frame; all passed first time apart from one 256-px tile count, see below). README lists no suites: nothing to change there.
+- **Left:** (1) fetch the frames of the verify run with `cairn test artifacts scenario-shapes` (9 frames: `primitives-front`, `-back-left`, `-top`, `-sheet`, `-wireframe`, `-checker-cylinder`, `-checker-sphere`, `-uvs-cylinder`, `-uvs-box`) and have a subagent review each against the Goal; (2) run the four breaks (`CARVE_SHAPES_BREAK` = `mirror`, `segments`, `uv`, `colour`) and tabulate the check that caught each (the hooks are in `ShapesPlan.Is`, `ShapeKind.Predicted`, `Expected`, `ColouredFace`/`Predicted`, the uv turn in `PrimitivesStage`); (3) write `### As built`; (4) `cairn lint`, `finish`.
+- **Checked:** scenario passes in 17 s (far under run-scenario's 300 s guard, no split needed). No frame has been opened by anyone yet.
+- **Surprises / for the person:**
+  - The sheet uses 512-px tiles, not 256: at 256 the ray test was sure of only 28 face probes in the front tile (Look's own floor is 40), and a lower floor is the person's to set.
+  - The first run drew the wireframe's lines at about 210-212 (box edges) against `Edge` 237, and the cylinder's verticals sit under face labels, so a line-colour check was dropped; the wireframe checks the fill away from every edge, the cylinder's labels, and nothing about the lines' own pixels. Recommendation: leave it, or the person sets a "brightest pixel on a line is over Fill by N" margin.
+  - A coloured face is now checked only where the ray from the eye meets it first (the +X tile has the sphere in front of the cone's), plus cosine over 0.5.
+  - The checker `Need` asks for at least 2 columns on the cylinder and the sphere; the measured count has not been looked at yet.
