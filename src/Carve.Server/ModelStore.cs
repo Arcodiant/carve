@@ -134,7 +134,11 @@ public sealed class ModelStore
     /// empty (<paramref name="problem"/> null) or the name does not pick a mesh (<paramref name="problem"/> says why);
     /// otherwise the snapshot now current, with the edit's own result in <paramref name="result"/>.
     /// </summary>
-    public ModelSnapshot? Edit(string tool, string? name, Func<PolygonMesh, EditResult> edit, out EditResult? result, out string? problem)
+    public ModelSnapshot? Edit(string tool, string? name, Func<PolygonMesh, EditResult> edit, out EditResult? result, out string? problem) =>
+        Edit(tool, name, (_, target) => edit(target.Mesh), out result, out problem);
+
+    /// <summary>As <see cref="Edit(string, string?, Func{PolygonMesh, EditResult}, out EditResult?, out string?)"/>, with the model and the picked mesh's name beside it, for an edit that reads the model (displace's mesh-reading graph, T-236).</summary>
+    public ModelSnapshot? Edit(string tool, string? name, Func<Model, NamedMesh, EditResult> edit, out EditResult? result, out string? problem)
     {
         lock (_write)
         {
@@ -142,7 +146,7 @@ public sealed class ModelStore
             var model = _current.Model;
             var target = model.Target(name, out problem);
             if (target is null) return null;
-            result = edit(target.Mesh);
+            result = edit(model, target);
             return result.Succeeded ? PushLocked(model.With(target.Name, result.Mesh!), tool) : _current;
         }
     }
