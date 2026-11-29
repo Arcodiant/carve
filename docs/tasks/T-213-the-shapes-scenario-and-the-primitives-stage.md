@@ -4,7 +4,7 @@ description: >-
 ---
 # T-213 — The shapes scenario and the primitives stage
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
