@@ -4,7 +4,7 @@ description: >-
 ---
 # T-236 — displace and a mesh-reading graph
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P2
 
