@@ -171,7 +171,7 @@ open`, `edges where nonmanifold`, `vertices where unattached`.
 
 On a smooth-shaded mesh (`set_shading`), which a subdivided cage is, a not-planar face is not a warning: `check` gives one note with the count and the worst case ("...; expected on a smooth mesh, which export triangulates"), every other tool says nothing, and `ok` can be true. `select faces where non_planar` names every one either way, and a flat mesh warns as above.
 
-`define_mesh`, `move`, `extrude`, `delete`, `merge_faces`, `bridge`, `plane_cut`,
+`define_mesh`, `primitive`, `move`, `extrude`, `delete`, `merge_faces`, `bridge`, `plane_cut`,
 `loop_cut`, `knife`, `subdivide`, `tessellate`, `displace`, `undo`, `clear`, `save_script`, `run_script`, `open`, `check` and `export` take
 `verbosity`:
 
@@ -239,6 +239,7 @@ A window through a wall is `knife` on the front and the back, `delete` of both p
 
 A model holds named meshes. `define_mesh` with a `name` adds a mesh, or replaces the one of that name. Once there is more than one, the other tools take `mesh` to say which to work on, and `render` draws them all together. `define_mesh`'s own description builds a crate and a lid this way.
 
+- `primitive` makes a `box`, `cylinder`, `cone` or `sphere` from a generator instead of typed coordinates, under a `name` as `define_mesh` does, with seams marked and UVs unwrapped, and answers what `define_mesh` answers: `{"kind":"cylinder","name":"post","radius":0.2,"height":2,"segments":8,"rings":2,"centre":[0,1,0]}`. Axis +Y, centred on `centre`; `size` is the box's only own argument, `radius`, `height`, `segments` and `rings` the others'. Its description gives each kind's id order, and a part named `name` is filled as `define_mesh` fills it.
 - `define_group` names a set of faces so that later calls can treat them as one: `{"name":"sides","faces":[0,1,4,5]}` (on the unit cube, its -Z, +Z, -X and +X faces). A face may be in several groups, and an extrude's walls join their face's groups.
 - `set_colour` colours faces, or a group, with sRGB hex: `{"colour":"#C8503C","faces":[0,1]}`. Export writes one matte material per colour.
 - `set_shading` makes a mesh `smooth` (or `flat`, the default): `{"shading":"smooth"}`. Under smooth, `mark_edges` keeps chosen edges creased: `{"edges":[[0,1]],"hard":true}`.

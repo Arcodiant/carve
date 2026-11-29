@@ -27,6 +27,7 @@ public sealed class VerbosityToolTests
     public static TheoryData<string, string[], string, string> Tools => new()
     {
         { "define_mesh", [], Cube, """{"vertices":[[0,0,0],[1,0,0]],"faces":[[0,1,9]]}""" },
+        { "primitive", [], """{"kind":"box"}""", """{"kind":"torus"}""" },
         { "move", ["define_mesh " + Cube], """{"faces":[3],"by":[0,0.5,0]}""", """{"faces":[99],"by":[0,0.5,0]}""" },
         { "extrude", ["define_mesh " + Cube], """{"faces":[1],"distance":0.2}""", """{"faces":[99],"distance":0.2}""" },
         { "delete", ["define_mesh " + Cube], """{"faces":[3]}""", """{"faces":[99]}""" },
