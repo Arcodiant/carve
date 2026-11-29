@@ -51,7 +51,11 @@ internal sealed class MirrorStage : IShapesStage
         var whole = await Solid.ReadAsync(driver);
         foreach (var (id, at) in plan.At)
         {
-            if (Vector3.Distance(whole.Vertices[id], at) > 1e-4f)
+            if (id >= whole.Vertices.Length)
+            {
+                Note($"mirror: vertex {id} is not in the mesh, expected {at}");
+            }
+            else if (Vector3.Distance(whole.Vertices[id], at) > 1e-4f)
             {
                 Note($"mirror: vertex {id} is {whole.Vertices[id]}, expected {at}");
             }
