@@ -47,6 +47,8 @@ description: >-
 
 ## Notes
 
+- **The version number is stale** (M-35's planning, 2026-11-28): version 10 is graph slots (M-29, T-160), and M-35 takes 11 (T-244). Take the next free number when M-32 is next planned; this note changes nothing else in the scope.
+
 - **Decides a format others build on:** Opus.
 - **File ownership:** `CarveFile.cs` and its tests, the version lines in `SaveTool.cs` and `OpenTool.cs`, and CLAUDE.md's Carve file line (this task alone edits it in M-32). T-146 and T-147 run beside it: don't touch `ClipTools.cs`, `ModelStore.cs`, the render files or export.
 - **Stop and ask:** any existing file whose bytes would change, and anything the rulings don't settle.
