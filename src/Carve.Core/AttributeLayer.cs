@@ -143,6 +143,10 @@ public sealed class EdgeLayer<T> : AttributeLayer
             var was = source.Topology.TryGetEdge(edge.Lo, edge.Hi, out var old) ? FacesOf(old) : [];
             if (Reshape(edge, value, was, FacesOf(now), out var kept)) after[edge] = kept;
         }
+        // A copied edge (a mirror's) takes its source's value as it stands, when it is an edge of the edited mesh.
+        var before = _read(source);
+        foreach (var (copy, from) in provenance.EdgeCopies)
+            if (before.TryGetValue(from, out var value) && edited.Topology.TryGetEdge(copy.Lo, copy.Hi, out _)) after[copy] = value;
         return after;
     }
 

@@ -171,7 +171,7 @@ open`, `edges where nonmanifold`, `vertices where unattached`.
 
 On a smooth-shaded mesh (`set_shading`), which a subdivided cage is, a not-planar face is not a warning: `check` gives one note with the count and the worst case ("...; expected on a smooth mesh, which export triangulates"), every other tool says nothing, and `ok` can be true. `select faces where non_planar` names every one either way, and a flat mesh warns as above.
 
-`define_mesh`, `primitive`, `move`, `extrude`, `delete`, `merge_faces`, `bridge`, `plane_cut`,
+`define_mesh`, `primitive`, `move`, `mirror`, `extrude`, `delete`, `merge_faces`, `bridge`, `plane_cut`,
 `loop_cut`, `knife`, `subdivide`, `tessellate`, `displace`, `undo`, `clear`, `save_script`, `run_script`, `open`, `check` and `export` take
 `verbosity`:
 
@@ -232,6 +232,7 @@ Each of these edits the mesh in place and appends new ids at the end; each examp
 - `merge_faces` joins connected faces into one, a non-planar result being a warning; after the `loop_cut` above, this puts the front's two halves back together, faces 1 and 7, into face 1: `{"faces":[1,7]}`.
 - `delete` removes faces or vertices; their ids stay as `null` (tombstones) in `get_mesh`: `{"faces":[3]}`.
 - `bridge` joins two open loops of vertices with a band of faces, which closes an opening left by `delete`; on `bridge`'s own example, two unit squares facing each other, this makes a box: `{"loops":[[0,1,2,3],[4,5,6,7]]}`.
+- `mirror` copies faces across an axis plane (`axis` `"x"`, `"y"` or `"z"`, `at` the plane's place, default 0, optional `faces`), welding the vertices on the plane and facing the copies outward; new ids are appended in source order and `welded` lists the reused vertices. After `delete {"faces":[4]}` (the cube's x = 0 face), `{"axis":"x"}` makes a closed 2 x 1 x 1 box of 12 vertices and 10 faces. UVs follow their corners but wind the other way, so `check` reports them flipped until `unwrap`. Meshes with weights or morph targets are refused.
 
 A window through a wall is `knife` on the front and the back, `delete` of both pieces, then `bridge` of the two loops. `samples/gatehouse.carve` is a wall built by cuts alone: a cornice, a gable, a door and a see-through window.
 

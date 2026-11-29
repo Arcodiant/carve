@@ -103,6 +103,7 @@ public sealed class EditProvenance
     private readonly SortedDictionary<int, VertexOrigin> _vertices = [];
     private readonly SortedDictionary<int, FaceOrigin> _faces = [];
     private readonly SortedDictionary<(int Lo, int Hi), IReadOnlyList<int>> _splits = [];
+    private readonly SortedDictionary<(int Lo, int Hi), (int Lo, int Hi)> _edgeCopies = [];
 
     /// <summary>Vertex id in the edited mesh to its origin: new vertices, and existing ones re-made (subdivide's vertex points).</summary>
     public IReadOnlyDictionary<int, VertexOrigin> Vertices => _vertices.AsReadOnly();
@@ -112,6 +113,15 @@ public sealed class EditProvenance
 
     /// <summary>Each split edge of the mesh before the edit, lower id first, to the new vertices along it from its lower end.</summary>
     public IReadOnlyDictionary<(int Lo, int Hi), IReadOnlyList<int>> SplitEdges => _splits.AsReadOnly();
+
+    /// <summary>Each new edge that copies an edge of the mesh before the edit (a mirror's reflected edges), lower id first, to the edge it copies: an edge layer's value is carried over to it.</summary>
+    public IReadOnlyDictionary<(int Lo, int Hi), (int Lo, int Hi)> EdgeCopies => _edgeCopies.AsReadOnly();
+
+    public EditProvenance CopyEdge((int Lo, int Hi) copy, (int Lo, int Hi) source)
+    {
+        _edgeCopies[copy] = source;
+        return this;
+    }
 
     public EditProvenance Vertex(int id, VertexOrigin origin)
     {

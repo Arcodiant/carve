@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** — (none)
 
-**Verify:** core-unit, server-unit
+**Verify:** core-unit, server-unit, scenario-replay
 
 ## Goal
 
@@ -73,3 +73,26 @@ faces outward, and has ids an agent can predict.
   rule into the description and `### As built`.
 - Ask, don't land: snapping welded vertices exactly onto the plane, welding off-plane coincident vertices, and any rule
   this does not settle.
+
+### As built
+
+Model: Sonnet (claude-sonnet-5-5).
+
+- **Core.** `MirrorPlane(Axis, At)` (`src/Carve.Core/MirrorPlane.cs`): `Reflect(v)` sets the axis coordinate to `2 * At - c`; `OnPlane(v)` is
+  `|c - At| <= 1e-5`; `Problem` is a bad axis or non-finite `At`; `MirrorPlane.AxisNames` is `["x","y","z"]`. `MeshMirror.Mirror(mesh, faces, plane)`
+  (`MeshMirror.cs`) and `MeshMirror.Welded(mesh, faces, plane)` (the on-plane vertices of the copied faces, ascending: T-212 can use it as its partner rule).
+- **Id rule.** Copied faces are `faces` (null = every live face), deduplicated and ascending. Their vertices, ascending by id: an on-plane one is
+  reused (welded), each other gets the next id after the mesh's last slot (tombstones included) at its reflection. Copies are appended in ascending
+  source-face order, loop `[c0, c(n-1), ..., c1]`, each hole reversed the same way. On the unit cube after `delete {"faces":[4]}`:
+  welded `[0,3,4,7]`, new vertices `[8,9,10,11]` (sources 1, 2, 5, 6), new faces `[6,7,8,9,10]`.
+- **Layers.** New vertices have `VertexOrigin.Blend(Stencil.Of(source))`; new faces `FaceOrigin(source, Stencils)` with one single-term stencil per
+  corner onto the reversed order (holes too), so UVs follow corners. Engine need met in Core: `EditProvenance` could not carry an edge layer onto a
+  new edge, so it gained `CopyEdge(copy, source)` / `EdgeCopies`, and `EdgeLayer.Carried` copies the source's value onto a copied edge that exists in the
+  result (seams and hard edges both). An edge with both ends on the plane is the same edge and keeps its own mark.
+- **Server.** `mirror` (`MirrorTool.cs`): `axis` `"x"|"y"|"z"` (required), `at` (number, default 0), `faces` (ids), `mesh`, `verbosity`. Result: the edit
+  report plus `created`, `welded:[ids]`, empty `deleted` and `split`. Registered after `move`. Refused, every problem named, mesh unchanged: unknown or deleted face,
+  bad axis, non-number `at`, a face wholly in the plane, weights, morph targets, an unknown argument. No `help` entry: the description fits in 3,686 characters.
+- **README.** `mirror` added to the list of tools taking `verbosity` and a bullet with its worked calls under the edits.
+- **Replay.** `mirror` is in `EveryToolStage.ModelChanging`, called on a cube with face 4 deleted; Verify now includes `scenario-replay`.
+- **Tests.** `MirrorTests` (Core), `MirrorToolTests` (Server: worked example run as written, `faces`/`at`, refusals, undo); `PartToolsListTests` lists `mirror`.
+- **Not tested.** Refusal on a mesh with morph targets (the Core check is the same shape as the weights one, which is tested).

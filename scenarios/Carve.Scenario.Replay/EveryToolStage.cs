@@ -14,7 +14,7 @@ internal sealed class EveryToolStage : IReplayStage
     /// <summary>The tools this stage calls: each must be a statement of the script it exports.</summary>
     public static readonly string[] ModelChanging =
     [
-        "define_mesh", "primitive", "move", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "subdivide", "tessellate",
+        "define_mesh", "primitive", "move", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "subdivide", "tessellate",
         "displace", "unwrap", "project_uvs", "set_uvs", "set_colour", "define_material", "set_material", "set_shading", "mark_edges",
         "define_group", "define_part", "keep_level", "define_skeleton", "set_weights", "weigh", "define_clip", "delete_clip",
         "define_target", "delete_target", "open", "clear",
@@ -80,6 +80,9 @@ internal sealed class EveryToolStage : IReplayStage
         await Ok(d, "delete", new { mesh = "holed", faces = new[] { 3 } });
         await Ok(d, "define_mesh", Json(Squares.Replace("{\"vertices\"", "{\"name\":\"bridged\",\"vertices\"")));
         await Ok(d, "bridge", new { mesh = "bridged", loops = new[] { new[] { 0, 1, 2, 3 }, new[] { 4, 5, 6, 7 } } });
+        await DefineCube(d, "halved");
+        await Ok(d, "delete", new { mesh = "halved", faces = new[] { 4 } });
+        await Ok(d, "mirror", new { mesh = "halved", axis = "x" });
         await DefineCube(d, "fine");
         await Ok(d, "subdivide", new { mesh = "fine", levels = 2 });
         await Ok(d, "displace", new { mesh = "fine", source = new { noise = new { seed = 7, scale = 0.35, octaves = 5 } }, amount = 0.2 });
