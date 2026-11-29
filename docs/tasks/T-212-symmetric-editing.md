@@ -4,7 +4,7 @@ description: >-
 ---
 # T-212 — Symmetric editing
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
