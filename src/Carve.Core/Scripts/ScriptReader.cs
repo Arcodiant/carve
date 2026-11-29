@@ -17,7 +17,7 @@ public static class ScriptReader
     /// <summary>The built-in functions and how many positional arguments each takes. No name may be one of them.</summary>
     public static readonly IReadOnlyDictionary<string, int> Builtins = new Dictionary<string, int>(StringComparer.Ordinal)
     {
-        ["len"] = 1, ["sin"] = 1, ["cos"] = 1, ["sqrt"] = 1, ["floor"] = 1, ["round"] = 1, ["abs"] = 1,
+        ["len"] = 1, ["sin"] = 1, ["cos"] = 1, ["sqrt"] = 1, ["floor"] = 1, ["round"] = 1, ["abs"] = 1, ["str"] = 1,
         ["min"] = 2, ["max"] = 2, ["pi"] = 0, ["push"] = 2,
     };
 

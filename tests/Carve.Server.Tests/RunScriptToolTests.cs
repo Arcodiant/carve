@@ -71,7 +71,7 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
         var result = await Say(carve, "run_script", """{"path":"s.carvescript"}""");
         Assert.Contains("\"statements\":3", result);
         Assert.Equal(before.Version + 1, carve.Store.Current.Version);
-        Assert.Equal(["define_mesh", "extrude", "move", "loop_cut"], carve.Store.Journal.Select(e => e.Tool));
+        Assert.Equal(["define_mesh", "run_script"], carve.Store.Journal.Select(e => e.Tool)); // T-246: the call, not its statements
         Assert.Contains("\"undone\":\"run_script\"", await Say(carve, "undo", "{}"));
         Assert.Same(before.Model, carve.Store.Current.Model);
         Assert.Equal(["define_mesh"], carve.Store.Journal.Select(e => e.Tool));
@@ -137,7 +137,7 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
     {
         await using var carve = await Start();
         var names = (await carve.ListToolsAsync()).EnumerateArray().Select(t => t.GetProperty("name").GetString()!).ToHashSet();
-        string[] noStep = [.. VerbosityToolTests.Readers, .. JournalToolTests.NoStep, "undo", "run_script"];
+        string[] noStep = [.. VerbosityToolTests.Readers, .. JournalToolTests.NoStep, "undo"]; // T-246: run_script is a statement
         Assert.Equal(noStep.Order(), RunScriptTool.Refused.Keys.Order());
         Assert.Subset(names, RunScriptTool.Refused.Keys.ToHashSet());
     }
@@ -162,7 +162,8 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
         File.Copy(Path.Combine(Paths.RepoRoot, "tests", "Carve.Server.Tests", "Fixtures", "swatch.png"), texture);
         Write("sub/s.carvescript", "define_material(name: \"wood\", base_colour_texture: \"tex/a.png\")\n");
         await Say(carve, "run_script", """{"path":"sub/s.carvescript"}""");
-        Assert.Equal(texture, carve.Store.Journal[^1].Files["base_colour_texture"]);
+        Assert.NotNull(carve.Store.Current.Model.FindMaterial("wood"));
+        Assert.Equal(Path.Combine(Root, "sub", "s.carvescript"), carve.Store.Journal[^1].Files["path"]); // T-246: the run_script entry
         // The same call made directly resolves against carve's folder, where there is no tex/a.png.
         await Say(carve, "define_material", """{"name":"wood","base_colour_texture":"tex/a.png"}""", refused: true);
     }
@@ -175,7 +176,7 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
         await Say(carve, "run_script", RunScriptTool.WorkedCall);
         await Say(carve, "move", """{"faces":[0],"by":[0,0,0.25]}""");
         await Say(carve, "save_script", """{"path":"all.carvescript"}""");
-        Assert.Equal(RunScriptTool.WorkedFile + "move(faces: [0], by: [0, 0, 0.25])\n", File.ReadAllText(Path.Combine(Root, "all.carvescript")));
+        Assert.Equal("run_script(path: \"slab.carvescript\")\n" + "move(faces: [0], by: [0, 0, 0.25])\n", File.ReadAllText(Path.Combine(Root, "all.carvescript")));
         await Say(carve, "save", """{"path":"a.carve"}""");
         await Say(carve, "clear", "{}");
         await Say(carve, "run_script", """{"path":"all.carvescript"}""");
@@ -189,6 +190,6 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
         await using var carve = await Start("define_mesh " + Cube);
         Write("s.carvescript", "clear()\n" + RunScriptTool.WorkedFile);
         await Say(carve, "run_script", """{"path":"s.carvescript"}""");
-        Assert.Equal(["clear", "define_mesh", "extrude"], carve.Store.Journal.Select(e => e.Tool));
+        Assert.Equal(["run_script"], carve.Store.Journal.Select(e => e.Tool)); // T-246: restarted at the run_script entry
     }
 }

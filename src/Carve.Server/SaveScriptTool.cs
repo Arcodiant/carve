@@ -81,7 +81,21 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
         var lines = script.Count(c => c == '\n');
         var inv = CultureInfo.InvariantCulture;
         var counts = statements.Count == 0 ? "no statements (the session has made no step), an empty file" : $"{statements.Count.ToString(inv)} statements, {lines.ToString(inv)} lines";
-        return Quiet(Line($"saved {target.Written(replaced)}: {counts}"), level);
+        return Quiet(Line($"saved {target.Written(replaced)}: {counts}" + string.Concat(Stale(journal))), level);
+    }
+
+    /// <summary>A warning for each run_script whose script's bytes no longer match the SHA-256 its run journalled (T-246).</summary>
+    private static IEnumerable<string> Stale(IReadOnlyList<JournalEntry> journal)
+    {
+        for (var i = 0; i < journal.Count; i++)
+        {
+            if (journal[i] is not { Hash: { } hash } entry || !entry.Files.TryGetValue("path", out var file)) continue;
+            string? now;
+            try { now = File.Exists(file) ? RunScriptTool.Sha256(File.ReadAllBytes(file)) : null; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { now = null; }
+            if (now != hash)
+                yield return $"; warning: statement {(i + 1).ToString(CultureInfo.InvariantCulture)} runs {file}, which {(now is null ? "is gone" : "has changed")} since the run: a replay will not match until the script is put back";
+        }
     }
 
     /// <summary>The entry as a statement with each file argument written relative to <paramref name="folder"/>; false, with the refusal, when one has no relative path.</summary>

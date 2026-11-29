@@ -22,19 +22,26 @@ public static class ScriptInterpreter
     /// Runs <paramref name="program"/>. <paramref name="parameters"/> overrides params by name; an unknown name, or a value whose
     /// type is not its default's, is refused before anything runs. Gives the first error (null when the run finished) and the steps taken.
     /// </summary>
-    public static (ScriptRunError? Error, int Steps) Run(ScriptProgram program, IReadOnlyDictionary<string, JsonElement> parameters, IScriptHost host)
+    public static (ScriptRunError? Error, int Steps) Run(ScriptProgram program, IReadOnlyDictionary<string, JsonElement> parameters, IScriptHost host) =>
+        Run(program, parameters, host, new ScriptSteps());
+
+    /// <summary>
+    /// As <see cref="Run(ScriptProgram, IReadOnlyDictionary{string, JsonElement}, IScriptHost)"/>, counting against <paramref name="steps"/>,
+    /// which a host shares with the runs it starts (a nested run_script) so the budget is the whole run's. Gives the steps taken by all of them so far.
+    /// </summary>
+    public static (ScriptRunError? Error, int Steps) Run(ScriptProgram program, IReadOnlyDictionary<string, JsonElement> parameters, IScriptHost host, ScriptSteps steps)
     {
         if (Refuse(program, parameters) is { } refused)
-            return (refused, 0);
-        var runner = new Runner(host, parameters);
+            return (refused, steps.Taken);
+        var runner = new Runner(host, parameters, steps);
         try
         {
             runner.Block(program.Statements, new Dictionary<string, V>(StringComparer.Ordinal));
-            return (null, runner.Steps);
+            return (null, steps.Taken);
         }
         catch (Failure f)
         {
-            return (f.Error, runner.Steps);
+            return (f.Error, steps.Taken);
         }
     }
 
@@ -115,9 +122,8 @@ public static class ScriptInterpreter
 
     private static Failure Fail(ScriptNode at, string message) => new(new ScriptRunError(at.Line, message));
 
-    private sealed class Runner(IScriptHost host, IReadOnlyDictionary<string, JsonElement> parameters)
+    private sealed class Runner(IScriptHost host, IReadOnlyDictionary<string, JsonElement> parameters, ScriptSteps steps)
     {
-        public int Steps;
         private readonly Dictionary<string, FnStatement> fns = new(StringComparer.Ordinal);
         private int depth;
 
@@ -125,7 +131,7 @@ public static class ScriptInterpreter
 
         private void Step(ScriptNode at)
         {
-            if (++Steps > StepBudget)
+            if (++steps.Taken > StepBudget)
                 throw Fail(at, $"the script passed its budget of {Budget} steps");
         }
 
@@ -325,6 +331,14 @@ public static class ScriptInterpreter
                         List l => new Num(l.Items.Length, null),
                         Str s => new Num(s.S.Length, null),
                         var v => throw Fail(c, $"len takes a list or a string, not {A(v)}"),
+                    };
+                case "str":
+                    return args[0] switch
+                    {
+                        Num m => new Str(m.D.ToString("R", CultureInfo.InvariantCulture), null),
+                        Bool t => new Str(t.B ? "true" : "false", null),
+                        Str same => same,
+                        var v => throw Fail(c, $"str takes a number, a string or a bool, not {A(v)}"),
                     };
                 case "push":
                     return args[0] is List list ? new List([.. list.Items, args[1]]) : throw Fail(c, $"push takes a list first, not {A(args[0])}");

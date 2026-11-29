@@ -1,22 +1,60 @@
 namespace Carve.Server;
 
-/// <summary>help {"topic":"scripts"} (M-34, T-232): the .carvescript format and what save_script writes, and how run_script (T-233) runs one.</summary>
+/// <summary>
+/// help {"topic":"scripts"} (M-34, T-232; M-35, T-246): the .carvescript language, what save_script writes, and how run_script
+/// runs one, with the sample staircase as its worked example.
+/// </summary>
 public static class ScriptsTopic
 {
+    /// <summary>samples/stairs.carvescript, LF line ends; a test holds the sample to it and runs it as written.</summary>
+    public const string Stairs =
+        "# A straight staircase (M-35's sample): one solid block per step, each from the floor to its tread, a mesh step1 to stepN.\n"
+        + "# Run it as run_script {\"path\":\"stairs.carvescript\",\"params\":{\"steps\":12}} to change the count with no edit.\n"
+        + "param steps = 8\n"
+        + "param rise = 0.18\n"
+        + "let going = 0.28\n"
+        + "let width = 1.0\n"
+        + "\n"
+        + "# The eight corners of the box from x0 to x1 along x, the floor to top along y (up), 0 to deep along z.\n"
+        + "fn corners(x0, x1, top, deep) {\n"
+        + "  return [[x0, 0, 0], [x1, 0, 0], [x1, top, 0], [x0, top, 0], [x0, 0, deep], [x1, 0, deep], [x1, top, deep], [x0, top, deep]]\n"
+        + "}\n"
+        + "\n"
+        + "for i in 0..steps {\n"
+        + "  # Step i + 1 runs one going further out and stands one rise higher than the step before.\n"
+        + "  define_mesh(name: \"step\" + str(i + 1), vertices: corners(i * going, (i + 1) * going, (i + 1) * rise, width), faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]])\n"
+        + "}\n";
+
+    /// <summary>The topic's calls of the staircase, each run as written by a test.</summary>
+    public const string StairsDefault = """{"path":"stairs.carvescript"}""";
+
+    public const string StairsTwelve = """{"path":"stairs.carvescript","params":{"steps":12}}""";
+
     public const string Text =
-        "A .carvescript is the calls of a session, one statement each, as text a person or an agent can read and edit. "
-        + "Grammar: tool(name: <json>, name: <json>), each value one JSON value exactly as the MCP call took it (numbers keep their text: 0.1, -0, 1e3 are written as sent); "
-        + "tool and argument names are [a-z_][a-z0-9_]*; a statement is on one line or spread over several (save_script wraps a statement over 120 characters one argument a line, and a list of lists one item a line); "
-        + "there are no comments, variables or loops; line ends are LF (CRLF is read too). A malformed statement is refused with its line and column.\n"
-        + "What is written: the calls that made an undo step, in order, as called: define_mesh, every edit, define_*, set_*, open, clear and the rest that change the model; never save, export, bake, check, render, help or a query, and never save_script. "
-        + "undo takes the call it undid out of the list. clear and a whole-model open start the list again, so a script written after one starts with it; a fresh session's script starts with no clear(). The list is this session's only: it is not in the .carve file and save does not touch it.\n"
-        + "Paths: each file a call read (open path, define_target file, define_material's texture fields and their graph, displace's graph) is written as the path from the script's folder to the file, with / separators, so the script and its files can move together; "
+        "A .carvescript is a script a person or an agent can read and edit: tool calls, and a small language around them.\n"
+        + "Tool calls: tool(name: value, name: value), each value one JSON value or an expression; a literal keeps its text (0.1, -0, 1e3 reach the tool as written), a computed number reaches it as its shortest round-trip text. "
+        + "Tool and argument names are [a-z_][a-z0-9_]*; a statement is on one line or spread over several; line ends are LF (CRLF is read too). A malformed script is refused with its line and column.\n"
+        + "The language: # starts a comment to the end of the line; param name = literal (a number, string or bool, before every other statement; run_script's params set it, and it may not be reassigned); "
+        + "let name = expr (block-scoped, may be reassigned with name = expr); let r = tool(...) binds r to the tool's result at verbosity full (r.faces, r.meshes[0].name); "
+        + "for i in a..b { } (b exclusive, whole numbers); if cond { } else { }; fn name(args) { ... return expr } (sees only its arguments, other fns and built-ins; may not call a tool). "
+        + "Numbers are doubles with + - * / %, comparisons and and/or/not; + joins two strings or two lists, and a string + a number is refused: use str. Lists are immutable. "
+        + "Built-ins: len(x), sin, cos, sqrt, floor, round, abs (one number each), min(a, b), max(a, b), push(list, v) (a new list), pi(), str(x) (a number, string or bool as text: str(3) is \"3\"). "
+        + "A whole run, nested scripts included, has a budget of 1,000,000 steps and 250,000 faces (those of the meshes the run created); passing one is refused, naming the budget and the line, and keeps nothing.\n"
+        + "What save_script writes: the calls that made an undo step, in order, as called: define_mesh, every edit, define_*, set_*, open, clear, run_script and the rest that change the model; never save, export, bake, check, render, help or a query, and never save_script. "
+        + "A run_script is written as one statement, run_script(path: ..., params: {...}), not the statements it ran; when the script's bytes have changed since the run, save_script warns, naming the file, since a replay will not match until it is put back. "
+        + "undo takes the call it undid out of the list. clear and a whole-model open start the list again, so a script written after one starts with it, as does a run of a script holding one; a fresh session's script starts with no clear(). The list is this session's only: it is not in the .carve file and save does not touch it.\n"
+        + "Paths: each file a call read (open path, define_target file, define_material's texture fields and their graph, displace's graph, run_script's path) is written as the path from the script's folder to the file, with / separators, so the script and its files can move together; "
         + "a file with no such path (on another drive) refuses the whole save, naming the call, its place in the list and the argument, and nothing is written. "
         + "Ids are literal: a statement names the faces and vertices the call named, and an earlier edit that changes the topology (extrude, loop_cut, delete) shifts the ids a later statement means, so edit a script from the end, or check the ids after each change.\n"
-        + "Running: run_script {\"path\":\"x.carvescript\"} runs the statements on the current model, in order, each as a direct call of its tool with the same checks; a script starting with clear() or open(...) rebuilds the model, one that does not adds to it. "
-        + "A relative file argument resolves against the script's folder. Any tool that changes the model may be a statement; run_script, undo, save, save_script, export, bake, render, render_glb, select, check, help and the get_ tools are refused before anything runs. "
-        + "It is all or nothing: a malformed statement (line and column) or a statement its tool refuses (line, tool and the tool's message) leaves the model, undo history and this list as they were. "
-        + "A run is one undo step, undone as \"run_script\", and adds the script's statements to the list (a clear() or whole-model open in it starts the list again there), so explore with calls, then save_script to keep the steps, edit, clear and run again.\n"
+        + "Running: run_script {\"path\":\"x.carvescript\"} runs the script on the current model, each tool call a direct call of its tool with the same checks; a script starting with clear() or open(...) rebuilds the model, one that does not adds to it. "
+        + "A relative file argument resolves against the script's folder. Any tool that changes the model may be a statement, and so may run_script: its path resolves against the calling script's folder, scripts nest at most 8 deep, and a cycle is refused naming the chain (a.carvescript > b.carvescript > a.carvescript). "
+        + "undo, save, save_script, export, bake, render, render_glb, select, check, help and the get_ tools are refused before anything runs, as is a tool carve does not have. "
+        + "It is all or nothing: a malformed script (line and column) or a statement that fails (line, tool and the tool's message) leaves the model, undo history and this list as they were. "
+        + "A run is one undo step, undone as \"run_script\", so explore with calls, then save_script to keep the steps, edit, clear and run again.\n"
+        + "Example, the sample staircase (samples/stairs.carvescript):\n"
+        + Stairs
+        + "run_script " + StairsDefault + " builds step1 to step8, each a closed box of 6 faces, step8 from [1.96, 0, 0] to [2.24, 1.44, 1]; "
+        + "run_script " + StairsTwelve + " builds step1 to step12.\n"
         + "Example, define_mesh's unit cube then extrude of face 1, written by save_script {\"path\":\"cube.carvescript\"}:\n"
         + SaveScriptTool.WorkedFile;
 }

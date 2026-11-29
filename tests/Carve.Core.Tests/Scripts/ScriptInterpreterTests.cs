@@ -212,6 +212,24 @@ public class ScriptInterpreterTests
     }
 
     [Fact]
+    public void Str_writes_a_number_as_a_computed_one_reaches_a_tool()
+    {
+        // The filter's answer (T-246): str turns a number into its shortest round-trip text, the same as a computed number reaching a tool.
+        Assert.Equal(["2 f(a: [\"step3\", \"3\", \"0.30000000000000004\", \"-2.5\", \"true\", \"false\", \"x\"])"],
+            Calls("let i = 3.0\nf(a: [\"step\" + str(i), str(3), str(0.1 + 0.2), str(-2.5), str(true), str(1 > 2), str(\"x\")])\n"));
+    }
+
+    [Fact]
+    public void A_shared_step_counter_carries_one_budget_across_runs()
+    {
+        var steps = new ScriptSteps();
+        var (program, _) = ScriptReader.Parse("for i in 0..600000 {\n}\n");
+        Assert.Null(ScriptInterpreter.Run(program!, NoParams, new FakeHost(null), steps).Error);
+        Assert.Equal("line 1: the script passed its budget of 1,000,000 steps", ScriptInterpreter.Run(program!, NoParams, new FakeHost(null), steps).Error?.ToString());
+        Assert.Equal(1_000_001, steps.Taken);
+    }
+
+    [Fact]
     public void The_budget_stops_a_tool_loop_and_names_the_line()
     {
         var (error, _, host) = Run("for i in 0..2000000 {\n  f(i: i)\n}\n");
@@ -238,6 +256,10 @@ public class ScriptInterpreterTests
     [InlineData("let a = push(1, 2)", "line 1: push takes a list first, not a number")]
     [InlineData("let a = min(1, \"2\")", "line 1: min takes two numbers, not a number and a string")]
     [InlineData("let a = floor(true)", "line 1: floor takes a number, not a bool")]
+    [InlineData("let a = \"step\" + 1", "line 1: '+' takes two numbers, two strings or two lists, not a string and a number")]
+    [InlineData("let a = str([1])", "line 1: str takes a number, a string or a bool, not a list")]
+    [InlineData("let a = str({})", "line 1: str takes a number, a string or a bool, not an object")]
+    [InlineData("let a = str(null)", "line 1: str takes a number, a string or a bool, not null")]
     [InlineData("let a = [1, 2][2]", "line 1: index 2 is outside a list of 2")]
     [InlineData("let a = [1, 2][-1]", "line 1: index -1 is outside a list of 2")]
     [InlineData("let a = [1, 2][0.5]", "line 1: an index must be a whole number, not 0.5")]

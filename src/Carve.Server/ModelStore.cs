@@ -33,6 +33,7 @@ public sealed class ModelStore
     private ModelSnapshot _published = new(Model.Empty, 0);
     private ImmutableList<JournalEntry> _publishedJournal = [];
     private readonly AsyncLocal<bool> _inBatch = new();
+    private bool _batchRestarted;
 
     /// <summary>
     /// The calls that made the current model (T-231): every tool call that pushed a step, since the last whole-model
@@ -439,6 +440,7 @@ public sealed class ModelStore
             call.Pushed = true;
         }
         entries ??= call is null ? [] : [call.Entry()];
+        if (restart && _inBatch.Value) _batchRestarted = true;
         var journal = (restart ? ImmutableList<JournalEntry>.Empty : _journal).AddRange(entries);
         _history.Add((model, tool, journal));
         if (_history.Count > UndoDepth + 1) _history.RemoveAt(0);
@@ -463,7 +465,8 @@ public sealed class ModelStore
     /// is the thread's: the tools it calls take it again). Inside, each call's step is pushed as usual and seen by this flow
     /// only; no other flow (the frame thread, another call) sees any of it. When <paramref name="run"/> gives a problem or
     /// throws, the model, history, journal and version are put back as they were; otherwise the steps are folded into one,
-    /// journalled as the entries they made (a clear or whole-model open among them restarting it), published as one version.
+    /// journalled as the one call under way (T-246: run_script, not the statements it ran), which restarts the journal when a
+    /// clear or whole-model open among the steps did, and published as one version.
     /// </summary>
     public ModelSnapshot? Batch(string tool, Func<string?> run, out string? problem)
     {
@@ -472,21 +475,22 @@ public sealed class ModelStore
             if (_inBatch.Value) throw new InvalidOperationException($"{tool}: a batch inside a batch");
             var (current, journal, history) = (_current, _journal, _history.ToList());
             Model model;
-            ImmutableList<JournalEntry> entries;
+            bool restarted;
             try
             {
+                _batchRestarted = false;
                 _inBatch.Value = true;
                 problem = run();
             }
             finally
             {
                 _inBatch.Value = false;
-                (model, entries) = (_current.Model, _journal);
+                (model, restarted) = (_current.Model, _batchRestarted);
                 (_current, _journal) = (current, journal);
                 _history.Clear();
                 _history.AddRange(history);
             }
-            return problem is null ? PushLocked(model, tool, restart: true, entries) : null;
+            return problem is null ? PushLocked(model, tool, restarted) : null;
         }
     }
 }

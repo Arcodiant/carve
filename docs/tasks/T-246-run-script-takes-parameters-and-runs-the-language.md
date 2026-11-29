@@ -61,3 +61,39 @@ An agent calls `run_script {path: "stairs.carvescript", params: {steps: 12}}` an
 - **Pins** (the person may re-take): the tools/list digest and `run_script`'s description, and the `scripts` help topic's text. Name each one re-taken in `### As built`. The tool count does not change in this task. Any other pin or byte baseline that moves: ask.
 - **Ask, don't land.** For example, if a tool cannot answer `full` without a change to its own code.
 - Hand off at about 60 tool calls. This task is broad, so plan for a second agent: write a hand-off note in `### As built` when you stop. Rebase (never merge) onto `origin/milestone/M-35`. Run `finish` from inside the worktree and leave the folder.
+
+### Hand-off
+
+Agent 1 ran on Opus 5.5 (`claude-opus-5-5`) and stopped at the 60-call checkpoint. Nothing is verified yet: `cairn task T-246 verify` has not been run.
+
+**Done (committed):**
+- Core: a `str` built-in (arity 1 in `ScriptReader.Builtins`; the interpreter writes a number as `ToString("R")`, a bool as `true`/`false`, returns a string as it is, and refuses a list, object or null). `+` stays strict. There is a shared step counter, `ScriptSteps`, and an overload `ScriptInterpreter.Run(program, params, host, ScriptSteps)`. Tests are in `ScriptInterpreterTests` (`Str_...`, `A_shared_step_counter...`, plus four error rows) and the built-in list in `ScriptLanguageTests`. Core `~Scripts` passes, 222 tests. D-8 *The language* records `str` (a *Built-ins* paragraph, the arity sentence, and "string + number is refused, use `str`" in *Defaults open to loosening*), marked as the filter's answer.
+- `RunScriptTool` rewritten on the interpreter:
+  - `ScriptRun` is the host's run state: the served tools, one `ScriptSteps`, the created-mesh set `Created(Model)` (names absent before the run, or made by a `define_mesh` in it) and `Statements`.
+  - `Host` makes each call through the served `McpServerTool` (same `FolderServices` seam) at verbosity `full`. It adds or overrides `verbosity` only when the tool's schema has one and the given value is absent or valid.
+  - After each call it checks the 250,000-face budget.
+  - A `run_script` statement is run by `Host.Nested`, inside the same batch, step counter and created set. Depth is capped at 8 (`MaxNesting`), and a cycle is refused by full path with the file names in the message.
+  - Unknown or refused tools are checked by walking the tree (`ToolCalls`) before each script runs.
+  - `run_script` left `Refused`. A new `params` argument was added to the schema, and `path` is declared a read argument.
+- Journal: `ModelStore.Batch` now journals the one call under way (run_script's own entry). It restarts the journal when any push in the batch restarted it (`_batchRestarted`), so a `clear()` anywhere in the script restarts it, not only one at the start. `JournalEntry` gained `Hash` (SHA-256, hex) and `JournalCall.Hash` feeds it.
+- `save_script` appends `; warning: statement N runs <file>, which has changed|is gone since the run: ...` per stale `run_script` entry.
+- `samples/stairs.carvescript` (steps 1..N named `step1`..`stepN`; the profile is in the x-y plane, so a side view is `+z`/`-z`).
+- The `scripts` help topic was rewritten (`ScriptsTopic.Text`, with `Stairs`, `StairsDefault`, `StairsTwelve` consts). The run_script description was rewritten, with a `StairsCall` const.
+- Tests: `RunScriptLanguageTests` (new, 14 cases) and the `RunScriptToolTests` and `JournalToolTests` changes for the journal ruling. All `~RunScript|~JournalTool|~ModelStore|~SaveScript` pass.
+
+**Left:**
+- `HelpTool.cs` line 41: the scripts topic summary still says "statement format".
+- The `save_script` description: mention the run_script line and the stale warning.
+- The README: params, the language in a few lines, the staircase call, nesting. The `RunScriptToolTests` README assertion still holds.
+- scenario-replay:
+  - `EveryToolStage`: move `run_script` from `NotModelChanging` to `ModelChanging`, and add a nested run (a script calling another) to the session before save A.
+  - `AtomicStage`: line 42 expects `clear define_mesh move move extrude`, which is now `... move run_script`. Line 51 is a refused `run_script(...)` case, which is no longer refused; replace it with `undo()`.
+  - `BreaksStage` and `NumbersPathsStage` may need a look.
+- Run the full server-unit suite. Expect the tools/list digest pin, the run_script description pin, the help topic pin, `HelpToolTests`' description-length check and `VerbosityToolTests` rows to move. Re-take only the tools/list digest, the run_script description and the scripts topic text, name each in `### As built`, and ask about any other pin.
+- Then `verify`, the break table, `### As built` (it must name the changed checks: the five `RunScriptToolTests` lines marked `// T-246`, the `JournalToolTests` run_script row removed, and run_script added to the reads pin), `cairn lint` and `finish`.
+
+**Open, for As built:**
+- Nested error text is `line L1: run_script: inner.carvescript: line L2: ...`.
+- `statements` counts every tool call, a nested run_script and each call it made counting one each.
+- A nested script's own hash is not journalled, so save_script warns only for the outer script.
+- No frames have been taken. T-246's spec has no capture.

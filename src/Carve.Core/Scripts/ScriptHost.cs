@@ -31,3 +31,10 @@ public sealed record ScriptRunError(int Line, string Message)
     /// <summary><c>line 4: division by zero</c>.</summary>
     public override string ToString() => Line > 0 ? $"line {Line}: {Message}" : Message;
 }
+
+/// <summary>The steps a run has taken, against <see cref="ScriptInterpreter.StepBudget"/>; one counter shared by a run and the runs it starts.</summary>
+public sealed class ScriptSteps
+{
+    /// <summary>Steps taken so far.</summary>
+    public int Taken { get; internal set; }
+}

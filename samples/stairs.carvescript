@@ -1,0 +1,16 @@
+# A straight staircase (M-35's sample): one solid block per step, each from the floor to its tread, a mesh step1 to stepN.
+# Run it as run_script {"path":"stairs.carvescript","params":{"steps":12}} to change the count with no edit.
+param steps = 8
+param rise = 0.18
+let going = 0.28
+let width = 1.0
+
+# The eight corners of the box from x0 to x1 along x, the floor to top along y (up), 0 to deep along z.
+fn corners(x0, x1, top, deep) {
+  return [[x0, 0, 0], [x1, 0, 0], [x1, top, 0], [x0, top, 0], [x0, 0, deep], [x1, 0, deep], [x1, top, deep], [x0, top, deep]]
+}
+
+for i in 0..steps {
+  # Step i + 1 runs one going further out and stands one rise higher than the step before.
+  define_mesh(name: "step" + str(i + 1), vertices: corners(i * going, (i + 1) * going, (i + 1) * rise, width), faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]])
+}
