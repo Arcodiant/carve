@@ -1,3 +1,4 @@
 # Unreleased
 
 - T-244: The Carve file records which meshes a script made, with the script's path, hash and parameters, as version 11, written only when there is such a mesh
+- T-243: Carve.Core.Scripts reads M-35's language, a superset of M-34's statement format, into a tree, with line- and column-accurate errors
