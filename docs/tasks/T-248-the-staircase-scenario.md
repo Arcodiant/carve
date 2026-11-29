@@ -4,7 +4,7 @@ description: >-
 ---
 # T-248 — The staircase scenario
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
