@@ -4,7 +4,7 @@ description: >-
 ---
 # T-245 — The script language's interpreter and step budget
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
