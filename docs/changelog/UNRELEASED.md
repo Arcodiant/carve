@@ -5,3 +5,4 @@
 - T-245: Scripts run with variables, loops, functions, named results and parameters under a fixed step budget, deterministically, in Carve.Core
 - T-246: run_script runs M-35's language with params given in the call, a face budget, named results and nested run_script statements, and the staircase sample
 - T-247: A rerun of a script replaces the meshes it made and leaves the rest alone, warns on lost hand edits, detach frees a mesh, and open names stale ones
+- T-249: The checks, round folder and negatives for M-35's fence acceptance run, shown catching every planted break on a reference round

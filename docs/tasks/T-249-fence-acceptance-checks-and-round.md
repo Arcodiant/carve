@@ -4,7 +4,7 @@ description: >-
 ---
 # T-249 — Fence acceptance checks and round
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
