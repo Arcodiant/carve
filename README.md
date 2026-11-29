@@ -171,14 +171,14 @@ open`, `edges where nonmanifold`, `vertices where unattached`.
 
 On a smooth-shaded mesh (`set_shading`), which a subdivided cage is, a not-planar face is not a warning: `check` gives one note with the count and the worst case ("...; expected on a smooth mesh, which export triangulates"), every other tool says nothing, and `ok` can be true. `select faces where non_planar` names every one either way, and a flat mesh warns as above.
 
-`define_mesh`, `primitive`, `move`, `mirror`, `extrude`, `delete`, `merge_faces`, `bridge`, `plane_cut`,
+`define_mesh`, `primitive`, `move`, `rotate`, `scale`, `mirror`, `extrude`, `delete`, `merge_faces`, `bridge`, `plane_cut`,
 `loop_cut`, `knife`, `subdivide`, `tessellate`, `displace`, `undo`, `clear`, `save_script`, `run_script`, `open`, `check` and `export` take
 `verbosity`:
 
 ```
 verbosity: "silent"     {"ok":true}: no counts, no ids, no warnings; the change is made all the same
 verbosity: "summary"    the result as above, each kind of four or more on one line (the default)
-verbosity: "full"       the same, with every warning one per line, and `moved` (`displace`, `move`), `split` and each of its `pieces` (`tessellate`) as the whole list, not `{count, first}` with the first 10
+verbosity: "full"       the same, with every warning one per line, and `moved` (`displace`, `move`, `rotate`, `scale`), `split` and each of its `pieces` (`tessellate`) as the whole list, not `{count, first}` with the first 10
 ```
 
 `check` at `silent` answers its own `ok` (`{"ok":false}` on a broken mesh), and
@@ -231,6 +231,8 @@ Each of these edits the mesh in place and appends new ids at the end; each examp
 - `knife` draws a path on a face, splitting it; a closed path cuts out a piece with its own id: `{"points":[[0.25,0.25,1],[0.75,0.25,1],[0.75,0.75,1],[0.25,0.75,1]],"closed":true}`.
 - `merge_faces` joins connected faces into one, a non-planar result being a warning; after the `loop_cut` above, this puts the front's two halves back together, faces 1 and 7, into face 1: `{"faces":[1,7]}`.
 - `delete` removes faces or vertices; their ids stay as `null` (tombstones) in `get_mesh`: `{"faces":[3]}`.
+- `rotate` turns vertices, edges or faces, picked as `move` picks them, about an `axis` (`"x"`, `"y"`, `"z"` or a direction `[x, y, z]`) by an `angle` in degrees, right-handed, about a `pivot` (by default the centre of the bounds of what moves); a quarter turn about x, y or z is exact. Only positions change, so every id is kept. This turns the top face 45 degrees about its own centre: `{"faces":[3],"axis":"y","angle":45}`.
+- `scale` scales them the same way, by one factor or `[sx, sy, sz]`, each above 0 (to flip, use `mirror`). This stretches the cube to 2 m along x, keeping the corner at the origin: `{"faces":[0,1,2,3,4,5],"by":[2,1,1],"pivot":[0,0,0]}`. Both keep a morph target's deltas as they are, as `move` does; `"transform_targets":true` turns or scales the moved vertices' deltas with them.
 - `bridge` joins two open loops of vertices with a band of faces, which closes an opening left by `delete`; on `bridge`'s own example, two unit squares facing each other, this makes a box: `{"loops":[[0,1,2,3],[4,5,6,7]]}`.
 - `mirror` copies faces across an axis plane (`axis` `"x"`, `"y"` or `"z"`, `at` the plane's place, default 0, optional `faces`), welding the vertices on the plane and facing the copies outward; new ids are appended in source order and `welded` lists the reused vertices. After `delete {"faces":[4]}` (the cube's x = 0 face), `{"axis":"x"}` makes a closed 2 x 1 x 1 box of 12 vertices and 10 faces. UVs follow their corners but wind the other way, so `check` reports them flipped until `unwrap`. Meshes with weights or morph targets are refused.
 

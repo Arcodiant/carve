@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** — (none)
 
-**Verify:** core-unit, server-unit
+**Verify:** core-unit, server-unit, scenario-replay
 
 ## Goal
 
@@ -60,8 +60,9 @@ id kept.
 
 - **Decided at planning (2026-11-25, by the person):** axis and angle in degrees; scale > 0 only, a negative factor
   refused naming mirror. Recommended by me: the pivot defaults to the selection's bounds centre (not the origin).
-- **Open, ask before dispatch:** a morph target's deltas. Recommended: they are kept as they are, as `move` keeps
-  them, and not turned with the vertex. Turning them is the other answer. Do not land either without the answer.
+- **Decided by the person (2026-11-28):** a morph target's deltas are kept as they are by default, as `move` keeps
+  them; an optional parameter, `transform_targets` (boolean, default false, on both tools), turns (rotate) or scales
+  (scale) the moved vertices' deltas with them.
 - **Design-heavy:** the `axis` and `pivot` argument forms are a public API, which T-212 reuses and later tools will
   copy. Write them into `### As built`.
 - Compare in float where the store holds float (B-1). Parse numbers culture-invariant.
