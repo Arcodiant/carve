@@ -93,10 +93,16 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
         string? noGroup = null, onMesh = null;
         var snapshot = store.Edit(tool, name, (model, target) =>
             {
-                var heights = from is MeshReadingGraph g ? OnMesh(g, model, target, ref onMesh) : from!;
+                var selected = FacesOrGroup(target.Mesh, f, groupName, ref noGroup);
+                EditResult By(DisplaceSource heights) => Displacement.Displace(target.Mesh, v, heights, by!.Value, mid, direction, out report, selected, pin);
+                if (from is not MeshReadingGraph g) return By(from!);
+                // Every other check first, on a stand-in field, so a wrong argument is told before the mesh's maps are baked under the lock.
+                var dry = By(Blank(g));
+                if (!dry.Succeeded) return dry;
+                var heights = OnMesh(g, model, target, ref onMesh);
                 // A graph that would not evaluate on this mesh selects nothing, so the edit is refused and onMesh says why.
-                return Displacement.Displace(target.Mesh, onMesh is null ? v : [], heights, by!.Value, mid, direction, out report,
-                    onMesh is null ? FacesOrGroup(target.Mesh, f, groupName, ref noGroup) : null, onMesh is null && pin);
+                return onMesh is null ? By(heights)
+                    : Displacement.Displace(target.Mesh, [], heights, by!.Value, mid, direction, out report);
             },
             out var result, out var problem);
         if (problem is not null) return Failed(tool, [problem]);
@@ -187,22 +193,26 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
     /// </summary>
     private static DisplaceSource OnMesh(MeshReadingGraph graph, Model model, NamedMesh target, ref string? problem)
     {
-        var blank = new FieldSource(new HeightField(1, 1, [0.5f]), graph.Output);
-        // No UVs: the stand-in, so Displacement refuses the mesh in its own words, as for any graph.
-        if (target.Mesh.Uvs is not { IsEmpty: false } uvs || uvs.MappedFaces.Count == 0) return blank;
         try
         {
             var registry = MeshNodes.Register(NodeRegistry.BuiltIn, new MeshBakeSource(model, target.Name));
             var read = TexGraphFile.ReadFile(graph.Path, registry);
             if (read.Graph is not { } loaded) throw new GraphSlotException($"the graph file '{graph.Path}' cannot be read: {read.Error}");
-            return Field(new GraphEvaluator(loaded, registry), loaded.Size, graph.Output);
+            var evaluator = new GraphEvaluator(loaded, registry);
+            // The file was read once already; if it changed since, the output may be gone or no longer grey.
+            if (!evaluator.Has(graph.Output) || evaluator.KindOf(graph.Output) != PortKind.Grey)
+                throw new GraphOutputException($"the graph file '{graph.Path}' changed while displace read it: it has no greyscale output '{graph.Output}' now");
+            return Field(evaluator, loaded.Size, graph.Output);
         }
-        catch (Exception e) when (GraphSlotProblem.IsCause(e))
+        catch (Exception e) when (GraphSlotProblem.IsCause(e) || e is UnauthorizedAccessException)
         {
             problem = GraphSlotProblem.Of("source.graph", e);
-            return blank;
+            return Blank(graph);
         }
     }
+
+    /// <summary>A one-texel stand-in for a graph not yet evaluated on the mesh: what the other checks of an edit run on.</summary>
+    private static FieldSource Blank(MeshReadingGraph graph) => new(new HeightField(1, 1, [0.5f]), graph.Output);
 
     /// <summary><paramref name="output"/> evaluated at <paramref name="size"/> into a height field.</summary>
     private static FieldSource Field(GraphEvaluator evaluator, int size, string output)

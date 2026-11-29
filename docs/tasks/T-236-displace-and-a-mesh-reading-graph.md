@@ -91,7 +91,7 @@ before any vertex moves.
   neighbour. Box UVs pack islands touching, with no room for padding, so a mask's rim corner reads 0.5 rather than 1, and
   a bottom corner of the cube read 1/18 of a top-face mask. Every graph source sampled this way before this change. On
   the flat-tessellated cube, the curvature bake is a line about one texel wide at each hard edge at widths 0.04 and 0.15
-  alike, so worn edges sink unevenly (0.009 to 0.03 m at amount 0.3). The tests assert only what holds despite this.
+  alike, so worn edges sink unevenly (each by more than 0.003 m at amount 0.3, which the scenario holds). The tests assert only what holds despite this.
 - **Not verified:** `displace` with a mesh-reading graph on a part tree's part or a kept level (it binds `target.Name`, a
   model mesh). A mesh-reading graph at a large size: the occlusion bake's time is the slot bake's, and nothing caches it
   for `displace`.

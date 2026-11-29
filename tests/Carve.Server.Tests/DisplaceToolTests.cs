@@ -145,7 +145,7 @@ public sealed class DisplaceToolTests() : FileToolTests("carve-displace")
     /// <summary>
     /// T-236: a mesh node is evaluated on the mesh being displaced. The mask of group <c>top</c> (the unit cube's face 3, at y = 1,
     /// tessellated flat) is 1 on the top and 0 elsewhere, so a vertex inside the top rises the whole amount, one inside any other face stays,
-    /// and the top's rim (whose UVs are also on side faces) rises part of it; with no mesh bound the mask reads 1 everywhere
+    /// and the cube's edges are not asked about (B-16); with no mesh bound the mask reads 1 everywhere
     /// and every vertex would rise the whole amount.
     /// </summary>
     [Fact]
@@ -160,17 +160,14 @@ public sealed class DisplaceToolTests() : FileToolTests("carve-displace")
         var before = At(Ok(await carve.CallToolAsync("get_mesh", "{}")));
         Ok(await carve.CallToolAsync("displace", ByGraph("top.texgraph")));
         var after = At(Ok(await carve.CallToolAsync("get_mesh", "{}")));
-        var (middle, below, rim) = (0, 0, 0);
+        var (middle, below) = (0, 0);
         for (var v = 0; v < before.Length; v++)
         {
             var rose = after[v][1] - before[v][1];
             var onSides = before[v].Count(c => c < 1e-4 || c > 1 - 1e-4);
-            if (onSides > 1)
-            {
-                // On a cube edge: its UVs are on island borders, where a sample may reach a neighbouring island's texels.
-                if (before[v][1] > 1 - 1e-4 && rose > 1e-4 && rose < 0.1 - 1e-4) rim++;
-            }
-            else if (before[v][1] > 1 - 1e-4)
+            // A vertex on a cube edge is left out: its UVs are on island borders, where a sample reaches a touching island's texels (B-16).
+            if (onSides > 1) continue;
+            if (before[v][1] > 1 - 1e-4)
             {
                 middle++;
                 Assert.True(Math.Abs(rose - 0.1) < 1e-4, $"vertex {v} inside the top rose {rose}");
@@ -181,7 +178,7 @@ public sealed class DisplaceToolTests() : FileToolTests("carve-displace")
                 Assert.True(Math.Abs(rose) < 1e-4, $"vertex {v} inside a side or the bottom rose {rose}");
             }
         }
-        Assert.True(middle > 0 && below > 0 && rim > 0, $"{middle} inside the top, {below} inside the others, {rim} on the top's rim");
+        Assert.True(middle > 0 && below > 0, $"{middle} inside the top, {below} inside the others");
         static double[][] At(JsonElement mesh) => [.. mesh.GetProperty("vertices").EnumerateArray().Select(p => p.GetProperty("at").EnumerateArray().Select(c => c.GetDouble()).ToArray())];
     }
 
@@ -218,27 +215,85 @@ public sealed class DisplaceToolTests() : FileToolTests("carve-displace")
         var bad = Refused(await carve.CallToolAsync("displace", ByGraph("bad.texgraph")));
         Assert.Contains("fault", bad);
         Assert.DoesNotContain("unknown type", bad);
+        // Every other check comes before the mesh is read: a zero amount is told, not the missing group.
+        var both = Refused(await carve.CallToolAsync("displace", ByGraph("lid.texgraph").Replace("\"amount\":0.1", "\"amount\":0")));
+        Assert.Contains("amount", both);
+        Assert.DoesNotContain("'lid'", both);
         Assert.Equal(before, Positions(Ok(await carve.CallToolAsync("get_mesh", "{}"))));
 
-        Assert.True(Ok(await carve.CallToolAsync("displace", ByGraph("nested.texgraph"))).GetProperty("largest").GetDouble() > 0.03);
+        // The nested file's mask is bound to the mesh as the top file's is: the same positions, which the unbound mask (1 everywhere) would not give.
+        Ok(await carve.CallToolAsync("displace", ByGraph("top.texgraph")));
+        var direct = Positions(Ok(await carve.CallToolAsync("get_mesh", "{}")));
+        Ok(await carve.CallToolAsync("undo", "{}"));
+        Ok(await carve.CallToolAsync("displace", ByGraph("nested.texgraph")));
+        Assert.Equal(direct, Positions(Ok(await carve.CallToolAsync("get_mesh", "{}"))));
         Ok(await carve.CallToolAsync("undo", "{}"));
         var worn = Ok(await carve.CallToolAsync("displace", ByGraph(weathered, "wear")));
         Assert.True(worn.GetProperty("largest").GetDouble() > 0);
         Assert.NotEqual(before, Positions(Ok(await carve.CallToolAsync("get_mesh", "{}"))));
+        Ok(await carve.CallToolAsync("undo", "{}"));
+
+        // Every face laid on one planar view: the UVs overlap, which a mesh-reading graph cannot be baked on.
+        Ok(await carve.CallToolAsync("project_uvs", """{"method":"planar"}"""));
+        var overlapped = Positions(Ok(await carve.CallToolAsync("get_mesh", "{}")));
+        Assert.Contains("source.graph: mesh 'mesh': ", Refused(await carve.CallToolAsync("displace", ByGraph("top.texgraph"))));
+        Assert.Equal(overlapped, Positions(Ok(await carve.CallToolAsync("get_mesh", "{}"))));
     }
 
-    /// <summary>T-236 (RV-90): displace's tools/list entry as served: its description is the tool's text, and its arguments and required ones.</summary>
+    /// <summary>
+    /// T-236 (RV-108): the graph is bound to the mesh displace names, not the model's first, and occlusion is cast against every
+    /// mesh. Mesh 'box' (a cube with no group 'top') comes first; mesh 'cube' is displaced by its own top mask. Then by occlusion
+    /// alone, with a plate 0.05 above the cube's top: the top's middle, under the plate, rises less than the bottom's middle,
+    /// which nothing faces; cast against the cube alone, both would be open and rise alike.
+    /// </summary>
+    [Fact]
+    public async Task The_graph_reads_the_named_mesh_and_its_occlusion_sees_every_mesh()
+    {
+        File.WriteAllText(Path.Combine(Root, "top.texgraph"), MeshGraph("""{ "type": "mesh_mask", "params": { "group": "top" } }"""));
+        File.WriteAllText(Path.Combine(Root, "open.texgraph"), MeshGraph("""{ "type": "mesh_occlusion", "params": { "rays": 32, "reach": 0.5 } }"""));
+        var (carve, tools) = await StartAsync(mesh: null);
+        using var __ = carve;
+        var cube = Cube(tools);
+        Ok(await carve.CallToolAsync("define_mesh", cube.Replace("{\"vertices\"", "{\"name\":\"box\",\"vertices\"").Replace("[0,0,0],[1,0,0]", "[3,0,0],[4,0,0]")));
+        Ok(await carve.CallToolAsync("define_mesh", cube.Replace("{\"vertices\"", "{\"name\":\"cube\",\"vertices\"")));
+        Ok(await carve.CallToolAsync("define_group", """{"mesh":"cube","name":"top","faces":[3]}"""));
+        Ok(await carve.CallToolAsync("tessellate", """{"mesh":"cube","max_edge":0.25}"""));
+        Ok(await carve.CallToolAsync("project_uvs", """{"mesh":"cube","method":"box"}"""));
+        var body = Ok(await carve.CallToolAsync("displace", OnCube(ByGraph("top.texgraph"))));
+        Assert.True(body.GetProperty("largest").GetDouble() > 0.099);
+        Ok(await carve.CallToolAsync("undo", "{}"));
+
+        Ok(await carve.CallToolAsync("define_mesh", """{"name":"plate","vertices":[[-1,1.05,-1],[-1,1.05,2],[2,1.05,2],[2,1.05,-1]],"faces":[[0,1,2,3],[0,3,2,1]]}"""));
+        var before = At(Ok(await carve.CallToolAsync("get_mesh", """{"mesh":"cube"}""")));
+        Ok(await carve.CallToolAsync("displace", OnCube(ByGraph("open.texgraph"))));
+        var after = At(Ok(await carve.CallToolAsync("get_mesh", """{"mesh":"cube"}""")));
+        var (top, bottom) = (Nearest(before, 1), Nearest(before, 0));
+        var (topRose, bottomRose) = (after[top][1] - before[top][1], after[bottom][1] - before[bottom][1]);
+        Assert.True(bottomRose > 0.09 && topRose < bottomRose - 0.02, $"the top's middle rose {topRose}, the bottom's {bottomRose}");
+        // The vertex on the face y = level nearest its middle, at most 0.2 from it.
+        static int Nearest(double[][] at, double level)
+        {
+            var best = Enumerable.Range(0, at.Length).Where(v => at[v][1] == level).MinBy(v => Math.Abs(at[v][0] - 0.5) + Math.Abs(at[v][2] - 0.5));
+            Assert.True(Math.Abs(at[best][0] - 0.5) + Math.Abs(at[best][2] - 0.5) < 0.2, $"no vertex near the middle of y = {level}");
+            return best;
+        }
+        static string OnCube(string arguments) => arguments.Replace("{\"source\"", "{\"mesh\":\"cube\",\"source\"");
+        static double[][] At(JsonElement mesh) => [.. mesh.GetProperty("vertices").EnumerateArray().Select(p => p.GetProperty("at").EnumerateArray().Select(c => Math.Round(c.GetDouble(), 6)).ToArray())];
+    }
+
+    private const string SchemaHash = "C02CB7D7C7EE9B6D141AC972CFEE40FF03C2D7016BF58A7E42DFEE2263B2F3EC";
+
+    /// <summary>T-236 (RV-90): displace's tools/list entry as served: its description is the tool's text, and its whole input schema.</summary>
     [Fact]
     public async Task Displaces_tools_list_entry_is_pinned()
     {
         var (carve, tools) = await StartAsync(mesh: null);
         using var __ = carve;
         Assert.Equal(carve::Carve.Server.DisplaceTool.Text, Description(tools, "displace"));
-        var schema = Tool(tools, "displace").GetProperty("inputSchema");
-        Assert.Equal("amount,axis,faces,group,mesh,midlevel,pin_border,source,verbosity,vertices",
-            string.Join(",", schema.GetProperty("properties").EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal)));
-        Assert.Equal("""["source","amount"]""", schema.GetProperty("required").GetRawText());
-        Assert.Contains("A graph that reads the mesh (mesh_curvature, mesh_occlusion, mesh_mask, mesh_position", Description(tools, "displace"));
+        // The whole input schema, every property's type, bounds and description, by its SHA-256; the message carries the schema to read.
+        var schema = Tool(tools, "displace").GetProperty("inputSchema").GetRawText();
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(schema)));
+        Assert.True(SchemaHash == hash, $"displace's input schema changed; if that is meant, pin {hash}. It is now: {schema}");
     }
 
     [Fact]

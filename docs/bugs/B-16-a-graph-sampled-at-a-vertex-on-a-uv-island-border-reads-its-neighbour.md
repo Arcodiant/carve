@@ -14,7 +14,7 @@ description: >-
 
 Found by T-236. scenario-cuts' `worn-edges-after` (a unit cube tessellated flat with box UVs, displaced by a
 `mesh_curvature` wear graph at amount -0.3) wears every convex edge, but unevenly: the edges look chipped, a sawtooth
-of 0.003 to 0.03 m. With a `mesh_mask` of the top face, a vertex on the top's rim reads 0.5 instead of 1, and a bottom
+of edge vertices each sunk by more than 0.003 m by different amounts. With a `mesh_mask` of the top face, a vertex on the top's rim reads 0.5 instead of 1, and a bottom
 corner of the cube reads 1/18 of the mask.
 
 ## Cause
