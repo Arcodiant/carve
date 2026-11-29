@@ -139,3 +139,4 @@ empty stderr):
 **Product faults:** none found by round 2. Round 1's `open` warning is B-17.
 
 **README:** no change. The descriptions are served by the tools, and the README does not repeat them.
+- 2026-11-29 (RV-112): the recovery check now needs the refusal to be an error naming `vertices[53]`, and the repair to be a `move` listing 53, a `primitive` or a `define_mesh`; both round folders (`round-1`, `round-2`) still pass all five checks.

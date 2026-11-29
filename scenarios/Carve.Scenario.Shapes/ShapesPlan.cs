@@ -68,7 +68,9 @@ internal static class ShapesPlan
     /// <summary>Render takes -Z as up for a view within 1 degree of vertical, where Y cannot be up.</summary>
     public static Camera CameraOf(Solid solid, Vector3 direction, int size)
     {
-        var up = MathF.Abs(Vector3.Normalize(direction).Y) > MathF.Cos(MathF.PI / 180) ? -Vector3.UnitZ : Vector3.UnitY;
+        var vertical = MathF.Abs(Vector3.Normalize(direction).Y) > MathF.Cos(MathF.PI / 180);
+        // The mirror break turns a vertical view's image half a turn, as it turns the others to the far side (Expected leaves their direction alone).
+        var up = vertical ? (Is("mirror") ? Vector3.UnitZ : -Vector3.UnitZ) : Vector3.UnitY;
         return new Camera(solid.Vertices.Aggregate(Vector3.Min), solid.Vertices.Aggregate(Vector3.Max), direction, size, false, up);
     }
 
@@ -166,6 +168,39 @@ internal static class ShapesPlan
         }
 
         probes.Add(("outside", new Vector3(-0.75f, 0, 0)));
+        return [.. probes];
+    }
+
+    /// <summary>The live face whose normal is nearest +X+Z (the first within 0.001 of the best), so a mirrored or upside-down camera puts it in the wrong place.</summary>
+    public static int SampleFace(Solid solid, Func<int, bool>? among = null)
+    {
+        var want = Vector3.Normalize(new Vector3(1, 0, 1));
+        var live = Enumerable.Range(0, solid.Faces.Length).Where(f => !solid.IsDeleted(f) && (among?.Invoke(f) ?? true)).ToArray();
+        var best = live.Max(f => Vector3.Dot(Vector3.Normalize(solid.Normal(f)), want));
+        return live.First(f => Vector3.Dot(Vector3.Normalize(solid.Normal(f)), want) >= best - 1e-3f);
+    }
+
+    public static (string Name, Vector3 At)[] SampleProbes(Solid solid)
+    {
+        var probes = new List<(string, Vector3)>();
+        for (var f = 0; f < solid.Faces.Length; f++)
+        {
+            if (solid.IsDeleted(f)) continue;
+            var loop = solid.Faces[f].Loop;
+            var centre = Centre(solid, f);
+            probes.Add(($"face {f}", centre));
+            probes.Add(($"face {f}", Vector3.Lerp(solid.Vertices[loop[0]], centre, 0.6f)));
+        }
+
+        var used = solid.Faces.Where(f => f.Loop.Length > 0).SelectMany(f => f.Loop).Distinct().Select(v => solid.Vertices[v]).ToArray();
+        var (lo, hi) = (used.Aggregate(Vector3.Min) - new Vector3(0.1f), used.Aggregate(Vector3.Max) + new Vector3(0.1f));
+        foreach (var x in new[] { lo.X, hi.X })
+        foreach (var y in new[] { lo.Y, hi.Y })
+        foreach (var z in new[] { lo.Z, hi.Z })
+        {
+            probes.Add(("outside", new Vector3(x, y, z)));
+        }
+
         return [.. probes];
     }
 }

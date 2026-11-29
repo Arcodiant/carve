@@ -91,4 +91,24 @@ public class ShapeSamplesTests
         Assert.True(read.Succeeded, string.Join("; ", read.Errors));
         Assert.Equal(text, CarveFile.Write(read.Model!));
     }
+
+    /// <summary>
+    /// The samples' probes worked as ShapesGeometry works the primitives': the barrel's coloured face has a probe the ray test is sure of
+    /// from the front and the three-quarter, where the scenario requires it. From the top and the bottom no coloured face is in sight (the
+    /// perspective camera shows only the cap, which is the same turned half a turn), so those tiles cannot tell a turned camera; this pins that.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 0.3f, 1, true)]
+    [InlineData(1, 0.5f, 1, true)]
+    [InlineData(0, 1, 0, false)]
+    [InlineData(0, -1, 0, false)]
+    public void The_barrels_coloured_face_is_sure_where_the_scenario_needs_it(float x, float y, float z, bool sure)
+    {
+        var barrel = Barrel();
+        var solid = new Carve.Scenario.Cuts.Solid([.. barrel.Vertices], [.. Enumerable.Range(0, barrel.Faces.Count).Select(f => (barrel.Faces[f].Corners.ToArray(), Array.Empty<int[]>()))]);
+        var face = Carve.Scenario.Shapes.ShapesPlan.SampleFace(solid);
+        var camera = Carve.Scenario.Shapes.ShapesPlan.CameraOf(solid, new Vector3(x, y, z), 512);
+        var count = Carve.Scenario.Shapes.ShapesPlan.SampleProbes(solid).Where(p => p.Name == $"face {face}").Count(p => { var (px, py) = camera.Pixel(p.At); return solid.SeenNarrow(camera, 512, px, py) == face; });
+        Assert.Equal(sure, count > 0);
+    }
 }

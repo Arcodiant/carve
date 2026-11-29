@@ -75,4 +75,5 @@ corner, and a half mirrored into a whole, each from more than one side, each pix
 - **Product bug, outside scope, not fixed (for the person to file):** `clear` on an empty model logs a NullReferenceException from `RenderPump.ShowMesh` -> `MeshReport.Create` ("The current mesh could not be put in the scene"); the call itself succeeds. Not an engine need.
 - Stdout of the scenario belongs to MCP: a `Console.WriteLine` fails the run; the filter's counts are on stderr.
 
+- 2026-11-29 (RV-112): the turned wireframe no longer skips the moved vertices' edges, so `rotate`'s changed edges are checked, and `mirror-wireframe` no longer skips the welded ones (`Clear` covers the labels); the fold refusal's text ("is self-intersecting") is required in `TurnStage` and `TurnMirrorGeometry`.
 - 2026-11-29: this task's wireframe line rule (Shed's `Line` per fifth with the axis/45 degree skips) was replaced in `scenario-shapes` by the presence rule `ShapesChecks.Present` (brightest pixel nearer the line colour than Fill) in T-215, by the person's decision; the skips are gone.

@@ -27,8 +27,8 @@ internal static class TurnMirrorChecks
         }
     }
 
-    /// <summary>A wireframe frame: faces in <paramref name="orange"/> are the highlighted fill, the rest <see cref="Fill"/>; the shared line rule on the long facing edges clear of <paramref name="skip"/> vertices.</summary>
-    public static Camera Wireframe(ScenarioFrame frame, Vector3 direction, Solid solid, HashSet<int> orange, HashSet<int> skip, bool labelled, string what)
+    /// <summary>A wireframe frame: faces in <paramref name="orange"/> are the highlighted fill, the rest <see cref="Fill"/>; the shared line rule on the long facing edges (a stretch near a label is left out when <paramref name="labelled"/>).</summary>
+    public static Camera Wireframe(ScenarioFrame frame, Vector3 direction, Solid solid, HashSet<int> orange, bool labelled, string what)
     {
         CaptionHas(frame, Counts(solid));
         CaptionHas(frame, "wireframe");
@@ -44,7 +44,7 @@ internal static class TurnMirrorChecks
         {
             var (a, b) = (solid.Vertices[lo], solid.Vertices[hi]);
             var (pa, pb) = (camera.Project(a), camera.Project(b));
-            if (skip.Contains(lo) || skip.Contains(hi) || Vector2.Distance(pa, pb) < 24)
+            if (Vector2.Distance(pa, pb) < 24)
             {
                 continue;
             }

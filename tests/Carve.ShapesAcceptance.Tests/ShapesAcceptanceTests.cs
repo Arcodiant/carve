@@ -46,12 +46,12 @@ public sealed class ShapesAcceptanceTests
     public void The_symmetric_refusal_is_in_the_log_and_a_symmetric_scale_succeeds_after_the_vertex_is_put_back()
     {
         var calls = Calls().ToList();
-        var refused = calls.FindIndex(c => Edits.Contains(c.Name) && c.Input.TryGetProperty("symmetric", out _) && c.Text.Contains("no mirror partner", StringComparison.Ordinal));
+        var refused = calls.FindIndex(c => Edits.Contains(c.Name) && c.Error && c.Input.TryGetProperty("symmetric", out _) && c.Text.Contains("no mirror partner", StringComparison.Ordinal) && c.Text.Contains("vertices[53]", StringComparison.Ordinal));
         Number("refusal call", refused < 0 ? "none" : $"{refused}: {calls[refused].Name} {calls[refused].Text}");
-        Assert.True(refused >= 0, "no symmetric edit was refused for a vertex with no mirror partner");
-        var repair = calls.FindIndex(refused + 1, c => !c.Error && c.Name is "mcp__carve__move" or "mcp__carve__primitive");
+        Assert.True(refused >= 0, "no symmetric edit was refused as an error naming vertices[53] as having no mirror partner");
+        var repair = calls.FindIndex(refused + 1, c => !c.Error && (c.Name is "mcp__carve__primitive" or "mcp__carve__define_mesh" || (c.Name == "mcp__carve__move" && c.Input.TryGetProperty("vertices", out var v) && v.ValueKind == JsonValueKind.Array && v.EnumerateArray().Any(i => i.ValueKind == JsonValueKind.Number && i.GetInt32() == 53))));
         Number("repair call", repair < 0 ? "none" : $"{repair}: {calls[repair].Name} {calls[repair].Input}");
-        Assert.True(repair >= 0, "no move or primitive succeeded after the refusal");
+        Assert.True(repair >= 0, "no move of vertex 53, primitive or define_mesh succeeded after the refusal");
         var scaled = calls.FindIndex(repair + 1, c => !c.Error && c.Name == "mcp__carve__scale" && c.Input.TryGetProperty("symmetric", out _) && !c.Text.Contains("no mirror partner", StringComparison.Ordinal));
         Number("symmetric scale after", scaled < 0 ? "none" : $"{scaled}: {calls[scaled].Input}");
         Assert.True(scaled >= 0, "no symmetric scale succeeded after the vertex was put back");

@@ -46,7 +46,7 @@ internal sealed class TurnStage : IShapesStage
 
         var wire = await driver.CaptureAsync("turn-rotated-wireframe", new { direction = Arr(WireView), mode = "wireframe", highlight = new { vertices = moved } });
         CaptionHas(wire, "highlight 4 vertices");
-        var camera = Wireframe(wire, WireView, rotated, [], [.. moved], false, "the turned block in the wireframe");
+        var camera = Wireframe(wire, WireView, rotated, [], false, "the turned block in the wireframe");
         if (Stars(wire, camera, rotated, moved, true) == 0)
         {
             Note($"{wire.Name}: no highlighted vertex is in sight");
@@ -72,7 +72,7 @@ internal sealed class TurnStage : IShapesStage
         await ExpectToolErrorAsync(driver, "rotate", new { faces = new[] { arm }, axis = new[] { 0, 0, 0 }, angle = 30 }, "axis");
         await ExpectToolErrorAsync(driver, "scale", new { faces = all, by = new[] { 1, -1, 1 } }, "by[1]", "mirror");
         var end = faces[arm];
-        await ExpectToolErrorAsync(driver, "rotate", new { vertices = new[] { end[2] }, axis = "x", angle = 135, pivot = Arr(solid.Vertices[end[1]]) });
+        await ExpectToolErrorAsync(driver, "rotate", new { vertices = new[] { end[2] }, axis = "x", angle = 135, pivot = Arr(solid.Vertices[end[1]]) }, "is self-intersecting");
         SameList("the mesh after the refusals", solid.Vertices.Select(v => $"{v}"), (await Solid.ReadAsync(driver)).Vertices.Select(v => $"{v}"));
     }
 

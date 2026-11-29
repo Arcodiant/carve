@@ -60,7 +60,9 @@ public class TurnMirrorGeometry
         Assert.False(MeshEdits.Rotate(block, null, null, [arm], Vector3.Zero, 30).Succeeded);
         Assert.False(MeshEdits.Scale(block, null, null, block.LiveFaces.ToArray(), new Vector3(1, -1, 1)).Succeeded);
         var end = block.Faces[arm].Corners.ToArray();
-        Assert.False(MeshEdits.Rotate(block, [end[2]], null, null, Vector3.UnitX, 135, block.Vertices[end[1]]).Succeeded);
+        var fold = MeshEdits.Rotate(block, [end[2]], null, null, Vector3.UnitX, 135, block.Vertices[end[1]]);
+        Assert.False(fold.Succeeded);
+        Assert.Contains("is self-intersecting", string.Join("; ", fold.Errors));
     }
 
     [Fact]

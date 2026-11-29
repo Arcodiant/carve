@@ -64,7 +64,7 @@ internal sealed class SamplesStage : IShapesStage
         var solid = await ReadAsync(driver, WheelAt(), 80);
         var mirrored = Enumerable.Range(0, solid.Faces.Length).Where(f => solid.Faces[f].Loop.Any(v => v >= 48)).ToArray();
         Equal("wheel: mirrored faces", 33, mirrored.Length);
-        var face = ColouredFace(solid);
+        var face = ShapesPlan.SampleFace(solid);
         var coloured = new Dictionary<int, string> { [face] = WheelColour };
         await CallJsonAsync(driver, "set_colour", new { mesh = "Wheel", faces = new[] { face }, colour = WheelColour });
 
@@ -114,7 +114,7 @@ internal sealed class SamplesStage : IShapesStage
         Equal("barrel: check warnings", 0, (await CallJsonAsync(driver, "check", new { mesh = "Barrel" })).GetProperty("warnings").GetArrayLength());
 
         var solid = await ReadAsync(driver, BarrelAt([1, 1.06f, 1.17f, ShapesPlan.Is("asym") ? 1 : 1.06f, 1]), 80);
-        var face = ColouredFace(solid);
+        var face = ShapesPlan.SampleFace(solid);
         var coloured = new Dictionary<int, string> { [face] = BarrelColour };
         await CallJsonAsync(driver, "set_colour", new { mesh = "Barrel", faces = new[] { face }, colour = BarrelColour });
         await BulgeAsync(driver, "barrel-bulge-after", pure, solid, coloured);
@@ -151,39 +151,6 @@ internal sealed class SamplesStage : IShapesStage
         return ShapesPlan.Is("hub") ? new Solid(predicted, [.. product.Faces.Select(f => f.Loop.Any(v => v >= 48) ? (Array.Empty<int>(), Array.Empty<int[]>()) : f)]) : new Solid(predicted, product.Faces);
     }
 
-    /// <summary>The live face whose normal is nearest +X+Z (the first within 0.001 of the best), so a mirrored or upside-down camera puts it in the wrong place.</summary>
-    private static int ColouredFace(Solid solid)
-    {
-        var want = Vector3.Normalize(new Vector3(1, 0, 1));
-        var live = Enumerable.Range(0, solid.Faces.Length).Where(f => !solid.IsDeleted(f)).ToArray();
-        var best = live.Max(f => Vector3.Dot(Vector3.Normalize(solid.Normal(f)), want));
-        return live.First(f => Vector3.Dot(Vector3.Normalize(solid.Normal(f)), want) >= best - 1e-3f);
-    }
-
-    private static (string Name, Vector3 At)[] Probes(Solid solid)
-    {
-        var probes = new List<(string, Vector3)>();
-        for (var f = 0; f < solid.Faces.Length; f++)
-        {
-            if (solid.IsDeleted(f)) continue;
-            var loop = solid.Faces[f].Loop;
-            var centre = ShapesPlan.Centre(solid, f);
-            probes.Add(($"face {f}", centre));
-            probes.Add(($"face {f}", Vector3.Lerp(solid.Vertices[loop[0]], centre, 0.6f)));
-        }
-
-        var used = solid.Faces.Where(f => f.Loop.Length > 0).SelectMany(f => f.Loop).Distinct().Select(v => solid.Vertices[v]).ToArray();
-        var (lo, hi) = (used.Aggregate(Vector3.Min) - new Vector3(0.1f), used.Aggregate(Vector3.Max) + new Vector3(0.1f));
-        foreach (var x in new[] { lo.X, hi.X })
-        foreach (var y in new[] { lo.Y, hi.Y })
-        foreach (var z in new[] { lo.Z, hi.Z })
-        {
-            probes.Add(("outside", new Vector3(x, y, z)));
-        }
-
-        return [.. probes];
-    }
-
     private static Camera CameraOf(Solid solid, Vector3 direction) => ShapesPlan.CameraOf(solid, ShapesPlan.Expected(direction), Size);
 
     private static async Task<(ScenarioFrame, object)> ShadedAsync(ScenarioDriver driver, string name, Vector3 direction, Solid solid, Dictionary<int, string> coloured, bool needsColour)
@@ -192,7 +159,7 @@ internal sealed class SamplesStage : IShapesStage
         var frame = await driver.CaptureAsync(name, args);
         CaptionHas(frame, Total);
         var camera = CameraOf(solid, direction);
-        var probes = Probes(solid);
+        var probes = ShapesPlan.SampleProbes(solid);
         Look(frame, camera, solid, probes, ColourOf(coloured, solid, camera, Shades(frame, camera, solid, probes)), [], name);
         // The coloured face stands at +X+Z: a camera turned to the far side shows none.
         if (Coloured(frame, camera, Size, solid, probes, coloured) == 0 && needsColour)
@@ -212,7 +179,7 @@ internal sealed class SamplesStage : IShapesStage
         var frame = await driver.CaptureAsync(name, new { direction = Arr(direction) });
         CaptionHas(frame, Total);
         var camera = CameraOf(solid, direction);
-        var probes = Probes(solid).Concat(new[] { -1f, 1 }.SelectMany(s => new[] { -0.25f, 0.25f }.Select(y => ($"silhouette x {s * 0.3708f} y {y}", new Vector3(s * 0.3708f, y, 0))))).ToArray();
+        var probes = ShapesPlan.SampleProbes(solid).Concat(new[] { -1f, 1 }.SelectMany(s => new[] { -0.25f, 0.25f }.Select(y => ($"silhouette x {s * 0.3708f} y {y}", new Vector3(s * 0.3708f, y, 0))))).ToArray();
         Look(frame, camera, solid, probes, ColourOf(coloured, solid, camera, Shades(frame, camera, solid, probes)), [], name);
         foreach (var y in new[] { -0.25f, 0.25f })
         {
@@ -229,7 +196,7 @@ internal sealed class SamplesStage : IShapesStage
         CaptionHas(frame, "wireframe");
         var camera = CameraOf(solid, direction);
         var lines = solid.Edges().Select(e => (camera.Project(solid.Vertices[e.Lo]), camera.Project(solid.Vertices[e.Hi]))).ToArray();
-        Look(frame, camera, solid, Probes(solid), _ => Fill, lines, name);
+        Look(frame, camera, solid, ShapesPlan.SampleProbes(solid), _ => Fill, lines, name);
         // The presence rule (ShapesChecks.Present) on every fifth of the facing edges at least 24 px long, orange where highlighted, else Edge.
         var centre = solid.Vertices.Aggregate(Vector3.Zero, (s, v) => s + v) / solid.Vertices.Length;
         var set = highlighted.ToHashSet();
@@ -321,7 +288,7 @@ internal sealed class SamplesStage : IShapesStage
         {
             var camera = CameraOf(solid, ShapesPlan.Sheet[t]);
             var (left, top) = (t % 2 * (Size + Gutter), t / 2 * (Size + Gutter));
-            var probes = Probes(solid);
+            var probes = ShapesPlan.SampleProbes(solid);
             Tile(sheet, camera, Size, solid, probes, coloured, left, top, $"{meshName} sheet tile {t}");
             Coloured(sheet, camera, Size, solid, probes, coloured, left, top);
         }

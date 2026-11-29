@@ -137,7 +137,7 @@ the review.
   - The filter answered in turn with a 5-px axis skip (T-213), a per-fifth px skip, then an 11.8° angle skip (T-215).
     The per-fifth skip removed nearly every stretch, and the angle skip still left a 17.9° stretch at 212.
   - The person then chose a presence rule (2026-11-29): a stretch passes when its brightest pixel is nearer the line
-    colour than Fill. It is now the one line rule in `scenario-shapes` (`ShapesChecks.Present`). It replaces the skips
+    colour than Fill. It is now the one line rule for edges in `scenario-shapes` (`ShapesChecks.Present`); the star arms keep Shed's `Line`, which fails on a hue test (T-215's As built). It replaces the skips
     and checks the box's axis-aligned edges, which the person had first chosen to leave unchecked.
   - Every break still fails, and a new `edge` break is caught by the rule. Settling such a rule at planning, from a
     measured frame, would have saved three agents.

@@ -81,7 +81,7 @@ internal sealed class MirrorStage : IShapesStage
 
         var wire = await driver.CaptureAsync("mirror-wireframe", new { direction = Arr(ShapesPlan.Front), mode = "wireframe", labels = "vertices", highlight = new { faces = plan.NewFaces, vertices = plan.Welded } });
         CaptionHas(wire, $"highlight {plan.NewFaces.Length} faces, {plan.Welded.Length} vertices");
-        var camera = Wireframe(wire, ShapesPlan.Front, whole, [.. plan.NewFaces], [.. plan.Welded], true, "the mirrored shape in the wireframe");
+        var camera = Wireframe(wire, ShapesPlan.Front, whole, [.. plan.NewFaces], true, "the mirrored shape in the wireframe");
         // Each welded vertex in sight is a white dot with its id above and to the right.
         foreach (var v in plan.Welded)
         {
