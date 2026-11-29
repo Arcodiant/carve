@@ -20,7 +20,7 @@ internal sealed class TurnStage : IShapesStage
     private const string Hex = "#50A0C0";
 
     /// <summary>The front turned a little about y so no checked edge of the turned block sits within 5 px of 45 degrees (edge 3-7 did, at the front).</summary>
-    private static readonly Vector3 WireView = new(0.12f, 0.3f, 1);
+    private static readonly Vector3 WireView = new(0.16f, 0.3f, 1);
 
     public async Task RunAsync(ScenarioDriver driver)
     {
