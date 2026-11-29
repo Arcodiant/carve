@@ -233,7 +233,8 @@ internal sealed class SamplesStage : IShapesStage
         // The shared line rule (T-213): stretches of the facing edges that are long enough and not near axis-aligned on the screen, orange where highlighted, else Edge.
         var centre = solid.Vertices.Aggregate(Vector3.Zero, (s, v) => s + v) / solid.Vertices.Length;
         var set = highlighted.ToHashSet();
-        int orange = 0, plain = 0;
+        int orange = 0, plain = 0, skipped = 0, litFifths = 0;
+        var litRings = new HashSet<int>();
         foreach (var (lo, hi) in solid.FacingEdges(camera.Eye - centre))
         {
             var (a, b) = (solid.Vertices[lo], solid.Vertices[hi]);
@@ -244,12 +245,46 @@ internal sealed class SamplesStage : IShapesStage
             }
 
             var lit = set.Contains((lo, hi));
+            var checkedFifths = 0;
             foreach (var (from, to) in new[] { (0.1f, 0.3f), (0.3f, 0.5f), (0.5f, 0.7f), (0.7f, 0.9f) })
             {
-                Line(frame, camera.Project(Vector3.Lerp(a, b, from)), camera.Project(Vector3.Lerp(a, b, to)), lit ? Orange : Edge, $"{(lit ? "highlighted" : "plain")} edge {lo}-{hi}, {from:0.0} to {to:0.0} along it");
+                var (qa, qb) = (camera.Project(Vector3.Lerp(a, b, from)), camera.Project(Vector3.Lerp(a, b, to)));
+                // The same exclusion as the whole edge, on the stretch: under 5 px across on either screen axis keeps one sub-pixel offset (anti-aliasing, as T-213's box edges).
+                if (Math.Abs(qa.X - qb.X) < 5 || Math.Abs(qa.Y - qb.Y) < 5)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                checkedFifths++;
+                Line(frame, qa, qb, lit ? Orange : Edge, $"{(lit ? "highlighted" : "plain")} edge {lo}-{hi}, {from:0.0} to {to:0.0} along it");
+            }
+
+            if (checkedFifths == 0)
+            {
+                Note($"{frame.Name}: edge {lo}-{hi} qualifies whole but no fifth of it was checked");
+            }
+            else if (lit)
+            {
+                litFifths += checkedFifths;
+                litRings.Add(lo / 16);
             }
 
             if (lit) orange++; else plain++;
+        }
+
+        Log.Add($"{name}\tfifths skipped {skipped}\thighlighted fifths checked {litFifths}");
+        if (litFifths == 0)
+        {
+            Note($"{frame.Name}: no highlighted stretch was checked");
+        }
+
+        if (name == "barrel-wireframe")
+        {
+            foreach (var ring in new[] { 1, 3 }.Where(r => !litRings.Contains(r)))
+            {
+                Note($"{frame.Name}: no checked orange stretch on ring {ring}");
+            }
         }
 
         if (orange < 4 || plain < 4)
