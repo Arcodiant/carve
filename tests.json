@@ -151,6 +151,7 @@
         },
         "tests/Carve.Server.Tests/Fixtures/*.png",
         "samples/gatehouse.*",
+        "samples/stairs.carvescript",
         "README.md",
         "tests/Carve.Core.Tests/TestMeshes.cs",
         "tests/Carve.Core.Tests/RoverSpec.cs",

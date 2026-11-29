@@ -5,7 +5,7 @@ namespace Carve.Scenario.Replay;
 
 /// <summary>
 /// Stage 4, a run is all or nothing: an error at line N leaves model, undo and journal as they were and names N; a good run is one
-/// undo step; run_script, save and render inside a script are refused, naming their line.
+/// undo step, journalled as the one run_script call; undo, save and render inside a script are refused, naming their line.
 /// </summary>
 internal sealed class AtomicStage : IReplayStage
 {
@@ -39,7 +39,7 @@ internal sealed class AtomicStage : IReplayStage
         // A good run is one undo step.
         await File.WriteAllTextAsync(P("good"), "move(mesh: \"cube\", faces: [1], by: [0, 0.1, 0])\nextrude(mesh: \"cube\", faces: [2], distance: 0.1)\n");
         await Ok(d, "run_script", new { path = P("good") });
-        Equal("a good run adds its statements", "clear define_mesh move move extrude", string.Join(" ", Tools(await Script(d, P("atomic-3")))));
+        Equal("a good run adds its one run_script call", "clear define_mesh move run_script", string.Join(" ", Tools(await Script(d, P("atomic-3")))));
         if (Same(file, await Save(d, System.IO.Path.Combine(work, "atomic-4.carve")))) Note("a good run changed nothing");
         await Ok(d, "undo", new { });
         Equal("one undo takes the whole run back", model, await Ok(d, "get_mesh", new { mesh = "cube" }));
@@ -48,7 +48,7 @@ internal sealed class AtomicStage : IReplayStage
         // What a script may not hold, each by its line; the model unchanged.
         var cases = new (string Statement, string Tool)[]
         {
-            ("run_script(path: \"good.carvescript\")", "run_script"),
+            ("undo()", "undo"),
             ("save(path: \"x.carve\")", "save"),
             ("render(view: \"front\")", "render"),
         };

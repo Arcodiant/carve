@@ -17,13 +17,13 @@ internal sealed class EveryToolStage : IReplayStage
         "define_mesh", "primitive", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "subdivide", "tessellate",
         "displace", "unwrap", "project_uvs", "set_uvs", "set_colour", "define_material", "set_material", "set_shading", "mark_edges",
         "define_group", "define_part", "keep_level", "define_skeleton", "set_weights", "weigh", "define_clip", "delete_clip",
-        "define_target", "delete_target", "open", "clear",
+        "define_target", "delete_target", "open", "clear", "run_script",
     ];
 
-    /// <summary>The tools that change nothing in the model, or that a script refuses (undo, run_script), so are no statement.</summary>
+    /// <summary>The tools that change nothing in the model, or that a script refuses (undo), so are no statement.</summary>
     public static readonly string[] NotModelChanging =
     [
-        "undo", "run_script", "save", "save_script", "export", "bake", "check", "select", "render", "render_glb", "help",
+        "undo", "save", "save_script", "export", "bake", "check", "select", "render", "render_glb", "help",
         "get_mesh", "get_parts", "get_skeleton", "get_weights", "get_clips",
     ];
 
@@ -116,6 +116,12 @@ internal sealed class EveryToolStage : IReplayStage
         // The part tree: an instance of the cube, and every part's geometry kept as level 0.
         await Ok(d, "define_part", new { part = "cube_twin", instance_of = "cube", translation = new[] { 0, 0, 3 }, moves = true });
         await Ok(d, "keep_level", new { level = 0 });
+
+        // A nested run (T-246): a script that runs another from a subfolder of its own, with params; journalled as one run_script.
+        var nest = Dir(d, "inputs/nest/inner");
+        File.WriteAllText(Path.Combine(nest, "inner.carvescript"), "# Groups one face of the plate.\nparam face = 0\ndefine_group(name: \"nested\", mesh: \"plate\", faces: [face])\n");
+        File.WriteAllText(Path.Combine(inputs, "nest", "outer.carvescript"), "param face = 0\nrun_script(path: \"inner/inner.carvescript\", params: {\"face\": face})\n");
+        await Ok(d, "run_script", new { path = Path.Combine(inputs, "nest", "outer.carvescript"), @params = new { face = 2 } });
 
         // Save A and look at the model from the front, then export, clear and replay.
         var a = FileA = await Save(d, Path.Combine(work, "a.carve"));

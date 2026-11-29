@@ -48,6 +48,7 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
         + "It changes nothing in the model and is not itself written. "
         + "File arguments (open's path, define_target's file, define_material's textures and graphs, displace's graph) are written as the path from the script's folder to the file, with / separators; a file with no such path (another drive) refuses the whole save, naming the call, its place in the list and the argument, and writes nothing. "
         + "Ids are literal, as the calls gave them: an earlier edit that changes the topology shifts the ids a later statement names. undo takes its call out of the list; clear and a whole-model open start the list again, so a script after one starts with it, and a fresh session's script starts with no clear(). "
+        + "A run_script call is one statement, run_script(path: ..., params: {...}), its path from the script's folder; if that script has changed or gone since the run, the result warns, naming it, since a replay will not match until it is put back. "
         + "An empty list writes an empty file and the result says so. Returns the path, the number of statements and of lines ({\"ok\":true} at silent). "
         + "Worked example, on define_mesh's unit cube, then extrude of face 1, then this call, which writes:\n"
         + WorkedFile
