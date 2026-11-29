@@ -239,6 +239,18 @@ Each of these edits the mesh in place and appends new ids at the end; each examp
 
 A window through a wall is `knife` on the front and the back, `delete` of both pieces, then `bridge` of the two loops. `samples/gatehouse.carve` is a wall built by cuts alone: a cornice, a gable, a door and a see-through window.
 
+`samples/wheel.carve` and `samples/barrel-turned.carve` are built from a cylinder by these edits alone (scenario-shapes runs the calls and holds the files equal by content to them). The wheel, a 16-sided rim of radius 0.35, 0.12 wide along x with a hub boss, is seven calls on an empty model:
+
+1. `primitive` `{"kind":"cylinder","name":"Wheel","radius":0.35,"height":0.06,"segments":16}`: 32 vertices, 18 faces.
+2. `rotate` `{"mesh":"Wheel","faces":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17],"axis":"z","angle":90,"pivot":[0,0,0]}`: the axis is now x.
+3. `move` `{"mesh":"Wheel","vertices":[0,1,...,31],"by":[0.03,0,0]}` (every id from 0 to 31 written out): the half spans x 0 to 0.06.
+4. `delete` `{"mesh":"Wheel","faces":[17]}`: the cap at x = 0 goes, 32 vertices, 17 faces.
+5. `extrude` `{"mesh":"Wheel","faces":[16],"distance":0.04,"inset":0.22}`: the hub boss, 48 vertices, 33 faces.
+6. `mirror` `{"mesh":"Wheel","axis":"x"}`: the other half, the 16 vertices on the plane welded, 80 vertices, 66 faces, closed.
+7. `unwrap` `{"mesh":"Wheel"}`; `check` then has no warnings.
+
+The barrel is a `primitive` cylinder (radius 0.36, height 1, 16 segments, `rings` 4: 80 vertices, 66 faces), `scale` of ring 2's vertices 32 to 47 by `[1.17,1,1.17]`, `scale` of ring 1's vertices 16 to 31 by `[1.06,1,1.06]` with `"symmetric":"y"` so ring 3 follows, then `unwrap`.
+
 ## Several meshes, colours and smooth surfaces
 
 A model holds named meshes. `define_mesh` with a `name` adds a mesh, or replaces the one of that name. Once there is more than one, the other tools take `mesh` to say which to work on, and `render` draws them all together. `define_mesh`'s own description builds a crate and a lid this way.

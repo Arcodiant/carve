@@ -120,6 +120,35 @@ internal static class ShapesChecks
         }
     }
 
+    /// <summary>
+    /// The wireframe line rule of every shape stage (the person's decision, 2026-11-29): a stretch of an edge is drawn when the brightest
+    /// pixel touching it is nearer <paramref name="colour"/> than <see cref="Fill"/> is, so past the midpoint between the two; no tuned number.
+    /// </summary>
+    public static void Present(ScenarioFrame frame, Vector2 from, Vector2 to, Rgb colour, string what)
+    {
+        var best = (Sum: -1, X: 0, Y: 0, P: default((byte R, byte G, byte B, byte A)));
+        for (var step = 0; step <= 16; step++)
+        {
+            var at = Vector2.Lerp(from, to, step / 16f);
+            var (x, y) = ((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y));
+            for (var dy = -1; dy <= 1; dy++)
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                var p = frame.Pixel(x + dx, y + dy);
+                if (p.R + p.G + p.B > best.Sum)
+                {
+                    best = (p.R + p.G + p.B, x + dx, y + dy, p);
+                }
+            }
+        }
+
+        static double Gap(Rgb a, (byte R, byte G, byte B, byte A) b) => Math.Pow(a.R - b.R, 2) + Math.Pow(a.G - b.G, 2) + Math.Pow(a.B - b.B, 2);
+        if (Gap(colour, best.P) >= Gap(Fill, best.P))
+        {
+            Note($"{frame.Name}: {what}, {from} to {to}: the brightest pixel {best.P} at ({best.X}, {best.Y}) is nearer Fill {Fill} than {colour}");
+        }
+    }
+
     public static void CaptionHas(ScenarioFrame frame, string part)
     {
         if (frame.Caption?.Contains(part) != true)

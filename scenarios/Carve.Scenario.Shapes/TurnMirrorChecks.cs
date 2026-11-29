@@ -44,7 +44,7 @@ internal static class TurnMirrorChecks
         {
             var (a, b) = (solid.Vertices[lo], solid.Vertices[hi]);
             var (pa, pb) = (camera.Project(a), camera.Project(b));
-            if (skip.Contains(lo) || skip.Contains(hi) || Vector2.Distance(pa, pb) < 24 || Math.Abs(pa.X - pb.X) < 5 || Math.Abs(pa.Y - pb.Y) < 5)
+            if (skip.Contains(lo) || skip.Contains(hi) || Vector2.Distance(pa, pb) < 24)
             {
                 continue;
             }
@@ -57,7 +57,7 @@ internal static class TurnMirrorChecks
                     continue;
                 }
 
-                Line(frame, start, end, Edge, $"edge {lo}-{hi}, {from:0.0} to {to:0.0} along it");
+                Present(frame, start, end, Edge, $"edge {lo}-{hi}, {from:0.0} to {to:0.0} along it");
             }
         }
 

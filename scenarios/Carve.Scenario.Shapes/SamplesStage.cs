@@ -222,13 +222,6 @@ internal sealed class SamplesStage : IShapesStage
         }
     }
 
-    private static bool NearAxis(Vector2 a, Vector2 b)
-    {
-        var angle = MathF.Atan2(Math.Abs(b.Y - a.Y), Math.Abs(b.X - a.X));
-        var limit = MathF.Atan(5f / 24);
-        return angle < limit || angle > MathF.PI / 2 - limit;
-    }
-
     private static async Task WireframeAsync(ScenarioDriver driver, string name, Vector3 direction, string meshName, Solid solid, (int Lo, int Hi)[] highlighted)
     {
         var frame = await driver.CaptureAsync(name, new { direction = Arr(direction), mode = "wireframe", mesh = meshName, highlight = new { edges = highlighted.Select(e => new[] { e.Lo, e.Hi }).ToArray() } });
@@ -237,16 +230,18 @@ internal sealed class SamplesStage : IShapesStage
         var camera = CameraOf(solid, direction);
         var lines = solid.Edges().Select(e => (camera.Project(solid.Vertices[e.Lo]), camera.Project(solid.Vertices[e.Hi]))).ToArray();
         Look(frame, camera, solid, Probes(solid), _ => Fill, lines, name);
-        // The shared line rule (T-213): stretches of the facing edges that are long enough and not near axis-aligned on the screen, orange where highlighted, else Edge.
+        // The presence rule (ShapesChecks.Present) on every fifth of the facing edges at least 24 px long, orange where highlighted, else Edge.
         var centre = solid.Vertices.Aggregate(Vector3.Zero, (s, v) => s + v) / solid.Vertices.Length;
         var set = highlighted.ToHashSet();
-        int orange = 0, plain = 0, skipped = 0, litFifths = 0, edgesSkipped = 0;
+        int orange = 0, plain = 0, litFifths = 0;
         var litRings = new HashSet<int>();
         foreach (var (lo, hi) in solid.FacingEdges(camera.Eye - centre))
         {
             var (a, b) = (solid.Vertices[lo], solid.Vertices[hi]);
+            // CARVE_SHAPES_BREAK=edge predicts every edge with an even low end 0.1 m too high at its far end, so each is misplaced.
+            if (ShapesPlan.Is("edge") && lo % 2 == 0) b += new Vector3(0, 0.1f, 0);
             var (pa, pb) = (camera.Project(a), camera.Project(b));
-            if (Vector2.Distance(pa, pb) < 24 || Math.Abs(pa.X - pb.X) < 5 || Math.Abs(pa.Y - pb.Y) < 5)
+            if (Vector2.Distance(pa, pb) < 24)
             {
                 continue;
             }
@@ -256,23 +251,11 @@ internal sealed class SamplesStage : IShapesStage
             foreach (var (from, to) in new[] { (0.1f, 0.3f), (0.3f, 0.5f), (0.5f, 0.7f), (0.7f, 0.9f) })
             {
                 var (qa, qb) = (camera.Project(Vector3.Lerp(a, b, from)), camera.Project(Vector3.Lerp(a, b, to)));
-                // Within atan(5/24) (T-213's own 5 px over 24 px) of a screen axis: anti-aliasing keeps one sub-pixel offset, as on T-213's box edges.
-                if (NearAxis(qa, qb))
-                {
-                    skipped++;
-                    continue;
-                }
-
                 checkedFifths++;
-                Line(frame, qa, qb, lit ? Orange : Edge, $"{(lit ? "highlighted" : "plain")} edge {lo}-{hi}, {from:0.0} to {to:0.0} along it");
+                Present(frame, qa, qb, lit ? Orange : Edge, $"{(lit ? "highlighted" : "plain")} edge {lo}-{hi}, {from:0.0} to {to:0.0} along it");
             }
 
-            if (checkedFifths == 0)
-            {
-                edgesSkipped++;
-                if (!NearAxis(pa, pb)) Note($"{frame.Name}: edge {lo}-{hi} qualifies whole but no fifth of it was checked");
-            }
-            else if (lit)
+            if (lit)
             {
                 litFifths += checkedFifths;
                 litRings.Add(lo / 16);
@@ -281,7 +264,7 @@ internal sealed class SamplesStage : IShapesStage
             if (lit) orange++; else plain++;
         }
 
-        Log.Add($"{name}\tedges skipped {edgesSkipped}\tfifths skipped {skipped}\thighlighted fifths checked {litFifths}");
+        Log.Add($"{name}\thighlighted fifths checked {litFifths}");
         if (litFifths == 0)
         {
             Note($"{frame.Name}: no highlighted stretch was checked");

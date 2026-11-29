@@ -123,21 +123,19 @@ internal sealed class PrimitivesStage : IShapesStage
         var probes = ShapesPlan.Probes(solid).Where(p => labels.All(l => Vector2.Distance(l, (Vector2)camera.Project(p.At)) > 24)).ToArray();
         var lines = solid.Edges().Select(e => (camera.Project(solid.Vertices[e.Lo]), camera.Project(solid.Vertices[e.Hi]))).ToArray();
         Look(frame, camera, solid, probes, _ => Fill, lines, "the four shapes in the wireframe");
-        // The shared line rule (Shed's Line: the closest pixel of the stretch within 10/255 of Edge), on stretches of the
-        // facing edges that are long enough, clear of the cylinder's labels and not near axis-aligned on the screen (a stretch is a fifth of the edge, so under 5 px across leaves under 1 px of shift): a line is about
-        // two pixels wide, so one that keeps one sub-pixel offset along its length peaks at 182 to 237 and never meets Edge.
+        // The presence rule (ShapesChecks.Present) on a fifth of each facing edge at least 24 px long and clear of the cylinder's labels.
         foreach (var (lo, hi) in solid.FacingEdges(camera.Eye - (solid.Vertices.Aggregate(Vector3.Zero, (s, v) => s + v) / solid.Vertices.Length)))
         {
             var (a, b) = (solid.Vertices[lo], solid.Vertices[hi]);
             var (pa, pb) = (camera.Project(a), camera.Project(b));
-            if (Vector2.Distance(pa, pb) < 24 || Math.Abs(pa.X - pb.X) < 5 || Math.Abs(pa.Y - pb.Y) < 5 || labels.Any(l => Vector2.Distance(l, (pa + pb) / 2) < 24))
+            if (Vector2.Distance(pa, pb) < 24 || labels.Any(l => Vector2.Distance(l, (pa + pb) / 2) < 24))
             {
                 continue;
             }
 
             foreach (var (from, to) in new[] { (0.1f, 0.3f), (0.3f, 0.5f), (0.5f, 0.7f), (0.7f, 0.9f) })
             {
-                Line(frame, camera.Project(Vector3.Lerp(a, b, from)), camera.Project(Vector3.Lerp(a, b, to)), Edge, $"edge {lo}-{hi}, {from:0.0} to {to:0.0} along it");
+                Present(frame, camera.Project(Vector3.Lerp(a, b, from)), camera.Project(Vector3.Lerp(a, b, to)), Edge, $"edge {lo}-{hi}, {from:0.0} to {to:0.0} along it");
             }
         }
         foreach (var f in cylinder)
