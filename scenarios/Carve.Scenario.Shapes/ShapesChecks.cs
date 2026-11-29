@@ -41,8 +41,9 @@ internal static class ShapesChecks
     /// Each coloured face turned to the eye (cosine over 0.5) and not behind another face (the ray to its centre meets it first) must have a probe the ray test surely shows it at (the nine pixels
     /// round it agree), and that pixel is its colour from <see cref="ColourRule.Lit"/>.
     /// </summary>
-    public static void Coloured(ScenarioFrame frame, Camera camera, int size, Solid solid, (string Name, Vector3 At)[] probes, Dictionary<int, string> coloured, int left = 0, int top = 0)
+    public static int Coloured(ScenarioFrame frame, Camera camera, int size, Solid solid, (string Name, Vector3 At)[] probes, Dictionary<int, string> coloured, int left = 0, int top = 0)
     {
+        var checkedFaces = 0;
         foreach (var (face, hex) in coloured)
         {
             var loop = solid.Faces[face].Loop;
@@ -52,6 +53,7 @@ internal static class ShapesChecks
                 continue;
             }
 
+            checkedFaces++;
             var sure = 0;
             foreach (var (_, at) in probes.Where(p => p.Name == $"face {face}"))
             {
@@ -70,6 +72,8 @@ internal static class ShapesChecks
                 Note($"{frame.Name}: coloured face {face} faces the eye but no probe on it is surely seen");
             }
         }
+
+        return checkedFaces;
     }
 
     /// <summary>One tile of a sheet, as <see cref="CutsChecks.Look"/> checks a whole frame, at <paramref name="left"/> and <paramref name="top"/> in the sheet; the tile's caption rows are left out.</summary>

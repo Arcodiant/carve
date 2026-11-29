@@ -64,7 +64,11 @@ internal sealed class PrimitivesStage : IShapesStage
             var camera = ShapesPlan.CameraOf(solid, ShapesPlan.Expected(direction), Size);
             var probes = ShapesPlan.Probes(solid);
             Look(frame, camera, solid, probes, ColourOf(coloured, solid, camera, Shades(frame, camera, solid, probes)), [], $"the four shapes from the {name}");
-            Coloured(frame, camera, Size, solid, probes, coloured);
+            // The coloured faces stand at +X+Z, so the front frame shows some; a camera turned to the far side shows none.
+            if (Coloured(frame, camera, Size, solid, probes, coloured) == 0 && name == "front")
+            {
+                Note($"{frame.Name}: no coloured face faces the eye");
+            }
         }
 
         // 3. The six-view sheet: tiles of 512 in two columns, each tile its own camera.
