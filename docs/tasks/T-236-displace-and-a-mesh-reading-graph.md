@@ -82,7 +82,12 @@ before any vertex moves.
 - **Content.** `WornEdgesStage` in scenario-cuts (`worn-edges-before`, `worn-edges-after`).
 - **README:** the `displace` paragraph names mesh-reading graphs and the help entry. The help list names `unwrap` and
   `displace`, and its count is corrected to eleven; it had said nine since `unwrap`'s entry was added.
-- **Found, not fixed (bake and sampling, not displace):** a vertex on a UV island's border samples half a texel into its
+- **The frames:** a subagent reviewed `worn-edges-before` and `worn-edges-after`. Wear shows only along the convex
+  edges, the face middles are pixel-identical, and the silhouette is still a cube; the edges look chipped. That look went
+  to the person as a review on 2026-11-28 (round 1, `G:\My Drivertifacts\carve\off-milestone\T-236ound-1`) with
+  options A (accept it, file the cause), B (nudge the sampling in this task) and C (a mask emboss instead). The review
+  came back commented, with no choice and no note, so A, the recommendation, was taken by default. The cause is B-16.
+- **Found, not fixed (bake and sampling, not displace; B-16):** a vertex on a UV island's border samples half a texel into its
   neighbour. Box UVs pack islands touching, with no room for padding, so a mask's rim corner reads 0.5 rather than 1, and
   a bottom corner of the cube read 1/18 of a top-face mask. Every graph source sampled this way before this change. On
   the flat-tessellated cube, the curvature bake is a line about one texel wide at each hard edge at widths 0.04 and 0.15
