@@ -4,7 +4,7 @@ description: >-
 ---
 # T-214 — Rotate, scale and mirror stages
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
