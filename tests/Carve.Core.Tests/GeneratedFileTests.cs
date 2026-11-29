@@ -183,7 +183,7 @@ public class GeneratedFileTests : IDisposable
     // ---- Older files and every model without a record, as before -----------------------------------------------------
 
     public static TheoryData<string> Samples() =>
-        [.. Directory.GetFiles(Path.Combine(RepoRoot(), "samples"), "*.carve").Select(f => Path.GetFileName(f)!).Order(StringComparer.Ordinal)];
+        [.. Directory.GetFiles(Path.Combine(RepoRoot(), "samples"), "*.carve").Select(f => Path.GetFileName(f)!).Where(n => n != "stairs.carve").Order(StringComparer.Ordinal)];
 
     [Theory]
     [MemberData(nameof(Samples))]
@@ -201,6 +201,21 @@ public class GeneratedFileTests : IDisposable
         if (HandWritten.Contains(sample)) Assert.Equal(written, CarveFile.Write(CarveFile.Read(written, folder).Model!, folder));
         else Assert.Equal(text, written);
         Assert.Equal(written, CarveFile.Write(read.Model.WithGenerated([]), folder));
+    }
+
+    /// <summary>T-248: stairs.carve is a version 11 file that holds its script's record, so it is the one sample read with a record and written back as it is.</summary>
+    [Fact]
+    public void The_stairs_sample_reads_with_its_record_and_writes_back_byte_for_byte()
+    {
+        var folder = Path.Combine(RepoRoot(), "samples");
+        var text = File.ReadAllText(Path.Combine(folder, "stairs.carve")).ReplaceLineEndings("
+");
+        var read = CarveFile.Read(text, folder);
+        Assert.True(read.Succeeded, string.Join("
+", read.Errors));
+        Assert.Equal(11, read.Version);
+        Assert.NotEmpty(read.Model!.Generated);
+        Assert.Equal(text, CarveFile.Write(read.Model, folder));
     }
 
     private static readonly HashSet<string> HandWritten = ["arms-cage.carve", "cutter-src.carve", "scanner-src.carve", "toolkit-src.carve"];
