@@ -4,7 +4,7 @@ description: >-
 ---
 # T-246 — run_script takes parameters and runs the language
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 

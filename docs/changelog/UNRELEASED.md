@@ -3,3 +3,4 @@
 - T-244: The Carve file records which meshes a script made, with the script's path, hash and parameters, as version 11, written only when there is such a mesh
 - T-243: Carve.Core.Scripts reads M-35's language, a superset of M-34's statement format, into a tree, with line- and column-accurate errors
 - T-245: Scripts run with variables, loops, functions, named results and parameters under a fixed step budget, deterministically, in Carve.Core
+- T-246: run_script runs M-35's language with params given in the call, a face budget, named results and nested run_script statements, and the staircase sample
