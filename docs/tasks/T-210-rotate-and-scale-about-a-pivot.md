@@ -4,7 +4,7 @@ description: >-
 ---
 # T-210 — Rotate and scale about a pivot
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
