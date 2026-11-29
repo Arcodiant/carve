@@ -222,6 +222,13 @@ internal sealed class SamplesStage : IShapesStage
         }
     }
 
+    private static bool NearAxis(Vector2 a, Vector2 b)
+    {
+        var angle = MathF.Atan2(Math.Abs(b.Y - a.Y), Math.Abs(b.X - a.X));
+        var limit = MathF.Atan(5f / 24);
+        return angle < limit || angle > MathF.PI / 2 - limit;
+    }
+
     private static async Task WireframeAsync(ScenarioDriver driver, string name, Vector3 direction, string meshName, Solid solid, (int Lo, int Hi)[] highlighted)
     {
         var frame = await driver.CaptureAsync(name, new { direction = Arr(direction), mode = "wireframe", mesh = meshName, highlight = new { edges = highlighted.Select(e => new[] { e.Lo, e.Hi }).ToArray() } });
@@ -233,7 +240,7 @@ internal sealed class SamplesStage : IShapesStage
         // The shared line rule (T-213): stretches of the facing edges that are long enough and not near axis-aligned on the screen, orange where highlighted, else Edge.
         var centre = solid.Vertices.Aggregate(Vector3.Zero, (s, v) => s + v) / solid.Vertices.Length;
         var set = highlighted.ToHashSet();
-        int orange = 0, plain = 0, skipped = 0, litFifths = 0;
+        int orange = 0, plain = 0, skipped = 0, litFifths = 0, edgesSkipped = 0;
         var litRings = new HashSet<int>();
         foreach (var (lo, hi) in solid.FacingEdges(camera.Eye - centre))
         {
@@ -249,8 +256,8 @@ internal sealed class SamplesStage : IShapesStage
             foreach (var (from, to) in new[] { (0.1f, 0.3f), (0.3f, 0.5f), (0.5f, 0.7f), (0.7f, 0.9f) })
             {
                 var (qa, qb) = (camera.Project(Vector3.Lerp(a, b, from)), camera.Project(Vector3.Lerp(a, b, to)));
-                // The same exclusion as the whole edge, on the stretch: under 5 px across on either screen axis keeps one sub-pixel offset (anti-aliasing, as T-213's box edges).
-                if (Math.Abs(qa.X - qb.X) < 5 || Math.Abs(qa.Y - qb.Y) < 5)
+                // Within atan(5/24) (T-213's own 5 px over 24 px) of a screen axis: anti-aliasing keeps one sub-pixel offset, as on T-213's box edges.
+                if (NearAxis(qa, qb))
                 {
                     skipped++;
                     continue;
@@ -262,7 +269,8 @@ internal sealed class SamplesStage : IShapesStage
 
             if (checkedFifths == 0)
             {
-                Note($"{frame.Name}: edge {lo}-{hi} qualifies whole but no fifth of it was checked");
+                edgesSkipped++;
+                if (!NearAxis(pa, pb)) Note($"{frame.Name}: edge {lo}-{hi} qualifies whole but no fifth of it was checked");
             }
             else if (lit)
             {
@@ -273,7 +281,7 @@ internal sealed class SamplesStage : IShapesStage
             if (lit) orange++; else plain++;
         }
 
-        Log.Add($"{name}\tfifths skipped {skipped}\thighlighted fifths checked {litFifths}");
+        Log.Add($"{name}\tedges skipped {edgesSkipped}\tfifths skipped {skipped}\thighlighted fifths checked {litFifths}");
         if (litFifths == 0)
         {
             Note($"{frame.Name}: no highlighted stretch was checked");
