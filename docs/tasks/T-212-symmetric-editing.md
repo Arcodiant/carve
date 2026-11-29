@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-210, T-211
 
-**Verify:** core-unit, server-unit
+**Verify:** core-unit, server-unit, scenario-replay
 
 ## Goal
 
@@ -66,4 +66,5 @@ Model: Sonnet (claude-sonnet-5-5).
 - **Server.** `symmetric: "x"|"y"|"z"` on `move`, `rotate`, `scale` (`MeshToolSupport.Symmetric`, `SymmetricSchema`, `SymmetricText`, the rule in two sentences plus the extrude note); plane at 0. Each description gains one second worked example (a centred `primitive` box, face 5 = +x, face 3 = +y), run by `SymmetricEditTests`; all three stay at or under 3,686 (asserted). Because each of the three now lists two `Example:` entries, the three existing tests that took `Examples(...).Single()` for `move` and `rotate`/`scale` take `[0]`.
 - **Tests.** `SymmetryTests` (Core: barrel ring 1 scaled in x and z about y, on-plane axis kept, tilted L pair, one side vs both, unpaired and ambiguous by id, no `symmetric` unchanged, ids and layers kept, deltas not tested), `SymmetricEditTests` (Server: the three examples, refusal by id, bad axis).
 - **README.** A bullet after `scale` describing `symmetric` with a worked call.
+- `scenario-replay` added to `Verify` (move, rotate and scale are in its tool stage).
 - No tools/list digests exist any more (T-197), so none re-taken. No frames. Not tested: morph-target deltas under symmetry; the 1e-5 m boundary of the ambiguity test beyond coincident vertices.
