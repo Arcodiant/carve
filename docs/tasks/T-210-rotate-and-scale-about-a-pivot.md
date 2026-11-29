@@ -97,17 +97,14 @@ Built on Opus 5.5.
   under 3,686 (no help entry needed); each worked example (top face 45° about y; cube by `[2,1,1]` about the origin) is
   run by `RotateScaleToolTests`. Journalled through `MeshToolSupport.Create<T>` as every mesh tool is.
 - **Tests:** `tests/Carve.Core.Tests/RotateScaleTests.cs`, `tests/Carve.Server.Tests/RotateScaleToolTests.cs`; rows added
-  to `VerbosityToolTests.Tools`, `PartToolsListTests` part-space list, `ToolHarnessTests` count 48 → 50 (the siblings
-  will bump it again: on a rebase, the count is the sum). Replay: `rotate` and `scale` in `EveryToolStage.ModelChanging`,
+  to `VerbosityToolTests.Tools`, `PartToolsListTests` part-space list, `ToolHarnessTests` count 50 → 52 after the rebase
+  onto T-209's `primitive` and T-211's `mirror`. Replay: `rotate` and `scale` in `EveryToolStage.ModelChanging`,
   one call each on the cube after its move; `scenario-replay` added to `Verify`.
 - **README:** `rotate` and `scale` bullets with a worked call each beside `delete`, and both added to the `verbosity`
   and `moved` lists.
 - The tools/list digests were retired (PartToolsListTests' note, T-197), so none was re-taken.
-
-### Hand-off
-
-Handed off at the ~60-call checkpoint (Opus 5.5). Done: code, tests, README, Notes decision, `verify` PASS at the
-commit before this one (core-unit, server-unit, scenario-replay and the rest). Left: `git rebase origin/milestone/M-10`
-to pick up T-209/T-211 (expect clashes in `CarveServer.AddTools`, `ToolHarnessTests` count, README, `EveryToolStage`,
-`PartToolsListTests`; keep both sides), re-run `verify`, `cairn lint`, `cairn task T-210 finish`. Not checked: no frames
-(none expected); `cairn lint` not yet run.
+- **Reading taken on `scale`'s single number:** `by: 0` (or any single number ≤ 0) is read as three equal factors and
+  refused once per axis, naming `by[0]`, `by[1]` and `by[2]`, each with the `mirror` pointer. Kept as built.
+- Rebased onto `origin/milestone/M-10` (T-209, T-211): the clashes in `CarveServer.AddTools`, README, `EveryToolStage`,
+  `PartToolsListTests` and the `ToolHarnessTests` count were unions of both lists; `rotate` and `scale` sit after
+  `move`, before `mirror`. `verify` passed after the rebase. Built and finished on Opus 5.5 across two sessions.
