@@ -105,6 +105,10 @@ public sealed class ModelScriptAcceptanceTests
     [Run]
     public async Task The_script_run_from_start_carve_with_each_briefs_params_gives_each_saved_file_by_content()
     {
+        // T-250, the person's ruling (A): a hand-made mesh the session removed with delete_mesh before its first run_script is removed in the replay too.
+        var events = Transcript().ToList();
+        var firstRun = events.FindIndex(e => e.Name == "mcp__carve__run_script");
+        var deletes = events.Take(firstRun < 0 ? events.Count : firstRun).Where(e => e.Name == "mcp__carve__delete_mesh" && e.Path("mesh") is not null).Select(e => e.Path("mesh")!).ToList();
         foreach (var (file, n, s) in Files)
         {
             var scratch = Directory.CreateTempSubdirectory("t249-").FullName;
@@ -112,6 +116,7 @@ public sealed class ModelScriptAcceptanceTests
             await using var carve = new ToolHarness(workingDirectory: scratch);
             await carve.InitializeAsync();
             await Say(carve, "open", """{"path":"start.carve"}""");
+            foreach (var mesh in deletes) await Say(carve, "delete_mesh", JsonSerializer.Serialize(new { mesh }));
             await Say(carve, "run_script", JsonSerializer.Serialize(new { path = "fence.carvescript", @params = new { n, s } }));
             await Say(carve, "save", """{"path":"replay.carve"}""");
             var (a, b) = (Load(file), CarveFile.Read(File.ReadAllText(Path.Combine(scratch, "replay.carve")), scratch).Model!);
@@ -143,7 +148,8 @@ public sealed class ModelScriptAcceptanceTests
     [Run]
     public void Whether_the_transcript_met_the_post_3_refusal_is_recorded()
     {
-        var met = File.ReadLines(In("transcript.jsonl")).Any(l => l.Contains("tool_result", StringComparison.Ordinal) && l.Contains("post_3", StringComparison.Ordinal) && l.Contains("made by hand", StringComparison.Ordinal));
+        // An error result only: help scripts quotes the same refusal as its example, so a plain text match reads "met" for any agent that asked for help.
+        var met = File.ReadLines(In("transcript.jsonl")).Any(l => l.Contains("tool_result", StringComparison.Ordinal) && l.Contains("\"is_error\":true", StringComparison.Ordinal) && l.Contains("post_3", StringComparison.Ordinal) && l.Contains("made by hand", StringComparison.Ordinal));
         Directory.CreateDirectory(In("acceptance"));
         File.WriteAllText(In("acceptance/post3-refusal.txt"), met ? "met\n" : "not met\n");
     }

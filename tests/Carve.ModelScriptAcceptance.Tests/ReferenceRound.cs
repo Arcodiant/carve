@@ -69,14 +69,14 @@ public sealed class ReferenceRound
             return tid;
         }
 
-        void Result(string tid, string text) =>
-            Line(new { type = "user", message = new { content = new object[] { new { type = "tool_result", tool_use_id = tid, content = new object[] { new { type = "text", text } } } } } });
+        void Result(string tid, string text, bool error = false) =>
+            Line(new { type = "user", message = new { content = new object[] { new { type = "tool_result", tool_use_id = tid, content = new object[] { new { type = "text", text } }, is_error = error } } } });
 
         async Task<string> Act(string tool, string args)
         {
             var tid = Use("mcp__carve__" + tool, JsonSerializer.Deserialize<JsonElement>(args));
-            var text = (await Call(carve, tool, args, allowError: true)).Text;
-            Result(tid, text);
+            var (error, text) = await Call(carve, tool, args, allowError: true);
+            Result(tid, text, error);
             return text;
         }
 
