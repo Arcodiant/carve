@@ -17,7 +17,7 @@ internal sealed class EveryToolStage : IReplayStage
         "define_mesh", "primitive", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "subdivide", "tessellate",
         "displace", "unwrap", "project_uvs", "set_uvs", "set_colour", "define_material", "set_material", "set_shading", "mark_edges",
         "define_group", "define_part", "keep_level", "define_skeleton", "set_weights", "weigh", "define_clip", "delete_clip",
-        "define_target", "delete_target", "open", "clear", "run_script",
+        "define_target", "delete_target", "open", "clear", "run_script", "detach",
     ];
 
     /// <summary>The tools that change nothing in the model, or that a script refuses (undo), so are no statement.</summary>
@@ -118,10 +118,16 @@ internal sealed class EveryToolStage : IReplayStage
         await Ok(d, "keep_level", new { level = 0 });
 
         // A nested run (T-246): a script that runs another from a subfolder of its own, with params; journalled as one run_script.
+        // T-247: a script changes only what it made, so the inner script makes its own two quads, and the record keeps them.
         var nest = Dir(d, "inputs/nest/inner");
-        File.WriteAllText(Path.Combine(nest, "inner.carvescript"), "# Groups one face of the plate.\nparam face = 0\ndefine_group(name: \"nested\", mesh: \"plate\", faces: [face])\n");
+        File.WriteAllText(Path.Combine(nest, "inner.carvescript"), "# Two quads beside the plate, one face of the first grouped.\nparam face = 0\n"
+            + "define_mesh(name: \"nested\", vertices: [[6, 0, 0], [7, 0, 0], [7, 0, 1], [6, 0, 1]], faces: [[0, 3, 2, 1]])\n"
+            + "define_mesh(name: \"loose\", vertices: [[8, 0, 0], [9, 0, 0], [9, 0, 1], [8, 0, 1]], faces: [[0, 3, 2, 1]])\n"
+            + "define_group(name: \"nested\", mesh: \"nested\", faces: [face])\n");
         File.WriteAllText(Path.Combine(inputs, "nest", "outer.carvescript"), "param face = 0\nrun_script(path: \"inner/inner.carvescript\", params: {\"face\": face})\n");
-        await Ok(d, "run_script", new { path = Path.Combine(inputs, "nest", "outer.carvescript"), @params = new { face = 2 } });
+        await Ok(d, "run_script", new { path = Path.Combine(inputs, "nest", "outer.carvescript"), @params = new { face = 0 } });
+        // detach (T-247): one of the inner script's quads is hand-made from here on.
+        await Ok(d, "detach", new { meshes = new[] { "loose" } });
 
         // Save A and look at the model from the front, then export, clear and replay.
         var a = FileA = await Save(d, Path.Combine(work, "a.carve"));

@@ -112,6 +112,24 @@ public sealed class RerunToolTests() : TempFolderTests("carve-rerun")
         Assert.DoesNotContain(Model(carve).Generated.SelectMany(r => r.Meshes), m => m.Name == "step1");
     }
 
+    /// <summary>detach as a statement may cut loose what the same run made, so an exported run_script then detach replays.</summary>
+    [Fact]
+    public async Task Detach_in_a_run_cuts_loose_a_mesh_the_same_run_made()
+    {
+        await using var carve = await Start();
+        var stairs = Stairs();
+        var both = Write("both.carvescript", "run_script(path: \"stairs.carvescript\")\ndetach(meshes: [\"step3\"])\n"
+            + $"define_mesh(name: \"own\", {Quad})\ndetach(meshes: [\"own\"])\n");
+        await Say(carve, "run_script", Run(both));
+        Assert.Equal([(stairs, Steps(1, 8).Where(n => n != "step3").ToArray())],
+            Model(carve).Generated.Select(r => (r.Script, r.Meshes.Select(m => m.Name).ToArray())));
+        var step3 = Model(carve).Find("step3");
+        var two = await Say(carve, "run_script", Run(stairs, """{"steps":2}"""));
+        Assert.Equal(Steps(4, 8), Names(two, "removed"));
+        Assert.Same(step3, Model(carve).Find("step3"));
+        Assert.NotNull(Model(carve).Find("own"));
+    }
+
     [Fact]
     public async Task Another_scripts_mesh_and_a_hand_made_mesh_are_each_refused_by_line()
     {

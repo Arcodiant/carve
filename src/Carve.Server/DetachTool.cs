@@ -54,7 +54,7 @@ public sealed class DetachTool(ModelStore store)
         if (errors.Count > 0) return Failed("detach", errors);
         var done = store.Change("detach", model =>
         {
-            var generated = model.Generated.SelectMany(r => r.Meshes).Select(g => g.Name).ToList();
+            var generated = model.Generated.SelectMany(r => r.Meshes).Select(g => g.Name).Concat(store.RunMade?.Invoke() ?? []).Distinct().ToList();
             var unknown = names.Where(n => !generated.Contains(n)).Distinct().ToList();
             if (unknown.Count > 0)
                 return (null, string.Join("; ", unknown.Select(n => $"'{n}' is not a generated mesh: no script run made it")) + (generated.Count == 0

@@ -227,7 +227,9 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         public string? Start(Script script, IReadOnlyDictionary<string, JsonElement> parameters)
         {
             before = Store.Current.Model;
-            return Run(script, parameters, []) ?? Finish();
+            Store.RunMade = () => frames.Values.SelectMany(f => f.Made).Where(n => Store.Current.Model.Find(n) is not null).ToList();
+            try { return Run(script, parameters, []) ?? Finish(); }
+            finally { Store.RunMade = null; }
         }
 
         /// <summary>
@@ -355,6 +357,10 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                     }
                     else if (run.Own(frame, s.Tool, model, now) is { } refusal) return ScriptToolAnswer.Fail(refusal);
                 }
+                // A detached mesh this run made is hand-made from here on: no frame records it (detach drops it from earlier runs).
+                if (s.Tool == "detach")
+                    foreach (var name in arguments["meshes"].EnumerateArray().Select(e => e.GetString()!))
+                        foreach (var f in run.frames.Values) { f.Made.Remove(name); f.Hashes.Remove(name); }
                 if (s.Tool == "define_mesh")
                     foreach (var m in now.Meshes.Where(m => !ReferenceEquals(model.Find(m.Name), m.Mesh))) run.defined.Add(m.Name);
                 return run.Created(now).Sum(m => (long)m.Mesh.LiveFaceCount) > FaceBudget

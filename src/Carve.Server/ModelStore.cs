@@ -38,6 +38,9 @@ public sealed class ModelStore
     /// <summary>How many steps inside a batch restarted the journal (a clear or whole-model open): run_script tells a whole-model statement by it (T-247).</summary>
     internal int BatchRestarts { get; private set; }
 
+    /// <summary>During a run_script, the meshes the run has made so far, which detach may cut loose before the run records them (T-247).</summary>
+    internal Func<IEnumerable<string>>? RunMade { get; set; }
+
     /// <summary>
     /// The calls that made the current model (T-231): every tool call that pushed a step, since the last whole-model
     /// <c>open</c> or <c>clear</c> (which is the first entry), or since the process started. Undo takes the step's entries
