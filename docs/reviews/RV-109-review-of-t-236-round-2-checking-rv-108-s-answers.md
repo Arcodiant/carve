@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-109 — Review of T-236 round 2, checking RV-108's answers
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** T-236
 
