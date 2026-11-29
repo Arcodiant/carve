@@ -17,7 +17,7 @@ internal sealed class EveryToolStage : IReplayStage
         "define_mesh", "primitive", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "subdivide", "tessellate",
         "displace", "unwrap", "project_uvs", "set_uvs", "set_colour", "define_material", "set_material", "set_shading", "mark_edges",
         "define_group", "define_part", "keep_level", "define_skeleton", "set_weights", "weigh", "define_clip", "delete_clip",
-        "define_target", "delete_target", "open", "clear", "run_script", "detach",
+        "define_target", "delete_target", "open", "clear", "run_script", "detach", "delete_mesh",
     ];
 
     /// <summary>The tools that change nothing in the model, or that a script refuses (undo), so are no statement.</summary>
@@ -128,6 +128,9 @@ internal sealed class EveryToolStage : IReplayStage
         await Ok(d, "run_script", new { path = Path.Combine(inputs, "nest", "outer.carvescript"), @params = new { face = 0 } });
         // detach (T-247): one of the inner script's quads is hand-made from here on.
         await Ok(d, "detach", new { meshes = new[] { "loose" } });
+        // delete_mesh (T-261): a scratch quad made by hand and removed whole.
+        await Ok(d, "define_mesh", new { name = "scratch", vertices = new[] { new[] { 0, 0, 5 }, new[] { 1, 0, 5 }, new[] { 1, 0, 6 }, new[] { 0, 0, 6 } }, faces = new[] { new[] { 0, 3, 2, 1 } } });
+        await Ok(d, "delete_mesh", new { mesh = "scratch" });
 
         // Save A and look at the model from the front, then export, clear and replay.
         var a = FileA = await Save(d, Path.Combine(work, "a.carve"));

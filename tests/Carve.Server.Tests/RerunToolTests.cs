@@ -254,4 +254,33 @@ public sealed class RerunToolTests() : TempFolderTests("carve-rerun")
         await Say(carve, "save", """{"path":"b.carve"}""");
         Assert.Equal(File.ReadAllBytes(Path.Combine(Root, "a.carve")), File.ReadAllBytes(Path.Combine(Root, "b.carve")));
     }
+
+    /// <summary>T-261: delete_mesh removes a whole mesh and its record entry, undoes, and in a run follows ownership.</summary>
+    [Fact]
+    public async Task Delete_mesh_removes_one_mesh_refuses_the_unknown_and_the_used_and_follows_ownership()
+    {
+        await using var carve = await Start("define_mesh " + Landing);
+        var stairs = Stairs();
+        await Say(carve, "run_script", Run(stairs));
+        var before = Model(carve);
+        Assert.Contains("the meshes are landing, step1", await Say(carve, "delete_mesh", """{"mesh":"zz"}""", refused: true));
+        await Say(carve, "define_part", """{"part":"copy","instance_of":"step8","translation":[2,0,0]}""");
+        Assert.Contains("the part 'copy' points at it", await Say(carve, "delete_mesh", """{"mesh":"step8"}""", refused: true));
+        Assert.Contains("\"deleted\":\"step7\"", await Say(carve, "delete_mesh", """{"mesh":"step7"}"""));
+        Assert.Equal(["delete_mesh"], carve.Store.Journal.TakeLast(1).Select(e => e.Tool));
+        Assert.Null(Model(carve).Find("step7"));
+        Assert.Equal(Steps(1, 6).Append("step8"), Assert.Single(Model(carve).Generated).Meshes.Select(m => m.Name));
+        await Say(carve, "undo", "{}");
+        Assert.NotNull(Model(carve).Find("step7"));
+        await Say(carve, "delete_mesh", """{"mesh":"landing"}""");
+        Assert.Null(Model(carve).Find("landing"));
+        // in a run: the script's own mesh goes, a hand-made one is refused with the ownership message
+        await Say(carve, "undo", "{}");
+        var own = Write("own.carvescript", $"define_mesh(name: \"mine\", {Quad})\ndelete_mesh(mesh: \"mine\")\n");
+        await Say(carve, "run_script", Run(own));
+        Assert.Null(Model(carve).Find("mine"));
+        var hand = Write("hand.carvescript", "delete_mesh(mesh: \"landing\")\n");
+        Assert.Contains("line 1: delete_mesh: 'landing' was made by hand, not by this script", await Say(carve, "run_script", Run(hand), refused: true));
+        Assert.NotNull(Model(carve).Find("landing"));
+    }
 }
