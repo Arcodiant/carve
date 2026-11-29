@@ -122,7 +122,7 @@ internal static class TurnMirrorChecks
 
         var kept = probes.Where(p => Agree(solid, camera, p.At)).ToArray();
         var onTwisted = kept.Count(p => p.Name.StartsWith("face ") && twisted.Contains(int.Parse(p.Name[5..])) && SeenAt(solid, camera, p.At) == int.Parse(p.Name[5..]));
-        Console.WriteLine($"AGREED {frame.Name}: {probes.Length - kept.Length} of {probes.Length} probes removed, {onTwisted} sure on twisted quads {string.Join(",", twisted)}");
+        Console.Error.WriteLine($"AGREED {frame.Name}: {probes.Length - kept.Length} of {probes.Length} probes removed, {onTwisted} sure on twisted quads {string.Join(",", twisted)}");
         if (onTwisted == 0)
         {
             Note($"{frame.Name}: no probe is surely on a twisted quad ({string.Join(", ", twisted)})");
