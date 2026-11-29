@@ -8,6 +8,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using Patina.Graphs;
 using Patina.Graphs.Evaluation;
+using Patina.Graphs.Imaging;
 using Patina.Graphs.Nodes;
 using static Carve.Server.MeshToolSupport;
 
