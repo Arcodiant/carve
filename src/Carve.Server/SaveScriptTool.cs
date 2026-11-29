@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Carve.Core;
 using Carve.Core.Scripts;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -40,7 +41,8 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
         "    [1, 2, 6, 5]\n" +
         "  ]\n" +
         ")\n" +
-        "extrude(mesh: \"mesh\", faces: [1], distance: 0.5)\n";
+        "extrude(mesh: \"mesh\", faces: [1], distance: 0.5)\n" +
+        "detach(meshes: [\"mesh\"])\n";
 
     public const string Text =
         "Writes what this session did to the model as a .carvescript file, one statement per call that made an undo step (define_mesh, the edits, open, clear, the looks that change the model; never save, export, bake, check or a query), in order, tool(name: value, ...) with each value the JSON the call sent. "
@@ -49,6 +51,7 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
         + "File arguments (open's path, define_target's file, define_material's textures and graphs, displace's graph) are written as the path from the script's folder to the file, with / separators; a file with no such path (another drive) refuses the whole save, naming the call, its place in the list and the argument, and writes nothing. "
         + "Ids are literal, as the calls gave them: an earlier edit that changes the topology shifts the ids a later statement names. undo takes its call out of the list; clear and a whole-model open start the list again, so a script after one starts with it, and a fresh session's script starts with no clear(). "
         + "A run_script call is one statement, run_script(path: ..., params: {...}), its path from the script's folder; if that script has changed or gone since the run, the result warns, naming it, since a replay will not match until it is put back. "
+        + "When the model holds meshes no script run recorded (made by hand), the script ends with detach(meshes: [...]) naming them in the model's order, so a run of it records what this session recorded and no more. "
         + "An empty list writes an empty file and the result says so. Returns the path, the number of statements and of lines ({\"ok\":true} at silent). "
         + "Worked example, on define_mesh's unit cube, then extrude of face 1, then this call, which writes:\n"
         + WorkedFile
@@ -76,6 +79,9 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
             else return Error(problem!);
         }
 
+        if (HandMade(store.Current.Model) is { Count: > 0 } hand)
+            statements.Add(new ScriptStatement("detach", [("meshes", Json(w => { w.WriteStartArray(); foreach (var n in hand) w.WriteStringValue(n); w.WriteEndArray(); }))]));
+
         var script = ScriptWriter.Write(new CarveScript(statements));
         if (!ToolPaths.Write("save_script", target, new UTF8Encoding(false).GetBytes(script), out var replaced, out var writeError)) return Error(writeError!);
 
@@ -83,6 +89,17 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
         var inv = CultureInfo.InvariantCulture;
         var counts = statements.Count == 0 ? "no statements (the session has made no step), an empty file" : $"{statements.Count.ToString(inv)} statements, {lines.ToString(inv)} lines";
         return Quiet(Line($"saved {target.Written(replaced)}: {counts}" + string.Concat(Stale(journal))), level);
+    }
+
+    /// <summary>
+    /// The live meshes no run recorded, in definition order (T-247): a replay run records what its own statements make, so the
+    /// script ends by detaching them and the replay's record matches the session's. One a run detached is named too: its replay
+    /// frees it again, and detach in a run takes a name the run has freed.
+    /// </summary>
+    private static List<string> HandMade(Model model)
+    {
+        var recorded = model.Generated.SelectMany(r => r.Meshes).Select(g => g.Name).ToHashSet();
+        return [.. model.Meshes.Select(m => m.Name).Where(n => !recorded.Contains(n))];
     }
 
     /// <summary>A warning for each run_script whose script's bytes no longer match the SHA-256 its run journalled (T-246).</summary>

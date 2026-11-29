@@ -285,7 +285,10 @@ public class ScriptLanguageTests
         while (!File.Exists(Path.Combine(dir.FullName, "samples", "gatehouse.carvescript"))) dir = dir.Parent!;
         var (script, error) = ScriptReader.Read(File.ReadAllText(Path.Combine(dir.FullName, "samples", "gatehouse.carvescript")));
         Assert.True(error is null, error?.ToString());
-        var text = string.Join("\n", script!.Statements.Select(x => $"{x.Line} {x.Tool} " + string.Join(";", x.Arguments.Select(a => a.Name + "=" + JsonSerializer.Serialize(a.Value)))));
-        Assert.Equal("14 9F6E94A37CAD428138D32A7BF13477B35BE0BFEA8A7117B12DD94017BBA67572", script.Statements.Count + " " + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))));
+        // T-247: save_script now ends the sample with a detach of its hand-made mesh; the 14 statements before it are pinned as they were.
+        Assert.Equal(15, script!.Statements.Count);
+        Assert.Equal("detach meshes=[\"mesh\"]", script.Statements[14].Tool + " " + string.Join(";", script.Statements[14].Arguments.Select(a => a.Name + "=" + JsonSerializer.Serialize(a.Value))));
+        var text = string.Join("\n", script.Statements.Take(14).Select(x => $"{x.Line} {x.Tool} " + string.Join(";", x.Arguments.Select(a => a.Name + "=" + JsonSerializer.Serialize(a.Value)))));
+        Assert.Equal("14 9F6E94A37CAD428138D32A7BF13477B35BE0BFEA8A7117B12DD94017BBA67572", "14 " + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))));
     }
 }

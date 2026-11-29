@@ -61,7 +61,8 @@ public sealed class VerbosityToolTests
         { "set_weights", ["define_mesh " + Cube, "define_skeleton " + Rig], """{"vertices":[0,1,2,3,4,5,6,7],"weights":{"base":1}}""", """{"vertices":[0,1,2,3,4,5,6,7],"weights":{"nope":1}}""" },
         { "weigh", ["define_mesh " + Cube, "define_skeleton " + Rig], "{}", """{"bones":["nope"]}""" },
         { "define_clip", ["define_mesh " + Cube, "define_skeleton " + Rig], Wave, """{"name":"w","duration":-1,"channels":{}}""" },
-        { "detach", ["define_mesh " + Cube, """save_script {"path":"d.carvescript"}""", "clear {}", """run_script {"path":"d.carvescript"}"""], """{"meshes":["mesh"]}""", """{"meshes":["zz"]}""" },
+        // T-247: the sample staircase, since save_script's own output ends by detaching what the session made by hand.
+        { "detach", ["run_script " + JsonSerializer.Serialize(new { path = Path.Combine(Paths.RepoRoot, "samples", "stairs.carvescript") })], """{"meshes":["step1"]}""", """{"meshes":["zz"]}""" },
         { "delete_clip", ["define_mesh " + Cube, "define_skeleton " + Rig, "define_clip " + Wave], """{"name":"wave"}""", """{"name":"zz"}""" },
         { "define_target", ["define_mesh " + Cube], Bulge, """{"name":"Bulge","positions":{"99":[0,0,0]}}""" },
         { "delete_target", ["define_mesh " + Cube, "define_target " + Bulge], """{"name":"Bulge"}""", """{"name":"zz"}""" },

@@ -57,11 +57,8 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
     {
         await using var carve = await Start("define_mesh " + Cube);
         await Say(carve, "clear", "{}");
-        Assert.Contains("\"statements\":14", await Say(carve, "run_script", Run(Sample("gatehouse.carvescript"))));
-        // T-247: the run records its meshes; detached, the model saves without the record, as the sample was written.
-        Assert.Equal(Sample("gatehouse.carvescript"), Assert.Single(carve.Store.Current.Model.Generated).Script);
-        var names = carve.Store.Current.Model.Meshes.Select(m => "\"" + m.Name + "\"");
-        await Say(carve, "detach", "{\"meshes\":[" + string.Join(",", names) + "]}");
+        // T-247: the sample ends with save_script's detach of its hand-made mesh, so the run leaves no record, as the session had none.
+        Assert.Contains("\"statements\":15", await Say(carve, "run_script", Run(Sample("gatehouse.carvescript"))));
         await Say(carve, "save", """{"path":"gatehouse.carve"}""");
         Assert.Equal(File.ReadAllBytes(Sample("gatehouse.carve")), File.ReadAllBytes(Path.Combine(Root, "gatehouse.carve")));
     }

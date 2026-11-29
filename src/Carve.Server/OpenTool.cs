@@ -27,6 +27,7 @@ public sealed class OpenTool(ModelStore store, ToolFolder toolFolder)
         + "Errors, each a tool error that leaves the model, its ids and undo as they were, and names itself. A version 7 or 9 file brings back its part tree; with mesh on a part tree open takes that part as a piece. "
         + "Returns define_mesh's JSON report ({vertices, faces, edges, closed, bounds, warnings}) preceded by path, the absolute path read; when the whole model has several meshes, {meshes:[{name, and that report}]} instead, and meshes:[] for a file of a skeleton and clips with no mesh (a clip library); "
         + "and when the model now has a skeleton, bones (how many) and clips (their names). "
+        + "A whole-model open adds out_of_date:[{script, state: missing or changed, meshes}] for each script run in the file's record whose script is gone or whose bytes no longer match; it reruns nothing. "
         + "The whole sequence from an empty file to a game is the worked example in save's description.\n"
         + ExampleMarker + SaveTool.WorkedFile + "\n"
         + """More: help {"tool":"open"} gives the version 1 detail, the part tree and its example, every error, and which file to keep working in; help {"topic":"warnings"} gives every warning in its report, its fix and how warnings are grouped.""";

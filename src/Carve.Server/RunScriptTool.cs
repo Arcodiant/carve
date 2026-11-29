@@ -63,7 +63,9 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         + "A malformed script is a tool error naming its line and column, and nothing runs. "
         + "A run is one undo step (undo answers undone \"run_script\"), and the list of calls gets this run_script call with its path and params, not the statements, so save_script writes it (a clear() or whole-model open in the script starts the list again). "
         + "Takes path (required, ending in .carvescript, absolute or relative to carve's working directory), params and verbosity. "
-        + "Returns statements (the tool calls made, nested ones included) and meshes, each with name, vertices, faces, edges, closed, bounds and warnings, never the geometry ({\"ok\":true} at silent). "
+        + "Ownership: the model records the meshes each run made, under its script. A statement may change or delete only a mesh this run made or an earlier run of the same script recorded; any other is refused, naming the line and the owner (by hand, or the other script). "
+        + "A rerun replaces its script's earlier meshes and removes those it did not make again, leaving the rest of the model alone; a hand edit to one is overwritten, with a warning. detach makes a mesh hand-made. "
+        + "Returns statements (the tool calls made, nested ones included) and meshes, each with name, vertices, faces, edges, closed, bounds and warnings, never the geometry ({\"ok\":true} at silent), and on a rerun replaced, removed and warnings (lost hand edits). "
         + "Worked example, on an empty model, with slab.carvescript holding:\n"
         + WorkedFile
         + "it returns " + WorkedResult + "\n"
@@ -215,6 +217,9 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
             public Dictionary<string, string> Hashes { get; } = new(StringComparer.Ordinal);
         }
 
+        /// <summary>The meshes a detach statement of this run cut loose (T-247): the run may change them, and detach them again, unrecorded.</summary>
+        private readonly HashSet<string> freed = new(StringComparer.Ordinal);
+
         /// <summary>The generated meshes the run made again, those it removed, and those whose hand edits it overwrote, in record order.</summary>
         public List<string> Replaced { get; } = [];
         public List<string> Removed { get; } = [];
@@ -227,7 +232,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         public string? Start(Script script, IReadOnlyDictionary<string, JsonElement> parameters)
         {
             before = Store.Current.Model;
-            Store.RunMade = () => frames.Values.SelectMany(f => f.Made).Where(n => Store.Current.Model.Find(n) is not null).ToList();
+            Store.RunMade = () => frames.Values.SelectMany(f => f.Made).Concat(freed).Where(n => Store.Current.Model.Find(n) is not null).ToList();
             try { return Run(script, parameters, []) ?? Finish(); }
             finally { Store.RunMade = null; }
         }
@@ -243,6 +248,8 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
             {
                 var after = now.Find(m.Name);
                 if (ReferenceEquals(after, m.Mesh)) continue;
+                // A mesh this run detached is hand-made but still the run's to change, as a hand edit after the detach was in the session.
+                if (freed.Contains(m.Name)) continue;
                 // A caller owns what the scripts it ran made: the mesh stays theirs, at their hash, so the change reads as a hand edit
                 // and an exported script that edits a generated mesh after its run replays to the same model and record.
                 if (after is not null && frames.Values.Any(f => f != frame && f.Made.Contains(m.Name) && f.Callers.Contains(frame.Path))) continue;
@@ -360,7 +367,10 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                 // A detached mesh this run made is hand-made from here on: no frame records it (detach drops it from earlier runs).
                 if (s.Tool == "detach")
                     foreach (var name in arguments["meshes"].EnumerateArray().Select(e => e.GetString()!))
+                    {
                         foreach (var f in run.frames.Values) { f.Made.Remove(name); f.Hashes.Remove(name); }
+                        run.freed.Add(name);
+                    }
                 if (s.Tool == "define_mesh")
                     foreach (var m in now.Meshes.Where(m => !ReferenceEquals(model.Find(m.Name), m.Mesh))) run.defined.Add(m.Name);
                 return run.Created(now).Sum(m => (long)m.Mesh.LiveFaceCount) > FaceBudget

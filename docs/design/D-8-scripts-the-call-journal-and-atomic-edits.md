@@ -51,6 +51,8 @@ Running a script exported from a session, on an empty model, gives a model equal
 **Would change if:** a tool turns out to depend on something outside its arguments and the model (none is known; `Carve.Core` has no clock and no `System.Random`).
 **Enforced by:** not written yet. M-34 adds a replay test over every scenario's `run.json`.
 
+As built (T-247, M-35): a run records what its own statements make, so a replay of an exported script would record the session's hand-made meshes under the replay script's path, which the session's record never held. `save_script` therefore ends the script with one `detach(meshes: [...])` naming every live mesh no run recorded, in the model's order, and writes none when there is none, so a session with no hand-made mesh exports as before. A replay's recording then does not change the record: the same model and the same `generated`, byte for byte. A `detach` inside a run may name a mesh the run already freed, and the run may still change a mesh it freed, so a session that detached a generated mesh and then edited it replays too. This is Waystone's filter's answer (2026-11-29), not yet the person's.
+
 ### A script's statements are the tools
 
 A statement in a script is a tool call with named arguments, the same names and the same refusals as over MCP. There is one vocabulary to describe and test, and a script gains a tool the day the tool exists. Generators (M-10's primitives, M-36's wall, prism and sweep) are tools as well, so they are available both ways.
@@ -158,23 +160,30 @@ Functions build at the origin; position is placement, never an argument, or two 
 
 ### A generated part records where it came from
 
-The Carve file records, for each generated part, its script and arguments. A rerun replaces exactly those parts and leaves the rest of the model alone. `open` can then say a part is out of date with its script.
+**Certainty:** Settled · **Strictness:** Rule
 
-**Alternatives:** the script is only a way to make a file, with no link kept.
-**Would change if:** the link costs a file version and nobody reruns against a model with hand-made parts in it.
+Every `run_script` records, in the model's `generated` (file version 11, written only when there is a generated mesh), the script's full path, its SHA-256, the merged params, and the meshes the run made, each with its content hash. A nested run records its own meshes under its own path; the outer run records only what its direct statements made. A script whose statements include `clear()` or a whole-model `open(...)` replaces everything, and records every mesh it made after that point.
+
+**Ownership.** A statement that changes or deletes a mesh the run did not make is refused, naming the line and the owner: `line 12: define_mesh: 'post_3' was made by hand, not by this script`, or `... was made by fence.carvescript`. The check compares each mesh before and after each statement, never per tool, so a new tool is covered. Meshes recorded for the same script path by an earlier run count as the run's own; meshes are told apart by name.
+
+**A rerun** of a path the record holds may redefine its earlier meshes. At its end the earlier meshes it did not make again are removed, with their own parts, and its record entry is replaced in place; `run_script`'s result gives `replaced` and `removed`. A rerun that would remove a mesh another part is an instance or child of is refused, naming the part, and keeps nothing (the person's, Waystone review, 2026-11-29). A failed run keeps the old record. Reruns happen only on `run_script`: a whole-model `open` names in `out_of_date` each run whose script is missing or whose bytes no longer match, with its meshes, and reruns nothing.
+
+**The caller owns what it ran** (Waystone's filter's answer, 2026-11-29, not yet the person's): an outer script may change a mesh a script it ran (a nested `run_script`, at any depth) made earlier in the same run. The mesh stays recorded under the inner script, at the hash the inner script left it, so the change reads as a hand edit. The reason: the strict reading breaks *An exported script replays to the same model*, since a hand edit after a run is a statement of the replay script.
+
+**Alternatives:** the script is only a way to make a file, with no link kept; ownership by tool, which a new tool would slip past.
+**Would change if:** M-36's part functions need a finer owner than a mesh name.
+**Enforced by:** `RerunToolTests`, `RunScriptToolTests`, scenario-replay's every-tool session.
 
 ### A hand edit to a generated part
 
-**Certainty:** Open · **Strictness:** Rule
+**Certainty:** Settled · **Strictness:** Rule
 
-**Options:**
+The person's ruling (M-35's planning, 2026-11-28): "overwrite and warn, naming each mesh whose edits were lost. A new tool `detach` cuts a mesh loose from its script first."
 
-- *Overwrite with a warning* that names the part, with a way to detach a part from its script so that a rerun leaves it alone.
-- *Refuse the rerun* until the part is detached or the edit undone.
-- *Replay the hand edits* after the regenerated part, from the journal.
+As built (T-247): a recorded mesh whose content hash no longer matches is still replaced by the rerun, and the result's `warnings` names each mesh whose hand edits were lost, folded past three as other warnings are. `undo` takes the whole rerun back. `detach {meshes}` cuts each mesh loose from its run's record, so it is hand-made from then on; it is one undo step, journalled, and may be a statement. A name that is not generated is refused, and after a detach a rerun that would make that mesh is refused under the ownership rule.
 
-**Working assumption:** overwrite with a warning, and a detach flag.
-**Decided by:** M-35's planning.
+**Alternatives:** refuse the rerun until the mesh is detached or the edit undone; replay the hand edits after the regenerated mesh, from the journal.
+**Enforced by:** `RerunToolTests`.
 
 ### Mirrored placement
 

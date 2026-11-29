@@ -40,3 +40,4 @@ knife(
 )
 delete(faces: [29, 30])
 bridge(loops: [[32, 36, 35, 34, 33], [37, 38, 39, 40, 41]])
+detach(meshes: ["mesh"])
