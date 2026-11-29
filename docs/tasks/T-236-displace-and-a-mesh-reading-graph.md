@@ -67,6 +67,13 @@ before any vertex moves.
   A failure there (a `mesh_mask` naming a group or material the mesh lacks, overlapping UVs, a file gone since it was
   parsed) is refused in `GraphSlotProblem.Of("source.graph", e)`'s wording and changes nothing. A mesh with no UVs gets a
   stand-in field, so `Displacement` refuses it in its own words, as for any graph.
+- **Order of checks (RV-108, RV-109):** before baking the mesh's maps, the edit runs `Displacement.Displace` once on a
+  one-texel stand-in field at the call's midlevel. That dry run moves nothing, so every argument, selection and no-UV error
+  is told first, together as before. Only when it succeeds is the graph evaluated on the mesh, under the lock. The graph's own
+  problem comes alone, since it can only be found after the rest pass. The re-read graph's output is checked again, in case
+  the file changed in between.
+- **Reviews:** RV-108 (two reviewers, 11 findings: 9 fixed, 1 skipped for Core's API, 1 needing no change), RV-109 (2 fixed),
+  RV-110 (1 Nit fixed) and RV-111 (none).
 - **For later tasks:** `ModelStore.Edit(tool, name, Func<Model, NamedMesh, EditResult>, ...)` is a new overload for an edit
   that reads the model beside its mesh; the old one delegates to it.
 - **Description and help.** The description gains one sentence on mesh-reading graphs. The full result fields and the
