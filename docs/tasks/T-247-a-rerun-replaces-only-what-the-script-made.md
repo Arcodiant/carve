@@ -53,3 +53,22 @@ Running `stairs.carvescript` at 12 steps on a model that holds its 8-step stairs
 - Reads T-244 and T-246's `### As built`.
 - **Pins** (the person may re-take): the tool count 48 to 49 (`detach`), the tools/list digest, the `scripts` help topic, and `run_script` and `open`'s descriptions. Name each one re-taken. Any other baseline that moves: ask.
 - Hand off at about 60 tool calls. Plan for a second agent. Rebase (never merge) onto `origin/milestone/M-35`. Run `finish` from inside the worktree and leave the folder.
+
+### Hand-off
+
+First agent, Opus 5.5 (`claude-opus-5-5`), stopped at the 60-call checkpoint. The code and its tests are committed; server-unit (1,223) and core-unit (1,766) pass locally. `verify` has not been run.
+
+**Done.**
+- `RunScriptTool.ScriptRun`: a `Frame` per script path in a run (`Made`, `Edited`, `Callers`, `Hashes`, `WholeModel`). `Own` compares every mesh before and after each statement (by reference, never by tool), and refuses `line L: <tool>: '<mesh>' was made by hand|<file>.carvescript, not by this script`. A mesh recorded for the same path by an earlier run counts as the run's own. A clear or whole-model open (`ModelStore.BatchRestarts`, new) makes the script whole-model from that point. `Finish` runs inside the batch: it removes the earlier meshes not made again (`Model.WithoutMeshes`, new in Core, which also drops their own parts), replaces each path's entry in place, takes claimed meshes out of other entries, and drops empty entries. The result gains `replaced`, `removed` and `warnings` (`LostLines`: one per mesh at full, else folded, `e.g.` past three).
+- **Two rulings, both recorded here for As built.** (1) The person's (Waystone review, 2026-11-29, picked "Refuse"): a rerun that would remove a mesh another part is an instance or child of is refused, naming the part, and keeps nothing. (2) **The filter's, not the person's** (2026-11-29, "Caller owns"): an outer script may change a mesh made by a script it ran (a nested `run_script`, at any depth) earlier in the same run. The mesh stays recorded under the inner script, at the hash the inner script left it, so the change reads as a hand edit. Reason: the strict reading breaks D-8's export-and-replay invariant (a hand edit after a run is a statement of the replay script). The filter asked that D-8 record it beside the generated-part sections, with that reason.
+- `DetachTool` (`detach {meshes}`), registered; `open` gains `out_of_date: [{script, state: missing|changed, meshes}]` on a whole-model open.
+- Tests: `tests/Carve.Server.Tests/RerunToolTests.cs` (10 tests, the spec's list plus the part refusal and the filter's replay test). Changed for the ownership rule, each marked `T-247`: `RunScriptToolTests` (gatehouse byte check now detaches all meshes before save; "adds to it" makes its own mesh `b`; the failing-statement theory runs on its own mesh `b`, lines shifted by one), `RunScriptLanguageTests` (face budget: no move of the hand cube; the last case is now the ownership refusal), `VerbosityToolTests` (run_script row: `clear` in place of `move`; a new `detach` row). Pin re-taken: the tool count 48 to 49 in `ToolHarnessTests`.
+
+**Left.**
+- scenario-replay: `detach` into `EveryToolStage`'s model-changing list and the every-tool script; check scenario-gatehouse is unaffected (it runs `run_script`; a save after it now writes a version 11 file, so look for a byte comparison there).
+- `run_script`'s description: name ownership, reruns, `replaced`/`removed`/`warnings` (re-measure, 3,686 max; move text into `help {"topic":"scripts"}` / `ScriptsTopic`). `open`'s description: one sentence on `out_of_date`. `HelpTool.Entries` may want a `detach` entry if every tool has one (check `HelpToolTests`).
+- README: reruns, ownership, `detach`, open's note.
+- D-8: rewrite *A generated part records where it came from* and *A hand edit to a generated part* (Settled · Rule, quoting the person), and add the caller-owns rule (the filter's) with its reason.
+- `### As built` with the break table; `cairn task T-247 verify`, `cairn lint`, `finish`.
+
+**Known limits, not decided.** A script run twice in one run (e.g. in a loop) shares one frame and records its last params. A mesh made and then detached in the same run is refused by `detach` (not yet generated). Option files for the two questions are in `artifacts/T-247-ask/` (ignored).

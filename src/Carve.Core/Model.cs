@@ -50,6 +50,14 @@ public sealed class Model
     /// </summary>
     public IReadOnlyList<GeneratedRun> Generated { get; }
 
+    /// <summary>
+    /// The model without the meshes named in <paramref name="names"/> and their own parts (T-247: a rerun removes what it did not
+    /// make again); the record unchanged. The caller refuses first when another part is an instance or a child of one.
+    /// </summary>
+    public Model WithoutMeshes(IReadOnlyCollection<string> names) =>
+        new(System.Array.FindAll(_meshes, m => !names.Contains(m.Name)), Skeleton, _clips, _materials,
+            System.Array.FindAll(_parts, p => !names.Contains(p.Name)), _generated);
+
     /// <summary>The model with <paramref name="runs"/> as its record of generated meshes (T-244), its meshes unchanged.</summary>
     /// <exception cref="ArgumentException">A run is null.</exception>
     public Model WithGenerated(IReadOnlyList<GeneratedRun> runs)

@@ -123,7 +123,7 @@ public sealed class RunScriptLanguageTests() : TempFolderTests("carve-run-langua
         await using var carve = await Start("define_mesh " + Cube);
         var (model, version) = (carve.Store.Current.Model, carve.Store.Current.Version);
         // The cube from before the run is not counted.
-        Write("s.carvescript", "move(faces: [1], by: [0, 0.1, 0])\n" + Budget(""));
+        Write("s.carvescript", Budget(""));
         await Say(carve, "run_script", Run("s.carvescript"));
         Assert.Equal(250_006, carve.Store.Current.Model.Meshes.Sum(m => m.Mesh.LiveFaceCount));
         await Say(carve, "undo", "{}");
@@ -133,9 +133,9 @@ public sealed class RunScriptLanguageTests() : TempFolderTests("carve-run-langua
         Assert.StartsWith($"line {lines.Count(c => c == '\n')}: the script passed its budget of 250,000 faces; nothing of ", error);
         Assert.Same(model, carve.Store.Current.Model);
         Assert.Equal(version + 2, carve.Store.Current.Version);
-        // define_mesh over a mesh from before the run makes it the run's.
+        // T-247: define_mesh over a hand-made mesh from before the run is refused by ownership, before the budget.
         Write("s.carvescript", Budget($"define_mesh(name: \"mesh\", {Quad})\n"));
-        Assert.Contains("budget of 250,000 faces", await Say(carve, "run_script", Run("s.carvescript"), refused: true));
+        Assert.Contains("define_mesh: 'mesh' was made by hand, not by this script", await Say(carve, "run_script", Run("s.carvescript"), refused: true));
     }
 
     [Fact]

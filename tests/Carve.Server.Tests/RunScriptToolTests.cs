@@ -58,6 +58,10 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
         await using var carve = await Start("define_mesh " + Cube);
         await Say(carve, "clear", "{}");
         Assert.Contains("\"statements\":14", await Say(carve, "run_script", Run(Sample("gatehouse.carvescript"))));
+        // T-247: the run records its meshes; detached, the model saves without the record, as the sample was written.
+        Assert.Equal(Sample("gatehouse.carvescript"), Assert.Single(carve.Store.Current.Model.Generated).Script);
+        var names = carve.Store.Current.Model.Meshes.Select(m => "\"" + m.Name + "\"");
+        await Say(carve, "detach", "{\"meshes\":[" + string.Join(",", names) + "]}");
         await Say(carve, "save", """{"path":"gatehouse.carve"}""");
         Assert.Equal(File.ReadAllBytes(Sample("gatehouse.carve")), File.ReadAllBytes(Path.Combine(Root, "gatehouse.carve")));
     }
@@ -67,9 +71,12 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
     {
         await using var carve = await Start("define_mesh " + Cube);
         var before = carve.Store.Current;
-        Write("s.carvescript", "extrude(faces: [1], distance: 0.5)\nmove(faces: [1], by: [0, 0, 0.5])\nloop_cut(edge: [0, 1], at: [0.5])\n");
+        // T-247: a script may change only the meshes it made, so it makes its own beside the hand-made cube.
+        Write("s.carvescript", "define_mesh(name: \"b\", vertices: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], faces: [[0, 1, 2, 3]])\n"
+            + "extrude(mesh: \"b\", faces: [0], distance: 0.5)\nmove(mesh: \"b\", faces: [0], by: [0, 0, 0.5])\n");
         var result = await Say(carve, "run_script", """{"path":"s.carvescript"}""");
         Assert.Contains("\"statements\":3", result);
+        Assert.Same(before.Model.Find("mesh"), carve.Store.Current.Model.Find("mesh"));
         Assert.Equal(before.Version + 1, carve.Store.Current.Version);
         Assert.Equal(["define_mesh", "run_script"], carve.Store.Journal.Select(e => e.Tool)); // T-246: the call, not its statements
         Assert.Contains("\"undone\":\"run_script\"", await Say(carve, "undo", "{}"));
@@ -85,10 +92,12 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
     {
         await using var carve = await Start("define_mesh " + Cube, """extrude {"faces":[1],"distance":0.5}""");
         var (model, version, journal) = (carve.Store.Current.Model, carve.Store.Current.Version, Calls(carve));
-        var lines = Enumerable.Range(1, 3).Select(i => i == bad ? "move(faces: [99], by: [0, 1, 0])" : "move(faces: [3], by: [0, 0.1, 0])");
-        Write("s.carvescript", string.Join("\n", lines) + "\n");
+        // T-247: the moves are on a mesh the script made (line 1), as a script may change only its own.
+        var lines = Enumerable.Range(1, 3).Select(i => i == bad ? "move(mesh: \"b\", faces: [99], by: [0, 1, 0])" : "move(mesh: \"b\", faces: [3], by: [0, 0.1, 0])");
+        Write("s.carvescript", "define_mesh(name: \"b\", vertices: [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]], "
+            + "faces: [[0,3,2,1],[4,5,6,7],[0,1,5,4],[3,7,6,2],[0,4,7,3],[1,2,6,5]])\n" + string.Join("\n", lines) + "\n");
         var error = await Say(carve, "run_script", """{"path":"s.carvescript"}""", refused: true);
-        Assert.StartsWith($"line {bad}: move", error);
+        Assert.StartsWith($"line {bad + 1}: move", error);
         Assert.Contains("99", error);
         Assert.Contains("the model is as before the call", error);
         Assert.Same(model, carve.Store.Current.Model);

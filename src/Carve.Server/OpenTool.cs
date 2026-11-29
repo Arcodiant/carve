@@ -113,6 +113,8 @@ public sealed class OpenTool(ModelStore store, ToolFolder toolFolder)
         }
         // A missing or broken graph does not refuse the open (T-160): the slot is kept so define_material can fix it.
         if (MaterialJson.BrokenGraphs(file).ToArray() is { Length: > 0 } broken) body["material_warnings"] = broken;
+        // T-247: open names the generated meshes whose script is gone or changed since the run, and reruns nothing.
+        if (OutOfDate(model) is { Length: > 0 } stale) body["out_of_date"] = stale;
         return Quiet(Ok(body), level);
     }
 
@@ -134,4 +136,13 @@ public sealed class OpenTool(ModelStore store, ToolFolder toolFolder)
 
     /// <summary>The missing-file error: the resolved path and the .carve files that are in its folder.</summary>
     private static string Missing(ToolPath target) => "open: " + GraphSlotProblem.Missing(target.FullPath, SaveTool.Extension);
+
+    /// <summary>Each run in the record whose script is missing or whose bytes no longer match the recorded hash: its script, which, and its meshes.</summary>
+    internal static object[] OutOfDate(Model model) => [.. model.Generated.Select(r =>
+        {
+            string? state;
+            try { state = !File.Exists(r.Script) ? "missing" : RunScriptTool.Sha256(File.ReadAllBytes(r.Script)) != r.Sha256 ? "changed" : null; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { state = "missing"; }
+            return state is null ? null : new { script = r.Script, state, meshes = r.Meshes.Select(g => g.Name).ToArray() };
+        }).OfType<object>()];
 }

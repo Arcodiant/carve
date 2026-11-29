@@ -35,6 +35,9 @@ public sealed class ModelStore
     private readonly AsyncLocal<bool> _inBatch = new();
     private bool _batchRestarted;
 
+    /// <summary>How many steps inside a batch restarted the journal (a clear or whole-model open): run_script tells a whole-model statement by it (T-247).</summary>
+    internal int BatchRestarts { get; private set; }
+
     /// <summary>
     /// The calls that made the current model (T-231): every tool call that pushed a step, since the last whole-model
     /// <c>open</c> or <c>clear</c> (which is the first entry), or since the process started. Undo takes the step's entries
@@ -440,7 +443,7 @@ public sealed class ModelStore
             call.Pushed = true;
         }
         entries ??= call is null ? [] : [call.Entry()];
-        if (restart && _inBatch.Value) _batchRestarted = true;
+        if (restart && _inBatch.Value) { _batchRestarted = true; BatchRestarts++; }
         var journal = (restart ? ImmutableList<JournalEntry>.Empty : _journal).AddRange(entries);
         _history.Add((model, tool, journal));
         if (_history.Count > UndoDepth + 1) _history.RemoveAt(0);

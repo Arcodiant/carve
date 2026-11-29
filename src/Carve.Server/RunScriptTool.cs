@@ -99,8 +99,34 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
             ["statements"] = run.Statements,
             ["meshes"] = Reports(pushed.Model.Meshes, level),
         };
+        // T-247: the generated meshes this rerun made again and removed, and those whose hand edits it overwrote.
+        if (run.Replaced.Count > 0) body["replaced"] = run.Replaced;
+        if (run.Removed.Count > 0) body["removed"] = run.Removed;
+        if (run.Lost.Count > 0) body["warnings"] = LostLines(run.Lost, level == Verbosity.Full);
         return Quiet(Ok(body), level);
     }
+
+    /// <summary>The warning for meshes whose hand edits a rerun overwrote: one line per mesh at full, else folded into one (M-23).</summary>
+    public static string[] LostLines(IReadOnlyList<string> lost, bool full) =>
+        full ? [.. lost.Select(n => $"hand edits were lost on '{n}': the rerun replaced it")]
+        : lost.Count <= MeshWarningGroups.ListedLimit ? [$"hand edits were lost on {string.Join(", ", lost.Select(n => $"'{n}'"))}: the rerun replaced them"]
+        : [$"hand edits were lost on {lost.Count.ToString(CultureInfo.InvariantCulture)} meshes, e.g. {string.Join(", ", lost.Take(MeshWarningGroups.Samples).Select(n => $"'{n}'"))}: the rerun replaced them"];
+
+    /// <summary>The run in <paramref name="model"/>'s record for the script at <paramref name="path"/>, or null.</summary>
+    internal static GeneratedRun? Recorded(Model model, string path) =>
+        model.Generated.FirstOrDefault(r => string.Equals(r.Script, path, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A script's params as it ran: each declared param, in order, with the value given or else its default (T-244's record).</summary>
+    private static List<GeneratedParam> Merged(ScriptProgram program, IReadOnlyDictionary<string, JsonElement> given) =>
+        [.. program.Statements.OfType<ParamStatement>().Select(p => new GeneratedParam(p.Name, given.TryGetValue(p.Name, out var g)
+            ? g.ValueKind switch { JsonValueKind.Number => g.GetDouble(), JsonValueKind.String => g.GetString()!, _ => (object)g.GetBoolean() }
+            : p.Value switch
+            {
+                NumberLiteral n => double.Parse(n.Raw, NumberStyles.Float, CultureInfo.InvariantCulture),
+                StringLiteral t => t.Value,
+                BoolLiteral b => b.Value,
+                _ => throw new InvalidOperationException($"param {p.Name}: not a literal"),
+            }))];
 
     /// <summary>run_script's arguments, read the same for a call and for a run_script statement; the problems, empty when none.</summary>
     private static List<string> Arguments(RequestContext<CallToolRequestParams> context, JsonElement? path, JsonElement? @params, JsonElement? verbosity,
@@ -168,6 +194,31 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         private readonly ScriptSteps steps = new();
         private readonly HashSet<string> defined = new(StringComparer.Ordinal);
         private Model before = Model.Empty;
+        private readonly Dictionary<string, Frame> frames = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// One script's share of a run (T-247), by its full path, a script run twice in one run sharing one: what its own statements
+        /// made or changed (Made), its hash and params as last run, the recorded meshes whose hash did not match when it began
+        /// (Edited), and whether a clear or whole-model open in it made it a whole-model script.
+        /// </summary>
+        private sealed class Frame(string path)
+        {
+            public string Path { get; } = path;
+            public string Hash { get; set; } = "";
+            public IReadOnlyList<GeneratedParam> Params { get; set; } = [];
+            public HashSet<string> Made { get; } = new(StringComparer.Ordinal);
+            public HashSet<string> Edited { get; } = new(StringComparer.Ordinal);
+            public bool WholeModel { get; set; }
+            /// <summary>The scripts that ran this one, at any depth: each may change what this one made (the filter's answer, 2026-11-29).</summary>
+            public HashSet<string> Callers { get; } = new(StringComparer.OrdinalIgnoreCase);
+            /// <summary>Each made mesh's hash as this script left it, the hash its record keeps.</summary>
+            public Dictionary<string, string> Hashes { get; } = new(StringComparer.Ordinal);
+        }
+
+        /// <summary>The generated meshes the run made again, those it removed, and those whose hand edits it overwrote, in record order.</summary>
+        public List<string> Replaced { get; } = [];
+        public List<string> Removed { get; } = [];
+        public List<string> Lost { get; } = [];
 
         /// <summary>Tool calls made, a run_script statement and each call of its script counting one each.</summary>
         public int Statements { get; private set; }
@@ -176,7 +227,74 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         public string? Start(Script script, IReadOnlyDictionary<string, JsonElement> parameters)
         {
             before = Store.Current.Model;
-            return Run(script, parameters, []);
+            return Run(script, parameters, []) ?? Finish();
+        }
+
+        /// <summary>
+        /// Ownership (T-247): what a statement of <paramref name="frame"/> did to the meshes, <paramref name="model"/> before and
+        /// <paramref name="now"/> after, compared mesh by mesh, never by tool. A changed or removed mesh must be the frame's own:
+        /// made by it in this run, or recorded for its path by an earlier run; the refusal, else null.
+        /// </summary>
+        private string? Own(Frame frame, string tool, Model model, Model now)
+        {
+            foreach (var m in model.Meshes)
+            {
+                var after = now.Find(m.Name);
+                if (ReferenceEquals(after, m.Mesh)) continue;
+                // A caller owns what the scripts it ran made: the mesh stays theirs, at their hash, so the change reads as a hand edit
+                // and an exported script that edits a generated mesh after its run replays to the same model and record.
+                if (after is not null && frames.Values.Any(f => f != frame && f.Made.Contains(m.Name) && f.Callers.Contains(frame.Path))) continue;
+                if (!frame.WholeModel && !frame.Made.Contains(m.Name) && Recorded(model, frame.Path)?.Meshes.Any(g => g.Name == m.Name) != true)
+                    return $"{tool}: '{m.Name}' was made by {Owner(model, m.Name)}, not by this script";
+                if (after is null) frame.Made.Remove(m.Name); else frame.Made.Add(m.Name);
+            }
+            foreach (var m in now.Meshes) if (model.Find(m.Name) is null) frame.Made.Add(m.Name);
+            return null;
+        }
+
+        private string Owner(Model model, string name) =>
+            frames.Values.FirstOrDefault(f => f.Made.Contains(name)) is { } f ? Path.GetFileName(f.Path)
+            : model.Generated.FirstOrDefault(r => r.Meshes.Any(g => g.Name == name)) is { } r ? Path.GetFileName(r.Script)
+            : "hand";
+
+        /// <summary>
+        /// The end of a good run (T-247), inside its batch: each script's earlier meshes it did not make again are removed, and
+        /// its record entry is replaced by this run's, in place; a mesh this run claimed leaves any other entry. The refusal, else null.
+        /// </summary>
+        private string? Finish()
+        {
+            var model = Store.Current.Model;
+            foreach (var frame in frames.Values)
+            {
+                if (Recorded(model, frame.Path) is not { } earlier) continue;
+                foreach (var g in earlier.Meshes.Where(g => model.Find(g.Name) is not null))
+                {
+                    (frame.Made.Contains(g.Name) ? Replaced : Removed).Add(g.Name);
+                    if (frame.Edited.Contains(g.Name)) Lost.Add(g.Name);
+                }
+            }
+            // The person's ruling (2026-11-29): a part still pointing at a mesh the rerun would remove refuses the rerun.
+            foreach (var name in Removed)
+                if (model.Parts.FirstOrDefault(p => p.InstanceOf == name || p.Parent == name) is { } part)
+                    return $"the rerun would remove '{name}', which it did not make again, but the part '{part.Name}' points at it; detach '{name}' to keep it, or change the part, and run again";
+            model = model.WithoutMeshes(Removed);
+            var claimed = frames.Values.SelectMany(f => f.Made).Where(n => model.Find(n) is not null).ToHashSet(StringComparer.Ordinal);
+            GeneratedRun? Entry(Frame frame)
+            {
+                var made = model.Meshes.Where(m => frame.Made.Contains(m.Name)).Select(m => new GeneratedMesh(m.Name, frame.Hashes[m.Name])).ToList();
+                return made.Count == 0 ? null : new GeneratedRun(frame.Path, frame.Hash, frame.Params, made);
+            }
+            var runs = model.Generated.Select(r => frames.TryGetValue(r.Script, out var f) ? Entry(f)
+                    : !r.Meshes.Any(g => claimed.Contains(g.Name)) ? r
+                    : r.Meshes.All(g => claimed.Contains(g.Name)) ? null
+                    : new GeneratedRun(r.Script, r.Sha256, r.Params, [.. r.Meshes.Where(g => !claimed.Contains(g.Name))]))
+                .Concat(frames.Values.Where(f => Recorded(model, f.Path) is null).Select(Entry))
+                .OfType<GeneratedRun>().ToList();
+            var call = JournalCall.Current;
+            JournalCall.Current = null;
+            try { Store.Change("run_script", _ => (model.WithGenerated(runs), null), out _); }
+            finally { JournalCall.Current = call; }
+            return null;
         }
 
         /// <summary>
@@ -193,14 +311,27 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                 if (Refused.TryGetValue(call.Tool, out var why)) return $"line {line}: {call.Tool} is not a statement a script can run: {why}";
                 if (!tools.ContainsKey(call.Tool)) return $"line {line}: carve has no tool '{call.Tool}'";
             }
-            var host = new Host(this, Path.GetDirectoryName(script.FullPath)!, [.. chain, script.FullPath]);
-            return ScriptInterpreter.Run(script.Program, parameters, host, steps).Error?.ToString();
+            if (!frames.TryGetValue(script.FullPath, out var frame))
+            {
+                frames.Add(script.FullPath, frame = new Frame(script.FullPath));
+                var model = Store.Current.Model;
+                foreach (var g in Recorded(model, script.FullPath)?.Meshes ?? [])
+                    if (model.Find(g.Name) is not null && CarveFile.MeshHash(model, g.Name) != g.Hash) frame.Edited.Add(g.Name);
+            }
+            frame.Callers.UnionWith(chain);
+            var host = new Host(this, frame, Path.GetDirectoryName(script.FullPath)!, [.. chain, script.FullPath]);
+            var error = ScriptInterpreter.Run(script.Program, parameters, host, steps).Error?.ToString();
+            if (error is not null) return error;
+            (frame.Hash, frame.Params) = (script.Hash, Merged(script.Program, parameters));
+            var now = Store.Current.Model;
+            foreach (var name in frame.Made.Where(n => now.Find(n) is not null)) frame.Hashes[name] = CarveFile.MeshHash(now, name);
+            return error;
         }
 
         private static readonly JsonElement Full = JsonSerializer.SerializeToElement("full");
         private static readonly string Faces = FaceBudget.ToString("N0", CultureInfo.InvariantCulture);
 
-        private sealed class Host(ScriptRun run, string folder, IReadOnlyList<string> chain) : IScriptHost
+        private sealed class Host(ScriptRun run, Frame frame, string folder, IReadOnlyList<string> chain) : IScriptHost
         {
             private readonly FolderServices scoped = new(run.Services, new ToolFolder(folder));
 
@@ -208,10 +339,22 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
             {
                 var arguments = s.Arguments.ToDictionary(a => a.Name, a => JsonSerializer.SerializeToElement(a.Value, Compact));
                 var model = run.Store.Current.Model;
+                var restarts = run.Store.BatchRestarts;
                 var answer = s.Tool == "run_script" ? Nested(arguments) : Invoke(s.Tool, arguments);
                 if (answer.Error is not null) return answer;
                 run.Statements++;
                 var now = run.Store.Current.Model;
+                // A nested run_script's statements are checked in its own frame. A clear or whole-model open replaces everything:
+                // the script is a whole-model one from then on, and records what it makes after that point (T-247).
+                if (s.Tool != "run_script")
+                {
+                    if (run.Store.BatchRestarts != restarts)
+                    {
+                        foreach (var f in run.frames.Values) f.Made.Clear();
+                        frame.WholeModel = true;
+                    }
+                    else if (run.Own(frame, s.Tool, model, now) is { } refusal) return ScriptToolAnswer.Fail(refusal);
+                }
                 if (s.Tool == "define_mesh")
                     foreach (var m in now.Meshes.Where(m => !ReferenceEquals(model.Find(m.Name), m.Mesh))) run.defined.Add(m.Name);
                 return run.Created(now).Sum(m => (long)m.Mesh.LiveFaceCount) > FaceBudget
