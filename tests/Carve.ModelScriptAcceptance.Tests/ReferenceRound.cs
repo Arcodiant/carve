@@ -38,7 +38,11 @@ public sealed class ReferenceRound
     [Fact]
     public async Task The_committed_start_file_is_what_the_scripted_calls_make()
     {
-        Assert.Equal(await MakeStart(), File.ReadAllBytes(Path.Combine(RoundKit, "start.carve")));
+        // compared as text: a checkout may have turned the committed file's line ends into CRLF
+        static string Text(byte[] b) => System.Text.Encoding.UTF8.GetString(b).Replace("
+", "
+");
+        Assert.Equal(Text(await MakeStart()), Text(File.ReadAllBytes(Path.Combine(RoundKit, "start.carve"))));
     }
 
     [Fact]
