@@ -32,7 +32,7 @@ public sealed class SymmetricEditTests
     {
         var (carve, tools) = await StartAsync();
         await using var _ = carve;
-        foreach (var tool in new[] { "move", "rotate", "scale" })
+        foreach (var tool in new[] { "move", "rotate", "scale", "extrude", "get_mesh", "check" })
             Assert.True(ToolList.Description(tools, tool).Length <= 3686, tool);
 
         var move = Ok(await carve.CallToolAsync("move", ToolList.Examples(tools, "move")[1]));

@@ -18,7 +18,7 @@ public sealed class CheckTool(ModelStore store)
         + "The optional targets, an object of target name to weight 0 to 1 as render takes, checks the mesh morphed to those weights. "
         + "Warnings are the ones define_mesh and the edits report, plus the UV and material ones, the model's and the graph materials'. "
         + "To remove a vertex or a face, call delete, which keeps every id. "
-        + "Notes: size in metres (1 unit = 1 m), the base (a prop stands on y = 0), the origin, more than one shell. "
+        + "Notes: size in metres (1 unit = 1 m, in single precision as get_mesh's bounds, so 0.2 may read 0.19999999), the base (a prop stands on y = 0), the origin, more than one shell. "
         + "Worked example on define_mesh's unit cube:\n"
         + ExampleMarker + "{}\n"
         + """Output: {"ok":true,"problems":[],"warnings":[],"notes":["size 1 x 1 x 1 m","base at y = 0","origin inside the bounds"],"stats":{"vertices":8,"faces":6,"edges":12,"triangles":12,"shells":1,"closed":true,"bounds":{"min":[0,0,0],"max":[1,1,1]},"size":[1,1,1],"area":6,"volume":1}}""" + "\n"
