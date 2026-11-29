@@ -24,6 +24,7 @@
         "scenarios/Carve.Scenario.Shed/ShedGeometry.cs",
         "scenarios/Carve.Scenario.Cuts/CutsGeometry.cs",
         "scenarios/Carve.Scenario.Gatehouse/GatehousePlan.cs",
+        "scenarios/Carve.Scenario.Shapes/ShapesPlan.cs",
         "samples/textures/*.png"
       ],
       "resources": "cpu",
@@ -632,6 +633,42 @@
         "vulkan"
       ],
       "est-seconds": 30
+    },
+    {
+      "id": "scenario-shapes",
+      "tier": "regression",
+      "build": "solution",
+      "run": "pwsh -NoProfile -File scripts/run-scenario.ps1 shapes -NoBuild",
+      "inputs": [
+        {
+          "dotnet-closure": "scenarios/Carve.Scenario.Shapes/Carve.Scenario.Shapes.csproj"
+        },
+        {
+          "dotnet-closure": "src/Carve.Server/Carve.Server.csproj"
+        },
+        "scenarios/Carve.Scenario.Shed/ShedChecks.cs",
+        "scenarios/Carve.Scenario.Shed/ShedGeometry.cs",
+        "scenarios/Carve.Scenario.Cuts/CutsGeometry.cs",
+        "scenarios/Carve.Scenario.Cuts/CutsChecks.cs",
+        "scenarios/Carve.Scenario.Crate/ColourRule.cs",
+        "scenarios/Carve.Scenario.Crate/CameraPixels.cs",
+        "scenarios/Carve.Scenario.Crate/CheckerColours.cs",
+        "scenarios/Carve.Scenario.Crate/UvLayoutPixels.cs",
+        "scenarios/Carve.Scenario.Crate/CrateUvLayout.cs",
+        "scenarios/Carve.Scenario.Crate/CrateChecker.cs",
+        "scenarios/Carve.Scenario.Crate/CrateBuild.cs",
+        "scenarios/Carve.Scenario.Crate/CrateLooks.cs",
+        "scenarios/Carve.Scenario.Crate/CrateLabels.cs",
+        "scenarios/Carve.Scenario.Uvs/UvsChecker.cs",
+        "scenarios/Carve.Scenario.Uvs/UvsScene.cs",
+        "scripts/run-scenario.ps1",
+        "scripts/bounded-run.ps1"
+      ],
+      "resources": "gpu",
+      "requires": [
+        "vulkan"
+      ],
+      "est-seconds": 60
     },
     {
       "id": "scenario-replay",
