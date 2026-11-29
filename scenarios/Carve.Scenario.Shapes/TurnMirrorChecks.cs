@@ -78,9 +78,15 @@ internal static class TurnMirrorChecks
         foreach (var v in live)
         {
             var p = solid.Vertices[v];
-            // A point a little toward the eye: the vertex itself is on the corner of every face that meets there.
-            var first = solid.FirstHit(camera.Eye, p + Vector3.Normalize(camera.Eye - p) * arm * 0.5f - camera.Eye);
-            if (first < 0 || !solid.Faces[first].Loop.Contains(v) || (!others && !mark.Contains(v)))
+            // Seen when a point a little inside some face that holds the vertex is the first thing its ray meets: the corner itself is on the edge of every face there.
+            var seen = Enumerable.Range(0, solid.Faces.Length).Any(f =>
+            {
+                var loop = solid.Faces[f].Loop;
+                if (solid.IsDeleted(f) || !loop.Contains(v)) return false;
+                var inside = p + (loop.Aggregate(Vector3.Zero, (sum, w) => sum + solid.Vertices[w]) / loop.Length - p) * 0.05f;
+                return solid.FirstHit(camera.Eye, inside - camera.Eye) == f;
+            });
+            if (!seen || (!others && !mark.Contains(v)))
             {
                 continue;
             }
