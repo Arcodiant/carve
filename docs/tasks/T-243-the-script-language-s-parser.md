@@ -4,7 +4,7 @@ description: >-
 ---
 # T-243 — The script language's parser
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
