@@ -19,6 +19,9 @@ internal sealed class TurnStage : IShapesStage
 {
     private const string Hex = "#50A0C0";
 
+    /// <summary>The front turned a little about y so no checked edge of the turned block sits within 5 px of 45 degrees (edge 3-7 did, at the front).</summary>
+    private static readonly Vector3 WireView = new(0.12f, 0.3f, 1);
+
     public async Task RunAsync(ScenarioDriver driver)
     {
         await CallJsonAsync(driver, "clear", new { });
@@ -41,9 +44,9 @@ internal sealed class TurnStage : IShapesStage
         Positions("rotate", TurnMirrorPlan.Turned(solid.Vertices, moved, TurnMirrorPlan.Elbow), rotated);
         await Pair(driver, "turn-rotated", rotated, coloured);
 
-        var wire = await driver.CaptureAsync("turn-rotated-wireframe", new { direction = Arr(ShapesPlan.Front), mode = "wireframe", highlight = new { vertices = moved } });
+        var wire = await driver.CaptureAsync("turn-rotated-wireframe", new { direction = Arr(WireView), mode = "wireframe", highlight = new { vertices = moved } });
         CaptionHas(wire, "highlight 4 vertices");
-        var camera = Wireframe(wire, ShapesPlan.Front, rotated, [], [.. moved], false, "the turned block in the wireframe");
+        var camera = Wireframe(wire, WireView, rotated, [], [.. moved], false, "the turned block in the wireframe");
         if (Stars(wire, camera, rotated, moved, true) == 0)
         {
             Note($"{wire.Name}: no highlighted vertex is in sight");
