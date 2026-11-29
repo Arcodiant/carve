@@ -16,5 +16,6 @@ internal static class ShapesStages
         new PrimitivesStage(),
         new TurnStage(),
         new MirrorStage(),
+        new SamplesStage(),
     ];
 }

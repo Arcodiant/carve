@@ -662,6 +662,8 @@
         "scenarios/Carve.Scenario.Crate/CrateLabels.cs",
         "scenarios/Carve.Scenario.Uvs/UvsChecker.cs",
         "scenarios/Carve.Scenario.Uvs/UvsScene.cs",
+        "samples/wheel.carve",
+        "samples/barrel-turned.carve",
         "scripts/run-scenario.ps1",
         "scripts/bounded-run.ps1"
       ],
