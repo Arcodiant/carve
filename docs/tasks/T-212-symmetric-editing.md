@@ -57,3 +57,13 @@ An agent edits one side of a symmetric mesh and the other side follows, call by 
 - Move's tools/list entry changes, which is expected. Re-take the digests for the `symmetric` sentences and schema
   only, as T-93 did, and say so in `### As built`.
 - **Design-heavy** in its rule, not its size: T-215's barrel and T-216's planted fault rest on it.
+
+### As built
+
+Model: Sonnet (claude-sonnet-5-5).
+
+- **Core.** `Symmetry.Close(mesh, listed, plane)` (`src/Carve.Core/Symmetry.cs`) pairs by position (`MirrorPlane.Tolerance`, brute force) and returns the + side leaders and the − side followers, or every unpaired / ambiguous id as `vertices[id]`. `MeshEdits.Move`, `Rotate` and `Scale` take a trailing `MirrorPlane? symmetric = null` into the shared `Reposition`: the listed set becomes the leaders (so the default pivot is the leaders' bounds, and one side, the other, or both give the same mesh), a leader takes T(v) (on the plane, with its axis coordinate kept), a follower R(T(R(v))), also for `transform_targets` deltas. `MovedVertices` lists leaders and followers. A partner that is not listed follows too; an unlisted on-plane vertex stays put.
+- **Server.** `symmetric: "x"|"y"|"z"` on `move`, `rotate`, `scale` (`MeshToolSupport.Symmetric`, `SymmetricSchema`, `SymmetricText`, the rule in two sentences plus the extrude note); plane at 0. Each description gains one second worked example (a centred `primitive` box, face 5 = +x, face 3 = +y), run by `SymmetricEditTests`; all three stay at or under 3,686 (asserted). Because each of the three now lists two `Example:` entries, the three existing tests that took `Examples(...).Single()` for `move` and `rotate`/`scale` take `[0]`.
+- **Tests.** `SymmetryTests` (Core: barrel ring 1 scaled in x and z about y, on-plane axis kept, tilted L pair, one side vs both, unpaired and ambiguous by id, no `symmetric` unchanged, ids and layers kept, deltas not tested), `SymmetricEditTests` (Server: the three examples, refusal by id, bad axis).
+- **README.** A bullet after `scale` describing `symmetric` with a worked call.
+- No tools/list digests exist any more (T-197), so none re-taken. No frames. Not tested: morph-target deltas under symmetry; the 1e-5 m boundary of the ambiguity test beyond coincident vertices.

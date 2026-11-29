@@ -16,14 +16,14 @@ public static class MeshEdits
     /// bent out of its plane is legal (<see cref="MeshReport"/> warns of it).
     /// </summary>
     public static EditResult Move(PolygonMesh mesh, IEnumerable<int>? vertices, IEnumerable<(int A, int B)>? edges,
-        IEnumerable<int>? faces, Vector3 by) =>
+        IEnumerable<int>? faces, Vector3 by, MirrorPlane? symmetric = null) =>
         Reposition(mesh, vertices, edges, faces, "move", errors =>
         {
             if (!float.IsFinite(by.X) || !float.IsFinite(by.Y) || !float.IsFinite(by.Z))
                 errors.Add(new MeshError("by", "the move is not finite"));
             else if (by == Vector3.Zero)
                 errors.Add(new MeshError("by", "the move is zero: nothing would change"));
-        }, ["by"], new MeshError("by", "the move is zero: nothing would change"), _ => p => p + by, null);
+        }, ["by"], new MeshError("by", "the move is zero: nothing would change"), _ => p => p + by, null, symmetric);
 
     /// <summary>
     /// Turns the union of <paramref name="vertices"/>, <paramref name="edges"/> and <paramref name="faces"/>, each vertex
@@ -34,7 +34,7 @@ public static class MeshEdits
     /// With <paramref name="transformTargets"/> each moved vertex's morph target deltas are turned too; by default they are kept.
     /// </summary>
     public static EditResult Rotate(PolygonMesh mesh, IEnumerable<int>? vertices, IEnumerable<(int A, int B)>? edges,
-        IEnumerable<int>? faces, Vector3 axis, double angle, Vector3? pivot = null, bool transformTargets = false)
+        IEnumerable<int>? faces, Vector3 axis, double angle, Vector3? pivot = null, bool transformTargets = false, MirrorPlane? symmetric = null)
     {
         double[]? r = null;
         return Reposition(mesh, vertices, edges, faces, "rotate", errors =>
@@ -50,7 +50,7 @@ public static class MeshEdits
             PivotProblem(pivot, errors);
             if (errors.Count == 0) r = Turn(axis, angle);
         }, ["axis", "angle", "pivot"], new MeshError("angle", "the turn moves no vertex (each lies on the axis): nothing would change"),
-            moved => About(mesh, moved, pivot, d => Apply(r!, d)), transformTargets ? d => Apply(r!, d) : null);
+            moved => About(mesh, moved, pivot, d => Apply(r!, d)), transformTargets ? d => Apply(r!, d) : null, symmetric);
     }
 
     /// <summary>
@@ -61,7 +61,7 @@ public static class MeshEdits
     /// by default they are kept.
     /// </summary>
     public static EditResult Scale(PolygonMesh mesh, IEnumerable<int>? vertices, IEnumerable<(int A, int B)>? edges,
-        IEnumerable<int>? faces, Vector3 by, Vector3? pivot = null, bool transformTargets = false)
+        IEnumerable<int>? faces, Vector3 by, Vector3? pivot = null, bool transformTargets = false, MirrorPlane? symmetric = null)
     {
         (double X, double Y, double Z) s = (by.X, by.Y, by.Z);
         return Reposition(mesh, vertices, edges, faces, "scale", errors =>
@@ -80,7 +80,7 @@ public static class MeshEdits
             PivotProblem(pivot, errors);
         }, ["by", "by[0]", "by[1]", "by[2]", "pivot"], new MeshError("by", "the scale moves no vertex (each lies at the pivot): nothing would change"),
             moved => About(mesh, moved, pivot, d => (d.X * s.X, d.Y * s.Y, d.Z * s.Z)),
-            transformTargets ? d => (d.X * s.X, d.Y * s.Y, d.Z * s.Z) : null);
+            transformTargets ? d => (d.X * s.X, d.Y * s.Y, d.Z * s.Z) : null, symmetric);
     }
 
     /// <summary>
@@ -92,7 +92,7 @@ public static class MeshEdits
     /// </summary>
     private static EditResult Reposition(PolygonMesh mesh, IEnumerable<int>? vertices, IEnumerable<(int A, int B)>? edges,
         IEnumerable<int>? faces, string verb, Action<List<MeshError>> checkArguments, string[] argumentElements, MeshError unchanged,
-        Func<IReadOnlyCollection<int>, Func<Vector3, Vector3>> place, Func<(double X, double Y, double Z), (double X, double Y, double Z)>? delta)
+        Func<IReadOnlyCollection<int>, Func<Vector3, Vector3>> place, Func<(double X, double Y, double Z), (double X, double Y, double Z)>? delta, MirrorPlane? symmetric = null)
     {
         var vertexList = vertices?.ToArray() ?? [];
         var edgeList = edges?.ToArray() ?? [];
@@ -122,8 +122,30 @@ public static class MeshEdits
         if (errors.Any(e => e.Element == "vertices, edges, faces" || argumentElements.Contains(e.Element)))
             return EditResult.Refused(errors);
 
+        Symmetry.Closure? closure = null;
+        if (symmetric is { } plane)
+        {
+            if (plane.Problem is { } bad) return EditResult.Refused([.. errors, new MeshError("symmetric", bad)]);
+            var (c, problems) = Symmetry.Close(mesh, moved, plane);
+            if (c is null) return EditResult.Refused([.. errors, .. problems]);
+            closure = c;
+            // The + side leads: the edit (and the default pivot) is worked from the leading vertices, the − side mirrors it.
+            moved.Clear();
+            moved.UnionWith(c.Lead);
+        }
+
         var at = place(moved);
-        var positions = moved.Select(v => KeyValuePair.Create(v, at(mesh.Vertices[v]))).ToArray();
+        KeyValuePair<int, Vector3>[] positions;
+        if (closure is null || symmetric is not { } sym)
+            positions = moved.Select(v => KeyValuePair.Create(v, at(mesh.Vertices[v]))).ToArray();
+        else
+        {
+            // On the plane a vertex keeps its axis coordinate; a − side vertex takes R(T(R(v))).
+            positions = closure.Lead.Select(v => KeyValuePair.Create(v, sym.OnPlane(mesh.Vertices[v]) ? KeepAxis(sym, at(mesh.Vertices[v]), mesh.Vertices[v]) : at(mesh.Vertices[v])))
+                .Concat(closure.Follow.Keys.Select(v => KeyValuePair.Create(v, sym.Reflect(at(sym.Reflect(mesh.Vertices[v]))))))
+                .ToArray();
+            moved.UnionWith(closure.Follow.Keys);
+        }
         // A change so small against the coordinates that it rounds away changes nothing (compared in float, as stored).
         if (positions.Length > 0 && positions.All(p => p.Value.Equals(mesh.Vertices[p.Key])))
             errors.Insert(0, unchanged);
@@ -135,10 +157,26 @@ public static class MeshEdits
         var made = EditResult.From(mesh, result, moved.ToArray(), [], [], []);
         if (delta is null || made.Mesh?.Targets is not { } targets) return made;
         // The deltas of the moved vertices turn (or scale) with them; every other delta is kept.
+        // A − side vertex's delta is its partner's, reflected: R(delta(R(d))).
+        double Flip(double c, int axis, int k) => axis == k ? -c : c;
+        (double X, double Y, double Z) Map((double X, double Y, double Z) d, bool minus)
+        {
+            if (!minus) return delta(d);
+            var a = symmetric!.Value.Axis;
+            var m = delta((Flip(d.X, a, 0), Flip(d.Y, a, 1), Flip(d.Z, a, 2)));
+            return (Flip(m.X, a, 0), Flip(m.Y, a, 1), Flip(m.Z, a, 2));
+        }
         var mapped = MorphTargets.Of(targets.All.Select(t => MorphTarget.Of(t.Name, t.Deltas.Select(d =>
-            moved.Contains(d.Key) ? KeyValuePair.Create(d.Key, Single(delta((d.Value.X, d.Value.Y, d.Value.Z)))) : d))));
+            moved.Contains(d.Key) ? KeyValuePair.Create(d.Key, Single(Map((d.Value.X, d.Value.Y, d.Value.Z), closure?.Follow.ContainsKey(d.Key) == true))) : d))));
         return EditResult.Made(made.Mesh.WithTargets(mapped), made.MovedVertices, [], []);
     }
+
+    private static Vector3 KeepAxis(MirrorPlane plane, Vector3 moved, Vector3 original) => plane.Axis switch
+    {
+        0 => moved with { X = original.X },
+        1 => moved with { Y = original.Y },
+        _ => moved with { Z = original.Z },
+    };
 
     private static void PivotProblem(Vector3? pivot, List<MeshError> errors)
     {

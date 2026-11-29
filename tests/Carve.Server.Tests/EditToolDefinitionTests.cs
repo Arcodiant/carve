@@ -140,7 +140,7 @@ public class EditToolDefinitionTests
         var (carve, tools) = await StartAsync();
         using var _ = carve;
 
-        var body = Ok(await carve.CallToolAsync("move", Examples(tools, "move").Single()));
+        var body = Ok(await carve.CallToolAsync("move", Examples(tools, "move")[0]));
 
         Assert.Equal(8, body.GetProperty("vertices").GetInt32());
         Assert.Equal(1.5f, body.GetProperty("bounds").GetProperty("max")[1].GetSingle());

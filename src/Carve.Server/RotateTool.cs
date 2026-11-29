@@ -33,8 +33,11 @@ public sealed class RotateTool(ModelStore store)
         + "A multiple of 90 about x, y or z is exact: a quarter turn about z puts (1, 0, 0) on (0, 1, 0) with no rounding. "
         + Refusals("a zero or non-finite axis, an angle that is not finite or a whole number of turns (a multiple of 360), a turn that moves no vertex")
         + PartSpaceText
+        + SymmetricText
         + "Worked example on define_mesh's unit cube, turning the top face (face 3, y = 1) 45 degrees about y about its own centre:\n"
-        + ExampleMarker + """{"faces":[3],"axis":"y","angle":45}""";
+        + ExampleMarker + """{"faces":[3],"axis":"y","angle":45}"""
+        + "\nWith symmetric, on a box centred on the origin (primitive box, whose face 5 is +x), tilting the +x face 10 degrees about z tilts the -x face the mirrored way:\n"
+        + ExampleMarker + """{"faces":[5],"axis":"z","angle":10,"symmetric":"x"}""";
 
     internal static JsonObject Selection(string verb) => new()
     {
@@ -73,6 +76,7 @@ public sealed class RotateTool(ModelStore store)
     public static McpServerTool Create()
     {
         var properties = Selection("turn");
+        properties["symmetric"] = SymmetricSchema("turned");
         properties["axis"] = AxisSchema("\"x\", \"y\" or \"z\", or a non-zero direction [x, y, z].");
         properties["angle"] = new JsonObject { ["description"] = "Degrees, right hand about the axis.", ["type"] = "number" };
         return MeshToolSupport.Create<RotateTool>("rotate", Text, WithVerbosity(WithMesh(new JsonObject
@@ -85,9 +89,9 @@ public sealed class RotateTool(ModelStore store)
 
     public CallToolResult Run(RequestContext<CallToolRequestParams> context,
         JsonElement? vertices = null, JsonElement? edges = null, JsonElement? faces = null, JsonElement? axis = null, JsonElement? angle = null,
-        JsonElement? pivot = null, JsonElement? transform_targets = null, JsonElement? mesh = null, JsonElement? verbosity = null)
+        JsonElement? pivot = null, JsonElement? transform_targets = null, JsonElement? symmetric = null, JsonElement? mesh = null, JsonElement? verbosity = null)
     {
-        var errors = UnknownArguments("rotate", context, "vertices", "edges", "faces", "axis", "angle", "pivot", Option, "mesh", "verbosity");
+        var errors = UnknownArguments("rotate", context, "vertices", "edges", "faces", "axis", "angle", "pivot", Option, "symmetric", "mesh", "verbosity");
         var level = ReadVerbosity(verbosity, errors);
         var name = MeshName(mesh, errors);
         var v = Ids("vertices", vertices, errors);
@@ -98,9 +102,10 @@ public sealed class RotateTool(ModelStore store)
         var degrees = Number("angle", angle, errors) is null ? 0 : angle!.Value.GetDouble();
         var about = Pivot(pivot, errors);
         var targets = OptionalBool(Option, transform_targets, errors);
+        var plane = Symmetric(symmetric, errors);
         if (errors.Count > 0) return Failed("rotate", errors);
 
-        return Edit(store, "rotate", name, m => MeshEdits.Rotate(m, v, e, f, turnAxis!.Value, degrees, about, targets),
+        return Edit(store, "rotate", name, m => MeshEdits.Rotate(m, v, e, f, turnAxis!.Value, degrees, about, targets, plane),
             (body, result) => body["moved"] = Moved(result.MovedVertices, level), level);
     }
 }

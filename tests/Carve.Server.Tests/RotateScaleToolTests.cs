@@ -45,7 +45,7 @@ public class RotateScaleToolTests
         var (carve, tools) = await StartAsync();
         await using var _ = carve;
 
-        var body = Ok(await carve.CallToolAsync("rotate", ToolList.Examples(tools, "rotate").Single()));
+        var body = Ok(await carve.CallToolAsync("rotate", ToolList.Examples(tools, "rotate")[0]));
         Assert.Equal(8, body.GetProperty("vertices").GetInt32());
         Assert.Equal([2, 3, 6, 7], body.GetProperty("moved").GetProperty("first").EnumerateArray().Select(x => x.GetInt32()));
         Assert.Empty(body.GetProperty("created").GetProperty("vertices").EnumerateArray());
@@ -59,7 +59,7 @@ public class RotateScaleToolTests
         var (carve, tools) = await StartAsync();
         await using var _ = carve;
 
-        var body = Ok(await carve.CallToolAsync("scale", ToolList.Examples(tools, "scale").Single()));
+        var body = Ok(await carve.CallToolAsync("scale", ToolList.Examples(tools, "scale")[0]));
         Assert.Equal([2f, 1f, 1f], body.GetProperty("bounds").GetProperty("max").EnumerateArray().Select(x => x.GetSingle()));
         Assert.Equal([0f, 0f, 0f], body.GetProperty("bounds").GetProperty("min").EnumerateArray().Select(x => x.GetSingle()));
         Assert.Equal(8, body.GetProperty("moved").GetProperty("count").GetInt32());
