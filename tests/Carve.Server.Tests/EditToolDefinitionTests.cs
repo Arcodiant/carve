@@ -52,7 +52,12 @@ public class EditToolDefinitionTests
         // get_mesh's cube examples are in its help entry (B-10); its description's example reads the wrench (GetMeshPartsTests).
         var examples = tool == "get_mesh" ? Examples(HelpToolTests.WithReference("", "get_mesh")) : Examples(tools, tool);
         Assert.NotEmpty(examples);
-        foreach (var example in examples) ExpectCleanClosed(Ok(await carve.CallToolAsync(tool, example)));
+        foreach (var example in examples)
+        {
+            // A symmetric example's own setup is a box centred on the origin (T-212), not the cube.
+            if (example.Contains("symmetric", StringComparison.Ordinal)) Ok(await carve.CallToolAsync("primitive", """{"kind":"box","name":"mesh"}"""));
+            ExpectCleanClosed(Ok(await carve.CallToolAsync(tool, example)));
+        }
     }
 
     [Fact]
