@@ -20,7 +20,8 @@ internal sealed class JournalStage : IReplayStage
         await Ok(d, "clear", new { });
         await DefineCube(d, "cube");
         var plain = await Tools_("j1");
-        Equal("a fresh model: clear, define_mesh", "clear define_mesh", plain);
+        // T-247: save_script ends with detach of the hand-made cube.
+        Equal("a fresh model: clear, define_mesh, detach", "clear define_mesh detach", plain);
 
         // Read-only, not-a-step and refused calls add nothing.
         // Each must be accepted, or "leaves no line" holds for a refused call too. get_skeleton and get_weights have no skeleton to read here and answer so.
@@ -38,9 +39,9 @@ internal sealed class JournalStage : IReplayStage
         // Undo takes its line out; undo twice goes on through the history.
         await Ok(d, "move", new { mesh = "cube", faces = new[] { 3 }, by = new[] { 0, 0.5, 0 } });
         await Ok(d, "extrude", new { mesh = "cube", faces = new[] { 1 }, distance = 0.2 });
-        Equal("two edits", "clear define_mesh move extrude", await Tools_("j3"));
+        Equal("two edits", "clear define_mesh move extrude detach", await Tools_("j3"));
         await Ok(d, "undo", new { });
-        Equal("undo drops the last line", "clear define_mesh move", await Tools_("j4"));
+        Equal("undo drops the last line", "clear define_mesh move detach", await Tools_("j4"));
         await Ok(d, "undo", new { });
         Equal("undo again", plain, await Tools_("j5"));
         await Ok(d, "move", new { mesh = "cube", faces = new[] { 3 }, by = new[] { 0, 0.5, 0 } });
@@ -49,18 +50,18 @@ internal sealed class JournalStage : IReplayStage
         var file = System.IO.Path.Combine(inputs, "journal.carve");
         await Save(d, file);
         await Ok(d, "open", new { path = file });
-        Equal("open (whole model) starts the journal", "open", await Tools_("j6"));
+        Equal("open (whole model) starts the journal", "open detach", await Tools_("j6"));
         await Ok(d, "move", new { faces = new[] { 3 }, by = new[] { 0, 0.1, 0 } });
-        Equal("a call after open", "open move", await Tools_("j7"));
+        Equal("a call after open", "open move detach", await Tools_("j7"));
         await Ok(d, "undo", new { });
         await Ok(d, "undo", new { });
-        Equal("undo of open restores the journal before it", "clear define_mesh move", await Tools_("j8"));
+        Equal("undo of open restores the journal before it", "clear define_mesh move detach", await Tools_("j8"));
 
         // clear starts it again; undo of clear brings the old one back.
         await Ok(d, "clear", new { });
         Equal("clear starts the journal", "clear", await Tools_("j9"));
         await Ok(d, "undo", new { });
-        Equal("undo of clear restores the journal", "clear define_mesh move", await Tools_("j10"));
+        Equal("undo of clear restores the journal", "clear define_mesh move detach", await Tools_("j10"));
 
         // 105 moves: more than the 100 undo steps the history keeps, and every one is in the script.
         await Ok(d, "clear", new { });
@@ -69,6 +70,6 @@ internal sealed class JournalStage : IReplayStage
             await Ok(d, "move", new { mesh = "cube", faces = new[] { 3 }, by = new[] { 0, 0.001, 0 } });
         var many = await Script(d, Path("j11"));
         Equal("105 moves, all in the script", 105, Tools(many).Count(t => t == "move"));
-        Equal("and nothing else but clear and define_mesh", 107, Tools(many).Count);
+        Equal("and nothing else but clear, define_mesh and the closing detach", 108, Tools(many).Count);
     }
 }
