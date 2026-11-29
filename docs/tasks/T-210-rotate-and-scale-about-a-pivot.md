@@ -67,3 +67,47 @@ id kept.
   copy. Write them into `### As built`.
 - Compare in float where the store holds float (B-1). Parse numbers culture-invariant.
 - New tools: re-take the tools/list digests for the added entries only, and ask if an existing entry would change.
+
+### As built
+
+Built on Opus 5.5.
+
+- **Core** (`src/Carve.Core/MeshEdits.cs`): `Rotate(mesh, vertices, edges, faces, Vector3 axis, double angle, Vector3? pivot = null, bool transformTargets = false)`
+  and `Scale(mesh, vertices, edges, faces, Vector3 by, Vector3? pivot = null, bool transformTargets = false)`. `Move`,
+  `Rotate` and `Scale` now share one private body, `Reposition` (the union, each vertex once; argument problems refuse
+  before any edit; unknown ids named beside what `Create` refuses; a call that changes no float is refused). Move's
+  messages and order are unchanged (`MoveTests`, `EditRefusalTests` pass as they were). The turn is a Rodrigues matrix
+  in double (`Turn`); a multiple of 90 takes (cos, sin) from a table, so quarter turns about x, y, z are bit-exact.
+- **The `axis` form (public API, for T-212 and later tools):** `"x" | "y" | "z"` (lowercase), or `[x, y, z]` of any
+  non-zero finite length, normalised by Core. Reader `MeshToolSupport.Axis(name, value, errors)` returns a `Vector3?`
+  (a letter becomes the unit axis; an array is read by `Vec3`); schema `MeshToolSupport.AxisSchema(description)` (a
+  `oneOf` string enum / 3-number array). A zero or non-finite vector is Core's refusal on element `axis`.
+- **The `pivot` form (public API):** optional `[x, y, z]` in the mesh's own space (the part's in a part tree). Reader
+  `MeshToolSupport.Pivot(value, errors)`: null when absent, which Core takes as the centre of the axis-aligned bounds of
+  the vertices being moved (computed in double from the float positions); schema `MeshToolSupport.PivotSchema(description)`.
+  A non-finite pivot is Core's refusal on element `pivot`.
+- **Morph targets (the person, 2026-11-28):** `transform_targets` (boolean, default false) on both tools. Default: deltas
+  kept as `move` keeps them. True: each moved vertex's delta is mapped by the linear part (R·d, or s∘d); unmoved
+  vertices' deltas are kept.
+- **Refusal elements:** `vertices, edges, faces`, `vertices[n]`, `edges[a-b]`, `faces[n]`, `axis`, `angle` (non-finite,
+  a multiple of 360 including 0, or a turn that moves no vertex), `by` (every factor 1, or a scale that moves no vertex),
+  `by[k]` (a factor ≤ 0 naming mirror, or non-finite; a single number is read as three equal factors, so a bad one is
+  named three times), `pivot`, and the bow-tie refusal from `mesh.Edit`.
+- **Server:** `RotateTool.cs`, `ScaleTool.cs`, registered after `move` in `CarveServer.AddTools`. Descriptions fit
+  under 3,686 (no help entry needed); each worked example (top face 45° about y; cube by `[2,1,1]` about the origin) is
+  run by `RotateScaleToolTests`. Journalled through `MeshToolSupport.Create<T>` as every mesh tool is.
+- **Tests:** `tests/Carve.Core.Tests/RotateScaleTests.cs`, `tests/Carve.Server.Tests/RotateScaleToolTests.cs`; rows added
+  to `VerbosityToolTests.Tools`, `PartToolsListTests` part-space list, `ToolHarnessTests` count 48 → 50 (the siblings
+  will bump it again: on a rebase, the count is the sum). Replay: `rotate` and `scale` in `EveryToolStage.ModelChanging`,
+  one call each on the cube after its move; `scenario-replay` added to `Verify`.
+- **README:** `rotate` and `scale` bullets with a worked call each beside `delete`, and both added to the `verbosity`
+  and `moved` lists.
+- The tools/list digests were retired (PartToolsListTests' note, T-197), so none was re-taken.
+
+### Hand-off
+
+Handed off at the ~60-call checkpoint (Opus 5.5). Done: code, tests, README, Notes decision, `verify` PASS at the
+commit before this one (core-unit, server-unit, scenario-replay and the rest). Left: `git rebase origin/milestone/M-10`
+to pick up T-209/T-211 (expect clashes in `CarveServer.AddTools`, `ToolHarnessTests` count, README, `EveryToolStage`,
+`PartToolsListTests`; keep both sides), re-run `verify`, `cairn lint`, `cairn task T-210 finish`. Not checked: no frames
+(none expected); `cairn lint` not yet run.
