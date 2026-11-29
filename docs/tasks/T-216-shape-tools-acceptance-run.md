@@ -63,6 +63,29 @@ gaps before the tools ship.
 
 *Preparation and round 1 by one agent on Opus (claude-opus-5-5); round 2 is left for a fresh agent, as the notes ask.*
 
+**Second agent (Opus, claude-opus-5-5), 2026-11-29, committed in `T-216: describe symmetric pivots, extrude with both, float32 positions`:**
+- Rebased onto `origin/milestone/M-10` (B-17, B-18 bug files), clean.
+- **The person's decisions on round 1:** (1) the wheel's count check accepts 80 v / 66 f or 112 v / 98 f; bounds, symmetry,
+  closure and `check` stay strict; the barrel stays 80/66. Done in `ShapesAcceptanceTests` (`Shape(..., params counts)`);
+  round 1 now passes 5 of 5 (`CARVE_SHAPES_RUN=...\round-1`). (2) `open` not warning about the plant's non-planar faces
+  is bug **B-17**, off-milestone, not fixed here. Both still to be written into `### As built`.
+- **Description fixes, confirmed in the code first** (`MeshEdits` symmetric path: lead from the + side and on-plane
+  vertices, default pivot from them, a − side vertex takes R(T(R(v))); `TryRing`: one ring, inset then raised):
+  - `rotate`/`scale` (`RotateTool.Shared`): with symmetric the pivot is the + side's, a − side vertex is turned or
+    scaled about the pivot's mirror image. `scale` gains a worked example
+    `{"faces":[3],"by":[1,2,1],"pivot":[0,0.25,0],"symmetric":"y"}` (box to y ±0.75), run as written in
+    `SymmetricEditTests`.
+  - `extrude`: with both inset and distance the walls slope straight from the old outline to the smaller cap (a
+    frustum); a flat border and upright walls need two extrudes.
+  - `get_mesh`: positions and bounds are single precision (0.06 + 0.04 may read 0.099999994), compare within 1e-5.
+    To stay under 3,686 the uvs axes sentence and the no-mesh error sentence moved to its `Reference` (`help`).
+  - Server tests 1513 of 1513 passed; the touched classes rerun after the last edit; `cairn task T-216 verify` VERIFY PASS (5 suites).
+- **Left:** round 2 (`pwsh scripts/prepare-shapes-round.ps1 -Round D:\Repos\carve\branches\task\T-216-rounds\round-2`
+  re-publishes the fixed descriptions; then `cmd /c <round>\run-session.cmd`; then the checks with
+  `CARVE_SHAPES_RUN=<round>`); `### As built` with both rounds, the decisions, B-17, the model, README (none expected);
+  drop this section; `verify`, `cairn lint`, `finish`. Handed off at the checkpoint (code committed and verified, a
+  real run still to come).
+
 **Built (committed):**
 - The plant `tests/Carve.Core.Tests/Fixtures/barrel-start.carve`: `primitive cylinder` radius 0.36, height 1, 16 sides, 4 bands, mesh `Barrel`, with ring-3 vertex 53 moved +0.004 in y. `ShapesPlantTests` (core-unit) holds the file equal to what it builds (`CARVE_WRITE_SHAPES_PLANT=1` rewrites it), shows a symmetric scale of rings 1 and 3 refused naming `vertices[21]` and `vertices[53]` only, and the same scale succeeding once 53 is put back.
 - The brief `scripts/shapes-round/prompt.txt`, worked against T-215's samples: barrel ring 2 at 1.17 and the quarter rings at 1.06 by one symmetric scale (bounds ±0.4212 x/z, ±0.5 y); wheel radius 0.35, tyre width 0.12 (x ±0.06), hub boss rim 0.22 in across the flats (T-215's inset) and 0.04 proud (x ±0.1). It names `planted/barrel-start.carve` and does not describe the fault. Asks for a final `get_mesh` with `include` and `save` of `barrel.carve` and `wheel.carve`.
