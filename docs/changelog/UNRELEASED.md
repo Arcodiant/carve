@@ -7,3 +7,4 @@
 - T-247: A rerun of a script replaces the meshes it made and leaves the rest alone, warns on lost hand edits, detach frees a mesh, and open names stale ones
 - T-249: The checks, round folder and negatives for M-35's fence acceptance run, shown catching every planted break on a reference round
 - T-261: A new tool delete_mesh removes one whole mesh by name, so an agent can drop a hand-made old attempt before a script makes that name
+- T-248: A scenario runs the staircase sample at 4, 8 and 12 steps beside a hand-made landing, seen from two views with every pixel worked from boxes
