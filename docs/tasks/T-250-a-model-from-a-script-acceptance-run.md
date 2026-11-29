@@ -4,7 +4,7 @@ description: >-
 ---
 # T-250 — A model from a script acceptance run
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
