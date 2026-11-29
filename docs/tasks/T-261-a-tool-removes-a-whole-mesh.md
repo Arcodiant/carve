@@ -4,7 +4,7 @@ description: >-
 ---
 # T-261 — A tool removes a whole mesh
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
