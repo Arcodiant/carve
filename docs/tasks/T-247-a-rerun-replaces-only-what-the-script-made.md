@@ -82,3 +82,13 @@ Three agents, each Opus 5.5 (`claude-opus-5-5`): the first built the ownership r
 | `Finish` outside the batch | `Undo_takes_a_whole_rerun_back_and_a_failed_rerun_keeps_the_old_record` |
 | `save_script` writes no closing detach | scenario-gatehouse's sample bytes, scenario-replay, `Export_then_replay_from_clear_is_bit_exact` |
 | The `freed` set not kept | `Export_then_replay_from_clear_is_bit_exact(gatehouse)`, the new `SaveScriptToolTests` case |
+
+### Hand-off
+
+Third agent, Opus 5.5 (`claude-opus-5-5`), stopped at the 60-call checkpoint. Everything above in `### As built` is built and committed. Fold this section into `### As built` (or remove it) before `finish`.
+
+**Checked.** `cairn task T-247 verify` (with scenario-gatehouse now in **Verify:**): core-unit, server-unit and scenario-gatehouse PASS; scenario-replay FAILS on two checks only, both in `scenarios/Carve.Scenario.Replay/JournalStage.cs`:
+- line 54, `a call after open`: expected `open move`, got `open move detach`;
+- line 57, `undo of open restores the journal before it`: expected `clear define_mesh move`, got `clear define_mesh move detach`.
+
+The closing `detach` is the new export working (the stdout tail shows `detach(meshes: ["cube"])`). **Left:** find out why j7 and j8 gain it while j1, j3, j4 and j10 (also hand-made meshes, it seems) do not. The likely cause is that those sessions' meshes come from a run and are recorded, but check it. Then update the two expected strings to the new output. Don't make the check drop the detach. Then run `verify` until it passes, `cairn lint`, and `finish`. The every-tool replay checks (`replay`, `numbers`, `paths`, `breaks`) did not fail in this run.
