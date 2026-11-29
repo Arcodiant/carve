@@ -102,7 +102,8 @@ steps: 4          steps: 8            steps: 12
 | 3 | T-246 | Needs T-245. |
 | 4 | T-247 | Needs T-244 and T-246. |
 | 5 | T-248, T-249 | Run side by side. Both add to `Carve.slnx` (and T-248 to `tests.json`): keep both sides. |
-| 6 | T-250 | Needs T-248 and T-249. |
+| 5b | T-261 | Added 2026-11-29 by the person's ruling: a tool that removes a whole mesh, before the acceptance run. Needs T-247. |
+| 6 | T-250 | Needs T-248, T-249 and T-261. |
 
 ## Required tasks
 
@@ -113,6 +114,7 @@ steps: 4          steps: 8            steps: 12
 - [ ] [T-247](../tasks/T-247-a-rerun-replaces-only-what-the-script-made.md) — A rerun of a script replaces the meshes it made and leaves the rest alone, warns on lost hand edits, detach frees a mesh, and open names stale ones
 - [ ] [T-248](../tasks/T-248-the-staircase-scenario.md) — A scenario runs the staircase sample at 4, 8 and 12 steps beside a hand-made landing, seen from two views with every pixel worked from boxes
 - [ ] [T-249](../tasks/T-249-fence-acceptance-checks-and-round.md) — The checks, round folder and negatives for M-35's fence acceptance run, shown catching every planted break on a reference round
+- [ ] [T-261](../tasks/T-261-a-tool-removes-a-whole-mesh.md) — A new tool delete_mesh removes one whole mesh by name, so an agent can drop a hand-made old attempt before a script makes that name
 - [ ] [T-250](../tasks/T-250-a-model-from-a-script-acceptance-run.md) — Fresh agents on Opus 5.5 and Sonnet 5.5 write a fence script from a brief, then meet a changed brief by parameters alone
 
 ## Retrospective
