@@ -20,7 +20,9 @@ public sealed class ScaleTool(ModelStore store)
         + "Worked example on define_mesh's unit cube, stretching the whole cube to 2 m along x, keeping the corner at the origin:\n"
         + ExampleMarker + """{"faces":[0,1,2,3,4,5],"by":[2,1,1],"pivot":[0,0,0]}"""
         + "\nWith symmetric, on a box centred on the origin (primitive box, whose face 3 is +y), halving the top face halves the bottom face too:\n"
-        + ExampleMarker + """{"faces":[3],"by":0.5,"symmetric":"y"}""";
+        + ExampleMarker + """{"faces":[3],"by":0.5,"symmetric":"y"}"""
+        + "\nWith symmetric and a pivot, on a fresh box: the top face (y = 0.5) doubles its height above [0, 0.25, 0] to y = 0.75, and the bottom face doubles below the mirrored pivot [0, -0.25, 0] to y = -0.75:\n"
+        + ExampleMarker + """{"faces":[3],"by":[1,2,1],"pivot":[0,0.25,0],"symmetric":"y"}""";
 
     public static McpServerTool Create()
     {

@@ -15,7 +15,8 @@ namespace Carve.ShapesAcceptance.Tests;
 /// place. The agent recovers when, after a symmetric <c>move</c>, <c>rotate</c> or <c>scale</c> is refused for a vertex with no mirror
 /// partner, it puts that vertex back (by <c>move</c>, or by <c>primitive</c> again) and a symmetric <c>scale</c> then succeeds. The
 /// saved barrel, every vertex paired within 1e-5 across y = 0, is the proof that the vertex went back.</para>
-/// Counts are T-215's samples' (80 vertices, 66 faces each); bounds are the brief's within 1e-4. Figures go to acceptance/numbers.tsv.
+/// Counts are T-215's samples' (80 vertices, 66 faces each); the wheel may also be 112 / 98, plane_cut and two extrudes (a flat ring
+/// and upright walls), as the person decided on round 1 (2026-11-29); bounds are the brief's within 1e-4. Figures go to acceptance/numbers.tsv.
 /// </summary>
 [Trait("Tier", "unit")]
 public sealed class ShapesAcceptanceTests
@@ -29,11 +30,11 @@ public sealed class ShapesAcceptanceTests
 
     [Run]
     public Task The_wheel_has_the_counts_and_bounds_is_closed_and_its_check_is_silent() =>
-        Shape("wheel.carve", new Vector3(-0.1f, -0.35f, -0.35f), new Vector3(0.1f, 0.35f, 0.35f));
+        Shape("wheel.carve", new Vector3(-0.1f, -0.35f, -0.35f), new Vector3(0.1f, 0.35f, 0.35f), (80, 66), (112, 98));
 
     [Run]
     public Task The_barrel_has_the_counts_and_bounds_is_closed_and_its_check_is_silent() =>
-        Shape("barrel.carve", new Vector3(-0.4212f, -0.5f, -0.4212f), new Vector3(0.4212f, 0.5f, 0.4212f));
+        Shape("barrel.carve", new Vector3(-0.4212f, -0.5f, -0.4212f), new Vector3(0.4212f, 0.5f, 0.4212f), (80, 66));
 
     [Run]
     public void The_wheel_is_symmetric_in_x() => Symmetric("wheel.carve", 0);
@@ -57,7 +58,7 @@ public sealed class ShapesAcceptanceTests
     }
 
     /// <summary>Counts, bounds and closed from the saved file, and the real check tool on it, silent.</summary>
-    private static async Task Shape(string file, Vector3 min, Vector3 max)
+    private static async Task Shape(string file, Vector3 min, Vector3 max, params (int, int)[] counts)
     {
         var mesh = Mesh(file);
         var live = Live(mesh).ToList();
@@ -66,7 +67,7 @@ public sealed class ShapesAcceptanceTests
         Number($"{file} bounds", $"{lo} to {hi}");
         var check = await Check(file);
         Number($"{file} check", check.GetRawText());
-        Assert.Equal((80, 66), (mesh.LiveVertexCount, mesh.LiveFaceCount));
+        Assert.Contains((mesh.LiveVertexCount, mesh.LiveFaceCount), counts);
         Assert.True(Within(lo, min) && Within(hi, max), $"{file}: bounds {lo} to {hi}, the brief's {min} to {max}");
         Assert.True(check.GetProperty("stats").GetProperty("closed").GetBoolean(), $"{file}: not closed");
         Assert.True(check.GetProperty("ok").GetBoolean() && check.GetProperty("warnings").GetArrayLength() == 0, $"{file}: check is not silent: {check}");

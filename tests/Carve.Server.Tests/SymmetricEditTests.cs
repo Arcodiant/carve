@@ -56,6 +56,12 @@ public sealed class SymmetricEditTests
         Assert.Equal(8, scaled.GetProperty("moved").GetProperty("count").GetInt32());
         var halved = Ok(await carve.CallToolAsync("get_mesh", "{}"));
         foreach (var v in Enumerable.Range(0, 8)) Assert.Equal(0.25f, Math.Abs(At(halved, v)[0]), 1e-5f);
+
+        // T-216: with a pivot, the - side is scaled about the pivot's mirror image, so top and bottom both reach 0.75.
+        Ok(await carve.CallToolAsync("primitive", Box));
+        Ok(await carve.CallToolAsync("scale", ToolList.Examples(tools, "scale")[2]));
+        var pivoted = Ok(await carve.CallToolAsync("get_mesh", "{}"));
+        foreach (var v in Enumerable.Range(0, 8)) Assert.Equal(0.75f, Math.Abs(At(pivoted, v)[1]), 1e-5f);
     }
 
     [Fact]

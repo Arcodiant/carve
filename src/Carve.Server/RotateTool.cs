@@ -13,6 +13,7 @@ public sealed class RotateTool(ModelStore store)
     internal static string Shared(string verb, string option) =>
         "Give any mix of vertices, edges and faces, with move's ids and rules: every vertex they touch is " + verb + " once; at least one is required. "
         + "pivot is an optional point [x, y, z] in the mesh's coordinates (1 unit = 1 m, Y up); without it the pivot is the centre of the axis-aligned bounds of the vertices " + verb + ". "
+        + "With symmetric the pivot (given, or by default from the + side and on-plane vertices) is the + side's; a - side vertex is " + verb + " about the pivot's mirror image across the plane, so the two sides stay mirrored. "
         + "Positions are all that change: ids, face loops, UVs, seams, groups and weights stay as move keeps them, and the counts stay the same. "
         + "A morph target's deltas are kept as they are by default, as move keeps them; " + option + " true " + (verb == "turned" ? "turns" : "scales") + " each moved vertex's deltas with it. "
         + "Moving some corners of a face off its plane gives a non-planar warning on a flat mesh, none on a smooth one (select faces where non_planar). "
