@@ -142,7 +142,7 @@ public sealed class ShapesAcceptanceTests
         lock (Gate)
         {
             Directory.CreateDirectory(In("acceptance"));
-            File.AppendAllText(In("acceptance/numbers.tsv"), $"{what}\t{value.ReplaceLineEndings(" ")}\n", Encoding.UTF8);
+            File.AppendAllText(In("acceptance/numbers.tsv"), $"{what}\t{value.ReplaceLineEndings(" ")}\n", new UTF8Encoding(false));
         }
     }
 }
