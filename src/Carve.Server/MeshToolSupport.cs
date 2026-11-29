@@ -511,8 +511,8 @@ internal static class MeshToolSupport
         return Vec3(name, value, errors);
     }
 
-    /// <summary>The schema of the optional <c>pivot</c> (<see cref="Pivot"/>).</summary>
-    public static JsonObject PivotSchema(string description) => new()
+    /// <summary>The schema of an array of three numbers [x, y, z], described by <paramref name="description"/>.</summary>
+    public static JsonObject Vec3Schema(string description) => new()
     {
         ["description"] = description,
         ["type"] = "array",

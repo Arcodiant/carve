@@ -42,15 +42,6 @@ public sealed class PrimitiveTool(ModelStore store)
     private static JsonObject Count(string text, int min) =>
         new() { ["description"] = text, ["type"] = "integer", ["minimum"] = min, ["maximum"] = 256 };
 
-    private static JsonObject Triple(string text) => new()
-    {
-        ["description"] = text,
-        ["type"] = "array",
-        ["items"] = new JsonObject { ["type"] = "number" },
-        ["minItems"] = 3,
-        ["maxItems"] = 3,
-    };
-
     public static McpServerTool Create() => MeshToolSupport.Create<PrimitiveTool>("primitive", Text, WithVerbosity(new JsonObject
     {
         ["type"] = "object",
@@ -58,12 +49,12 @@ public sealed class PrimitiveTool(ModelStore store)
         {
             ["kind"] = new JsonObject { ["description"] = "box, cylinder, cone or sphere.", ["type"] = "string", ["enum"] = new JsonArray(Kinds.Select(k => (JsonNode)k).ToArray()) },
             ["name"] = new JsonObject { ["description"] = "The mesh's name as define_mesh takes it; default mesh. An existing name replaces that mesh.", ["type"] = "string" },
-            ["size"] = Triple("box only: [x, y, z] in metres, each above 0; default [1, 1, 1]."),
+            ["size"] = Vec3Schema("box only: [x, y, z] in metres, each above 0; default [1, 1, 1]."),
             ["radius"] = PositiveNumber("cylinder, cone, sphere: metres, above 0; default 0.5."),
             ["height"] = PositiveNumber("cylinder, cone: metres, above 0; default 1."),
             ["segments"] = Count("cylinder, cone, sphere: vertices round each ring, 3 to 256; default 16.", 3),
             ["rings"] = Count("cylinder, cone: bands along the height, 1 to 256, default 1; sphere: latitude bands, 2 to 256, default 8.", 1),
-            ["centre"] = Triple("The centre [x, y, z]; default the origin."),
+            ["centre"] = Vec3Schema("The centre [x, y, z]; default the origin."),
             ["drop_targets"] = new JsonObject { ["description"] = "As define_mesh: true replaces a mesh that has morph targets and drops them.", ["type"] = "boolean" },
         },
         ["required"] = new JsonArray("kind"),

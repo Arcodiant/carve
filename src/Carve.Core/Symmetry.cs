@@ -14,8 +14,6 @@ public static class Symmetry
     /// </summary>
     public sealed record Closure(SortedSet<int> Lead, SortedDictionary<int, int> Follow);
 
-    private static float Get(Vector3 v, int axis) => axis switch { 0 => v.X, 1 => v.Y, _ => v.Z };
-
     /// <summary>
     /// Pairs every live vertex in <paramref name="listed"/>: its partner is the one live vertex within
     /// <see cref="MirrorPlane.Tolerance"/> of its reflection. Every vertex with no partner, or with two, is named in the errors.
@@ -43,7 +41,7 @@ public static class Symmetry
                 errors.Add(new MeshError($"vertices[{v}]", $"vertex {v}'s partner {w} is ambiguous across {PlaneName(plane)}: another vertex lies at {w}'s reflection too"));
                 continue;
             }
-            var (plus, minus) = Get(p, plane.Axis) > plane.At ? (v, w) : (w, v);
+            var (plus, minus) = plane.Coordinate(p) > plane.At ? (v, w) : (w, v);
             lead.Add(plus);
             follow[minus] = plus;
         }

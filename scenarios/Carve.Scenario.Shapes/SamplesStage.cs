@@ -167,7 +167,7 @@ internal sealed class SamplesStage : IShapesStage
         {
             if (solid.IsDeleted(f)) continue;
             var loop = solid.Faces[f].Loop;
-            var centre = loop.Aggregate(Vector3.Zero, (sum, v) => sum + solid.Vertices[v]) / loop.Length;
+            var centre = ShapesPlan.Centre(solid, f);
             probes.Add(($"face {f}", centre));
             probes.Add(($"face {f}", Vector3.Lerp(solid.Vertices[loop[0]], centre, 0.6f)));
         }

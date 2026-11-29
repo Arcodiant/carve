@@ -141,7 +141,7 @@ public static class MeshEdits
         else
         {
             // On the plane a vertex keeps its axis coordinate; a − side vertex takes R(T(R(v))).
-            positions = closure.Lead.Select(v => KeyValuePair.Create(v, sym.OnPlane(mesh.Vertices[v]) ? KeepAxis(sym, at(mesh.Vertices[v]), mesh.Vertices[v]) : at(mesh.Vertices[v])))
+            positions = closure.Lead.Select(v => KeyValuePair.Create(v, sym.OnPlane(mesh.Vertices[v]) ? sym.With(at(mesh.Vertices[v]), sym.Coordinate(mesh.Vertices[v])) : at(mesh.Vertices[v])))
                 .Concat(closure.Follow.Keys.Select(v => KeyValuePair.Create(v, sym.Reflect(at(sym.Reflect(mesh.Vertices[v]))))))
                 .ToArray();
             moved.UnionWith(closure.Follow.Keys);
@@ -170,13 +170,6 @@ public static class MeshEdits
             moved.Contains(d.Key) ? KeyValuePair.Create(d.Key, Single(Map((d.Value.X, d.Value.Y, d.Value.Z), closure?.Follow.ContainsKey(d.Key) == true))) : d))));
         return EditResult.Made(made.Mesh.WithTargets(mapped), made.MovedVertices, [], []);
     }
-
-    private static Vector3 KeepAxis(MirrorPlane plane, Vector3 moved, Vector3 original) => plane.Axis switch
-    {
-        0 => moved with { X = original.X },
-        1 => moved with { Y = original.Y },
-        _ => moved with { Z = original.Z },
-    };
 
     private static void PivotProblem(Vector3? pivot, List<MeshError> errors)
     {

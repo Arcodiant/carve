@@ -66,7 +66,7 @@ public sealed class RotateTool(ModelStore store)
             ["type"] = "array",
             ["items"] = new JsonObject { ["type"] = "integer" },
         },
-        ["pivot"] = PivotSchema("The point [x, y, z] to " + verb + " about, in the mesh's coordinates; by default the centre of the bounds of the vertices taken."),
+        ["pivot"] = Vec3Schema("The point [x, y, z] to " + verb + " about, in the mesh's coordinates; by default the centre of the bounds of the vertices taken."),
         [Option] = new JsonObject
         {
             ["description"] = $"true to {verb} each moved vertex's morph target deltas with it; by default they are kept as they are.",

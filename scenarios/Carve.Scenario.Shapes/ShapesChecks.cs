@@ -47,7 +47,7 @@ internal static class ShapesChecks
         foreach (var (face, hex) in coloured)
         {
             var loop = solid.Faces[face].Loop;
-            var centre = loop.Aggregate(Vector3.Zero, (sum, v) => sum + solid.Vertices[v]) / loop.Length;
+            var centre = ShapesPlan.Centre(solid, face);
             if (Vector3.Dot(solid.Normal(face), Vector3.Normalize(camera.Eye - centre)) <= 0.5f || solid.FirstHit(camera.Eye, centre - camera.Eye) != face)
             {
                 continue;

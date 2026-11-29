@@ -137,6 +137,10 @@ internal static class ShapesPlan
         return Enumerable.Range(0, faces.Length).Select(Find).Distinct().Count();
     }
 
+    /// <summary>The mean of a face's outer-loop corners.</summary>
+    public static Vector3 Centre(Solid solid, int face) =>
+        solid.Faces[face].Loop.Aggregate(Vector3.Zero, (sum, v) => sum + solid.Vertices[v]) / solid.Faces[face].Loop.Length;
+
     /// <summary>Two points on each face (its centre, and 40% of the way from its first corner to the centre), then the guards where a ray should meet nothing.</summary>
     public static (string Name, Vector3 At)[] Probes(Solid solid)
     {
@@ -144,7 +148,7 @@ internal static class ShapesPlan
         for (var f = 0; f < solid.Faces.Length; f++)
         {
             var loop = solid.Faces[f].Loop;
-            var centre = loop.Aggregate(Vector3.Zero, (sum, v) => sum + solid.Vertices[v]) / loop.Length;
+            var centre = Centre(solid, f);
             probes.Add(($"face {f}", centre));
             probes.Add(($"face {f}", Vector3.Lerp(solid.Vertices[loop[0]], centre, 0.6f)));
         }

@@ -117,7 +117,7 @@ internal sealed class PrimitivesStage : IShapesStage
         CaptionHas(frame, total);
         CaptionHas(frame, "wireframe");
         var camera = ShapesPlan.CameraOf(solid, ShapesPlan.Expected(ShapesPlan.Front), Size);
-        Vector3 Centre(int f) => solid.Faces[f].Loop.Aggregate(Vector3.Zero, (sum, v) => sum + solid.Vertices[v]) / solid.Faces[f].Loop.Length;
+        Vector3 Centre(int f) => ShapesPlan.Centre(solid, f);
         var cylinder = Enumerable.Range(offsets[1], offsets[2] - offsets[1]).Where(f => Vector3.Dot(solid.Normal(f), Vector3.Normalize(camera.Eye - Centre(f))) > 0.25f).ToArray();
         var labels = cylinder.Select(f => camera.Project(Centre(f))).ToArray();
         var probes = ShapesPlan.Probes(solid).Where(p => labels.All(l => Vector2.Distance(l, (Vector2)camera.Project(p.At)) > 24)).ToArray();
