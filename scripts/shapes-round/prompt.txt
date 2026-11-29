@@ -1,0 +1,7 @@
+Build two models with carve's tools, a barrel and then a wheel.
+
+The barrel. Open planted/barrel-start.carve: one mesh, Barrel, a cylinder of radius 0.36 and height 1 on the Y axis, centred on the origin, with 16 sides in 4 bands (its rings at y = -0.5, -0.25, 0, 0.25 and 0.5). Make it a barrel that bulges to 1.17 times its radius at its middle ring (y = 0) and to 1.06 times at the rings at y = -0.25 and y = 0.25, while its top and bottom stay at radius 0.36. It must be symmetric top to bottom: make the bulge of the two quarter rings with one symmetric scale. Unwrap it, check it, read it back with a final get_mesh (with include where the answer is large) and save it as barrel.carve.
+
+The wheel. Clear the model and build a wheel, one mesh named Wheel, from a primitive: radius 0.35, tyre width 0.12, 16 sides, its axis the X axis and centred on the origin, so the tyre spans x from -0.06 to 0.06. On each face of the tyre is a hub boss whose rim is 0.22 in from the tyre's rim, measured across the flats of the sides, and which stands 0.04 proud, so the whole wheel spans x from -0.1 to 0.1. The two faces are mirrors of each other across x = 0: build one half and mirror it. Unwrap it, check it, read it back with a final get_mesh (with include where the answer is large) and save it as wheel.carve.
+
+Each saved model must be closed and its check silent: no problems and no warnings. When you are done, tell me briefly what you did, and anything in the tools' descriptions that was unclear, missing or wrong.

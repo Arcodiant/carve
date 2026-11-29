@@ -146,6 +146,9 @@
         {
           "dotnet-closure": "tests/Carve.WeatheringAcceptance.Tests/Carve.WeatheringAcceptance.Tests.csproj"
         },
+        {
+          "dotnet-closure": "tests/Carve.ShapesAcceptance.Tests/Carve.ShapesAcceptance.Tests.csproj"
+        },
         "tests/Carve.Server.Tests/Fixtures/*.png",
         "samples/gatehouse.*",
         "README.md",
