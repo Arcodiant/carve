@@ -4,7 +4,7 @@ description: >-
 ---
 # T-216 — Shape tools acceptance run
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P2
 
