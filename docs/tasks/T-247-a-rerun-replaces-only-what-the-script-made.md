@@ -4,7 +4,7 @@ description: >-
 ---
 # T-247 — A rerun replaces only what the script made
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
