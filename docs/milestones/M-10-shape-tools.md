@@ -4,7 +4,7 @@ description: >-
 ---
 # M-10 — Shape tools
 
-**Status:** Planned
+**Status:** Active
 
 **One-liner:** *An agent rotates, scales and mirrors about a pivot, edits symmetrically, and starts from primitive generators*
 
