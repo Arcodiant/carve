@@ -21,10 +21,16 @@ public static class ScriptInterpreter
     public const int MaxDepth = 64;
 
     /// <summary>
-    /// The longest string (in characters) and list (in items) a run may build, and the longest JSON a tool is given: past it
-    /// the line is refused and nothing is kept (the person's ruling, 2026-11-29: "cap value size").
+    /// The longest string (in characters) and list (in items) a run may build: past it the line is refused and nothing is
+    /// kept (the person's ruling, 2026-11-29: "cap value size").
     /// </summary>
     public const int ValueCap = 1_000_000;
+
+    /// <summary>
+    /// The longest JSON one tool argument is given (the person's ruling on RV-116 F3, 2026-11-30: raised to hold any mesh the
+    /// caps allow). The largest is a list of ValueCap vertices of three 24-character numbers, 80,000,000 characters.
+    /// </summary>
+    public const int JsonCap = 100_000_000;
 
     /// <summary>
     /// Runs <paramref name="program"/>. <paramref name="parameters"/> overrides params by name; an unknown name, or a value whose
@@ -109,8 +115,9 @@ public static class ScriptInterpreter
     }
 
     private static readonly string Cap = ValueCap.ToString("N0", CultureInfo.InvariantCulture);
+    private static readonly string JsonCapText = JsonCap.ToString("N0", CultureInfo.InvariantCulture);
 
-    // False once the JSON nests past MaxDepth (where a tool's JSON reader stops) or passes ValueCap characters, so a list
+    // False once the JSON nests past MaxDepth (where a tool's JSON reader stops) or passes JsonCap characters, so a list
     // that holds itself many times over (l = [l, l]) stops early rather than filling memory.
     private static bool Write(V v, StringBuilder json, int depth)
     {
@@ -142,7 +149,7 @@ public static class ScriptInterpreter
             case Bool b: json.Append(b.B ? "true" : "false"); break;
             default: json.Append("null"); break;
         }
-        return json.Length <= ValueCap;
+        return json.Length <= JsonCap;
     }
 
     private static V FromJson(JsonElement e) => e.ValueKind switch
@@ -261,7 +268,7 @@ public static class ScriptInterpreter
             {
                 var json = new StringBuilder();
                 if (!Write(Eval(value, vars), json, 0))
-                    throw Fail(value, $"the value of '{name}' is past what a tool is given: its JSON would nest more than {MaxDepth} deep or be longer than {Cap} characters");
+                    throw Fail(value, $"the value of '{name}' is past what a tool is given: its JSON would nest more than {MaxDepth} deep or be longer than {JsonCapText} characters");
                 using var document = JsonDocument.Parse(json.ToString());
                 arguments.Add((name, document.RootElement.Clone()));
             }

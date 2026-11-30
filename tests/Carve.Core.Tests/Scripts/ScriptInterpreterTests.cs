@@ -386,9 +386,27 @@ public class ScriptInterpreterTests
     {
         // A tool's JSON reader stops past 64 deep, and a list holding itself twice over doubles its JSON each pass.
         Assert.Single(Calls("let l = []\nfor i in 0..63 {\nl = [l]\n}\nf(a: l)"));
-        var past = "line 5: the value of 'a' is past what a tool is given: its JSON would nest more than 64 deep or be longer than 1,000,000 characters";
+        var past = "line 5: the value of 'a' is past what a tool is given: its JSON would nest more than 64 deep or be longer than 100,000,000 characters";
         Assert.Equal(past, Run("let l = []\nfor i in 0..64 {\nl = [l]\n}\nf(a: l)").Error?.ToString());
-        Assert.Equal(past, Run("let l = [0]\nfor i in 0..21 {\nl = [l, l]\n}\nf(a: l)").Error?.ToString());
+        Assert.Equal(past, Run("let l = [0]\nfor i in 0..30 {\nl = [l, l]\n}\nf(a: l)").Error?.ToString());
+    }
+
+    [Fact]
+    public void A_computed_mesh_the_face_budget_and_list_cap_allow_reaches_its_tool()
+    {
+        // RV-116 F3: 20,000 computed vertices of about 65 characters each passed the old 1,000,000-character cap.
+        var strip = "let v = []\nfor i in 0..20000 {\nv = push(v, [sin(i), cos(i), sin(i + 1)])\n}\n"
+            + "let f = []\nfor i in 0..19998 {\nf = push(f, [i, i + 1, i + 2])\n}\ndefine_mesh(name: \"strip\", vertices: v, faces: f)";
+        Assert.Single(Calls(strip));
+    }
+
+    [Fact]
+    public void A_value_past_the_raised_json_cap_is_refused_at_its_line()
+    {
+        // The person's ruling on RV-116 F3: a tool is given at most 100,000,000 characters of JSON; 200 strings of 524,288 characters pass it.
+        var big = "let s = \"ab\"\nfor i in 0..18 {\ns = s + s\n}\nlet l = []\nfor i in 0..200 {\nl = push(l, s)\n}\nf(a: l)";
+        Assert.Equal("line 9: the value of 'a' is past what a tool is given: its JSON would nest more than 64 deep or be longer than 100,000,000 characters",
+            Run(big).Error?.ToString());
     }
 
     private sealed class RecordingHost(List<ScriptStatement> calls) : IScriptHost
