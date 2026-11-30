@@ -149,6 +149,26 @@ public sealed class RunScriptLanguageTests() : TempFolderTests("carve-run-langua
     }
 
     [Fact]
+    public async Task The_face_budget_counts_the_meshes_a_rerun_rebuilds_with_primitive()
+    {
+        await using var carve = await Start();
+        // RV-118 F1: boxes of 98,304 faces; two pass, a rerun that rebuilds them and a third is held to the budget as a fresh run is.
+        Write("p.carvescript", """
+            param n = 2
+            for i in 0..n {
+                primitive(kind: "box", name: "b" + str(i))
+                subdivide(mesh: "b" + str(i), levels: 3)
+                subdivide(mesh: "b" + str(i), levels: 3)
+                subdivide(mesh: "b" + str(i), levels: 1)
+            }
+            """);
+        await Say(carve, "run_script", Run("p.carvescript"));
+        var model = carve.Store.Current.Model;
+        Assert.Contains("the script passed its budget of 250,000 faces", await Say(carve, "run_script", Run("p.carvescript", """{"n":3}"""), refused: true));
+        Assert.Same(model, carve.Store.Current.Model);
+    }
+
+    [Fact]
     public async Task A_nested_run_resolves_against_its_caller_and_shares_one_budget()
     {
         await using var carve = await Start();

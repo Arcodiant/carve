@@ -37,7 +37,9 @@ description: >-
 
 `Created` (line 354) counts a mesh whose name was absent before the run, or one in `defined`, and only a `define_mesh` statement adds to `defined` (line 421). `primitive`, M-10's other way to make a mesh, replaces a mesh under an existing name the same way (`store.Define`, `PrimitiveTool.cs:111`) but is left out. So on a rerun every mesh the script rebuilds with `primitive` counts as not created, and so do the faces later edits add to it. Scratch probe against the branch's build (`carve.exe` copied out of `src/Carve.Server/bin/Debug`, over stdio): `p.carvescript` is `param n = 2`, then `for i in 0..n { primitive(kind: "box", name: "b" + str(i)); subdivide levels 3, 3, 1 }`, 98,304 faces a mesh. `run_script` at n 2 passes. The rerun at n 3 also passes, keeping 294,912 faces with `replaced: ["b0","b1"]`. The same script run fresh at n 3 is refused at line 6 for the budget. So is the `define_mesh` version of the rerun (`d.carvescript`, n 2 then 3). Each rerun can add more under the budget, so the limit grows without bound. Fix: add the mesh to `defined` for `primitive` as for `define_mesh` (or for any statement that replaces a mesh's object under a name it gives). Then add a rerun case with `primitive` to `The_face_budget_counts_the_runs_own_meshes_and_passing_it_keeps_nothing`.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: `RunScriptTool` now adds to `defined` every mesh whose object a statement changed, whatever tool made it (`primitive`, `define_mesh`, later edits), instead of only after `define_mesh`; the other mesh-making tools are covered the same way. Test: `The_face_budget_counts_the_meshes_a_rerun_rebuilds_with_primitive` in `RunScriptLanguageTests.cs` (failed before, passes after).
 
 ## Summary
 
