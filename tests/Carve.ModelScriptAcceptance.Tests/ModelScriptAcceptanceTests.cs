@@ -21,7 +21,7 @@ public sealed class ModelScriptAcceptanceTests
 
     private static string Round => Environment.GetEnvironmentVariable(RunAttribute.Variable)!;
 
-    private static string In(string name) => Path.Combine(Round, name);
+    private static string In(string name) => Path.GetFullPath(Path.Combine(Round, name));
 
     [Run]
     public void Both_files_are_version_11_and_their_records_name_the_script_with_its_params()
@@ -106,8 +106,10 @@ public sealed class ModelScriptAcceptanceTests
     public async Task The_script_run_from_start_carve_with_each_briefs_params_gives_each_saved_file_by_content()
     {
         // T-250, the person's ruling (A): a hand-made mesh the session removed with delete_mesh before its first run_script is removed in the replay too.
+        // The person's ruling (2026-11-29, RV-114 scenarios F1): only a good run counts; a refused one keeps nothing, so it does not end the window.
         var events = Transcript().ToList();
-        var firstRun = events.FindIndex(e => e.Name == "mcp__carve__run_script");
+        var refused = RefusedCalls();
+        var firstRun = events.FindIndex(e => e.Name == "mcp__carve__run_script" && !refused.Contains(e.Id));
         var deletes = events.Take(firstRun < 0 ? events.Count : firstRun).Where(e => e.Name == "mcp__carve__delete_mesh" && e.Path("mesh") is not null).Select(e => e.Path("mesh")!).ToList();
         foreach (var (file, n, s) in Files)
         {
@@ -142,6 +144,31 @@ public sealed class ModelScriptAcceptanceTests
         // The session may have run from a copy: tie its folder to the round by name, as T-235 did.
         Assert.True(string.Equals(Path.GetFileName(cwd), Path.GetFileName(Path.GetFullPath(Round).TrimEnd(Path.DirectorySeparatorChar, '/')), StringComparison.OrdinalIgnoreCase),
             $"the session's folder {cwd} is not the round's ({Round})");
+    }
+
+    /// <summary>
+    /// RV-114 scenarios F5: the run conditions prepare-script-round.ps1 sets, read back. Every init event (one per prompt) names the model
+    /// the round's run-session.cmd pins and carve as its one MCP server, and no call goes to another server's tool.
+    /// </summary>
+    [Run]
+    public void The_round_ran_on_its_pinned_model_with_carve_its_only_MCP_server()
+    {
+        var pinned = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(In("run-session.cmd")), "--model ([^ ]+)").Groups[1].Value;
+        var inits = 0;
+        foreach (var line in File.ReadLines(In("transcript.jsonl")).Where(l => l.Length > 0))
+        {
+            using var doc = JsonDocument.Parse(line);
+            var r = doc.RootElement;
+            if (!(r.TryGetProperty("type", out var t) && t.GetString() == "system" && r.TryGetProperty("subtype", out var s) && s.GetString() == "init")) continue;
+            inits++;
+            var model = r.TryGetProperty("model", out var m) ? m.GetString() : null;
+            Assert.True(model == pinned, $"the session ran on {model ?? "no model named"}, not {pinned}, which run-session.cmd pins");
+            var servers = r.TryGetProperty("mcp_servers", out var list) && list.ValueKind == JsonValueKind.Array
+                ? list.EnumerateArray().Select(x => x.TryGetProperty("name", out var n) ? n.GetString() : null).ToList() : [];
+            Assert.True(servers.SequenceEqual(["carve"]), $"the session's MCP servers are [{string.Join(", ", servers)}], not carve alone");
+        }
+        Assert.True(inits > 0, "the transcript has no init event");
+        Assert.Empty(Transcript().Where(e => e.Name.StartsWith("mcp__", StringComparison.Ordinal) && !e.Name.StartsWith("mcp__carve__", StringComparison.Ordinal)).Select(e => e.Name));
     }
 
     /// <summary>Recorded, never failed: an agent may inspect the file first and so never meet the refusal.</summary>
@@ -191,7 +218,21 @@ public sealed class ModelScriptAcceptanceTests
 
     private static bool IsScript(ToolUse e) => e.Path("file_path") is { } p && string.Equals(Path.GetFileName(p), "fence.carvescript", StringComparison.OrdinalIgnoreCase);
 
-    internal readonly record struct ToolUse(string Name, JsonElement Input)
+    /// <summary>The ids of the tool calls whose result was an error.</summary>
+    private static HashSet<string> RefusedCalls()
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in File.ReadLines(In("transcript.jsonl")).Where(l => l.Length > 0))
+        {
+            using var doc = JsonDocument.Parse(line);
+            if (!doc.RootElement.TryGetProperty("message", out var m) || !m.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array) continue;
+            foreach (var r in content.EnumerateArray().Where(u => u.TryGetProperty("type", out var t) && t.GetString() == "tool_result"))
+                if (r.TryGetProperty("is_error", out var e) && e.ValueKind == JsonValueKind.True && r.TryGetProperty("tool_use_id", out var id)) ids.Add(id.GetString()!);
+        }
+        return ids;
+    }
+
+    internal readonly record struct ToolUse(string Name, JsonElement Input, string Id = "")
     {
         public string? Path(string key) => Input.ValueKind == JsonValueKind.Object && Input.TryGetProperty(key, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
     }
@@ -204,7 +245,7 @@ public sealed class ModelScriptAcceptanceTests
             using var doc = JsonDocument.Parse(line);
             if (!doc.RootElement.TryGetProperty("message", out var m) || !m.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.Array) continue;
             foreach (var use in content.EnumerateArray().Where(u => u.TryGetProperty("type", out var t) && t.GetString() == "tool_use"))
-                yield return new ToolUse(use.GetProperty("name").GetString()!, use.GetProperty("input").Clone());
+                yield return new ToolUse(use.GetProperty("name").GetString()!, use.GetProperty("input").Clone(), use.TryGetProperty("id", out var id) ? id.GetString() ?? "" : "");
         }
     }
 }

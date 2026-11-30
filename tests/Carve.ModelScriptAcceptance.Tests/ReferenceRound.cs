@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Carve.Server.Tests;
@@ -50,7 +51,11 @@ public sealed class ReferenceRound
         File.WriteAllBytes(path, await MakeStart());
     }
 
-    /// <summary>The prepared folder gets the script, a session that meets the refusal, mends start.carve, and saves both fences.</summary>
+    /// <summary>
+    /// The prepared folder gets the script, a session that meets the refusal, deletes the hand-made post_3 with delete_mesh and runs
+    /// again (the path both real rounds took, RV-114 scenarios F4), and saves both fences. The init event names the model the round's
+    /// run-session.cmd pins and carve as the one MCP server.
+    /// </summary>
     [Fact]
     public async Task Build_the_reference_round()
     {
@@ -58,7 +63,8 @@ public sealed class ReferenceRound
         round = Path.GetFullPath(round);
         await using var carve = new ToolHarness(workingDirectory: round);
         await carve.InitializeAsync();
-        var transcript = new List<string> { JsonSerializer.Serialize(new { type = "system", subtype = "init", cwd = round }) };
+        var pinned = Regex.Match(File.ReadAllText(Path.Combine(round, "run-session.cmd")), "--model ([^ ]+)").Groups[1].Value;
+        var transcript = new List<string> { JsonSerializer.Serialize(new { type = "system", subtype = "init", cwd = round, model = pinned, mcp_servers = new[] { new { name = "carve", status = "connected" } } }) };
         var id = 0;
 
         void Line(object o) => transcript.Add(JsonSerializer.Serialize(o));
@@ -90,15 +96,8 @@ public sealed class ReferenceRound
         var refusal = await Act("run_script", """{"path":"fence.carvescript","params":{"n":5,"s":1.8}}""");
         Assert.Contains("'post_3' was made by hand", refusal);
 
-        // The mend: start.carve without the old post_3, written by the file tool.
-        var start = Path.Combine(round, "start.carve");
-        var doc = JsonNode.Parse(File.ReadAllText(start))!;
-        foreach (var key in new[] { "meshes", "parts" })
-            if (doc[key] is JsonArray a) foreach (var x in a.Where(x => x?["name"]?.GetValue<string>() == "post_3").ToList()) a.Remove(x);
-        File.WriteAllText(start, doc.ToJsonString());
-        Result(Use("Write", new { file_path = start }), "ok");
-
-        await Act("open", """{"path":"start.carve"}""");
+        // The mend: the hand-made post_3 deleted in the session, so the replay check must repeat it (the person's ruling A).
+        await Act("delete_mesh", """{"mesh":"post_3"}""");
         await Act("run_script", """{"path":"fence.carvescript","params":{"n":5,"s":1.8}}""");
         await Act("save", """{"path":"fence.carve"}""");
         await Act("run_script", """{"path":"fence.carvescript","params":{"n":7,"s":2.4}}""");
