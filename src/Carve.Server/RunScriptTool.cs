@@ -124,7 +124,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
             ? g.ValueKind switch { JsonValueKind.Number => g.GetDouble(), JsonValueKind.String => g.GetString()!, _ => (object)g.GetBoolean() }
             : p.Value switch
             {
-                NumberLiteral n => double.Parse(n.Raw, NumberStyles.Float, CultureInfo.InvariantCulture),
+                NumberLiteral n => n.Value,
                 StringLiteral t => t.Value,
                 BoolLiteral b => b.Value,
                 _ => throw new InvalidOperationException($"param {p.Name}: not a literal"),

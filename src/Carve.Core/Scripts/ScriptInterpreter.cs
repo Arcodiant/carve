@@ -214,7 +214,7 @@ public static class ScriptInterpreter
             Step(e);
             switch (e)
             {
-                case NumberLiteral n: return new Num(double.Parse(n.Raw, NumberStyles.Float, CultureInfo.InvariantCulture), n.Raw);
+                case NumberLiteral n: return new Num(n.Value, n.Raw);
                 case StringLiteral s: return new Str(s.Value, s.Raw);
                 case BoolLiteral b: return b.Value ? True : False;
                 case NullLiteral: return TheNull;

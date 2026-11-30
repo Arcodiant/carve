@@ -42,7 +42,11 @@ public sealed record FnStatement(string Name, IReadOnlyList<string> Parameters, 
 public abstract record ScriptExpression(int Line, int Column) : ScriptNode(Line, Column);
 
 /// <summary>A JSON number, kept as its raw text (a leading '-' written against the digits is part of it: <c>-0.5</c>), so it reaches a tool unchanged.</summary>
-public sealed record NumberLiteral(string Raw, int Line, int Column) : ScriptExpression(Line, Column);
+public sealed record NumberLiteral(string Raw, int Line, int Column) : ScriptExpression(Line, Column)
+{
+    /// <summary>The number <see cref="Raw"/> writes.</summary>
+    public double Value => double.Parse(Raw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
+}
 
 /// <summary>A JSON string: <see cref="Raw"/> as written, quotes and escapes included; <see cref="Value"/> decoded.</summary>
 public sealed record StringLiteral(string Raw, string Value, int Line, int Column) : ScriptExpression(Line, Column);
