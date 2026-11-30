@@ -89,7 +89,7 @@ public sealed class PrimitiveTool(ModelStore store)
         var at = Absent(centre) ? Vector3.Zero : Vec3("centre", centre, errors) ?? Vector3.Zero;
         var box = Absent(size) ? Vector3.One : Vec3("size", size, errors) ?? Vector3.One;
         foreach (var (axis, extent) in new[] { ("x", box.X), ("y", box.Y), ("z", box.Z) })
-            if (!(extent > 0)) errors.Add($"size: the {axis} extent {extent.ToString(CultureInfo.InvariantCulture)} is not above 0");
+            if (Primitives.ExtentProblem(axis, extent) is { } extentProblem) errors.Add($"size: {extentProblem}");
         var r = Positive("radius", radius, errors) ?? 0.5f;
         var h = Positive("height", height, errors) ?? 1f;
         var n = Integer("segments", segments, Primitives.MinSegments, Primitives.MaxSegments, errors) ?? 16;
@@ -109,11 +109,7 @@ public sealed class PrimitiveTool(ModelStore store)
 
         // The refusals are define_mesh's, made under the store's write lock with the push; one push, so one undo step.
         if (store.Define(meshName, mesh, "primitive",
-                model => model.FindPart(meshName) is { InstanceOf: { } source }
-                    ? $"name: '{meshName}' is an instance of '{source}', with no geometry of its own; primitive name={source} changes the geometry every instance shows"
-                    : !dropTargets && model.Find(meshName)?.Targets is { } targets
-                    ? $"name: the mesh '{meshName}' has the morph targets {targets.ListNames()}, which replacing it would drop; give drop_targets: true to replace it anyway, or a new name to add a mesh"
-                    : null,
+                ReplaceRefusal("primitive", meshName, dropTargets),
                 out var refusal) is null)
             return Failed("primitive", [refusal!]);
         var body = Report(mesh, level);
@@ -125,8 +121,8 @@ public sealed class PrimitiveTool(ModelStore store)
     private static float? Positive(string name, JsonElement? value, List<string> errors)
     {
         if (Number(name, value, errors, required: false) is not { } x) return null;
-        if (x > 0) return x;
-        errors.Add($"{name}: {x.ToString(CultureInfo.InvariantCulture)} is not above 0");
+        if (Primitives.PositiveProblem(x) is not { } problem) return x;
+        errors.Add($"{name}: {problem}");
         return null;
     }
 
@@ -135,8 +131,8 @@ public sealed class PrimitiveTool(ModelStore store)
         if (Absent(value)) return null;
         if (!TryIndex(value!.Value, out var x))
             errors.Add($"{name}: expected an integer, got {Describe(value.Value)}");
-        else if (x < min || x > max)
-            errors.Add($"{name}: {x} is out of range; it must be {min} to {max}");
+        else if (Primitives.CountProblem(x, min, max) is { } problem)
+            errors.Add($"{name}: {problem}");
         else return x;
         return null;
     }

@@ -159,15 +159,18 @@ public static class MeshEdits
         // The deltas of the moved vertices turn (or scale) with them; every other delta is kept.
         // A − side vertex's delta is its partner's, reflected: R(delta(R(d))).
         double Flip(double c, int axis, int k) => axis == k ? -c : c;
-        (double X, double Y, double Z) Map((double X, double Y, double Z) d, bool minus)
+        // A vertex on the plane keeps its axis coordinate, so its delta keeps its axis component: a symmetric target stays symmetric.
+        (double X, double Y, double Z) Map((double X, double Y, double Z) d, bool minus, bool onPlane)
         {
+            var a = symmetric?.Axis ?? -1;
+            if (onPlane) { var t = delta(d); return (a == 0 ? d.X : t.X, a == 1 ? d.Y : t.Y, a == 2 ? d.Z : t.Z); }
             if (!minus) return delta(d);
-            var a = symmetric!.Value.Axis;
             var m = delta((Flip(d.X, a, 0), Flip(d.Y, a, 1), Flip(d.Z, a, 2)));
             return (Flip(m.X, a, 0), Flip(m.Y, a, 1), Flip(m.Z, a, 2));
         }
         var mapped = MorphTargets.Of(targets.All.Select(t => MorphTarget.Of(t.Name, t.Deltas.Select(d =>
-            moved.Contains(d.Key) ? KeyValuePair.Create(d.Key, Single(Map((d.Value.X, d.Value.Y, d.Value.Z), closure?.Follow.ContainsKey(d.Key) == true))) : d))));
+            moved.Contains(d.Key) ? KeyValuePair.Create(d.Key, Single(Map((d.Value.X, d.Value.Y, d.Value.Z), closure?.Follow.ContainsKey(d.Key) == true,
+                symmetric is { } plane && closure is not null && closure.Lead.Contains(d.Key) && plane.OnPlane(mesh.Vertices[d.Key])))) : d))));
         return EditResult.Made(made.Mesh.WithTargets(mapped), made.MovedVertices, [], []);
     }
 

@@ -18,11 +18,11 @@ public sealed class MirrorTool(ModelStore store)
         + "Faces: each copy is appended in ascending source-face order, its loop reversed from its first corner, [c0, c(n-1), ..., c1], and its holes too, so an agent can predict every new id. "
         + "A copy takes its source's colour, material and groups, its UVs follow their corners (reflected UVs wind the other way, so check reports them flipped, which is expected: run unwrap or project_uvs again to lay them out), and seams and hard edges are copied onto the mirrored edges. "
         + "Returns JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], created:{vertices:[ids],faces:[ids]}, welded:[ids], deleted:{vertices:[], faces:[]}, split:[]}. "
-        + "Bad input (an unknown or deleted face id, a bad axis, a non-finite at, a face lying wholly in the plane, so delete it first, a mesh with vertex weights or morph targets, an argument mirror does not take) "
+        + "Bad input (an unknown or deleted face id, an empty faces list, a bad axis, a non-finite at, a face lying wholly in the plane, so delete it first, a mesh with vertex weights or morph targets, an argument mirror does not take) "
         + "is a tool error that lists every problem; the mesh is left unchanged and nothing is added to undo. One mirror is one undo step. "
         + "Needs a mesh, from define_mesh or open, first; when the model has several meshes, mesh names the one to mirror. "
         + PartSpaceText
-        + "Worked example on define_mesh's unit cube: delete the x = 0 face (delete {\"faces\":[4]}), then mirror it across x = 0, which gives a closed 2 x 1 x 1 box of 12 vertices and 10 faces, created:{vertices:[8,9,10,11],faces:[5,6,7,8,9]}, welded:[0,3,4,7]:\n"
+        + "Worked example on define_mesh's unit cube: delete the x = 0 face (delete {\"faces\":[4]}), then mirror it across x = 0, which gives a closed 2 x 1 x 1 box of 12 vertices and 10 faces, created:{vertices:[8,9,10,11],faces:[6,7,8,9,10]}, welded:[0,3,4,7]:\n"
         + ExampleMarker + """{"axis":"x"}""";
 
     public static McpServerTool Create() => MeshToolSupport.Create<MirrorTool>("mirror", Text, WithVerbosity(WithMesh(new JsonObject

@@ -84,7 +84,7 @@ Built on Opus 5.5.
   `oneOf` string enum / 3-number array). A zero or non-finite vector is Core's refusal on element `axis`.
 - **The `pivot` form (public API):** optional `[x, y, z]` in the mesh's own space (the part's in a part tree). Reader
   `MeshToolSupport.Pivot(value, errors)`: null when absent, which Core takes as the centre of the axis-aligned bounds of
-  the vertices being moved (computed in double from the float positions); schema `MeshToolSupport.PivotSchema(description)`.
+  the vertices being moved (computed in double from the float positions); schema `MeshToolSupport.Vec3Schema(description)` (also serves `size` and `centre`).
   A non-finite pivot is Core's refusal on element `pivot`.
 - **Morph targets (the person, 2026-11-28):** `transform_targets` (boolean, default false) on both tools. Default: deltas
   kept as `move` keeps them. True: each moved vertex's delta is mapped by the linear part (R·d, or s∘d); unmoved

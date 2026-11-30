@@ -57,6 +57,15 @@ public sealed class MirrorToolTests() : TempFolderTests("carve-mirror")
         Assert.Equal(0, body.GetProperty("split").GetArrayLength());
         Assert.Equal(-1, body.GetProperty("bounds").GetProperty("min")[0].GetDouble());
 
+        // The description states the same ids as the output gives, so it cannot drift from it.
+        var text = ToolList.Description(tools, "mirror");
+        var stated = System.Text.RegularExpressions.Regex.Match(text, @"created:\{vertices:\[([\d,]+)\],faces:\[([\d,]+)\]\}, welded:\[([\d,]+)\]");
+        Assert.True(stated.Success);
+        Assert.Equal(Ints(body.GetProperty("created").GetProperty("vertices")), stated.Groups[1].Value.Split(',').Select(int.Parse));
+        Assert.Equal(Ints(body.GetProperty("created").GetProperty("faces")), stated.Groups[2].Value.Split(',').Select(int.Parse));
+        Assert.Equal(Ints(body.GetProperty("welded")), stated.Groups[3].Value.Split(',').Select(int.Parse));
+        Assert.Contains("closed 2 x 1 x 1 box of 12 vertices and 10 faces", text, StringComparison.Ordinal);
+
         // One undo step.
         Ok(await carve.CallToolAsync("undo", "{}"));
         Assert.Equal(8, Ok(await carve.CallToolAsync("get_mesh", "{}")).GetProperty("vertices").EnumerateArray().Count(v => v.ValueKind != JsonValueKind.Null));
@@ -83,8 +92,20 @@ public sealed class MirrorToolTests() : TempFolderTests("carve-mirror")
         Refused(await carve.CallToolAsync("mirror", """{"axis":"x","at":"left"}"""), "at: expected a number");
         Refused(await carve.CallToolAsync("mirror", """{"axis":"x","faces":[99]}"""), "99");
         Refused(await carve.CallToolAsync("mirror", """{"axis":"x","plane":1}"""), "plane");
+        Refused(await carve.CallToolAsync("mirror", """{"axis":"x","faces":[]}"""), "nothing to mirror", "faces");
         // The x = 0 face lies wholly in the plane.
         Refused(await carve.CallToolAsync("mirror", """{"axis":"x"}"""), "faces[4]", "delete it first");
         Assert.Equal(6, Ok(await carve.CallToolAsync("get_mesh", "{}")).GetProperty("faces").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_mesh_with_morph_targets_is_refused_and_nothing_is_added()
+    {
+        var (carve, _) = await StartAsync();
+        using var _ = carve;
+        Ok(await carve.CallToolAsync("define_target", """{"name":"Bulge","positions":{"6":[0,0.2,0]}}"""));
+        Ok(await carve.CallToolAsync("delete", """{"faces":[4]}"""));
+        Refused(await carve.CallToolAsync("mirror", """{"axis":"x"}"""), "morph targets");
+        Assert.Equal(8, Ok(await carve.CallToolAsync("get_mesh", "{}")).GetProperty("vertices").EnumerateArray().Count(v => v.ValueKind != JsonValueKind.Null));
     }
 }

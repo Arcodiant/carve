@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 
 namespace Carve.Core;
@@ -7,17 +8,33 @@ public sealed record PrimitiveShape(IReadOnlyList<Vector3> Vertices, IReadOnlyLi
 
 /// <summary>
 /// T-209: box, cylinder, cone and UV sphere generators, axis +Y, centred on <c>centre</c>. The id order of each kind is a public
-/// format (see the primitive tool's description); trig is in double from k / segments turns, rounded to float once.
+/// format (see the primitive tool's description); a bad size, radius, height or count throws <see cref="ArgumentOutOfRangeException"/>; trig is in double from k / segments turns, rounded to float once.
 /// </summary>
 public static class Primitives
 {
     public const int MinSegments = 3, MaxSegments = 256, MinRings = 1, MaxRings = 256, MinSphereRings = 2;
+
+    /// <summary>Why a box extent (named by its axis, "x", "y" or "z") is refused, or null.</summary>
+    public static string? ExtentProblem(string axis, float extent) =>
+        extent > 0 ? null : $"the {axis} extent {extent.ToString(CultureInfo.InvariantCulture)} is not above 0";
+
+    /// <summary>Why a radius or height is refused, or null: it must be above 0.</summary>
+    public static string? PositiveProblem(float x) => x > 0 ? null : $"{x.ToString(CultureInfo.InvariantCulture)} is not above 0";
+
+    /// <summary>Why a segment or ring count outside <paramref name="min"/> to <paramref name="max"/> is refused, or null.</summary>
+    public static string? CountProblem(int x, int min, int max) => x >= min && x <= max ? null : $"{x} is out of range; it must be {min} to {max}";
+
+    private static void Require(params string?[] problems)
+    {
+        if (problems.Where(p => p is not null).ToList() is { Count: > 0 } bad) throw new ArgumentOutOfRangeException(null, string.Join("; ", bad));
+    }
 
     private static readonly int[][] CubeFaces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]];
 
     /// <summary>The unit cube's vertex order of define_mesh (vertices 0 to 3 the z = 0 side, 4 to 7 the z = 1 side, each (x, y) at (0,0), (1,0), (1,1), (0,1)) and its faces; every edge a seam.</summary>
     public static PrimitiveShape Box(Vector3 size, Vector3 centre)
     {
+        Require(ExtentProblem("x", size.X), ExtentProblem("y", size.Y), ExtentProblem("z", size.Z));
         var vertices = Enumerable.Range(0, 8).Select(i => Place(centre, ((i & 3) is 1 or 2 ? 1 : 0) - 0.5, size.X, ((i >> 1) & 1) - 0.5, size.Y, ((i >> 2) & 1) - 0.5, size.Z)).ToList();
         var seams = CubeFaces.SelectMany(f => f.Select((v, k) => (v, f[(k + 1) % f.Length]))).Select(e => e.v < e.Item2 ? e : (e.Item2, e.v)).Distinct().ToList();
         return new(vertices, CubeFaces, seams);
@@ -26,6 +43,7 @@ public static class Primitives
     /// <summary>Rings 0..rings from the bottom, each of segments vertices; the sides, then the bottom cap and the top cap as n-gons.</summary>
     public static PrimitiveShape Cylinder(float radius, float height, int segments, int rings, Vector3 centre)
     {
+        Require(PositiveProblem(radius), PositiveProblem(height), CountProblem(segments, MinSegments, MaxSegments), CountProblem(rings, MinRings, MaxRings));
         var n = segments;
         var vertices = new List<Vector3>();
         for (var i = 0; i <= rings; i++) AddRing(vertices, centre, radius, Level(height, i, rings), n);
@@ -39,6 +57,7 @@ public static class Primitives
     /// <summary>The rings narrowing linearly (rings 0..rings-1), the apex last; the top band triangles, then the base cap as an n-gon.</summary>
     public static PrimitiveShape Cone(float radius, float height, int segments, int rings, Vector3 centre)
     {
+        Require(PositiveProblem(radius), PositiveProblem(height), CountProblem(segments, MinSegments, MaxSegments), CountProblem(rings, MinRings, MaxRings));
         var n = segments;
         var vertices = new List<Vector3>();
         for (var i = 0; i < rings; i++) AddRing(vertices, centre, radius * (1 - (double)i / rings), Level(height, i, rings), n);
@@ -55,6 +74,7 @@ public static class Primitives
     /// <summary>The south pole (vertex 0), rings - 1 latitude rings south to north, the north pole last; fans and quad bands.</summary>
     public static PrimitiveShape Sphere(float radius, int segments, int rings, Vector3 centre)
     {
+        Require(PositiveProblem(radius), CountProblem(segments, MinSegments, MaxSegments), CountProblem(rings, MinSphereRings, MaxRings));
         var n = segments;
         var vertices = new List<Vector3> { Place(centre, 0, 0, -1, radius, 0, 0) };
         for (var j = 1; j < rings; j++)

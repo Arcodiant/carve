@@ -86,4 +86,19 @@ public sealed class PrimitivesTests
         Assert.Equal(new Vector3(0, 1, 0), s.Vertices[^1]);
         Assert.Equal(1, s.Vertices[1].X, 5);
     }
+
+    [Fact]
+    public void Bad_sizes_radii_heights_and_counts_are_refused_by_the_generators()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.Box(new Vector3(-1, 1, 1), Vector3.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.Cylinder(0, 1, 8, 1, Vector3.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.Cylinder(1, -1, 8, 1, Vector3.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.Cylinder(1, 1, 2, 1, Vector3.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.Cone(1, 1, 8, 0, Vector3.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.Cone(1, 1, 257, 1, Vector3.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.Sphere(0.5f, 16, 1, Vector3.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.Sphere(float.NaN, 16, 8, Vector3.Zero));
+        Assert.Contains("the x extent -1 is not above 0", Assert.Throws<ArgumentOutOfRangeException>(() => Primitives.Box(new Vector3(-1, 1, 1), Vector3.Zero)).Message);
+        Assert.Equal("1 is out of range; it must be 2 to 256", Primitives.CountProblem(1, Primitives.MinSphereRings, Primitives.MaxRings));
+    }
 }

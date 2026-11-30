@@ -14,14 +14,25 @@ internal static class MeshToolSupport
 {
     public const string NoMesh = "there is no mesh yet; call define_mesh first, or open to read a saved .carve file";
 
-    /// <summary>Opens each example call in a tool's description; a test parses from here to the end of the line.</summary>
     /// <summary>The symmetric rule, in the description of move, rotate and scale (T-212).</summary>
     public const string SymmetricText =
         "symmetric (\"x\", \"y\" or \"z\") also edits each listed vertex's mirror partner, found by position across the plane through the mesh's origin (within 1e-5 m), "
         + "the + side leading: a - side vertex follows its partner's edit mirrored, one on the plane stays on it, and listing either side or both gives the same result. "
         + "A vertex with no partner, or two, is refused by id; extrude is not covered (extrude, then mirror). moved lists the partners too. ";
 
+    /// <summary>Opens each example call in a tool's description; a test parses from here to the end of the line.</summary>
     public const string ExampleMarker = "Example: ";
+
+    /// <summary>
+    /// define_mesh's and primitive's refusal to replace a mesh, for <see cref="ModelStore.Define(string, PolygonMesh, string, Func{Model, string?}, out string?)"/>:
+    /// an instance has no geometry of its own, and replacing a mesh would drop its morph targets unless <paramref name="dropTargets"/>.
+    /// </summary>
+    public static Func<Model, string?> ReplaceRefusal(string tool, string meshName, bool dropTargets) =>
+        model => model.FindPart(meshName) is { InstanceOf: { } source }
+            ? $"name: '{meshName}' is an instance of '{source}', with no geometry of its own; {tool} name={source} changes the geometry every instance shows"
+            : !dropTargets && model.Find(meshName)?.Targets is { } targets
+            ? $"name: the mesh '{meshName}' has the morph targets {targets.ListNames()}, which replacing it would drop; give drop_targets: true to replace it anyway, or a new name to add a mesh"
+            : null;
 
     /// <summary>A result that is one block of plain text.</summary>
     public static CallToolResult Line(string text) =>
@@ -521,10 +532,6 @@ internal static class MeshToolSupport
         ["maxItems"] = 3,
     };
 
-    /// <summary>
-    /// The optional <c>pivot</c> (T-210, reused by T-212): null when absent, which Core takes as the centre of the moved
-    /// vertices' axis-aligned bounds; else <c>[x, y, z]</c> in the mesh's own space, as <see cref="Vec3"/> reads it.
-    /// </summary>
     /// <summary>The optional <c>symmetric</c> argument (T-212): "x", "y" or "z", the plane through the mesh's own origin; null when absent.</summary>
     public static MirrorPlane? Symmetric(JsonElement? value, List<string> errors)
     {
@@ -542,6 +549,10 @@ internal static class MeshToolSupport
         ["enum"] = new JsonArray("x", "y", "z"),
     };
 
+    /// <summary>
+    /// The optional <c>pivot</c> (T-210, reused by T-212): null when absent, which Core takes as the centre of the moved
+    /// vertices' axis-aligned bounds; else <c>[x, y, z]</c> in the mesh's own space, as <see cref="Vec3"/> reads it.
+    /// </summary>
     public static Vector3? Pivot(JsonElement? value, List<string> errors) => Absent(value) ? null : Vec3("pivot", value, errors);
 
     /// <summary>

@@ -161,4 +161,19 @@ public class MirrorTests
         var weighed = cube.WithWeights(VertexWeights.Of(new Dictionary<int, Influence[]> { [0] = [new Influence(0, 1)] }));
         Refused(MeshMirror.Mirror(weighed, [0], X0), "weights");
     }
+
+    [Fact]
+    public void An_explicit_empty_faces_list_is_refused_naming_faces()
+    {
+        var r = MeshMirror.Mirror(HalfCube(), [], X0);
+        Refused(r, "nothing to mirror");
+        Assert.Contains(r.Errors, e => e.Element == "faces");
+    }
+
+    [Fact]
+    public void A_mesh_with_morph_targets_is_refused()
+    {
+        var targeted = HalfCube().WithTargets(MorphTargets.Of([MorphTarget.Of("Bulge", [KeyValuePair.Create(6, new Vector3(0, 0.2f, 0))])]));
+        Refused(MeshMirror.Mirror(targeted, null, X0), "morph targets");
+    }
 }

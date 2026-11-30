@@ -30,6 +30,7 @@ public static class MeshMirror
         var errors = new List<MeshError>();
         if (plane.Problem is { } bad) errors.Add(new MeshError("plane", bad));
         var sources = Sources(mesh, faces);
+        if (faces is not null && sources.Length == 0) errors.Add(new MeshError("faces", "nothing to mirror: list at least one face, or leave faces out to mirror them all"));
         errors.AddRange(MeshEdits.UnknownElements(mesh, [], [], sources));
         if (mesh.Weights is { IsEmpty: false })
             errors.Add(new MeshError("weights", "the mesh has vertex weights: mirror neither swaps a bone for its opposite nor reflects weights, so mirror a mesh without weights"));

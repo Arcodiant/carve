@@ -26,7 +26,7 @@ public sealed class GetMeshTool(ModelStore store)
         + "A deleted vertex or face (see delete) is null in its slot: its id is never given out again. "
         + "Positions and bounds are single precision: 0.06 + 0.04 may read 0.099999994, so compare within 1e-5. "
         + PlacementText
-        + "More: help {\"tool\":\"get_mesh\"} gives where ids come from and the worked examples on the unit cube and reading a morph target.";
+        + "More: help {\"tool\":\"get_mesh\"} gives where ids come from, the uvs axes, the no-mesh error, the unit-cube examples, reading a morph target.";
 
     /// <summary>B-10's worked example on samples/wrench.carve, run as written by <c>GetMeshPartsTests</c>.</summary>
     public const string WrenchGroups = """{"include":["groups"]}""";

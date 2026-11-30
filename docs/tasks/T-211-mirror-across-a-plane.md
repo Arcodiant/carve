@@ -95,4 +95,4 @@ Model: Sonnet (claude-sonnet-5-5).
 - **README.** `mirror` added to the list of tools taking `verbosity` and a bullet with its worked calls under the edits.
 - **Replay.** `mirror` is in `EveryToolStage.ModelChanging`, called on a cube with face 4 deleted; Verify now includes `scenario-replay`.
 - **Tests.** `MirrorTests` (Core), `MirrorToolTests` (Server: worked example run as written, `faces`/`at`, refusals, undo); `PartToolsListTests` lists `mirror`.
-- **Not tested.** Refusal on a mesh with morph targets (the Core check is the same shape as the weights one, which is tested).
+- **Review fixes (RV-112).** The refusal on a mesh with morph targets is tested (Core and Server). An explicit empty `faces` is refused ("nothing to mirror", naming `faces`). The description's example ids are compared with the real output by a test.

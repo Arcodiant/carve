@@ -67,4 +67,4 @@ Model: Sonnet (claude-sonnet-5-5).
 - **Tests.** `SymmetryTests` (Core: barrel ring 1 scaled in x and z about y, on-plane axis kept, tilted L pair, one side vs both, unpaired and ambiguous by id, no `symmetric` unchanged, ids and layers kept, deltas not tested), `SymmetricEditTests` (Server: the three examples, refusal by id, bad axis).
 - **README.** A bullet after `scale` describing `symmetric` with a worked call.
 - `scenario-replay` added to `Verify` (move, rotate and scale are in its tool stage).
-- No tools/list digests exist any more (T-197), so none re-taken. No frames. Not tested: morph-target deltas under symmetry; the 1e-5 m boundary of the ambiguity test beyond coincident vertices.
+- No tools/list digests exist any more (T-197), so none re-taken. No frames. Review fixes (RV-112): an on-plane leading vertex keeps its delta's axis component under `transform_targets`, and the − side delta mapping (R·L·R) and that rule are tested. Not tested: the 1e-5 m boundary of the ambiguity test beyond coincident vertices.

@@ -134,4 +134,35 @@ public class SymmetryTests
         for (var f = 0; f < before.Faces.Count; f++) Assert.Equal(before.Faces[f].Corners, after.Faces[f].Corners);
         Assert.Equal(before.Uvs!.Seams, after.Uvs!.Seams);
     }
+
+    [Fact]
+    public void Transform_targets_with_symmetric_gives_the_minus_side_the_partners_delta_with_the_axis_negated()
+    {
+        // Ring 1 scaled with y symmetry: ring 3's deltas equal ring 1's, y negated, where ring 1 was set up so.
+        var before = Barrel4().WithTargets(MorphTargets.Of([MorphTarget.Of("Bulge",
+            [KeyValuePair.Create(8, new Vector3(0.1f, 0.2f, 0.3f)), KeyValuePair.Create(24, new Vector3(0.1f, -0.2f, 0.3f))])]));
+        var target = Ok(MeshEdits.Scale(before, Ring(1), null, null, new Vector3(1.5f, 1, 1.5f), null, true, Y)).Targets!.All.Single();
+        foreach (var (v, y) in new[] { (8, 0.2f), (24, -0.2f) })
+        {
+            var d = target.DeltaOf(v);
+            Assert.Equal(0.15f, d.X, 1e-6f);
+            Assert.Equal(y, d.Y, 1e-6f);
+            Assert.Equal(0.45f, d.Z, 1e-6f);
+        }
+        // The same edit listing ring 3 instead gives the same result.
+        Assert.Equal(target.Deltas, Ok(MeshEdits.Scale(before, Ring(3), null, null, new Vector3(1.5f, 1, 1.5f), null, true, Y)).Targets!.All.Single().Deltas);
+    }
+
+    [Fact]
+    public void Transform_targets_with_symmetric_keeps_an_on_plane_vertexs_delta_axis_component()
+    {
+        // Vertex 18 (ring 2, k = 2) is on x = 0 at (0, 0, -0.5). Turned 30 degrees about z, its delta (0, 0.1, 0) would gain an x component
+        // and leave the plane; the x component is kept (0) as the position's x is, the rest turns.
+        var before = Barrel4().WithTargets(MorphTargets.Of([MorphTarget.Of("T", [KeyValuePair.Create(18, new Vector3(0, 0.1f, 0))])]));
+        var after = Ok(MeshEdits.Rotate(before, Ring(2), null, null, Vector3.UnitZ, 30, Vector3.Zero, true, X));
+        var delta = after.Targets!.All.Single().DeltaOf(18);
+        Assert.Equal(0, after.Vertices[18].X, 1e-6f);
+        Assert.Equal(0, delta.X);
+        Assert.Equal(0.1f * MathF.Cos(MathF.PI / 6), delta.Y, 1e-6f);
+    }
 }

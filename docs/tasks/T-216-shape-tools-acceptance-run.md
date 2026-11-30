@@ -61,6 +61,8 @@ gaps before the tools ship.
 
 ### As built
 
+Review fix (RV-112): the `get_mesh` help entry and description's `More:` line name the uvs axes and the no-mesh error that `Reference` holds.
+
 *Run on Opus (claude-opus-5-5) throughout: preparation and round 1 by one agent, the description fixes by a second, round 2
 and this report by a third. Both rounds' agents ran on claude-opus-5-5 as well.*
 
