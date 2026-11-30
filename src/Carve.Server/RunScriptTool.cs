@@ -284,7 +284,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
             }
             // The person's ruling (2026-11-29): a part still pointing at a mesh the rerun would remove refuses the rerun.
             foreach (var name in Removed)
-                if (model.Parts.FirstOrDefault(p => p.InstanceOf == name || p.Parent == name) is { } part)
+                if (model.PartUsing(name) is { } part)
                     return $"the rerun would remove '{name}', which it did not make again, but the part '{part.Name}' points at it; detach '{name}' to keep it, or change the part, and run again";
             model = model.WithoutMeshes(Removed);
             var claimed = frames.Values.SelectMany(f => f.Made).Where(n => model.Find(n) is not null).ToHashSet(StringComparer.Ordinal);
@@ -294,9 +294,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                 return made.Count == 0 ? null : new GeneratedRun(frame.Path, frame.Hash, frame.Params, made);
             }
             var runs = model.Generated.Select(r => frames.TryGetValue(r.Script, out var f) ? Entry(f)
-                    : !r.Meshes.Any(g => claimed.Contains(g.Name)) ? r
-                    : r.Meshes.All(g => claimed.Contains(g.Name)) ? null
-                    : new GeneratedRun(r.Script, r.Sha256, r.Params, [.. r.Meshes.Where(g => !claimed.Contains(g.Name))]))
+                    : r.Without(claimed.Contains))
                 .Concat(frames.Values.Where(f => Recorded(model, f.Path) is null).Select(Entry))
                 .OfType<GeneratedRun>().ToList();
             var call = JournalCall.Current;
@@ -334,7 +332,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
             (frame.Hash, frame.Params) = (script.Hash, Merged(script.Program, parameters));
             var now = Store.Current.Model;
             foreach (var name in frame.Made.Where(n => now.Find(n) is not null)) frame.Hashes[name] = CarveFile.MeshHash(now, name);
-            return error;
+            return null;
         }
 
         private static readonly JsonElement Full = JsonSerializer.SerializeToElement("full");

@@ -67,6 +67,9 @@ public sealed class Model
         return new Model(_meshes, Skeleton, _clips, _materials, _parts, [.. runs]);
     }
 
+    /// <summary>The model with the meshes <paramref name="drop"/> picks taken out of its record (T-247, T-261), a run left with none dropped; its meshes unchanged.</summary>
+    public Model WithoutRecorded(Func<string, bool> drop) => WithGenerated([.. Generated.Select(r => r.Without(drop)).OfType<GeneratedRun>()]);
+
     /// <summary>The materials in the order they were first defined (T-74).</summary>
     public IReadOnlyList<Material> Materials { get; }
 
@@ -387,6 +390,9 @@ public sealed class Model
 
     /// <summary>The part called <paramref name="name"/> (a named mesh, an empty or an instance), or null.</summary>
     public Part? FindPart(string name) => System.Array.Find(_parts, p => p.Name == name);
+
+    /// <summary>The first part, in pre-order, that is an instance or a child of the mesh <paramref name="mesh"/>, or null: removing the mesh would leave it dangling (T-247, T-261).</summary>
+    public Part? PartUsing(string mesh) => Parts.FirstOrDefault(p => p.InstanceOf == mesh || p.Parent == mesh);
 
     /// <summary>The parent of <paramref name="part"/>, or null for a top-level part (or a parent that does not exist).</summary>
     public Part? ParentOf(Part part) => part.Parent is null ? null : FindPart(part.Parent);

@@ -41,12 +41,9 @@ public sealed class DeleteMeshTool(ModelStore store)
         {
             if (model.Find(name!) is null)
                 return (null, $"'{name}' is not a mesh" + (model.Meshes.Count == 0 ? "; the model has no meshes" : $"; the meshes are {string.Join(", ", model.Meshes.Select(m => m.Name))}"));
-            if (model.Parts.FirstOrDefault(p => p.InstanceOf == name || p.Parent == name) is { } part)
+            if (model.PartUsing(name!) is { } part)
                 return (null, $"'{name}' cannot be removed: the part '{part.Name}' points at it; change or remove the part first");
-            var runs = model.Generated
-                .Select(r => new GeneratedRun(r.Script, r.Sha256, r.Params, [.. r.Meshes.Where(g => g.Name != name)]))
-                .Where(r => r.Meshes.Count > 0).ToList();
-            return (model.WithoutMeshes([name!]).WithGenerated(runs), null);
+            return (model.WithoutMeshes([name!]).WithoutRecorded(n => n == name), null);
         }, out var problem);
         if (done is null) return Failed("delete_mesh", [problem!]);
         return Quiet(Ok(new { deleted = name }), level);

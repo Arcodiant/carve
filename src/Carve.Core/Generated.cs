@@ -54,6 +54,12 @@ public sealed class GeneratedRun : IEquatable<GeneratedRun>
 
     public IReadOnlyList<GeneratedMesh> Meshes { get; }
 
+    /// <summary>The run without the meshes <paramref name="drop"/> picks: itself when it picks none, null when it picks them all.</summary>
+    public GeneratedRun? Without(Func<string, bool> drop) =>
+        !Meshes.Any(g => drop(g.Name)) ? this
+        : Meshes.All(g => drop(g.Name)) ? null
+        : new GeneratedRun(Script, Sha256, Params, [.. Meshes.Where(g => !drop(g.Name))]);
+
     /// <summary>The first problem with a run's fields, named by field (<c>script</c>, <c>sha256</c>, <c>params</c>, <c>meshes</c>), or null.</summary>
     internal static (string Field, string Problem)? Problem(string? script, string? sha256, IReadOnlyList<GeneratedParam> parameters, IReadOnlyList<GeneratedMesh> meshes)
     {
