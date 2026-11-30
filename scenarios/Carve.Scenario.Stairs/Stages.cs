@@ -111,7 +111,6 @@ internal sealed class SavedStage : IStairsStage
         var path = Path.Combine(driver.RunFolder, "stairs.carve");
         await CallTextAsync(driver, "save", new { path });
         driver.AssertBytesEqual("stairs.carve against samples/stairs.carve", await File.ReadAllBytesAsync(BuildStage.Sample("stairs.carve")), await File.ReadAllBytesAsync(path));
-        Equal("the file is version 11", true, File.ReadAllText(path).Contains("\"carve\": 11"));
 
         var opened = await CallJsonAsync(driver, "open", new { path });
         Equal("a reopened file with its script unchanged names nothing out of date", false, opened.TryGetProperty("out_of_date", out _));

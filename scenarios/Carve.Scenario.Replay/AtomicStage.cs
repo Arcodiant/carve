@@ -60,6 +60,8 @@ internal sealed class AtomicStage : IReplayStage
             await Refused(d, "run_script", new { path = P("refused") }, "line 2", tool);
             Equal($"{tool} in a script: the model", model, await Ok(d, "get_mesh", new { mesh = "cube" }));
             Equal($"{tool} in a script: the journal", journal, await Script(d, P("atomic-r")));
+            // RV-114 scenarios F6: a kept part of the run would be in the script's own mesh b, which the cube check above cannot see
+            if (!Same(file, await Save(d, System.IO.Path.Combine(work, $"atomic-r-{tool}.carve")))) Note($"{tool} in a script changed the saved file");
         }
 
         // Not in this stage's own script: a statement that is not a call at all.

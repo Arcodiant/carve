@@ -20,7 +20,7 @@ internal static class StairsWorld
     public static readonly string? Break = Environment.GetEnvironmentVariable("CARVE_STAIRS_BREAK") is { Length: > 0 } b ? b : null;
 
     public const double Going = 0.28, Rise = 0.18, Width = 1.0;
-    /// <summary>The landing's +X face stays the default grey: the colour rule reads a coloured +X face 2 or 3 too dark in a channel at three quarters, past <see cref="Checks.Exact"/> (measured for 3 colours), so none is claimed.</summary>
+    /// <summary>The landing's +X face stays the default grey: the colour rule reads a coloured +X face 2 or 3 too dark in a channel at three quarters, past <see cref="Checks.Exact"/> (measured for 3 colours), so none is claimed. B-8 (ColourRule predicts low-albedo faces too dark) is that fault: once it is fixed, colour this face again and add it to the coloured faces in <c>Stages</c>.</summary>
     public const int LandingGreyFace = 5;
 
     public const string LandingHex = "#4a7a9b";
