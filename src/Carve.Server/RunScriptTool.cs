@@ -171,6 +171,13 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
     /// <summary>The SHA-256 of <paramref name="bytes"/>, lower-case hex, as the journal keeps a script's.</summary>
     internal static string Sha256(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
+    /// <summary>The SHA-256 of the script at <paramref name="path"/> now, or null when it is gone or cannot be read (open's out_of_date, save_script's warning).</summary>
+    internal static string? Sha256Now(string path)
+    {
+        try { return File.Exists(path) ? Sha256(File.ReadAllBytes(path)) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
     /// <summary>Every tool call a script's statements hold, in order, inside loops and ifs (a fn may not call a tool).</summary>
     private static IEnumerable<ToolCall> ToolCalls(IEnumerable<SyntaxStatement> statements) => statements.SelectMany(s => s switch
     {

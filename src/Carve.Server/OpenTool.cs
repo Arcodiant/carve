@@ -141,9 +141,8 @@ public sealed class OpenTool(ModelStore store, ToolFolder toolFolder)
     /// <summary>Each run in the record whose script is missing or whose bytes no longer match the recorded hash: its script, which, and its meshes.</summary>
     internal static object[] OutOfDate(Model model) => [.. model.Generated.Select(r =>
         {
-            string? state;
-            try { state = !File.Exists(r.Script) ? "missing" : RunScriptTool.Sha256(File.ReadAllBytes(r.Script)) != r.Sha256 ? "changed" : null; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { state = "missing"; }
+            var now = RunScriptTool.Sha256Now(r.Script);
+            var state = now is null ? "missing" : now != r.Sha256 ? "changed" : null;
             return state is null ? null : new { script = r.Script, state, meshes = r.Meshes.Select(g => g.Name).ToArray() };
         }).OfType<object>()];
 }

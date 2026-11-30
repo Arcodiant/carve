@@ -108,9 +108,7 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
         for (var i = 0; i < journal.Count; i++)
         {
             if (journal[i] is not { Hash: { } hash } entry || !entry.Files.TryGetValue("path", out var file)) continue;
-            string? now;
-            try { now = File.Exists(file) ? RunScriptTool.Sha256(File.ReadAllBytes(file)) : null; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { now = null; }
+            var now = RunScriptTool.Sha256Now(file);
             if (now != hash)
                 yield return $"; warning: statement {(i + 1).ToString(CultureInfo.InvariantCulture)} runs {file}, which {(now is null ? "is gone" : "has changed")} since the run: a replay will not match until the script is put back";
         }
