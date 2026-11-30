@@ -35,7 +35,7 @@ description: >-
 
 The reader builds `1 + 1 + ... + 1` in a loop, so it never counts depth, and it accepts any length. The interpreter then walks the left-deep tree recursively (`Eval` → `Binary` → `Eval(b.Left)`), one frame pair per operator. The run takes about 2,000 steps, far inside the 1,000,000 budget, yet `let x = 1` followed by `+ 1` 1,000 times and then `f(a: x)` ends in `Stack overflow.` and the process dies. I ran it against the branch's built `Carve.Core.dll` in a scratch console (Debug build); 500 terms still ran. A `StackOverflowException` cannot be caught, so in the server this takes down the MCP process, not just the run. Chains of `and`, `or`, `*` or `-` are the same. The fix is a depth guard: either the reader counts left-assoc depth (or refuses past a length), or `Eval` counts its own depth and refuses past a bound.
 
-**Outcome:** —
+**Outcome:** fixed: a left-deep operator chain is evaluated in a loop from its leftmost operand (`ScriptInterpreter.Binary`), and a run nearing the end of its stack is refused at the line as a backstop; `A_long_left_chain_runs_without_reaching_the_stack` (20,000 `+ 1` and 20,000 `and true`), which crashed the test host before.
 
 ### F2 — Nested fn and built-in calls bypass the 64-deep nesting check
 
@@ -45,7 +45,7 @@ The reader builds `1 + 1 + ... + 1` in a loop, so it never counts depth, and it 
 
 `(`, `[`, `{`, unary `-` and `not` all call `Enter()`, but a positional call's argument list does not. So `let x = abs(abs(...abs(1)...))`, 65 deep, reads without error, against D-8's "nesting stops at 64". At 50,000 deep the reader itself overflows the stack (`Stack overflow.`, probe as in F1), which kills the process. `Nesting_stops_at_64_as_the_json_reader_did` (`tests/Carve.Core.Tests/Scripts/ScriptLanguageTests.cs:247`) checks only lists. The fix is to add `Enter()`/`depth--` around the call's `Items`, plus a test of 64 and 65 nested calls.
 
-**Outcome:** —
+**Outcome:** fixed: a positional call's arguments `Enter()` the nesting count, so 65 nested calls are refused as D-8's 64 says; `Nested_calls_count_toward_the_nesting_of_64` (64 read, 65 and 50,000 refused).
 
 ### F3 — A long `else if` chain is not counted as nesting and overflows the stack
 
@@ -55,7 +55,7 @@ The reader builds `1 + 1 + ... + 1` in a loop, so it never counts depth, and it 
 
 An `else if` is parsed as an `Else` holding one `IfStatement`, by recursion, and the interpreter runs it by recursion too. A chain of 100 runs; a chain of 100,000 ends in `Stack overflow.` (probe as in F1). Such a script is far-fetched, but the outcome is the same uncatchable process crash as F1. One shared depth guard, or parsing `else if` in a loop, fixes both.
 
-**Outcome:** —
+**Outcome:** fixed: an `else if` chain is read in a loop and built from its end, run in a loop, and walked in a loop by run_script's tool-call scan; `A_long_else_if_chain_reads_and_runs_without_reaching_the_stack` (Core) and `A_long_else_if_chain_runs_through_run_script` (server), 100,000 arms, both of which crashed before.
 
 ### F4 — The step budget does not bound memory: doubling a string or list exhausts it in a handful of steps
 
@@ -65,7 +65,7 @@ An `else if` is parsed as an `Else` holding one `IfStatement`, by recursion, and
 
 A step costs the same whatever the size of the value it builds. Take `let l = "ab"`, then a loop `for i in 0..N { l = l + l }`. At N = 20 it runs in 110 steps and builds a 2,097,152-character string (probed). At N = 30 it asks for about 2 GB in about 160 steps, and lists behave the same through `[.. ll.Items, .. rl.Items]`. What escapes then is an `OutOfMemoryException` or `OverflowException`, not a `Failure`, so `Run`'s `catch (Failure)` (`:42`) does not turn it into `line L: ...`. In the same way, `push` in a loop copies the whole list on each pass, so the time a run takes is quadratic within one budget. The fix is a cap on a string's or list's length, refused by line, or charging steps by the size of the value built.
 
-**Outcome:** —
+**Outcome:** fixed: the person's ruling (2026-11-29), `ScriptInterpreter.ValueCap` = 1,000,000: a string past 1,000,000 characters or a list past 1,000,000 items (`+`, `push`) is refused at the line, keeping nothing; a tool's argument is also held to 1,000,000 characters of JSON and 64 deep (the JSON reader's limit; a list holding itself twice over otherwise doubled its JSON past memory) — that part is this answer's, not the person's; recorded in D-8 *The language*, the scripts topic and the README; `A_string_or_list_past_the_value_cap_is_refused_at_its_line`, `A_value_a_tool_could_not_read_is_refused_at_its_line`. Not changed: `push` or `+` in a loop still copies, so time within one budget stays quadratic (bounded now by the cap).
 
 ### F5 — `ScriptReader.Read` is left with no production caller, and its refusal now says something false
 
@@ -75,7 +75,7 @@ A step costs the same whatever the size of the value it builds. Take `let l = "a
 
 T-243 kept `Read` "for `RunScriptTool`" until T-246 moved `run_script` onto the interpreter. After T-246 its only callers are tests: Core's `ScriptReaderTests`, `ScriptLanguageTests`, `ScriptInterpreterTests` and `ScriptWriterTests`, plus `SaveScriptToolTests` and `ScriptAcceptanceTests`. Its refusal, `this build runs only tool calls whose values are JSON, not a let`, is no longer true of the build, since `run_script` runs lets. There are two fixes. One is to fold the tests onto `Parse` and the interpreter (the M-34 text-for-text check already exists as `An_M34_script_makes_the_same_calls_with_the_same_argument_text`) and delete `Read` and `Json`. The other is to keep `Read` and reword its message so it names the flat-statement subset rather than "this build".
 
-**Outcome:** —
+**Outcome:** fixed: kept `Read` and reworded its refusals to `Read takes only M-34's flat statements, tool calls whose values are JSON, ...`; `Read_gives_the_flat_statements_only_of_a_script_of_json_tool_calls` asserts the new text.
 
 ## Findings: the Carve file version 11 and the server tools (claude-opus-5-5)
 
@@ -97,7 +97,7 @@ T-243 kept `Read` "for `RunScriptTool`" until T-246 moved `run_script` onto the 
 
 `Own` compares only mesh references, so a `detach` statement passes it whatever the record says. `detach` accepts any name in `model.Generated`, including meshes recorded under another script. `Host.Call` then adds each detached name to `freed`, and `Own` waves through every later change to a name in `freed` (`if (freed.Contains(m.Name)) continue;`). The scenario: run `stairs.carvescript`, then run `other.carvescript` holding `detach(meshes: ["step3"])` and then `delete_mesh(mesh: "step3")`, or a `move` of it. It succeeds. The milestone's ruling says such a statement "is refused, naming the line and the owner". One fix that keeps replay: inside a run that is not whole-model, let `detach` take only names in `RunMade`.
 
-**Outcome:** —
+**Outcome:** fixed: a `detach` statement frees a mesh (lets the run change it after) only if the script may change it under the ownership rule (`ScriptRun.Mine`), so another script's mesh detached and then deleted or changed is refused at that line; `A_script_may_not_detach_another_scripts_mesh_and_then_change_it`. The refusal names the owner as `hand`, since the detach has already dropped its record.
 
 ### F3 — a whole-model rerun drops hand edits to its own meshes without the warning
 
@@ -107,7 +107,7 @@ T-243 kept `Read` "for `RunScriptTool`" until T-246 moved `run_script` onto the 
 
 `Edited` is worked out when the frame starts (line 332), before the script's `clear()`. `Finish` then looks up the earlier entry in the model after the run, `Recorded(model, frame.Path)`, and a `clear()` or whole-model `open` has already emptied that record. So `Replaced`, `Removed` and `Lost` stay empty. The scenario: run `clear.carvescript` (`clear()` then `define_mesh(name: "a", ...)`), `move` `a` by hand, then run it again. The edit is overwritten and the result has no `warnings` and no `replaced`. The ruling says a lost hand edit is overwritten with a warning naming the mesh. No test reruns a whole-model script after a hand edit.
 
-**Outcome:** —
+**Outcome:** fixed: when a clear or whole-model open emptied the record, `Finish` reads the frame's replaced meshes from the record the run began with, so `replaced` and the lost-edit warning are given; `A_whole_model_rerun_warns_of_the_hand_edit_it_overwrites`.
 
 ### F4 — save_script reads the journal and the model separately
 
@@ -117,7 +117,7 @@ T-243 kept `Read` "for `RunScriptTool`" until T-246 moved `run_script` onto the 
 
 The statements come from `store.Journal` (line 74). The closing detach comes from a later, separate read of `store.Current.Model` (line 82). If another call pushes a step between the two reads, the file holds the old journal with a detach list for a newer model. The detach can then name a mesh that no statement makes, or leave one out, and the replay fails or records too much. Both should come from one snapshot, read under the store's lock.
 
-**Outcome:** —
+**Outcome:** fixed: save_script takes the journal and the model in one read under the store's write lock (`ModelStore.JournalAndModel`). No test: a race between two reads cannot be made to fail deterministically.
 
 ### F5 — open's out_of_date also shows on a piece open, and there it reports the session's record
 
@@ -127,7 +127,7 @@ The statements come from `store.Journal` (line 74). The closing detach comes fro
 
 `OutOfDate(opened.Model)` runs for `open` with `mesh` too. `OpenPiece` keeps the current model's record and drops the file's, so a piece open lists stale scripts from the session, not from the file. The description (and the ruling) say only a whole-model open adds `out_of_date`. Guard it with `name is null`.
 
-**Outcome:** —
+**Outcome:** fixed: out_of_date only on a whole-model open (`name is null`); `A_piece_open_names_nothing_out_of_date`.
 
 ### F6 — ReadGraphSlot's doc comment now sits on ReadRun
 
@@ -137,7 +137,7 @@ The statements come from `store.Journal` (line 74). The closing detach comes fro
 
 `ReadRun` was inserted between `ReadGraphSlot`'s `<summary>` and the method. `ReadRun` now carries two summaries, the graph slot's first, and `ReadGraphSlot` carries none. Move line 880 down to just above `ReadGraphSlot`.
 
-**Outcome:** —
+**Outcome:** fixed: the graph slot's `<summary>` moved back above `ReadGraphSlot`; no test (a doc comment).
 
 ## Findings: the scenarios, samples and acceptance (claude-opus-5-5)
 
@@ -241,7 +241,7 @@ Line 113 already byte-compares the saved file with `samples/stairs.carve`, which
 
 A script run twice in one run shares one `Frame`, so `Made` builds up across both runs. `Finish` removes only the meshes in the record that existed before the outer run started. The second inner run therefore never removes what the first inner run made and the second did not make again. The README's own flow shows it. In a session, `run_script` `{"path":"stairs.carvescript"}` gives step1 to step8. Then `{"path":"stairs.carvescript","params":{"steps":4}}` removes step5 to step8, so the model holds 4 steps. `save_script` writes both `run_script` lines and no `detach`, since every mesh is recorded. Now `clear`, then `run_script` the exported file. The outer run's nested frame S makes step1 to step8, then makes step1 to step4 again. At `Finish`, `Recorded(model, S.Path)` is null on the cleared model, so nothing is removed. The result is 8 steps, recorded with `params` steps = 4. The session's model had 4 steps. The same thing happens directly when one script holds `run_script(... steps: 8)` and then `run_script(... steps: 4)`. No test runs a script twice in one run (`RerunToolTests`, `RunScriptLanguageTests` and the replay stages were searched). scenario-stairs runs 4, 8 and 12 in rising order, so it never shrinks.
 
-**Outcome:** —
+**Outcome:** fixed: each frame keeps what its latest run made (`Frame.Pass`, cleared when the same path runs again in the run); at `Finish` what only an earlier run of it made is removed and left out of the record; `A_script_run_twice_in_one_run_keeps_what_its_last_run_made` (8 then 4 steps in one run leaves step1 to step4, recorded).
 
 ### W2 — delete_mesh of a mesh made by a nested script is refused in the replay, though the same call was fine in the session
 
@@ -251,7 +251,7 @@ A script run twice in one run shares one `Frame`, so `Made` builds up across bot
 
 T-261's `delete_mesh` and T-247's caller-owns rule do not meet. In a session, `run_script` `{"path":"stairs.carvescript"}` makes step1 to step8. A direct `delete_mesh` `{"mesh":"step3"}` then succeeds and drops step3 from the record, which the README says it does (README.md:141). `save_script` writes `run_script(path: "stairs.carvescript")` and `delete_mesh(mesh: "step3")`, with no `detach`. In the replay, `Own` sees step3 removed (`after` is null), so the caller-owns `continue` is skipped. The outer frame did not make step3, and the record holds no entry for the outer script. The replay is refused with `line 2: delete_mesh: 'step3' was made by stairs.carvescript, not by this script`. D-8:171 gives the reason for the caller-owns rule: a hand edit after a run is a statement of the replay script. That reason applies equally to a hand delete. T-250's acceptance check replays only the `delete_mesh` calls made before the first `run_script` (`tests/Carve.ModelScriptAcceptance.Tests/ModelScriptAcceptanceTests.cs:108`). EveryToolStage deletes only a hand-made mesh (`scenarios/Carve.Scenario.Replay/EveryToolStage.cs:123`). So no test catches this.
 
-**Outcome:** —
+**Outcome:** fixed: the caller owns deletes as well as changes of what a script it ran made (D-8 *The caller owns what it ran* says so now, with this as the reason); `A_script_may_delete_a_mesh_a_script_it_ran_made`.
 
 ### W3 — The README's lists of tools that take verbosity leave out detach and delete_mesh
 
@@ -261,7 +261,7 @@ T-261's `delete_mesh` and T-247's caller-owns rule do not meet. In a session, `r
 
 README.md:178–180 and 193–198 together claim to list every tool that takes `verbosity`. Both new tools take it: `DetachTool.cs` and `DeleteMeshTool.cs` build their schemas with `WithVerbosity`, and `VerbosityToolTests` covers `delete_mesh`. Neither list names them, so a reader of the README cannot learn that `detach` and `delete_mesh` answer `{"ok":true}` at `silent`.
 
-**Outcome:** —
+**Outcome:** fixed: README.md's second verbosity list names `detach` and `delete_mesh`; no test (README text).
 
 ## Summary
 
