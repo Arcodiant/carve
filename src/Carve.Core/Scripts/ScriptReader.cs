@@ -500,29 +500,21 @@ public static class ScriptReader
             return next();
         }
 
-        private ScriptExpression Or()
-        {
-            var left = And();
-            while (true)
-            {
-                Gap();
-                if (PeekWord() != "or")
-                    return left;
-                p += 2;
-                left = new BinaryExpression("or", left, Operand("or", And), left.Line, left.Column);
-            }
-        }
+        private ScriptExpression Or() => LeftToRight(And, () => PeekWord() == "or" ? "or" : null);
 
-        private ScriptExpression And()
+        private ScriptExpression And() => LeftToRight(Not, () => PeekWord() == "and" ? "and" : null);
+
+        /// <summary>One left-associative level: operands from <paramref name="next"/> joined by the operator <paramref name="ahead"/> sees, if any.</summary>
+        private ScriptExpression LeftToRight(Func<ScriptExpression> next, Func<string?> ahead)
         {
-            var left = Not();
+            var left = next();
             while (true)
             {
                 Gap();
-                if (PeekWord() != "and")
+                if (ahead() is not { } op)
                     return left;
-                p += 3;
-                left = new BinaryExpression("and", left, Operand("and", Not), left.Line, left.Column);
+                p += op.Length;
+                left = new BinaryExpression(op, left, Operand(op, next), left.Line, left.Column);
             }
         }
 
@@ -555,31 +547,9 @@ public static class ScriptReader
         private string? ComparisonAhead() =>
             new[] { "==", "!=", "<=", ">=", "<", ">" }.FirstOrDefault(At);
 
-        private ScriptExpression Sum()
-        {
-            var left = Product();
-            while (true)
-            {
-                Gap();
-                if (!At('+') && !At('-'))
-                    return left;
-                var op = s[p++].ToString();
-                left = new BinaryExpression(op, left, Operand(op, Product), left.Line, left.Column);
-            }
-        }
+        private ScriptExpression Sum() => LeftToRight(Product, () => At('+') || At('-') ? s[p].ToString() : null);
 
-        private ScriptExpression Product()
-        {
-            var left = Unary();
-            while (true)
-            {
-                Gap();
-                if (!At('*') && !At('/') && !At('%'))
-                    return left;
-                var op = s[p++].ToString();
-                left = new BinaryExpression(op, left, Operand(op, Unary), left.Line, left.Column);
-            }
-        }
+        private ScriptExpression Product() => LeftToRight(Unary, () => At('*') || At('/') || At('%') ? s[p].ToString() : null);
 
         private ScriptExpression Unary()
         {
