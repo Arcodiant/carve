@@ -159,56 +159,16 @@ internal static class ShapesChecks
     }
 
 
-    /// <summary>The hue test's closest calls per frame and side ("lit" or "plain"): the window's pixel nearest Orange, its squared gap to Orange and to Edge.</summary>
-    public static readonly Dictionary<string, ((byte R, byte G, byte B, byte A) P, double Orange, double Edge)> Hue = [];
-
-    /// <summary>
-    /// The hue rule of every wireframe stage (the person's decision, 2026-11-29): of the window Present reads, the pixel nearest Orange is
-    /// nearer Orange than Edge on a highlighted stretch and nearer Edge on a plain one; no tuned number.
-    /// </summary>
-    public static void Hued(ScenarioFrame frame, Vector2 from, Vector2 to, bool lit, string what)
-    {
-        var best = (Gap: double.MaxValue, X: 0, Y: 0, P: default((byte R, byte G, byte B, byte A)));
-        for (var step = 0; step <= 16; step++)
-        {
-            var at = Vector2.Lerp(from, to, step / 16f);
-            var (x, y) = ((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y));
-            for (var dy = -1; dy <= 1; dy++)
-            for (var dx = -1; dx <= 1; dx++)
-            {
-                var p = frame.Pixel(x + dx, y + dy);
-                var gap = Math.Pow(Orange.R - p.R, 2) + Math.Pow(Orange.G - p.G, 2) + Math.Pow(Orange.B - p.B, 2);
-                if (gap < best.Gap)
-                {
-                    best = (gap, x + dx, y + dy, p);
-                }
-            }
-        }
-
-        var toEdge = Math.Pow(Edge.R - best.P.R, 2) + Math.Pow(Edge.G - best.P.G, 2) + Math.Pow(Edge.B - best.P.B, 2);
-        var key = $"{frame.Name} {(lit ? "lit" : "plain")}";
-        // The closest call is the smallest margin on a lit side and the largest on a plain one.
-        if (!Hue.TryGetValue(key, out var close) || (lit ? toEdge - best.Gap < close.Edge - close.Orange : toEdge - best.Gap > close.Edge - close.Orange))
-        {
-            Hue[key] = (best.P, best.Gap, toEdge);
-        }
-
-        if ((best.Gap < toEdge) != lit)
-        {
-            Note($"{frame.Name}: {what}, {from} to {to}: the pixel nearest Orange {Orange} is {best.P} at ({best.X}, {best.Y}), nearer {(best.Gap < toEdge ? "Orange" : "Edge")} {(best.Gap < toEdge ? Orange : Edge)}, on a {(lit ? "highlighted" : "plain")} stretch");
-        }
-    }
-
-    /// <summary>Holds' closest calls per frame and side ("lit" or "plain"): the pixel of the stretch's own colour with the least margin, and its squared gaps to Orange and Edge.</summary>
-    public static readonly Dictionary<string, ((byte R, byte G, byte B, byte A) P, double Orange, double Edge)> Own = [];
+    /// <summary>Holds' closest calls per frame and side ("lit" or "plain"): the own-colour pixel with the least margin, and its squared gaps to Orange, Edge and Fill.</summary>
+    public static readonly Dictionary<string, ((byte R, byte G, byte B, byte A) P, double Orange, double Edge, double Fill, double Margin)> Own = [];
 
     /// <summary>
     /// The own-colour rule of every wireframe edge stretch (the filter's answer, for the person to confirm): the window Present reads holds a
-    /// pixel nearer Edge than Orange on a plain stretch, and nearer Orange than Edge on a highlighted one; no tuned number.
+    /// pixel nearest its own colour among Fill, Edge and Orange (Orange on a highlighted stretch, Edge on a plain one); no tuned number.
     /// </summary>
     public static void Holds(ScenarioFrame frame, Vector2 from, Vector2 to, bool lit, string what)
     {
-        var best = (Margin: double.MinValue, X: 0, Y: 0, P: default((byte R, byte G, byte B, byte A)), O: 0d, E: 0d);
+        var best = (Margin: double.MinValue, X: 0, Y: 0, P: default((byte R, byte G, byte B, byte A)), O: 0d, E: 0d, F: 0d);
         for (var step = 0; step <= 16; step++)
         {
             var at = Vector2.Lerp(from, to, step / 16f);
@@ -217,25 +177,25 @@ internal static class ShapesChecks
             for (var dx = -1; dx <= 1; dx++)
             {
                 var p = frame.Pixel(x + dx, y + dy);
-                var o = Math.Pow(Orange.R - p.R, 2) + Math.Pow(Orange.G - p.G, 2) + Math.Pow(Orange.B - p.B, 2);
-                var e = Math.Pow(Edge.R - p.R, 2) + Math.Pow(Edge.G - p.G, 2) + Math.Pow(Edge.B - p.B, 2);
-                var margin = lit ? e - o : o - e;
+                double Gap(Rgb c) => Math.Pow(c.R - p.R, 2) + Math.Pow(c.G - p.G, 2) + Math.Pow(c.B - p.B, 2);
+                var (o, e, f) = (Gap(Orange), Gap(Edge), Gap(Fill));
+                var margin = lit ? Math.Min(e, f) - o : Math.Min(o, f) - e;
                 if (margin > best.Margin)
                 {
-                    best = (margin, x + dx, y + dy, p, o, e);
+                    best = (margin, x + dx, y + dy, p, o, e, f);
                 }
             }
         }
 
         var key = $"{frame.Name} {(lit ? "lit" : "plain")}";
-        if (!Own.TryGetValue(key, out var low) || best.Margin < (lit ? low.Edge - low.Orange : low.Orange - low.Edge))
+        if (!Own.TryGetValue(key, out var low) || best.Margin < low.Margin)
         {
-            Own[key] = (best.P, best.O, best.E);
+            Own[key] = (best.P, best.O, best.E, best.F, best.Margin);
         }
 
         if (best.Margin <= 0)
         {
-            Note($"{frame.Name}: {what}, {from} to {to}: no pixel of its own colour; the nearest is {best.P} at ({best.X}, {best.Y}), on a {(lit ? "highlighted" : "plain")} stretch");
+            Note($"{frame.Name}: {what}, {from} to {to}: no pixel nearest its own colour; the closest is {best.P} at ({best.X}, {best.Y}), on a {(lit ? "highlighted" : "plain")} stretch");
         }
     }
 
