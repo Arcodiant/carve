@@ -196,6 +196,17 @@ Written 2026-11-29, before the person's go. The rebase onto `main`, the refactor
 - `verify` warns that no suite covers `CLAUDE.md`, `scripts/prepare-script-round.ps1` or `scripts/run-model-script-negatives.ps1`.
 - `finish` left the folders `D:\Repos\carve\branches\task\T-243` to `T-250` and `T-261` behind, each its agent's working directory; git no longer tracks them.
 
+**After the go (2026-11-29 to 30).**
+
+- **The rebase onto `main`** (T-236, release 0.22.1) was clean, and **the refactor pass** removed duplicated record and hash code across `detach`, `delete_mesh`, `run_script`, `open` and `save_script`, with behaviour unchanged.
+- **Review, three rounds, all on Opus 5.5:**
+  - **RV-114**, four reviewers (Core language, file format and server, scenarios and acceptance, the whole diff), 24 findings, 8 Major, every one fixed with a test that failed first. Among them: stack overflows on long operator and `else if` chains, nesting past 64 not refused, memory unbounded, a script run twice in one run, `delete_mesh` and `open` breaking the replay, and the acceptance tests run by no suite (now `model-script-unit`).
+  - **RV-116**, one reviewer checking those answers: 22 held. A replay broken by the server F2 fix was fixed, the refusal's owner corrected, the JSON cap raised, and a nested-`open` replay gap filed as **B-20**.
+  - **RV-117**, one reviewer checking those: all held. Two narrow problems in the new detach bookkeeping were filed as **B-21**.
+- **The person's rulings in review:** strings and lists capped at 1,000,000 (a third fixed budget); only a successful `run_script` ends the acceptance replay window; the per-argument JSON cap raised to 100,000,000 characters (it was the fixer's own 1,000,000); B-20 filed, not fixed.
+- **Waystone's filter's answers in review, for the person to confirm or overturn:** the closing `detach` leaves out meshes the script's own `open` brings back as hand-made, narrowed by the fixer to those no later step changed (with the filter's wording the hand-edited case replayed with a different record); "caller owns" extended from changes to deletes (W2); B-21 filed, not fixed, after a third round on the detach rules.
+- **Not checked:** the race fix in `save_script` (one read under the store's lock) has no test; memory for an argument near the 100,000,000-character cap was not measured through the real server; the run-conditions check (pinned model, carve the only server) has never run on a real round's transcript.
+
 **For the next plan.**
 
 - Check a planted fault against the tool surface at planning: M-35's needed a tool that did not exist.
