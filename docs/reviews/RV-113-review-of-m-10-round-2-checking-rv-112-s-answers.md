@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-113 — Review of M-10, round 2: checking RV-112's answers
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-10
 
@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** RV-112
 
-**Diff:** —
+**Diff:** dd46aac9f23ab44f351fac2c2af8ce90014e891c against origin/main
 
 **Reviewer:** one reviewer, claude-opus-5-5, checking every RV-112 answer and the fix diff
 
@@ -34,14 +34,18 @@ description: >-
 - So RV-112's "fixed" holds only in part, and T-212's As built line 70 overstates it.
 - Failing case: `rotate` ring 1 about z by 30° with `symmetric:"y"` and `transform_targets:true`, with a delta on a ring-3 vertex. The follower's delta should turn −30°; with the flips dropped it turns +30°, and no test sees it.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: `SymmetryTests.Transform_targets_with_symmetric_turns_the_minus_sides_delta_the_opposite_way` rotates ring 3 about z by 30° with `symmetric:"y"` and `transform_targets`, and holds the ring-1 follower's delta turned −30°. With both `Flip`s removed from `MeshEdits.cs` it fails and the other 11 pass (checked by the orchestrator on 2026-11-30, then restored). T-212's As built is corrected (e71641a2).
 
 ### The milestone retrospective's line-rule bullet is broken by the edit
 `docs/milestones/M-10-shape-tools.md:140-142`. Rubric 7.
 - Line 142, "and checks the box's axis-aligned edges…", now hangs off the new filter bullet as a fragment with no subject.
 - The own-colour (three-way) rule is the filter's answer, but it is not listed under **Decided by Waystone's filter, not the person** (line 165), the list the person reads to confirm.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: the broken sentence is mended and the three-way colour rule (`ShapesChecks.Holds`) is listed under the decisions Waystone's filter made for the person to confirm (e71641a2).
 
 ### T-215's As built still states the deleted `Hued` rule as current, with a live HANDOFF
 `docs/tasks/T-215-the-wheel-and-the-barrel-from-primitives.md:79`. Rubric 7.
@@ -50,19 +54,25 @@ description: >-
 - Line 80 does not say that it supersedes line 79.
 - Line 82 says the star-arm failure "does not occur under the nearest-Orange one", but the rule in force is the three-way one.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: line 79's `Hued` rule is marked as history superseded by the three-way rule, its HANDOFF is closed, and the star-arm line names the rule in force (e71641a2).
 
 ### The CLAUDE.md row for the Shapes scenario still says `Present` is the one line rule, and lists no `highlight` break
 `CLAUDE.md:96`. Rubric 7. It says "every wireframe frame of the suite uses one line rule, `ShapesChecks.Present`". Its break list leaves out `highlight`, and `ShapesChecks.Holds` is not mentioned.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: the row names `Present` for presence and `Holds` for colour on every stretch and star arm, and lists the `highlight` break (e71641a2).
 
 ### The recovery rule is stated in two places in its old form
 `CLAUDE.md:127` and `tests/Carve.ShapesAcceptance.Tests/ShapesAcceptanceTests.cs:14-16`. Rubric 7.
 - Both say "a `move` or `primitive`" after the refusal.
 - The code at lines 49-50 requires a refusal that is an error naming `vertices[53]`, then a `move` listing 53, a `primitive` or a `define_mesh`.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: the CLAUDE.md row and the class summary state the rule as the code does (an error naming `vertices[53]`, then a `move` listing 53, a `primitive` or a `define_mesh`, then a symmetric `scale` that succeeds) (e71641a2).
 
 ### `Holds` passes a highlighted stretch on a half-covered white line
 `scenarios/Carve.Scenario.Shapes/ShapesChecks.cs:182`. Rubric 2, low severity.
@@ -71,14 +81,16 @@ description: >-
 - The `highlight` break catches the fault today (192 checks; the closest pixels are about (182, 183, 183)) only because the renderer's anti-aliased values skip that band.
 - The guard is empirical, and the As built does not say so.
 
-**Outcome:** —
+**Outcome:** no change needed: this is the colour rule's fifth round, so the rule (Waystone's filter's answer) stands. The limit is written down instead: a `shortcut:` comment at `ShapesChecks.Holds` gives the 50/50 blend's figures and when to upgrade, T-215's As built says the same, and T-262 is filed off-milestone to harden the rule (e71641a2).
 
 ### Nit: `Present`'s summary sits on `Weakest`
 `scenarios/Carve.Scenario.Shapes/ShapesChecks.cs:122-130`. Rubric 3.
 - `Weakest` carries two summaries, and `Present` has none.
 - The misplaced summary still calls `Present` "the wireframe line rule of every shape stage", and the comment at `SamplesStage.cs:204` names only `Present`.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: `Present` and `Weakest` each carry their own summary, which with the `SamplesStage.cs` comment names `Present` for presence and `Holds` for colour (e71641a2).
 
 Each RV-112 answer, checked:
 - **Holds:**
