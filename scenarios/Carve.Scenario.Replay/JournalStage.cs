@@ -50,7 +50,8 @@ internal sealed class JournalStage : IReplayStage
         var file = System.IO.Path.Combine(inputs, "journal.carve");
         await Save(d, file);
         await Ok(d, "open", new { path = file });
-        Equal("open (whole model) starts the journal", "open detach", await Tools_("j6"));
+        // RV-114 server F1: the opened cube, hand-made and untouched, comes back with the open itself, so no detach names it
+        Equal("open (whole model) starts the journal", "open", await Tools_("j6"));
         await Ok(d, "move", new { faces = new[] { 3 }, by = new[] { 0, 0.1, 0 } });
         Equal("a call after open", "open move detach", await Tools_("j7"));
         await Ok(d, "undo", new { });
