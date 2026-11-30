@@ -55,6 +55,12 @@ public sealed class ModelStore
     /// </summary>
     public ModelSnapshot Current => _inBatch.Value ? _current : Volatile.Read(ref _published);
 
+    /// <summary>The journal and the model it made, read together under the write lock, so no step lands between the two reads (RV-114 F4).</summary>
+    public (IReadOnlyList<JournalEntry> Journal, Model Model) JournalAndModel()
+    {
+        lock (_write) return (Journal, Current.Model);
+    }
+
     /// <summary>
     /// Puts <paramref name="mesh"/> in the model under <paramref name="name"/> as the result of <paramref name="tool"/>:
     /// it replaces the mesh of that name, or is added when the name is new. One step, kept for undo.

@@ -71,7 +71,7 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
         if (target is null) return Error(pathError!);
 
         var folder = Path.GetDirectoryName(target.FullPath)!;
-        var journal = store.Journal;
+        var (journal, model) = store.JournalAndModel();
         var statements = new List<ScriptStatement>();
         for (var i = 0; i < journal.Count; i++)
         {
@@ -79,7 +79,7 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
             else return Error(problem!);
         }
 
-        if (HandMade(store.Current.Model) is { Count: > 0 } hand)
+        if (HandMade(model) is { Count: > 0 } hand)
             statements.Add(new ScriptStatement("detach", [("meshes", Json(w => { w.WriteStartArray(); foreach (var n in hand) w.WriteStringValue(n); w.WriteEndArray(); }))]));
 
         var script = ScriptWriter.Write(new CarveScript(statements));
