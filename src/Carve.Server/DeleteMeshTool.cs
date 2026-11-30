@@ -32,10 +32,7 @@ public sealed class DeleteMeshTool(ModelStore store)
     {
         var errors = UnknownArguments("delete_mesh", context, "mesh", "verbosity");
         var level = ReadVerbosity(verbosity, errors);
-        string? name = null;
-        if (Absent(mesh)) errors.Add("mesh: required but missing");
-        else if (mesh!.Value.ValueKind != JsonValueKind.String) errors.Add($"mesh: expected a string, got {Describe(mesh.Value)}");
-        else name = mesh.Value.GetString();
+        var name = RequiredString("mesh", mesh, errors);
         if (errors.Count > 0) return Failed("delete_mesh", errors);
         var done = store.Change("delete_mesh", model =>
         {
