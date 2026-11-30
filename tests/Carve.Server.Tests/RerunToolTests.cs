@@ -120,8 +120,24 @@ public sealed class RerunToolTests() : TempFolderTests("carve-rerun")
         var stairs = Stairs();
         await Say(carve, "run_script", Run(stairs));
         var other = Write("other.carvescript", "detach(meshes: [\"step3\"])\ndelete_mesh(mesh: \"step3\")\n");
-        Assert.StartsWith("line 2: delete_mesh: 'step3' was made by", await Say(carve, "run_script", Run(other), refused: true));
+        Assert.StartsWith("line 2: delete_mesh: 'step3' was made by stairs.carvescript, not by this script", await Say(carve, "run_script", Run(other), refused: true));
         Assert.Contains(Model(carve).Generated.SelectMany(r => r.Meshes), m => m.Name == "step3");
+    }
+
+    [Fact]
+    public async Task A_session_whose_script_detached_another_scripts_mesh_and_then_moved_it_replays_byte_for_byte()
+    {
+        // RV-116 F1: the detach in other.carvescript no longer freed step3 for the replay script that ran it, so its move was refused.
+        await using var carve = await Start();
+        await Say(carve, "run_script", Run(Stairs()));
+        await Say(carve, "run_script", Run(Write("other.carvescript", "detach(meshes: [\"step3\"])\n")));
+        await Say(carve, "move", """{"mesh":"step3","faces":[0],"by":[0,0.1,0]}""");
+        await Say(carve, "save", """{"path":"a.carve"}""");
+        await Say(carve, "save_script", """{"path":"replay/all.carvescript"}""");
+        await Say(carve, "clear", "{}");
+        await Say(carve, "run_script", Run(Path.Combine(Root, "replay", "all.carvescript")));
+        await Say(carve, "save", """{"path":"b.carve"}""");
+        Assert.Equal(File.ReadAllBytes(Path.Combine(Root, "a.carve")), File.ReadAllBytes(Path.Combine(Root, "b.carve")));
     }
 
     [Fact]

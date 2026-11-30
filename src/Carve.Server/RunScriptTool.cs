@@ -244,6 +244,12 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         /// <summary>The meshes a detach statement of this run cut loose (T-247): the run may change them, and detach them again, unrecorded.</summary>
         private readonly HashSet<string> freed = new(StringComparer.Ordinal);
 
+        /// <summary>
+        /// The meshes a detach statement cut loose from another script's record (RV-116 F1, F2): the scripts that ran the detaching
+        /// one may change them, as a hand edit after it was in the session; the detaching script may not. Each keeps its owner for the refusal.
+        /// </summary>
+        private readonly Dictionary<string, (string Owner, HashSet<string> Callers)> loose = new(StringComparer.Ordinal);
+
         /// <summary>The generated meshes the run made again, those it removed, and those whose hand edits it overwrote, in record order.</summary>
         public List<string> Replaced { get; } = [];
         public List<string> Removed { get; } = [];
@@ -256,7 +262,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         public string? Start(Script script, IReadOnlyDictionary<string, JsonElement> parameters)
         {
             before = Store.Current.Model;
-            Store.RunMade = () => frames.Values.SelectMany(f => f.Made).Concat(freed).Where(n => Store.Current.Model.Find(n) is not null).ToList();
+            Store.RunMade = () => frames.Values.SelectMany(f => f.Made).Concat(freed).Concat(loose.Keys).Where(n => Store.Current.Model.Find(n) is not null).ToList();
             try { return Run(script, parameters, []) ?? Finish(); }
             finally { Store.RunMade = null; }
         }
@@ -273,7 +279,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                 var after = now.Find(m.Name);
                 if (ReferenceEquals(after, m.Mesh)) continue;
                 // A mesh this run detached is hand-made but still the run's to change, as a hand edit after the detach was in the session.
-                if (freed.Contains(m.Name)) continue;
+                if (freed.Contains(m.Name) || loose.TryGetValue(m.Name, out var cut) && cut.Callers.Contains(frame.Path)) continue;
                 // A caller owns what the scripts it ran made: the mesh stays theirs, at their hash, so the change reads as a hand edit
                 // and an exported script that edits a generated mesh after its run replays to the same model and record.
                 if (frames.Values.Any(f => f != frame && f.Made.Contains(m.Name) && f.Callers.Contains(frame.Path))) continue;
@@ -287,11 +293,13 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
 
         /// <summary>Whether <paramref name="frame"/> may change <paramref name="name"/> under the ownership rule, as <see cref="Own"/> reads it.</summary>
         private bool Mine(Frame frame, string name, Model model) => frame.WholeModel || frame.Made.Contains(name) || freed.Contains(name)
+            || loose.TryGetValue(name, out var cut) && cut.Callers.Contains(frame.Path)
             || frames.Values.Any(f => f != frame && f.Made.Contains(name) && f.Callers.Contains(frame.Path))
             || Recorded(model, frame.Path)?.Meshes.Any(g => g.Name == name) == true;
 
         private string Owner(Model model, string name) =>
-            frames.Values.FirstOrDefault(f => f.Made.Contains(name)) is { } f ? Path.GetFileName(f.Path)
+            loose.TryGetValue(name, out var cut) ? cut.Owner
+            : frames.Values.FirstOrDefault(f => f.Made.Contains(name)) is { } f ? Path.GetFileName(f.Path)
             : model.Generated.FirstOrDefault(r => r.Meshes.Any(g => g.Name == name)) is { } r ? Path.GetFileName(r.Script)
             : "hand";
 
@@ -403,8 +411,10 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                 if (s.Tool == "detach")
                     foreach (var name in arguments["meshes"].EnumerateArray().Select(e => e.GetString()!))
                     {
-                        // RV-114 F2: a mesh another script owns is cut loose but not freed, so changing it after is still refused.
+                        // RV-114 F2: a mesh another script owns is cut loose but not freed, so the detaching script changing it after is still
+                        // refused; RV-116 F1: the scripts that ran it may, so an exported session that edited it by hand after replays.
                         var mine = run.Mine(frame, name, model);
+                        if (!mine && !run.loose.ContainsKey(name)) run.loose[name] = (run.Owner(model, name), new(frame.Callers, StringComparer.OrdinalIgnoreCase));
                         foreach (var f in run.frames.Values) { f.Made.Remove(name); f.Pass.Remove(name); f.Hashes.Remove(name); }
                         if (mine) run.freed.Add(name);
                     }
