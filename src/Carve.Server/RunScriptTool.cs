@@ -263,8 +263,10 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         {
             before = Store.Current.Model;
             Store.RunMade = () => frames.Values.SelectMany(f => f.Made).Concat(freed).Concat(loose.Keys).Where(n => Store.Current.Model.Find(n) is not null).ToList();
+            // A mesh the run placed by name counts, and stays counted through later edits; the store tells every placement, whatever the tool.
+            Store.Placed = name => defined.Add(name);
             try { return Run(script, parameters, []) ?? Finish(); }
-            finally { Store.RunMade = null; }
+            finally { Store.RunMade = null; Store.Placed = null; }
         }
 
         /// <summary>
@@ -418,10 +420,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                         foreach (var f in run.frames.Values) { f.Made.Remove(name); f.Pass.Remove(name); f.Hashes.Remove(name); }
                         if (mine) run.freed.Add(name);
                     }
-                // A mesh the run made by name counts, and stays counted through later edits: define_mesh and primitive are the only tools that
-                // place a mesh by name (ModelStore.Define); an edit of a mesh the run did not make, as after an open, is not creating it (D-8).
-                if (s.Tool is "define_mesh" or "primitive")
-                    foreach (var m in now.Meshes.Where(m => !ReferenceEquals(model.Find(m.Name), m.Mesh))) run.defined.Add(m.Name);
+                // Counted: a mesh the run placed by name (ModelStore.Placed) or new to the model; an edit of a mesh the run did not make, as after an open, is not creating it (D-8).
                 return run.Created(now).Sum(m => (long)m.Mesh.LiveFaceCount) > FaceBudget
                     ? ScriptToolAnswer.Fail($"the script passed its budget of {Faces} faces")
                     : answer;

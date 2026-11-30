@@ -44,6 +44,9 @@ public sealed class ModelStore
     /// <summary>During a run_script, the meshes the run has made so far, which detach may cut loose before the run records them (T-247).</summary>
     internal Func<IEnumerable<string>>? RunMade { get; set; }
 
+    /// <summary>During a run_script, told each name a step places a mesh under, new or replacing (define_mesh, primitive, open mesh=): the face budget's count (D-8).</summary>
+    internal Action<string>? Placed { get; set; }
+
     /// <summary>
     /// The calls that made the current model (T-231): every tool call that pushed a step, since the last whole-model
     /// <c>open</c> or <c>clear</c> (which is the first entry), or since the process started. Undo takes the step's entries
@@ -75,6 +78,7 @@ public sealed class ModelStore
     {
         lock (_write)
         {
+            Placed?.Invoke(name);
             return PushLocked(_current.Model.With(name, mesh), tool);
         }
     }
@@ -88,7 +92,9 @@ public sealed class ModelStore
         lock (_write)
         {
             problem = refuse(_current.Model);
-            return problem is null ? PushLocked(_current.Model.With(name, mesh), tool) : null;
+            if (problem is not null) return null;
+            Placed?.Invoke(name);
+            return PushLocked(_current.Model.With(name, mesh), tool);
         }
     }
 
@@ -135,7 +141,9 @@ public sealed class ModelStore
             problem = refuse(_current.Model);
             if (problem is not null) return null;
             var next = _current.Model.WithPartPieceFrom(file, name, out problem);
-            return next is null ? null : PushLocked(next, tool);
+            if (next is null) return null;
+            Placed?.Invoke(name);
+            return PushLocked(next, tool);
         }
     }
 

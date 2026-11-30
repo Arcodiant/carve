@@ -169,6 +169,26 @@ public sealed class RunScriptLanguageTests() : TempFolderTests("carve-run-langua
     }
 
     [Fact]
+    public async Task The_face_budget_counts_the_mesh_a_rerun_places_with_open_mesh()
+    {
+        await using var carve = await Start();
+        await Say(carve, "define_mesh", "{\"name\":\"b0\"," + Quad.Replace("vertices", "\"vertices\"").Replace("faces", "\"faces\"") + "}");
+        await Say(carve, "save", """{"path":"small.carve"}""");
+        for (var k = 0; k < 3; k++) await Say(carve, "subdivide", """{"mesh":"b0","levels":3}""");
+        await Say(carve, "save", """{"path":"big.carve"}""");
+        await Say(carve, "delete_mesh", """{"mesh":"b0"}""");
+        // RV-119 F1: a rerun that opens the 262,144-face piece over the small one it placed is held to the budget as a fresh run is.
+        Write("o.carvescript", "param src = \"small.carve\"\nopen(path: src, mesh: \"b0\")\n");
+        var model = carve.Store.Current.Model;
+        Assert.StartsWith("line 2: the script passed its budget of 250,000 faces", await Say(carve, "run_script", Run("o.carvescript", """{"src":"big.carve"}"""), refused: true));
+        Assert.Same(model, carve.Store.Current.Model);
+        await Say(carve, "run_script", Run("o.carvescript"));
+        model = carve.Store.Current.Model;
+        Assert.StartsWith("line 2: the script passed its budget of 250,000 faces", await Say(carve, "run_script", Run("o.carvescript", """{"src":"big.carve"}"""), refused: true));
+        Assert.Same(model, carve.Store.Current.Model);
+    }
+
+    [Fact]
     public async Task The_face_budget_does_not_count_an_opened_hand_made_mesh_a_whole_model_script_only_edits()
     {
         await using var carve = await Start();
