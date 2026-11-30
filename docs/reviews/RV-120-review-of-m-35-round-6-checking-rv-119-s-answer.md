@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-120 — Review of M-35 round 6, checking RV-119's answer
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-35
 

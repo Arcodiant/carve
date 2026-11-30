@@ -199,12 +199,17 @@ Written 2026-11-29, before the person's go. The rebase onto `main`, the refactor
 **After the go (2026-11-29 to 30).**
 
 - **The rebase onto `main`** (T-236, release 0.22.1) was clean, and **the refactor pass** removed duplicated record and hash code across `detach`, `delete_mesh`, `run_script`, `open` and `save_script`, with behaviour unchanged.
-- **Review, three rounds, all on Opus 5.5:**
+- **Review, three rounds before the rebase onto M-10, all on Opus 5.5:**
   - **RV-114**, four reviewers (Core language, file format and server, scenarios and acceptance, the whole diff), 24 findings, 8 Major, every one fixed with a test that failed first. Among them: stack overflows on long operator and `else if` chains, nesting past 64 not refused, memory unbounded, a script run twice in one run, `delete_mesh` and `open` breaking the replay, and the acceptance tests run by no suite (now `model-script-unit`).
   - **RV-116**, one reviewer checking those answers: 22 held. A replay broken by the server F2 fix was fixed, the refusal's owner corrected, the JSON cap raised, and a nested-`open` replay gap filed as **B-20**.
   - **RV-117**, one reviewer checking those: all held. Two narrow problems in the new detach bookkeeping were filed as **B-21**.
+- **`finish` stopped on a moved `main`.** M-10 (release 0.23.0: `primitive`, `rotate`, `scale`, `mirror`) landed after RV-117. A subagent rebased M-35 onto it; the five conflicts were both sides' additions (the tool list, now 54 tools, `Carve.slnx`, `tests.json`, CLAUDE.md's samples row), and all 35 suites passed.
+- **Review after the rebase, three more rounds, all on Opus 5.5:**
+  - **RV-118**, the rebase and M-10's tools against M-35's rules: all held but one Major, `primitive` passing the face budget on a rerun. The first fix counted every mesh a statement changed, which went past the planning ruling ("the faces of the meshes the run created"), and was narrowed to meshes the run makes by name.
+  - **RV-119**: the same gap by another path, `open(path, mesh: ...)`. Fixed at the root by the filter's answer: `ModelStore` reports every mesh it places by name (`Placed`), and the run counts those, so no tool list is kept.
+  - **RV-120**: held, no findings; every server call into the store was checked against it.
 - **The person's rulings in review:** strings and lists capped at 1,000,000 (a third fixed budget); only a successful `run_script` ends the acceptance replay window; the per-argument JSON cap raised to 100,000,000 characters (it was the fixer's own 1,000,000); B-20 filed, not fixed.
-- **Waystone's filter's answers in review, for the person to confirm or overturn:** the closing `detach` leaves out meshes the script's own `open` brings back as hand-made, narrowed by the fixer to those no later step changed (with the filter's wording the hand-edited case replayed with a different record); "caller owns" extended from changes to deletes (W2); B-21 filed, not fixed, after a third round on the detach rules.
+- **Waystone's filter's answers in review, for the person to confirm or overturn:** the closing `detach` leaves out meshes the script's own `open` brings back as hand-made, narrowed by the fixer to those no later step changed (with the filter's wording the hand-edited case replayed with a different record); "caller owns" extended from changes to deletes (W2); B-21 filed, not fixed, after a third round on the detach rules; the face budget counts a mesh `open(path, mesh: ...)` places, and round 6 was the last on that area.
 - **Not checked:** the race fix in `save_script` (one read under the store's lock) has no test; memory for an argument near the 100,000,000-character cap was not measured through the real server; the run-conditions check (pinned model, carve the only server) has never run on a real round's transcript.
 
 **For the next plan.**
