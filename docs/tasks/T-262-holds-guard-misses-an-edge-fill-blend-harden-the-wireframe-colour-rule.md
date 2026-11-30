@@ -23,3 +23,5 @@ description: >-
 Harden `Holds` so a blend of Edge and Fill cannot count as Orange (for example a margin on the Orange gap, or requiring the pixel to be nearer Orange than the Edge-to-Fill line), then re-run `scenario-shapes` and the `highlight` break and confirm every real highlighted stretch still passes and the 12 plain stretches that once failed still pass. Out of scope: `Present`, other scenarios' line rules. Needs the person to confirm the rule before it changes.
 
 ## Notes
+
+- Also, from RV-115 (2026-11-30): T-215's `### As built` line 80 numbers its guards (1), (2), (4), (3); put the shortcut note after guard (3), or renumber, when this task next edits that note.
