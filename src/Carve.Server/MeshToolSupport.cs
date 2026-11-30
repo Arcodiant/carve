@@ -14,8 +14,25 @@ internal static class MeshToolSupport
 {
     public const string NoMesh = "there is no mesh yet; call define_mesh first, or open to read a saved .carve file";
 
+    /// <summary>The symmetric rule, in the description of move, rotate and scale (T-212).</summary>
+    public const string SymmetricText =
+        "symmetric (\"x\", \"y\" or \"z\") also edits each listed vertex's mirror partner, found by position across the plane through the mesh's origin (within 1e-5 m), "
+        + "the + side leading: a - side vertex follows its partner's edit mirrored, one on the plane stays on it, and listing either side or both gives the same result. "
+        + "A vertex with no partner, or two, is refused by id; extrude is not covered (extrude, then mirror). moved lists the partners too. ";
+
     /// <summary>Opens each example call in a tool's description; a test parses from here to the end of the line.</summary>
     public const string ExampleMarker = "Example: ";
+
+    /// <summary>
+    /// define_mesh's and primitive's refusal to replace a mesh, for <see cref="ModelStore.Define(string, PolygonMesh, string, Func{Model, string?}, out string?)"/>:
+    /// an instance has no geometry of its own, and replacing a mesh would drop its morph targets unless <paramref name="dropTargets"/>.
+    /// </summary>
+    public static Func<Model, string?> ReplaceRefusal(string tool, string meshName, bool dropTargets) =>
+        model => model.FindPart(meshName) is { InstanceOf: { } source }
+            ? $"name: '{meshName}' is an instance of '{source}', with no geometry of its own; {tool} name={source} changes the geometry every instance shows"
+            : !dropTargets && model.Find(meshName)?.Targets is { } targets
+            ? $"name: the mesh '{meshName}' has the morph targets {targets.ListNames()}, which replacing it would drop; give drop_targets: true to replace it anyway, or a new name to add a mesh"
+            : null;
 
     /// <summary>A result that is one block of plain text.</summary>
     public static CallToolResult Line(string text) =>
@@ -475,6 +492,68 @@ internal static class MeshToolSupport
         }
         return ok ? new Vector3(c[0], c[1], c[2]) : null;
     }
+
+    /// <summary>The schema of an axis argument (<see cref="Axis"/>): a letter or three numbers.</summary>
+    public static JsonObject AxisSchema(string description) => new()
+    {
+        ["description"] = description,
+        ["oneOf"] = new JsonArray(
+            new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("x", "y", "z") },
+            new JsonObject { ["type"] = "array", ["items"] = new JsonObject { ["type"] = "number" }, ["minItems"] = 3, ["maxItems"] = 3 }),
+    };
+
+    /// <summary>
+    /// A required axis (T-210, reused by T-212): <c>"x"</c>, <c>"y"</c> or <c>"z"</c> for that unit axis, or <c>[x, y, z]</c>
+    /// as <see cref="Vec3"/> reads it. Whether a vector is zero is Core's to refuse, by the element <c>axis</c>.
+    /// </summary>
+    public static Vector3? Axis(string name, JsonElement? value, List<string> errors)
+    {
+        if (!Absent(value) && value!.Value.ValueKind == JsonValueKind.String)
+        {
+            switch (value.Value.GetString())
+            {
+                case "x": return Vector3.UnitX;
+                case "y": return Vector3.UnitY;
+                case "z": return Vector3.UnitZ;
+            }
+            errors.Add($"{name}: expected \"x\", \"y\", \"z\" or 3 numbers [x, y, z], got {Describe(value.Value)}");
+            return null;
+        }
+        return Vec3(name, value, errors);
+    }
+
+    /// <summary>The schema of an array of three numbers [x, y, z], described by <paramref name="description"/>.</summary>
+    public static JsonObject Vec3Schema(string description) => new()
+    {
+        ["description"] = description,
+        ["type"] = "array",
+        ["items"] = new JsonObject { ["type"] = "number" },
+        ["minItems"] = 3,
+        ["maxItems"] = 3,
+    };
+
+    /// <summary>The optional <c>symmetric</c> argument (T-212): "x", "y" or "z", the plane through the mesh's own origin; null when absent.</summary>
+    public static MirrorPlane? Symmetric(JsonElement? value, List<string> errors)
+    {
+        if (Absent(value)) return null;
+        var axis = value!.Value.ValueKind == JsonValueKind.String ? System.Array.IndexOf(MirrorPlane.AxisNames, value.Value.GetString()) : -1;
+        if (axis >= 0) return new MirrorPlane(axis, 0);
+        errors.Add($"symmetric: expected \"x\", \"y\" or \"z\", got {Describe(value.Value)}");
+        return null;
+    }
+
+    public static JsonObject SymmetricSchema(string verb) => new()
+    {
+        ["description"] = $"\"x\", \"y\" or \"z\": also {verb} each vertex's mirror partner across that plane through the mesh's origin, mirrored. See the description.",
+        ["type"] = "string",
+        ["enum"] = new JsonArray("x", "y", "z"),
+    };
+
+    /// <summary>
+    /// The optional <c>pivot</c> (T-210, reused by T-212): null when absent, which Core takes as the centre of the moved
+    /// vertices' axis-aligned bounds; else <c>[x, y, z]</c> in the mesh's own space, as <see cref="Vec3"/> reads it.
+    /// </summary>
+    public static Vector3? Pivot(JsonElement? value, List<string> errors) => Absent(value) ? null : Vec3("pivot", value, errors);
 
     /// <summary>
     /// A JSON integer that fits an int, judged from the number's own text so that no rounding to a double can make a

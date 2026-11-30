@@ -18,6 +18,7 @@ public sealed class ExtrudeTool(ModelStore store)
         + "distance is in coordinate units along the outward normal: a positive distance raises the face out of the solid and a NEGATIVE distance recesses it into the solid (a pocket). "
         + "inset (default 0, never negative) first shrinks the face towards its inside, measured in the face's own plane as a distance from each side; "
         + "with distance 0 and an inset the face is only shrunk, leaving a border ring of walls. "
+        + "With both, the ring is inset and raised in one step, so each wall slopes straight from the old outline to the smaller cap (a frustum, no flat border); for a flat border and upright walls, extrude twice: the inset at distance 0, then the distance. "
         + "All the faces are done in one call; list each at most once. "
         + "Returns JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], created:{vertices:[new vertex ids],faces:[new face ids]}, deleted:{vertices:[], faces:[]}, split:[], "
         + "extruded:[{face, cap, walls:[face ids], vertices:[ring vertex ids]}]}, one extruded entry per listed face in the order listed (cap equals face). "

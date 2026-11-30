@@ -25,8 +25,11 @@ public sealed class MoveTool(ModelStore store)
         + "when reshaping a face by its corners, move whole edges or sets of corners that keep their order around the face, rather than one corner at a time past its neighbour. "
         + "Needs a mesh, from define_mesh or open, first; when the model has several meshes, mesh names the one to move. "
         + PartSpaceText
+        + SymmetricText
         + "Worked example on define_mesh's unit cube, raising the top face (face 3, y = 1) by half a unit:\n"
-        + ExampleMarker + """{"faces":[3],"by":[0,0.5,0]}""";
+        + ExampleMarker + """{"faces":[3],"by":[0,0.5,0]}"""
+        + "\nWith symmetric, on a box centred on the origin (primitive box, whose face 5 is +x), moving the +x face 0.2 along +x moves the -x face 0.2 along -x:\n"
+        + ExampleMarker + """{"faces":[5],"by":[0.2,0,0],"symmetric":"x"}""";
 
     public static McpServerTool Create() => MeshToolSupport.Create<MoveTool>("move", Text, WithVerbosity(WithMesh(new JsonObject
     {
@@ -65,23 +68,25 @@ public sealed class MoveTool(ModelStore store)
                 ["minItems"] = 3,
                 ["maxItems"] = 3,
             },
+            ["symmetric"] = SymmetricSchema("moved"),
         },
         ["required"] = new JsonArray("by"),
     })));
 
     public CallToolResult Run(RequestContext<CallToolRequestParams> context,
-        JsonElement? vertices = null, JsonElement? edges = null, JsonElement? faces = null, JsonElement? by = null, JsonElement? mesh = null, JsonElement? verbosity = null)
+        JsonElement? vertices = null, JsonElement? edges = null, JsonElement? faces = null, JsonElement? by = null, JsonElement? symmetric = null, JsonElement? mesh = null, JsonElement? verbosity = null)
     {
-        var errors = UnknownArguments("move", context, "vertices", "edges", "faces", "by", "mesh", "verbosity");
+        var errors = UnknownArguments("move", context, "vertices", "edges", "faces", "by", "symmetric", "mesh", "verbosity");
         var level = ReadVerbosity(verbosity, errors);
         var name = MeshName(mesh, errors);
         var v = Ids("vertices", vertices, errors);
         var e = Pairs("edges", edges, errors);
         var f = Ids("faces", faces, errors);
         var offset = Vec3("by", by, errors);
+        var plane = Symmetric(symmetric, errors);
         if (errors.Count > 0) return Failed("move", errors);
 
-        return Edit(store, "move", name, mesh => MeshEdits.Move(mesh, v, e, f, offset!.Value),
+        return Edit(store, "move", name, mesh => MeshEdits.Move(mesh, v, e, f, offset!.Value, plane),
             (body, result) => body["moved"] = Moved(result.MovedVertices, level), level);
     }
 }

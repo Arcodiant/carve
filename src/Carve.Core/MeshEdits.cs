@@ -16,7 +16,83 @@ public static class MeshEdits
     /// bent out of its plane is legal (<see cref="MeshReport"/> warns of it).
     /// </summary>
     public static EditResult Move(PolygonMesh mesh, IEnumerable<int>? vertices, IEnumerable<(int A, int B)>? edges,
-        IEnumerable<int>? faces, Vector3 by)
+        IEnumerable<int>? faces, Vector3 by, MirrorPlane? symmetric = null) =>
+        Reposition(mesh, vertices, edges, faces, "move", errors =>
+        {
+            if (!float.IsFinite(by.X) || !float.IsFinite(by.Y) || !float.IsFinite(by.Z))
+                errors.Add(new MeshError("by", "the move is not finite"));
+            else if (by == Vector3.Zero)
+                errors.Add(new MeshError("by", "the move is zero: nothing would change"));
+        }, ["by"], new MeshError("by", "the move is zero: nothing would change"), _ => p => p + by, null, symmetric);
+
+    /// <summary>
+    /// Turns the union of <paramref name="vertices"/>, <paramref name="edges"/> and <paramref name="faces"/>, each vertex
+    /// once, as <see cref="Move"/> takes them, by <paramref name="angle"/> degrees about <paramref name="axis"/> (normalised;
+    /// right hand: positive is counter-clockwise seen from the axis's tip) through <paramref name="pivot"/>, by default the
+    /// centre of the moved vertices' axis-aligned bounds. Worked in double; a multiple of 90 degrees takes sin and cos from a
+    /// table, so a quarter turn about x, y or z is exact. Positions only: ids and every layer are kept as move keeps them.
+    /// With <paramref name="transformTargets"/> each moved vertex's morph target deltas are turned too; by default they are kept.
+    /// </summary>
+    public static EditResult Rotate(PolygonMesh mesh, IEnumerable<int>? vertices, IEnumerable<(int A, int B)>? edges,
+        IEnumerable<int>? faces, Vector3 axis, double angle, Vector3? pivot = null, bool transformTargets = false, MirrorPlane? symmetric = null)
+    {
+        double[]? r = null;
+        return Reposition(mesh, vertices, edges, faces, "rotate", errors =>
+        {
+            if (!float.IsFinite(axis.X) || !float.IsFinite(axis.Y) || !float.IsFinite(axis.Z))
+                errors.Add(new MeshError("axis", "the axis is not finite"));
+            else if (axis == Vector3.Zero)
+                errors.Add(new MeshError("axis", "the axis is zero: it has no direction"));
+            if (!double.IsFinite(angle))
+                errors.Add(new MeshError("angle", "the angle is not finite"));
+            else if (angle % 360 == 0)
+                errors.Add(new MeshError("angle", Invariant($"the angle {angle:G9} is a whole number of turns: nothing would change")));
+            PivotProblem(pivot, errors);
+            if (errors.Count == 0) r = Turn(axis, angle);
+        }, ["axis", "angle", "pivot"], new MeshError("angle", "the turn moves no vertex (each lies on the axis): nothing would change"),
+            moved => About(mesh, moved, pivot, d => Apply(r!, d)), transformTargets ? d => Apply(r!, d) : null, symmetric);
+    }
+
+    /// <summary>
+    /// Scales the union of <paramref name="vertices"/>, <paramref name="edges"/> and <paramref name="faces"/>, each vertex
+    /// once, as <see cref="Move"/> takes them, by <paramref name="by"/> per axis (each factor above 0; flipping is mirror's)
+    /// about <paramref name="pivot"/>, by default the centre of the moved vertices' axis-aligned bounds. Worked in double.
+    /// Positions only, as move. With <paramref name="transformTargets"/> each moved vertex's morph target deltas are scaled too;
+    /// by default they are kept.
+    /// </summary>
+    public static EditResult Scale(PolygonMesh mesh, IEnumerable<int>? vertices, IEnumerable<(int A, int B)>? edges,
+        IEnumerable<int>? faces, Vector3 by, Vector3? pivot = null, bool transformTargets = false, MirrorPlane? symmetric = null)
+    {
+        (double X, double Y, double Z) s = (by.X, by.Y, by.Z);
+        return Reposition(mesh, vertices, edges, faces, "scale", errors =>
+        {
+            string[] names = ["x", "y", "z"];
+            float[] f = [by.X, by.Y, by.Z];
+            for (var k = 0; k < 3; k++)
+            {
+                if (!float.IsFinite(f[k]))
+                    errors.Add(new MeshError($"by[{k}]", $"the {names[k]} factor is not finite"));
+                else if (f[k] <= 0)
+                    errors.Add(new MeshError($"by[{k}]", Invariant($"the {names[k]} factor {f[k]:G9} is not above 0: scale takes factors above 0 only; to flip, use mirror")));
+            }
+            if (by == Vector3.One)
+                errors.Add(new MeshError("by", "every factor is 1: nothing would change"));
+            PivotProblem(pivot, errors);
+        }, ["by", "by[0]", "by[1]", "by[2]", "pivot"], new MeshError("by", "the scale moves no vertex (each lies at the pivot): nothing would change"),
+            moved => About(mesh, moved, pivot, d => (d.X * s.X, d.Y * s.Y, d.Z * s.Z)),
+            transformTargets ? d => (d.X * s.X, d.Y * s.Y, d.Z * s.Z) : null, symmetric);
+    }
+
+    /// <summary>
+    /// Move, rotate and scale's one body: the union of the listed elements, each vertex once. The arguments' own problems
+    /// (<paramref name="checkArguments"/>, on the elements in <paramref name="argumentElements"/>) refuse the call before any
+    /// edit is tried; otherwise each listed id that exists is placed by <paramref name="place"/>, so that what Create would
+    /// refuse in the result is named beside any unknown id, and a call that moves nothing is refused as <paramref name="unchanged"/>.
+    /// <paramref name="delta"/>, when given, maps each moved vertex's morph target deltas.
+    /// </summary>
+    private static EditResult Reposition(PolygonMesh mesh, IEnumerable<int>? vertices, IEnumerable<(int A, int B)>? edges,
+        IEnumerable<int>? faces, string verb, Action<List<MeshError>> checkArguments, string[] argumentElements, MeshError unchanged,
+        Func<IReadOnlyCollection<int>, Func<Vector3, Vector3>> place, Func<(double X, double Y, double Z), (double X, double Y, double Z)>? delta, MirrorPlane? symmetric = null)
     {
         var vertexList = vertices?.ToArray() ?? [];
         var edgeList = edges?.ToArray() ?? [];
@@ -25,11 +101,8 @@ public static class MeshEdits
         var moved = new SortedSet<int>();
 
         if (vertexList.Length == 0 && edgeList.Length == 0 && faceList.Length == 0)
-            errors.Add(new MeshError("vertices, edges, faces", "nothing to move: list at least one vertex, edge or face"));
-        if (!float.IsFinite(by.X) || !float.IsFinite(by.Y) || !float.IsFinite(by.Z))
-            errors.Add(new MeshError("by", "the move is not finite"));
-        else if (by == Vector3.Zero)
-            errors.Add(new MeshError("by", "the move is zero: nothing would change"));
+            errors.Add(new MeshError("vertices, edges, faces", $"nothing to {verb}: list at least one vertex, edge or face"));
+        checkArguments(errors);
 
         errors.AddRange(UnknownElements(mesh, vertexList, edgeList, faceList));
         moved.UnionWith(vertexList.Where(v => mesh.VertexProblem(v) is null));
@@ -45,23 +118,130 @@ public static class MeshEdits
         foreach (var f in faceList.Where(f => HasFace(mesh, f)))
             moved.UnionWith(mesh.Faces[f].Corners);
 
-        // A bad or missing by is a problem with the whole call, and with it no move is tried. Otherwise the listed ids that
-        // exist are moved, so that what Create would refuse in the result is named beside any unknown id.
-        if (errors.Any(e => e.Element is "by" or "vertices, edges, faces"))
+        // A bad or missing argument is a problem with the whole call, and with it no edit is tried.
+        if (errors.Any(e => e.Element == "vertices, edges, faces" || argumentElements.Contains(e.Element)))
             return EditResult.Refused(errors);
 
-        var positions = moved.Select(v => KeyValuePair.Create(v, mesh.Vertices[v] + by)).ToArray();
-        // by so small against the coordinates that it rounds away changes nothing, like a zero by.
+        Symmetry.Closure? closure = null;
+        if (symmetric is { } plane)
+        {
+            if (plane.Problem is { } bad) return EditResult.Refused([.. errors, new MeshError("symmetric", bad)]);
+            var (c, problems) = Symmetry.Close(mesh, moved, plane);
+            if (c is null) return EditResult.Refused([.. errors, .. problems]);
+            closure = c;
+            // The + side leads: the edit (and the default pivot) is worked from the leading vertices, the − side mirrors it.
+            moved.Clear();
+            moved.UnionWith(c.Lead);
+        }
+
+        var at = place(moved);
+        KeyValuePair<int, Vector3>[] positions;
+        if (closure is null || symmetric is not { } sym)
+            positions = moved.Select(v => KeyValuePair.Create(v, at(mesh.Vertices[v]))).ToArray();
+        else
+        {
+            // On the plane a vertex keeps its axis coordinate; a − side vertex takes R(T(R(v))).
+            positions = closure.Lead.Select(v => KeyValuePair.Create(v, sym.OnPlane(mesh.Vertices[v]) ? sym.With(at(mesh.Vertices[v]), sym.Coordinate(mesh.Vertices[v])) : at(mesh.Vertices[v])))
+                .Concat(closure.Follow.Keys.Select(v => KeyValuePair.Create(v, sym.Reflect(at(sym.Reflect(mesh.Vertices[v]))))))
+                .ToArray();
+            moved.UnionWith(closure.Follow.Keys);
+        }
+        // A change so small against the coordinates that it rounds away changes nothing (compared in float, as stored).
         if (positions.Length > 0 && positions.All(p => p.Value.Equals(mesh.Vertices[p.Key])))
-            errors.Insert(0, new MeshError("by", "the move is zero: nothing would change"));
-        if (positions.Length == 0 || errors.Any(e => e.Element == "by"))
+            errors.Insert(0, unchanged);
+        if (positions.Length == 0 || errors.Contains(unchanged))
             return EditResult.Refused(errors);
 
         var result = mesh.Edit(movedVertices: positions);
-        return errors.Count == 0
-            ? EditResult.From(mesh, result, moved.ToArray(), [], [], [])
-            : EditResult.Refused([.. errors, .. result.Errors]);
+        if (errors.Count > 0) return EditResult.Refused([.. errors, .. result.Errors]);
+        var made = EditResult.From(mesh, result, moved.ToArray(), [], [], []);
+        if (delta is null || made.Mesh?.Targets is not { } targets) return made;
+        // The deltas of the moved vertices turn (or scale) with them; every other delta is kept.
+        // A − side vertex's delta is its partner's, reflected: R(delta(R(d))).
+        double Flip(double c, int axis, int k) => axis == k ? -c : c;
+        // A vertex on the plane keeps its axis coordinate, so its delta keeps its axis component: a symmetric target stays symmetric.
+        (double X, double Y, double Z) Map((double X, double Y, double Z) d, bool minus, bool onPlane)
+        {
+            var a = symmetric?.Axis ?? -1;
+            if (onPlane) { var t = delta(d); return (a == 0 ? d.X : t.X, a == 1 ? d.Y : t.Y, a == 2 ? d.Z : t.Z); }
+            if (!minus) return delta(d);
+            var m = delta((Flip(d.X, a, 0), Flip(d.Y, a, 1), Flip(d.Z, a, 2)));
+            return (Flip(m.X, a, 0), Flip(m.Y, a, 1), Flip(m.Z, a, 2));
+        }
+        var mapped = MorphTargets.Of(targets.All.Select(t => MorphTarget.Of(t.Name, t.Deltas.Select(d =>
+            moved.Contains(d.Key) ? KeyValuePair.Create(d.Key, Single(Map((d.Value.X, d.Value.Y, d.Value.Z), closure?.Follow.ContainsKey(d.Key) == true,
+                symmetric is { } plane && closure is not null && closure.Lead.Contains(d.Key) && plane.OnPlane(mesh.Vertices[d.Key])))) : d))));
+        return EditResult.Made(made.Mesh.WithTargets(mapped), made.MovedVertices, [], []);
     }
+
+    private static void PivotProblem(Vector3? pivot, List<MeshError> errors)
+    {
+        if (pivot is { } p && !(float.IsFinite(p.X) && float.IsFinite(p.Y) && float.IsFinite(p.Z)))
+            errors.Add(new MeshError("pivot", "the pivot is not finite"));
+    }
+
+    /// <summary>
+    /// Places each vertex at pivot + <paramref name="linear"/>(vertex - pivot), in double; the pivot is the given one or the
+    /// centre of the axis-aligned bounds of <paramref name="moved"/>.
+    /// </summary>
+    private static Func<Vector3, Vector3> About(PolygonMesh mesh, IReadOnlyCollection<int> moved, Vector3? pivot,
+        Func<(double X, double Y, double Z), (double X, double Y, double Z)> linear)
+    {
+        (double X, double Y, double Z) c;
+        if (pivot is { } p) c = (p.X, p.Y, p.Z);
+        else if (moved.Count == 0) c = (0, 0, 0);
+        else
+        {
+            var min = new Vector3(float.PositiveInfinity);
+            var max = new Vector3(float.NegativeInfinity);
+            foreach (var v in moved)
+            {
+                min = Vector3.Min(min, mesh.Vertices[v]);
+                max = Vector3.Max(max, mesh.Vertices[v]);
+            }
+            c = (((double)min.X + max.X) / 2, ((double)min.Y + max.Y) / 2, ((double)min.Z + max.Z) / 2);
+        }
+        return v =>
+        {
+            var d = linear((v.X - c.X, v.Y - c.Y, v.Z - c.Z));
+            return Single((c.X + d.X, c.Y + d.Y, c.Z + d.Z));
+        };
+    }
+
+    private static Vector3 Single((double X, double Y, double Z) d) => new((float)d.X, (float)d.Y, (float)d.Z);
+
+    /// <summary>
+    /// The turn by <paramref name="degrees"/> about <paramref name="axis"/> as a row-major 3 x 3 matrix (Rodrigues), in double.
+    /// A multiple of 90 takes sin and cos from a table, so a quarter turn about x, y or z has only 0 and ±1 in it.
+    /// </summary>
+    internal static double[] Turn(Vector3 axis, double degrees)
+    {
+        double ax = axis.X, ay = axis.Y, az = axis.Z;
+        var length = Math.Sqrt(ax * ax + ay * ay + az * az);
+        double x = ax / length, y = ay / length, z = az / length;
+        double c, s;
+        if (degrees % 90 == 0)
+        {
+            // degrees % 360 is exact, so the quarter is too, however large the angle.
+            var quarter = ((int)(degrees % 360 / 90) + 4) % 4;
+            (c, s) = quarter switch { 0 => (1d, 0d), 1 => (0d, 1d), 2 => (-1d, 0d), _ => (0d, -1d) };
+        }
+        else
+        {
+            var radians = degrees % 360 * Math.PI / 180;
+            (c, s) = (Math.Cos(radians), Math.Sin(radians));
+        }
+        var t = 1 - c;
+        return
+        [
+            t * x * x + c, t * x * y - s * z, t * x * z + s * y,
+            t * x * y + s * z, t * y * y + c, t * y * z - s * x,
+            t * x * z - s * y, t * y * z + s * x, t * z * z + c,
+        ];
+    }
+
+    private static (double X, double Y, double Z) Apply(double[] r, (double X, double Y, double Z) d) =>
+        (r[0] * d.X + r[1] * d.Y + r[2] * d.Z, r[3] * d.X + r[4] * d.Y + r[5] * d.Z, r[6] * d.X + r[7] * d.Y + r[8] * d.Z);
 
     /// <summary>
     /// Extrudes each of <paramref name="faces"/> separately (no region extrude). Each corner gets a new vertex, offset

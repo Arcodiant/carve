@@ -4,7 +4,7 @@ description: >-
 ---
 # T-209 — Primitive generators
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** — (none)
 
-**Verify:** core-unit, server-unit
+**Verify:** core-unit, server-unit, scenario-replay
 
 ## Goal
 
@@ -76,3 +76,21 @@ answers.
 - Ask, don't land: if Core's unwrap gives a UV warning on any primitive at the defaults, bring the figures back.
 - Plan against M-29 as landed (the `help` tool, the 3,686 budget, its `define_mesh` text). This milestone starts after
   M-29 finishes.
+
+### As built
+
+*Model: Sonnet (claude-sonnet-5-5).*
+
+- **Core `Primitives.cs`**: `Box`, `Cylinder`, `Cone`, `Sphere` each return a `PrimitiveShape` (vertices, face loops, seam pairs); `Build` makes the mesh, marks the seams and runs `Unwrap.Run` with its defaults. Trig in double, rounded to float once.
+- **Id order (public format)**, axis +Y, centred on `centre`:
+  - box: define_mesh's unit cube order (vertices 0 to 3 the z = 0 side at (x, y) = (0,0), (1,0), (1,1), (0,1); 4 to 7 z = 1; faces -Z, +Z, -Y, +Y, -X, +X), scaled by `size` about `centre`; every edge a seam.
+  - cylinder: ring i from the bottom up, vertex k at angle 2 pi k / n, `(r cos a, y, -r sin a)`; side quads ring by ring, bottom cap `[n-1 .. 0]`, top cap `[n*rings .. ]`, each one n-gon; seams the k = 0 verticals and both cap rings.
+  - cone: rings 0 to rings-1 narrowing linearly, apex last; quads, then the n top triangles, then the base n-gon; seams the k = 0 line and the base ring.
+  - sphere: south pole 0, the rings-1 latitude rings south to north, north pole last; south fan, quad bands, north fan; seam the k = 0 meridian.
+  - Seams are marked at k = 0 (the Uvs scenario's barrel marks its k = 2 column; a test holds topology equal and notes this).
+- **Server `PrimitiveTool.cs`**: registered after `define_mesh`; it builds in Core and does one `store.Define` with define_mesh's own refusal (instance, morph targets), so naming, parts, one undo step and the report are define_mesh's. Journalled through `MeshToolSupport.Create` like the other mesh tools.
+- **Tests**: `PrimitivesTests` (counts, closed, no warnings, volume > 0, island counts, cube and barrel equalities, positions); `PrimitiveToolTests` (the four worked examples as written, equal to define_mesh + mark_edges seam + unwrap, undo, empty part filled and instance refused, morph targets, 19 refusals); a `primitive` row in `VerbosityToolTests`; the tool count pin in `ToolHarnessTests` 48 to 49.
+- **Review fix (RV-112)**: the argument rules are Core's (`Primitives.Box`, `Cylinder`, `Cone` and `Sphere` throw `ArgumentOutOfRangeException`; `ExtentProblem`, `PositiveProblem` and `CountProblem` give the wording the tool prefixes with the argument name); the instance and morph-target refusal is `MeshToolSupport.ReplaceRefusal`, shared with define_mesh.
+- **Replay**: `primitive` in `EveryToolStage.ModelChanging` with one cylinder call; `scenario-replay` added to **Verify:**.
+- **README**: `primitive` added to the verbosity tool list and a bullet in the tool list with its worked cylinder call.
+- No UV warning on any primitive at the defaults (`MeshHealth.Ok` holds for each kind at minimum and typical counts). No engine needs.

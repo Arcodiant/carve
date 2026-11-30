@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The shapes: one stage per file, each started from its own primitive calls, run in the order of ShapesStages.cs. -->
+  <PropertyGroup>
+    <RootNamespace>Carve.Scenario.Shapes</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Carve.Extensibility/Carve.Extensibility.csproj" />
+    <ProjectReference Include="../../extensions/Carve.Debug/Carve.Debug.csproj" />
+  </ItemGroup>
+
+  <!-- The shed's camera and checks, the Cuts scenario's ray test and probe checks. -->
+  <ItemGroup>
+    <Compile Include="../Carve.Scenario.Shed/ShedChecks.cs" Link="ShedChecks.cs" />
+    <Compile Include="../Carve.Scenario.Shed/ShedGeometry.cs" Link="ShedGeometry.cs" />
+    <Compile Include="../Carve.Scenario.Cuts/CutsGeometry.cs" Link="CutsGeometry.cs" />
+    <Compile Include="../Carve.Scenario.Cuts/CutsChecks.cs" Link="CutsChecks.cs" />
+  </ItemGroup>
+
+  <!-- The Crate scenario's colour rule, camera, checker colours and UV layout rules, and the Uvs scenario's checker sweep and scene. -->
+  <ItemGroup>
+    <Compile Include="../Carve.Scenario.Crate/ColourRule.cs" Link="ColourRule.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CameraPixels.cs" Link="CameraPixels.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CheckerColours.cs" Link="CheckerColours.cs" />
+    <Compile Include="../Carve.Scenario.Crate/UvLayoutPixels.cs" Link="UvLayoutPixels.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CrateUvLayout.cs" Link="CrateUvLayout.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CrateChecker.cs" Link="CrateChecker.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CrateBuild.cs" Link="CrateBuild.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CrateLooks.cs" Link="CrateLooks.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CrateLabels.cs" Link="CrateLabels.cs" />
+    <Compile Include="../Carve.Scenario.Uvs/UvsChecker.cs" Link="UvsChecker.cs" />
+    <Compile Include="../Carve.Scenario.Uvs/UvsScene.cs" Link="UvsScene.cs" />
+    <Content Include="../../samples/wheel.carve" Link="wheel.carve" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/barrel-turned.carve" Link="barrel-turned.carve" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

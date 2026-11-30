@@ -27,11 +27,15 @@ public sealed class VerbosityToolTests
     public static TheoryData<string, string[], string, string> Tools => new()
     {
         { "define_mesh", [], Cube, """{"vertices":[[0,0,0],[1,0,0]],"faces":[[0,1,9]]}""" },
+        { "primitive", [], """{"kind":"box"}""", """{"kind":"torus"}""" },
         { "move", ["define_mesh " + Cube], """{"faces":[3],"by":[0,0.5,0]}""", """{"faces":[99],"by":[0,0.5,0]}""" },
+        { "rotate", ["define_mesh " + Cube], """{"faces":[3],"axis":"y","angle":45}""", """{"faces":[99],"axis":"y","angle":45}""" },
+        { "scale", ["define_mesh " + Cube], """{"faces":[3],"by":2}""", """{"faces":[99],"by":2}""" },
         { "extrude", ["define_mesh " + Cube], """{"faces":[1],"distance":0.2}""", """{"faces":[99],"distance":0.2}""" },
         { "delete", ["define_mesh " + Cube], """{"faces":[3]}""", """{"faces":[99]}""" },
         { "merge_faces", ["define_mesh " + Cube, """loop_cut {"edge":[0,3],"at":[0.5]}"""], """{"faces":[1,7]}""", """{"faces":[1,99]}""" },
         { "bridge", ["define_mesh " + Squares], """{"loops":[[0,1,2,3],[4,5,6,7]]}""", """{"loops":[[0,1,2,3],[4,5,6,99]]}""" },
+        { "mirror", ["define_mesh " + Cube, """delete {"faces":[4]}"""], """{"axis":"x"}""", """{"axis":"w"}""" },
         { "plane_cut", ["define_mesh " + Cube], """{"point":[0,0.5,0],"normal":[0,1,0],"keep":"below"}""", """{"point":[0,5,0],"normal":[0,1,0],"keep":"below"}""" },
         { "loop_cut", ["define_mesh " + Cube], """{"edge":[0,3],"at":[0.5]}""", """{"edge":[0,6],"at":[0.5]}""" },
         { "knife", ["define_mesh " + Cube], """{"points":[[0.35,0,1],[0.35,0.7,1],[0.65,0.7,1],[0.65,0,1]]}""", """{"points":[[0.35,0,9],[0.35,0.7,9]]}""" },

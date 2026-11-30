@@ -4,7 +4,7 @@ description: >-
 ---
 # T-210 — Rotate and scale about a pivot
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** — (none)
 
-**Verify:** core-unit, server-unit
+**Verify:** core-unit, server-unit, scenario-replay
 
 ## Goal
 
@@ -60,9 +60,51 @@ id kept.
 
 - **Decided at planning (2026-11-25, by the person):** axis and angle in degrees; scale > 0 only, a negative factor
   refused naming mirror. Recommended by me: the pivot defaults to the selection's bounds centre (not the origin).
-- **Open, ask before dispatch:** a morph target's deltas. Recommended: they are kept as they are, as `move` keeps
-  them, and not turned with the vertex. Turning them is the other answer. Do not land either without the answer.
+- **Decided by the person (2026-11-28):** a morph target's deltas are kept as they are by default, as `move` keeps
+  them; an optional parameter, `transform_targets` (boolean, default false, on both tools), turns (rotate) or scales
+  (scale) the moved vertices' deltas with them.
 - **Design-heavy:** the `axis` and `pivot` argument forms are a public API, which T-212 reuses and later tools will
   copy. Write them into `### As built`.
 - Compare in float where the store holds float (B-1). Parse numbers culture-invariant.
 - New tools: re-take the tools/list digests for the added entries only, and ask if an existing entry would change.
+
+### As built
+
+Built on Opus 5.5.
+
+- **Core** (`src/Carve.Core/MeshEdits.cs`): `Rotate(mesh, vertices, edges, faces, Vector3 axis, double angle, Vector3? pivot = null, bool transformTargets = false)`
+  and `Scale(mesh, vertices, edges, faces, Vector3 by, Vector3? pivot = null, bool transformTargets = false)`. `Move`,
+  `Rotate` and `Scale` now share one private body, `Reposition` (the union, each vertex once; argument problems refuse
+  before any edit; unknown ids named beside what `Create` refuses; a call that changes no float is refused). Move's
+  messages and order are unchanged (`MoveTests`, `EditRefusalTests` pass as they were). The turn is a Rodrigues matrix
+  in double (`Turn`); a multiple of 90 takes (cos, sin) from a table, so quarter turns about x, y, z are bit-exact.
+- **The `axis` form (public API, for T-212 and later tools):** `"x" | "y" | "z"` (lowercase), or `[x, y, z]` of any
+  non-zero finite length, normalised by Core. Reader `MeshToolSupport.Axis(name, value, errors)` returns a `Vector3?`
+  (a letter becomes the unit axis; an array is read by `Vec3`); schema `MeshToolSupport.AxisSchema(description)` (a
+  `oneOf` string enum / 3-number array). A zero or non-finite vector is Core's refusal on element `axis`.
+- **The `pivot` form (public API):** optional `[x, y, z]` in the mesh's own space (the part's in a part tree). Reader
+  `MeshToolSupport.Pivot(value, errors)`: null when absent, which Core takes as the centre of the axis-aligned bounds of
+  the vertices being moved (computed in double from the float positions); schema `MeshToolSupport.Vec3Schema(description)` (also serves `size` and `centre`).
+  A non-finite pivot is Core's refusal on element `pivot`.
+- **Morph targets (the person, 2026-11-28):** `transform_targets` (boolean, default false) on both tools. Default: deltas
+  kept as `move` keeps them. True: each moved vertex's delta is mapped by the linear part (R·d, or s∘d); unmoved
+  vertices' deltas are kept.
+- **Refusal elements:** `vertices, edges, faces`, `vertices[n]`, `edges[a-b]`, `faces[n]`, `axis`, `angle` (non-finite,
+  a multiple of 360 including 0, or a turn that moves no vertex), `by` (every factor 1, or a scale that moves no vertex),
+  `by[k]` (a factor ≤ 0 naming mirror, or non-finite; a single number is read as three equal factors, so a bad one is
+  named three times), `pivot`, and the bow-tie refusal from `mesh.Edit`.
+- **Server:** `RotateTool.cs`, `ScaleTool.cs`, registered after `move` in `CarveServer.AddTools`. Descriptions fit
+  under 3,686 (no help entry needed); each worked example (top face 45° about y; cube by `[2,1,1]` about the origin) is
+  run by `RotateScaleToolTests`. Journalled through `MeshToolSupport.Create<T>` as every mesh tool is.
+- **Tests:** `tests/Carve.Core.Tests/RotateScaleTests.cs`, `tests/Carve.Server.Tests/RotateScaleToolTests.cs`; rows added
+  to `VerbosityToolTests.Tools`, `PartToolsListTests` part-space list, `ToolHarnessTests` count 50 → 52 after the rebase
+  onto T-209's `primitive` and T-211's `mirror`. Replay: `rotate` and `scale` in `EveryToolStage.ModelChanging`,
+  one call each on the cube after its move; `scenario-replay` added to `Verify`.
+- **README:** `rotate` and `scale` bullets with a worked call each beside `delete`, and both added to the `verbosity`
+  and `moved` lists.
+- The tools/list digests were retired (PartToolsListTests' note, T-197), so none was re-taken.
+- **Reading taken on `scale`'s single number:** `by: 0` (or any single number ≤ 0) is read as three equal factors and
+  refused once per axis, naming `by[0]`, `by[1]` and `by[2]`, each with the `mirror` pointer. Kept as built.
+- Rebased onto `origin/milestone/M-10` (T-209, T-211): the clashes in `CarveServer.AddTools`, README, `EveryToolStage`,
+  `PartToolsListTests` and the `ToolHarnessTests` count were unions of both lists; `rotate` and `scale` sit after
+  `move`, before `mirror`. `verify` passed after the rebase. Built and finished on Opus 5.5 across two sessions.

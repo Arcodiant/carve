@@ -88,7 +88,7 @@ public class CheckToolTests
         var (carve, tools) = await StartAsync();
         using var _ = carve;
         Ok(await carve.CallToolAsync("define_mesh", Cube(tools)));
-        Ok(await carve.CallToolAsync("move", Examples(tools, "move").Single()));
+        Ok(await carve.CallToolAsync("move", Examples(tools, "move")[0]));
         var before = CarveProcess.TextOf(await carve.CallToolAsync("get_mesh", "{}"));
 
         Ok(await carve.CallToolAsync("check", "{}"));

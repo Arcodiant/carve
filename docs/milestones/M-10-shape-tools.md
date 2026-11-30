@@ -4,7 +4,7 @@ description: >-
 ---
 # M-10 — Shape tools
 
-**Status:** Active
+**Status:** Done
 
 **One-liner:** *An agent rotates, scales and mirrors about a pivot, edits symmetrically, and starts from primitive generators*
 
@@ -106,3 +106,101 @@ run as written, are the content that tool arrives with.
 - [ ] [T-216](../tasks/T-216-shape-tools-acceptance-run.md) — Fresh agents build a wheel and a barrel from primitives with carve's descriptions alone, and recover from a planted unpaired vertex
 
 ## Retrospective
+
+Written 2026-11-29 by the orchestrator (Opus, claude-opus-5-5), before the rebase onto `main`, the refactor pass and
+the review.
+
+**What went as planned.**
+
+- **Waves:** all eight members landed in the planned order. Wave 1 ran side by side and clashed only where planning
+  said it would: `CarveServer.AddTools`, README, the tool-count pin. Every clash was resolved by keeping both sides,
+  with no fix-up commit.
+- **Scope:** every decision taken at planning was built as written. Every count in the agreed sketch came out exactly
+  (wheel 80 v / 66 f after the mirror, barrel 80 / 66).
+- **Morph targets under `rotate` and `scale`**, the question open at planning: the person chose an optional
+  `transform_targets`, default off (2026-11-28).
+- **Milestone verify:** every unit and regression suite passed, 28 run fresh, 5 carried, none failed. The only failing
+  check was `review`, which comes after the person's go.
+- **T-216 acceptance, both rounds:** fresh `claude-opus-5-5` agents, with carve's tools only, built both models from
+  the brief. Each was refused on the planted unpaired vertex, moved it back, and passed all five checks by numbers.
+  - Round 1's three description gaps (the symmetric pivot, `extrude` with inset and distance, single-precision
+    positions) were fixed before round 2 and did not come back.
+
+**What did not go as planned.**
+
+- **Replay coverage was not in the plan.** M-34's `EveryToolStage` requires every model-changing tool to be journalled
+  and called. No task file named it. Each mechanic member was told at dispatch to add its tool and run
+  `scenario-replay`. A plan for new tools should name this.
+- **The wireframe line rule took four rounds and three members.**
+  - T-213 found that Shed's `Line` rule (within 10 of Edge 237) fails anti-aliased lines at a fixed sub-pixel offset
+    (peaks 182 to 212).
+  - The filter answered in turn with a 5-px axis skip (T-213), a per-fifth px skip, then an 11.8° angle skip (T-215).
+    The per-fifth skip removed nearly every stretch, and the angle skip still left a 17.9° stretch at 212.
+  - The person then chose a presence rule (2026-11-29): a stretch passes when its brightest pixel is nearer the line
+    colour than Fill. It is now the line rule for edges in `scenario-shapes` (`ShapesChecks.Present`), and
+    checks the box's axis-aligned edges, which the person had first chosen to leave unchecked.
+  - The filter's answer, for the person to confirm (2026-11-29): each checked edge stretch, and each star arm, must hold a pixel nearest its own colour among Fill, Edge and Orange (`ShapesChecks.Holds`): Orange if highlighted, Edge if plain. The two-colour midpoint had failed because Fill is nearer Orange than Edge. It clears the 12 plain stretches the nearest-Orange rule failed, and the `highlight` break now fails 192 checks (152 in `wheel-wireframe`, 40 in `barrel-wireframe`). Details in T-215's As built.
+  - Every break still fails, and a new `edge` break is caught by the rule. Settling such a rule at planning, from a
+    measured frame, would have saved three agents.
+- **Hand-offs:** T-215 took four agents, T-216 three, and T-210, T-213 and T-214 two each. T-210's, T-213's and
+  T-214's first agents and T-216's second stopped at the checkpoint the brief sets. T-214's and T-215's stopped on
+  rule questions.
+- **Rounds 1 and 2 used two extrudes for the hub boss** (112 v / 98 f), not T-215's single sloped extrude. The person
+  accepted both builds in the count check.
+- **T-214's `turn-rotated-wireframe` view was moved twice** to dodge pixel luck: a 45° edge, then a 2.6-px star arm.
+  The star check still depends on where pixels fall.
+
+**Models.**
+
+| Member | Model | Agents |
+|---|---|---|
+| T-209, T-211, T-212 | Sonnet | 1 each |
+| T-213, T-214 | Sonnet | 2 each |
+| T-215 | Sonnet | 4 |
+| T-210 | Opus | 2 |
+| T-216 | Opus | 3 |
+
+No Sonnet member needed rework for a wrong build. Its stops were rule questions and checkpoints.
+
+**Decided by Waystone's filter, not the person, for the person to confirm or overturn.**
+
+- T-213's sheet uses 512-px tiles with the floor of 40 sure probes kept. At 256 px there were 28.
+- T-214's twisted quads use the Cuts both-splits rule, keeping sure probes on the twisted sides.
+- T-214's wireframe view was moved off 45°.
+- The wireframe colour rule, three-way (`ShapesChecks.Holds`): each checked edge stretch and star arm holds a pixel nearest its own colour among Fill, Edge and Orange (T-215).
+
+**Never verified.**
+
+- No frame was opened by the orchestrator. Every frame was judged by a member's review subagent, and none went to
+  the person.
+- No tool was run through a real MCP client except in T-216's two rounds, which rendered nothing.
+- Untested cases:
+  - morph-target deltas under `symmetric` with `transform_targets`;
+  - `mirror`'s refusal on a morph-targeted mesh (the weights refusal is tested).
+- The `scale` refusal of a single number ≤ 0 names `by[0]`, `by[1]` and `by[2]`. This was the member's reading,
+  kept by the orchestrator, not asked.
+
+**Known and left.**
+
+- **Bugs:**
+  - B-17: `open` reports no health warnings until the first edit (the person chose to file it).
+  - B-18: `clear` on an empty model logs a NullReferenceException.
+- **Speed:** finding partners for `symmetric` is brute force (a `shortcut:` comment), slow on very large meshes.
+- **Captions:** a sheet caption prints float noise (0.30000001192092896).
+- **Feature requests from T-216's round 2, for the person, not filed:**
+  - `primitive` has no axis argument;
+  - `select` has no radial (distance-from-axis) filter.
+- **Test report** (`cairn test report --since 2d`, a window that also covers M-35):
+  - Filed T-259: one flaky run each in `patina-unit`, `scenario-patina-library-1` and `-2`.
+  - Filed T-260: `patina-regression` cost the most slot time (21,489 slot-s) and caught nothing unique.
+  - `scenario-shapes`'s 11 failures are its own development runs.
+
+**For the next plan.**
+
+- A milestone that adds a model-changing tool names the replay coverage (`EveryToolStage`, `scenario-replay`) in
+  that tool's task.
+- A milestone that adds wireframe frames names its line rule at planning. `scenario-shapes`' presence rule is the
+  candidate to share.
+- The turned barrel seen from straight above or below shows only its symmetric cap, so `barrel-top` and the sheet's top and bottom tiles cannot fail on a mirrored camera without a mesh change; the person accepted this (2026-11-29), and the front and three-quarter frames do catch it. A sample meant to be checked from every side needs a mark that is not symmetric about the view axis.
+- Brief continuation agents on a rule that has failed twice by escalating to the person at once, not to a third
+  derived threshold.
