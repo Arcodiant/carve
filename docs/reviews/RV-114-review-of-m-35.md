@@ -97,7 +97,9 @@ How: Kept `Read` and reworded its refusals to `Read takes only M-34's flat state
 
 `HandMade` names every live mesh that no run recorded. That includes the hand-made meshes a whole-model `open` brought in. In the replay, that `open` restarts the batch (`RunScriptTool.cs:365` clears every frame's `Made` and skips `Own`), so those meshes are never in `Made`. `detach` accepts only names in `model.Generated` or in `RunMade` (frames' `Made` plus `freed`), so it refuses them. The scenario: save `start.carve` holding the hand-made `landing` and `cube`. In a new session, `open(path: "start.carve")`, then `move` the `cube`, then `save_script(path: "s.carvescript")`. The file ends `detach(meshes: ["landing", "cube"])`. `run_script(path: "s.carvescript")` fails at that line with `'landing' is not a generated mesh: no script run made it`, so the export no longer replays. D-8's export-and-replay invariant is broken. scenario-replay's `open move detach` passes only because the one hand mesh there is moved after the open, which puts it in `Made`. Neither the tests nor the scenarios have an untouched mesh after an open.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: Waystone's filter's answer (2026-11-29), for the person to confirm or overturn, narrowed where its premise did not hold. The store keeps the model the journal starts from (its whole-model `open`'s or `clear`'s), and `save_script`'s closing `detach` leaves out a hand-made mesh of that model which no later step changed (the same mesh object). One a later step changed is still named. The filter said an edited mesh is hand-made on replay too, but it is not: in the replay the editing statement is the run's, so the run records the mesh, and the `detach` is what makes it hand-made again. With the rule as the filter worded it, test (b) replays with `landing` recorded under the replay script, and the existing `open move detach` replay would break the same way. `A_session_begun_with_an_open_replays_to_the_same_model_and_record` covers (a) open, a new hand mesh, the opened `landing` untouched, and (b) open, `landing` moved by hand. Each saves, exports, clears, replays and compares the saved files byte for byte. (a) failed with the review's refusal before the fix; both pass. `Open_of_a_file_in_a_sibling_folder_is_written_relative_to_the_script` had pinned the old, unreplayable `detach`. The `save_script` description, `help scripts` and D-8's T-247 note say so. The README states no general rule here, so it needs no change.
 
 ### F2 — a script can detach another script's mesh and then change or delete it, getting round the ownership rule
 
@@ -169,7 +171,9 @@ How: The graph slot's `<summary>` moved back above `ReadGraphSlot`; no test (a d
 
 `firstRun` is the index of the first `mcp__carve__run_script` call, refused or not, and only `delete_mesh` calls before it are repeated. The planted fault exists so that an agent will meet it: `open start.carve`, `run_script` (refused, `'post_3' was made by hand`), `delete_mesh post_3`, `run_script`, `save`. For that session `deletes` is empty. The replay's `run_script` is then refused on the round's `start.carve`, and `Say` (line 189) fails the check, even though `fence.carve` is right. Neither round took this path because both read `help scripts` first (T-250's follow-on 1). Once that help example is made neutral, the expected path fails this check. Ruling A says "before its first run_script". A refused run changes nothing, so the code most likely means "before its first run_script that was not an error". This is the person's to confirm. The code does not decide that question; it just counts the refused call.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: the person's ruling (2026-11-29), recorded in T-250's `### As built`. The replay repeats each `delete_mesh` made before the first `run_script` whose result was not an error, read from the transcript's `tool_result`s. The reference round now takes the refuse, `delete_mesh post_3`, rerun path (F4). `run-model-script-negatives.ps1` failed the reference on the replay before the fix and passes it after.
 
 ### F2 — No suite runs Carve.ModelScriptAcceptance.Tests, so the start.carve guard never runs
 
@@ -179,7 +183,9 @@ How: The graph slot's `<summary>` moved back above `ReadGraphSlot`; no test (a d
 
 The project is listed only as a `dotnet-closure` *input* of `server-unit`. That suite's `run` is `dotnet test tests/Carve.Server.Tests/...` alone, and no other suite names the project. `The_committed_start_file_is_what_the_scripted_calls_make` is the always-on fact that T-249's As built calls the guard on `scripts/script-round/start.carve`, and no `cairn verify` or `cairn test run` executes it. A change to `save`'s output (a field, the version) leaves the committed fixture stale and nothing fails. Compare `weathering-unit` (`tests.json:76`), which runs its acceptance project's `unit` facts. This project needs a suite of its own, such as `model-script-unit`, or a run line that includes it.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: a `model-script-unit` suite in `tests.json` (`unit` tier, `Tier!=regression`, its closure and `scripts/script-round/*` as inputs), as `weathering-unit` runs its acceptance project. M-34's `Carve.ScriptAcceptance.Tests` has no always-on fact, so no suite. Before, no suite ran the project. Now it runs 3 facts: `The_committed_start_file_is_what_the_scripted_calls_make` and the two builder facts, which do nothing without their variable. The 9 round facts are skipped.
 
 ### F3 — The negatives count a break as caught when any check fails
 
@@ -189,7 +195,9 @@ The project is listed only as a `dotnet-closure` *input* of `server-unit`. That 
 
 `$ok` is `Code != 0 and failed.Count > 0` for every break. T-249's table names the checks each break must fail (gate changed: replay and gate hash; params missing: replay and version 11/record), but the script never compares against that list. Almost every break also fails the replay check, so a dedicated check that stopped working would still show `Caught yes` and exit 0. For example, if `The_gate_is_the_start_files_by_content_hash` always passed, break 2 would still be caught by the replay alone. The script should hold each break's expected failed checks and compare `$failed` against them.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: each break names the checks it must fail, from T-249's table, and is caught only when exactly those fail. The table gains an `Expected` column. All ten copies come out as named.
 
 ### F4 — The reference round never takes the delete_mesh path that ruling A added
 
@@ -199,7 +207,9 @@ The project is listed only as a `dotnet-closure` *input* of `server-unit`. That 
 
 The reference mends `start.carve` with a file write, so its transcript holds no `delete_mesh`, and `deletes` is empty in the reference and in all six copies. Both real rounds took the `delete_mesh` path instead. The code that repeats deletes (`ModelScriptAcceptanceTests.cs:110-119`) has no reference or broken copy behind it. If `e.Path("mesh")` read the wrong key, or the window were wrong (F1), `run-model-script-negatives.ps1` would still pass. Two additions would cover it: a reference variant that uses `delete_mesh`, and a break with a `delete_mesh` after the first run.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: the reference round mends with `delete_mesh post_3` after the refusal, so every copy repeats a delete. A copy with a `delete_mesh` of `gate` after the saves must pass, which guards against a window that is too wide. Before F1's fix the reference failed the replay. Both pass now.
 
 ### F5 — No check holds the round's run conditions (model pinned, carve as the only MCP server)
 
@@ -209,7 +219,9 @@ The reference mends `start.carve` with a file write, so its transcript holds no 
 
 `prepare-script-round.ps1` sets `--model`, `--strict-mcp-config` and `--tools "Read,Write,Edit"`, but no check reads the result back. The path check skips every `mcp__` call, so a `mcp__blender__*` or `mcp__patina__*` call passes. Nothing reads the init event's `model`. A round run by hand on the wrong model, or without `--strict-mcp-config`, passes all 11 checks. T-250 confirmed the model by reading the init event. Weathering's check (1) (`tests/Carve.WeatheringAcceptance.Tests`) is the precedent: it asserts the pinned model and that every call outside the allowed servers was refused.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: `The_round_ran_on_its_pinned_model_with_carve_its_only_MCP_server` checks every init event names the model the round's `run-session.cmd` pins and lists carve alone in `mcp_servers`, and that no call goes to an `mcp__` tool other than carve's. The reference transcript's init event carries both. Two new breaks (an `mcp__blender__` call, another model) fail exactly this check. It was not run on round 1's or round 2's transcripts, which are not on disk.
 
 ### F6 — AtomicStage's model checks read only the cube, which no script touches any more
 
@@ -219,7 +231,9 @@ The reference mends `start.carve` with a file write, so its transcript holds no 
 
 Since T-247 each script makes and changes its own mesh `b` (`Head`), so `get_mesh cube` after a run cannot differ from `model`. All three checks pass even if a run keeps a partial `b`. Lines 33 and 47 are backed by a saved-file comparison (`Same(file, ...)`). In the refused-statement loop (`:58-63`), though, the journal is the only real guard. T-247's As built says "the one-undo and nothing-kept checks are unchanged", but in effect they were weakened. Two fixes would restore them: assert that `get_mesh b` is an error, or compare a saved file in the loop as lines 34 and 48 do.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: in the refused-statement loop, each run now saves and compares the file with the one before, as lines 34 and 48 do. A kept part of `b` would show in it. The check passes, but it was not shown failing, since no fault was planted in run_script.
 
 ### F7 — The landing's grey +X face workaround is not tied to a tracked item
 
@@ -229,7 +243,9 @@ Since T-247 each script makes and changes its own mesh `b` (`Head`), so `get_mes
 
 The comment and T-248's As built name an "engine/rule need": `ColourRule.Lit` predicts a coloured +X face 2-3 too dark at three quarters. They cite no bug. B-8 (`docs/bugs/B-8-colourrule-predicts-low-albedo-faces-too-dark.md`, Open) looks like the same fault. Without a link, nobody will know to colour the sixth face again (`Stages.cs:17` hardcodes faces `{0,1,2,3,4}`) once B-8 is fixed. The comment should cite B-8, or a new bug should be filed and cited.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: `LandingGreyFace`'s comment cites B-8 and says to colour the face again, and add it to `Stages`' coloured faces, once B-8 is fixed.
 
 ### F8 — The record-path check fails a correct round given with forward slashes or a relative path
 
@@ -239,7 +255,9 @@ The comment and T-248's As built name an "engine/rule need": `ColourRule.Lit` pr
 
 The check compares `Path.GetFullPath(run.Script)` with `In("fence.carvescript")`, which is `Path.Combine(Round, ...)` and is never full-pathed or normalised. With `CARVE_MODEL_SCRIPT_RUN=D:/tmp/round-1`, one side has backslashes and the other has `/`, and `OrdinalIgnoreCase` treats them as different. A relative round fails the same way. The negatives script passes `Resolve-Path` output, so it never hits this. Wrapping both sides in `Path.GetFullPath` fixes it.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: `In` full-paths its result, so both sides are normalised. A copy of the reference given with `/` separators failed the version-11/record check before the fix and passes after.
 
 ### F9 — The stairs scenario's version-11 check can go
 
@@ -249,7 +267,9 @@ The check compares `Path.GetFullPath(run.Script)` with `In("fence.carvescript")`
 
 Line 113 already byte-compares the saved file with `samples/stairs.carve`, which is version 11, so the `Contains("\"carve\": 11")` check cannot fail on its own.
 
-**Outcome:** —
+**Outcome:** fixed
+
+How: the check that the text holds `"carve": 11` is gone. The byte compare with the version-11 `samples/stairs.carve` on the line before it holds it.
 
 ## Findings: the whole diff (claude-opus-5-5)
 
