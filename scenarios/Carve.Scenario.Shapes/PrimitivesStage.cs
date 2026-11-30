@@ -135,7 +135,9 @@ internal sealed class PrimitivesStage : IShapesStage
 
             foreach (var (from, to) in new[] { (0.1f, 0.3f), (0.3f, 0.5f), (0.5f, 0.7f), (0.7f, 0.9f) })
             {
-                Present(frame, camera.Project(Vector3.Lerp(a, b, from)), camera.Project(Vector3.Lerp(a, b, to)), Edge, $"edge {lo}-{hi}, {from:0.0} to {to:0.0} along it");
+                var (qa, qb) = (camera.Project(Vector3.Lerp(a, b, from)), camera.Project(Vector3.Lerp(a, b, to)));
+                Present(frame, qa, qb, Edge, $"edge {lo}-{hi}, {from:0.0} to {to:0.0} along it");
+                Hued(frame, qa, qb, false, $"edge {lo}-{hi}, {from:0.0} to {to:0.0} along it");
             }
         }
         foreach (var f in cylinder)

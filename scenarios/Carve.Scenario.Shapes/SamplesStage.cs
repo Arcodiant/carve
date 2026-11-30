@@ -191,7 +191,11 @@ internal sealed class SamplesStage : IShapesStage
 
     private static async Task WireframeAsync(ScenarioDriver driver, string name, Vector3 direction, string meshName, Solid solid, (int Lo, int Hi)[] highlighted)
     {
-        var frame = await driver.CaptureAsync(name, new { direction = Arr(direction), mode = "wireframe", mesh = meshName, highlight = new { edges = highlighted.Select(e => new[] { e.Lo, e.Hi }).ToArray() } });
+        // CARVE_SHAPES_BREAK=highlight draws the barrel's ring 1 highlight on ring 2 and the wheel's not at all; the expectation stays.
+        var drawn = !ShapesPlan.Is("highlight") ? highlighted : meshName == "Barrel" ? [.. highlighted.Select(e => e.Lo / 16 == 1 ? (e.Lo + 16, e.Hi + 16) : e)] : [];
+        var frame = await driver.CaptureAsync(name, drawn.Length == 0
+            ? (object)new { direction = Arr(direction), mode = "wireframe", mesh = meshName }
+            : new { direction = Arr(direction), mode = "wireframe", mesh = meshName, highlight = new { edges = drawn.Select(e => new[] { e.Lo, e.Hi }).ToArray() } });
         CaptionHas(frame, Total);
         CaptionHas(frame, "wireframe");
         var camera = CameraOf(solid, direction);
@@ -219,7 +223,13 @@ internal sealed class SamplesStage : IShapesStage
             {
                 var (qa, qb) = (camera.Project(Vector3.Lerp(a, b, from)), camera.Project(Vector3.Lerp(a, b, to)));
                 checkedFifths++;
-                Present(frame, qa, qb, lit ? Orange : Edge, $"{(lit ? "highlighted" : "plain")} edge {lo}-{hi}, {from:0.0} to {to:0.0} along it");
+                var what = $"{(lit ? "highlighted" : "plain")} edge {lo}-{hi}, {from:0.0} to {to:0.0} along it";
+                Present(frame, qa, qb, lit ? Orange : Edge, what);
+                // Held back, for the person (T-215's As built): a plain barrel stretch next to a highlighted ring reads orange at the shared vertex.
+                if (lit || name != "barrel-wireframe")
+                {
+                    Hued(frame, qa, qb, lit, what);
+                }
             }
 
             if (lit)

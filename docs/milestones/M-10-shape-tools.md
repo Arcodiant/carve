@@ -137,7 +137,8 @@ the review.
   - The filter answered in turn with a 5-px axis skip (T-213), a per-fifth px skip, then an 11.8° angle skip (T-215).
     The per-fifth skip removed nearly every stretch, and the angle skip still left a 17.9° stretch at 212.
   - The person then chose a presence rule (2026-11-29): a stretch passes when its brightest pixel is nearer the line
-    colour than Fill. It is now the one line rule for edges in `scenario-shapes` (`ShapesChecks.Present`); the star arms keep Shed's `Line`, which fails on a hue test (T-215's As built). It replaces the skips
+    colour than Fill. It is now the line rule for edges in `scenario-shapes` (`ShapesChecks.Present`).
+  - The person added a hue test (2026-11-29): the window's pixel nearest Orange is nearer Orange than Edge on a highlighted stretch and nearer Edge on a plain one (`ShapesChecks.Hued`). It holds for the primitives, the wheel, the barrel's highlighted stretches and the star arms (so those left Shed's `Line`). 12 plain stretches next to an orange pixel fail it and stay on presence, handed to the person (T-215's As built). The `highlight` break fails 172 checks.
     and checks the box's axis-aligned edges, which the person had first chosen to leave unchecked.
   - Every break still fails, and a new `edge` break is caught by the rule. Settling such a rule at planning, from a
     measured frame, would have saved three agents.
@@ -199,5 +200,6 @@ No Sonnet member needed rework for a wrong build. Its stops were rule questions 
   that tool's task.
 - A milestone that adds wireframe frames names its line rule at planning. `scenario-shapes`' presence rule is the
   candidate to share.
+- The turned barrel seen from straight above or below shows only its symmetric cap, so `barrel-top` and the sheet's top and bottom tiles cannot fail on a mirrored camera without a mesh change; the person accepted this (2026-11-29), and the front and three-quarter frames do catch it. A sample meant to be checked from every side needs a mark that is not symmetric about the view axis.
 - Brief continuation agents on a rule that has failed twice by escalating to the person at once, not to a third
   derived threshold.

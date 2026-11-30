@@ -95,11 +95,11 @@ internal static class TurnMirrorChecks
             if (mark.Contains(v))
             {
                 checkedStars++;
-                Line(frame, from, to, Orange, $"vertex {v}'s star, +x arm");
+                Hued(frame, from, to, true, $"vertex {v}'s star, +x arm");
             }
             else
             {
-                NotLine(frame, from, to, Orange, $"vertex {v} is not highlighted, its +x arm");
+                Hued(frame, from, to, false, $"vertex {v} is not highlighted, its +x arm");
             }
         }
 

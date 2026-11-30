@@ -45,7 +45,7 @@ internal sealed record ShapeKind(string Name, string Kind, Vector3 Centre, Vecto
 
 internal static class ShapesPlan
 {
-    /// <summary>The scenario-side break named by CARVE_SHAPES_BREAK (mirror, segments, uv, colour, and T-215's edge, hub and asym); no product code reads it.</summary>
+    /// <summary>The scenario-side break named by CARVE_SHAPES_BREAK (mirror, segments, uv, colour, and T-215's edge, hub, asym and highlight); no product code reads it.</summary>
     public static bool Is(string what) => Environment.GetEnvironmentVariable("CARVE_SHAPES_BREAK") == what;
 
     /// <summary>The four kinds in a row along +X, 1.5 m apart; the colours are mid-tones (ColourRule reads dark albedo too dark, B-8).</summary>

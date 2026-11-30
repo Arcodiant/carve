@@ -33,6 +33,11 @@ public sealed class ShapesScenario : IScenario
             Console.Error.WriteLine($"PEAK {key}: weakest brightest pixel ({p.R}, {p.G}, {p.B})");
         }
 
+        foreach (var (key, h) in ShapesChecks.Hue.OrderBy(k => k.Key))
+        {
+            Console.Error.WriteLine($"HUE {key}: pixel nearest Orange ({h.P.R}, {h.P.G}, {h.P.B}), {Math.Sqrt(h.Orange):0.0} from Orange, {Math.Sqrt(h.Edge):0.0} from Edge");
+        }
+
         if (Failures.Count > 0)
         {
             driver.Fail($"{Failures.Count} check(s) failed:\n" + string.Join("\n", Failures.Select(f => "  " + f)));
