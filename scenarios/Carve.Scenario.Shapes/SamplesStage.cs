@@ -201,7 +201,7 @@ internal sealed class SamplesStage : IShapesStage
         var camera = CameraOf(solid, direction);
         var lines = solid.Edges().Select(e => (camera.Project(solid.Vertices[e.Lo]), camera.Project(solid.Vertices[e.Hi]))).ToArray();
         Look(frame, camera, solid, ShapesPlan.SampleProbes(solid), _ => Fill, lines, name);
-        // The presence rule (ShapesChecks.Present) on every fifth of the facing edges at least 24 px long, orange where highlighted, else Edge.
+        // The presence rule (ShapesChecks.Present) and the colour rule (ShapesChecks.Holds) on every fifth of the facing edges at least 24 px long, orange where highlighted, else Edge.
         var centre = solid.Vertices.Aggregate(Vector3.Zero, (s, v) => s + v) / solid.Vertices.Length;
         var set = highlighted.ToHashSet();
         int orange = 0, plain = 0, litFifths = 0;

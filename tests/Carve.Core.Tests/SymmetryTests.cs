@@ -165,4 +165,14 @@ public class SymmetryTests
         Assert.Equal(0, delta.X);
         Assert.Equal(0.1f * MathF.Cos(MathF.PI / 6), delta.Y, 1e-6f);
     }
+
+    [Fact]
+    public void Transform_targets_with_symmetric_turns_the_minus_sides_delta_the_opposite_way()
+    {
+        // A rotation does not commute with the y reflection: ring 3 (the + side, the leader) turns +30 degrees about z, so ring 1's follower delta turns -30 degrees.
+        var before = Barrel4().WithTargets(MorphTargets.Of([MorphTarget.Of("T", [KeyValuePair.Create(8, new Vector3(0.1f, 0, 0))])]));
+        var d = Ok(MeshEdits.Rotate(before, Ring(1), null, null, Vector3.UnitZ, 30, Vector3.Zero, true, Y)).Targets!.All.Single().DeltaOf(8);
+        Assert.Equal(0.1f * MathF.Cos(MathF.PI / 6), d.X, 1e-6f);
+        Assert.Equal(-0.1f * MathF.Sin(MathF.PI / 6), d.Y, 1e-6f);
+    }
 }

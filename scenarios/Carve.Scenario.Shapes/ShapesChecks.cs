@@ -120,13 +120,13 @@ internal static class ShapesChecks
         }
     }
 
-    /// <summary>
-    /// The wireframe line rule of every shape stage (the person's decision, 2026-11-29): a stretch of an edge is drawn when the brightest
-    /// pixel touching it is nearer <paramref name="colour"/> than <see cref="Fill"/> is, so past the midpoint between the two; no tuned number.
-    /// </summary>
-    /// <summary>The weakest brightest pixel that passed, per frame and expected colour, for the run's log.</summary>
+    /// <summary>The weakest brightest pixel that passed <see cref="Present"/>, per frame and expected colour, for the run's log.</summary>
     public static readonly Dictionary<string, (byte R, byte G, byte B, byte A)> Weakest = [];
 
+    /// <summary>
+    /// The presence rule of every wireframe stage (the person's decision, 2026-11-29): a stretch of an edge is drawn when the brightest
+    /// pixel touching it is nearer <paramref name="colour"/> than <see cref="Fill"/> is, so past the midpoint between the two; no tuned number.
+    /// <see cref="Holds"/> is the colour rule beside it.</summary>
     public static void Present(ScenarioFrame frame, Vector2 from, Vector2 to, Rgb colour, string what)
     {
         var best = (Sum: -1, X: 0, Y: 0, P: default((byte R, byte G, byte B, byte A)));
@@ -179,6 +179,8 @@ internal static class ShapesChecks
                 var p = frame.Pixel(x + dx, y + dy);
                 double Gap(Rgb c) => Math.Pow(c.R - p.R, 2) + Math.Pow(c.G - p.G, 2) + Math.Pow(c.B - p.B, 2);
                 var (o, e, f) = (Gap(Orange), Gap(Edge), Gap(Fill));
+                // shortcut: an Edge/Fill 50/50 blend (161, 162, 163) is nearest Orange (15,468 against 16,877 to Edge and Fill), so this guard holds only
+                // because the renderer's anti-aliased values skip grey about 158 to 166; upgrade (e.g. a margin, or ruling out blends) if that band is ever populated.
                 var margin = lit ? Math.Min(e, f) - o : Math.Min(o, f) - e;
                 if (margin > best.Margin)
                 {

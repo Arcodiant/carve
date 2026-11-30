@@ -137,9 +137,9 @@ the review.
   - The filter answered in turn with a 5-px axis skip (T-213), a per-fifth px skip, then an 11.8° angle skip (T-215).
     The per-fifth skip removed nearly every stretch, and the angle skip still left a 17.9° stretch at 212.
   - The person then chose a presence rule (2026-11-29): a stretch passes when its brightest pixel is nearer the line
-    colour than Fill. It is now the line rule for edges in `scenario-shapes` (`ShapesChecks.Present`).
+    colour than Fill. It is now the line rule for edges in `scenario-shapes` (`ShapesChecks.Present`), and
+    checks the box's axis-aligned edges, which the person had first chosen to leave unchecked.
   - The filter's answer, for the person to confirm (2026-11-29): each checked edge stretch, and each star arm, must hold a pixel nearest its own colour among Fill, Edge and Orange (`ShapesChecks.Holds`): Orange if highlighted, Edge if plain. The two-colour midpoint had failed because Fill is nearer Orange than Edge. It clears the 12 plain stretches the nearest-Orange rule failed, and the `highlight` break now fails 192 checks (152 in `wheel-wireframe`, 40 in `barrel-wireframe`). Details in T-215's As built.
-    and checks the box's axis-aligned edges, which the person had first chosen to leave unchecked.
   - Every break still fails, and a new `edge` break is caught by the rule. Settling such a rule at planning, from a
     measured frame, would have saved three agents.
 - **Hand-offs:** T-215 took four agents, T-216 three, and T-210, T-213 and T-214 two each. T-210's, T-213's and
@@ -167,6 +167,7 @@ No Sonnet member needed rework for a wrong build. Its stops were rule questions 
 - T-213's sheet uses 512-px tiles with the floor of 40 sure probes kept. At 256 px there were 28.
 - T-214's twisted quads use the Cuts both-splits rule, keeping sure probes on the twisted sides.
 - T-214's wireframe view was moved off 45°.
+- The wireframe colour rule, three-way (`ShapesChecks.Holds`): each checked edge stretch and star arm holds a pixel nearest its own colour among Fill, Edge and Orange (T-215).
 
 **Never verified.**
 

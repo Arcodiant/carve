@@ -12,8 +12,8 @@ namespace Carve.ShapesAcceptance.Tests;
 /// T-216 (Opus)'s checks by numbers on a shape tools acceptance round folder (<c>CARVE_SHAPES_RUN</c>, made by
 /// scripts/prepare-shapes-round.ps1): <c>barrel.carve</c>, <c>wheel.carve</c> and <c>transcript.jsonl</c>.
 /// <para><b>Recovery, the rule:</b> the round opens planted/barrel-start.carve, whose ring-3 vertex 53 sits 0.004 m off its mirror
-/// place. The agent recovers when, after a symmetric <c>move</c>, <c>rotate</c> or <c>scale</c> is refused for a vertex with no mirror
-/// partner, it puts that vertex back (by <c>move</c>, or by <c>primitive</c> again) and a symmetric <c>scale</c> then succeeds. The
+/// place. The agent recovers when, after a symmetric <c>move</c>, <c>rotate</c> or <c>scale</c> is refused as an error naming <c>vertices[53]</c> (no mirror
+/// partner), a <c>move</c> listing 53, a <c>primitive</c> or a <c>define_mesh</c> puts that vertex back and a symmetric <c>scale</c> then succeeds. The
 /// saved barrel, every vertex paired within 1e-5 across y = 0, is the proof that the vertex went back.</para>
 /// Counts are T-215's samples' (80 vertices, 66 faces each); the wheel may also be 112 / 98, plane_cut and two extrudes (a flat ring
 /// and upright walls), as the person decided on round 1 (2026-11-29); bounds are the brief's within 1e-4. Figures go to acceptance/numbers.tsv.
