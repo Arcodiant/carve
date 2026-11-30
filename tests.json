@@ -87,6 +87,20 @@
       "est-seconds": 10
     },
     {
+      "id": "model-script-unit",
+      "tier": "unit",
+      "build": "solution",
+      "run": "dotnet test tests/Carve.ModelScriptAcceptance.Tests/Carve.ModelScriptAcceptance.Tests.csproj -c Debug --no-build --filter Tier!=regression",
+      "inputs": [
+        {
+          "dotnet-closure": "tests/Carve.ModelScriptAcceptance.Tests/Carve.ModelScriptAcceptance.Tests.csproj"
+        },
+        "scripts/script-round/*"
+      ],
+      "resources": "cpu",
+      "est-seconds": 10
+    },
+    {
       "id": "patina-unit",
       "tier": "unit",
       "build": "solution",
