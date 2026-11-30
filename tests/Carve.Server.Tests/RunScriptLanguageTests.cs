@@ -169,6 +169,23 @@ public sealed class RunScriptLanguageTests() : TempFolderTests("carve-run-langua
     }
 
     [Fact]
+    public async Task The_face_budget_does_not_count_an_opened_hand_made_mesh_a_whole_model_script_only_edits()
+    {
+        await using var carve = await Start();
+        await Say(carve, "define_mesh", "{\"name\":\"big\"," + Quad.Replace("vertices", "\"vertices\"").Replace("faces", "\"faces\"") + "}");
+        await Say(carve, "save", """{"path":"big.carve"}""");
+        // RV-118 F1: the run did not create 'big' (it was there before the open), so its 262,144 faces after the edits are not the run's.
+        Write("e.carvescript", """
+            open(path: "big.carve")
+            subdivide(mesh: "big", levels: 3)
+            subdivide(mesh: "big", levels: 3)
+            subdivide(mesh: "big", levels: 3)
+            """);
+        await Say(carve, "run_script", Run("e.carvescript"));
+        Assert.Equal(262_144, carve.Store.Current.Model.Find("big")!.LiveFaceCount);
+    }
+
+    [Fact]
     public async Task A_nested_run_resolves_against_its_caller_and_shares_one_budget()
     {
         await using var carve = await Start();

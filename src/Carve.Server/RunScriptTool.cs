@@ -349,7 +349,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
 
         /// <summary>
         /// The meshes this run created, computed here only (T-247 builds ownership on the same set): those in <paramref name="now"/>
-        /// whose names were absent before the run, or that a statement in it made or replaced (nested runs included).
+        /// whose names were absent before the run, or that a define_mesh or primitive in it made, replacing one of that name (nested runs included).
         /// </summary>
         public IEnumerable<NamedMesh> Created(Model now) => now.Meshes.Where(m => defined.Contains(m.Name) || before.Find(m.Name) is null);
 
@@ -418,8 +418,10 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                         foreach (var f in run.frames.Values) { f.Made.Remove(name); f.Pass.Remove(name); f.Hashes.Remove(name); }
                         if (mine) run.freed.Add(name);
                     }
-                // Whatever tool made or replaced a mesh in this statement (define_mesh, primitive, a later edit) counts it as created.
-                foreach (var m in now.Meshes.Where(m => !ReferenceEquals(model.Find(m.Name), m.Mesh))) run.defined.Add(m.Name);
+                // A mesh the run made by name counts, and stays counted through later edits: define_mesh and primitive are the only tools that
+                // place a mesh by name (ModelStore.Define); an edit of a mesh the run did not make, as after an open, is not creating it (D-8).
+                if (s.Tool is "define_mesh" or "primitive")
+                    foreach (var m in now.Meshes.Where(m => !ReferenceEquals(model.Find(m.Name), m.Mesh))) run.defined.Add(m.Name);
                 return run.Created(now).Sum(m => (long)m.Mesh.LiveFaceCount) > FaceBudget
                     ? ScriptToolAnswer.Fail($"the script passed its budget of {Faces} faces")
                     : answer;

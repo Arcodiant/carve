@@ -39,7 +39,7 @@ description: >-
 
 **Outcome:** fixed
 
-How: `RunScriptTool` now adds to `defined` every mesh whose object a statement changed, whatever tool made it (`primitive`, `define_mesh`, later edits), instead of only after `define_mesh`; the other mesh-making tools are covered the same way. Test: `The_face_budget_counts_the_meshes_a_rerun_rebuilds_with_primitive` in `RunScriptLanguageTests.cs` (failed before, passes after).
+How: `RunScriptTool` now adds the meshes a `primitive` statement made or replaced to `defined`, as `define_mesh` did (they are the only two tools that place a mesh by name, through `ModelStore.Define`; the rest edit or remove), so a mesh the run made stays counted through later edits and a rerun is held to the budget; a hand-made mesh a script only edits after an `open` is still not counted (the run did not create it). Tests: `The_face_budget_counts_the_meshes_a_rerun_rebuilds_with_primitive` (failed before, passes after) and `The_face_budget_does_not_count_an_opened_hand_made_mesh_a_whole_model_script_only_edits` (failed on the first, broader fix, passes on this), in `RunScriptLanguageTests.cs`.
 
 ## Summary
 
