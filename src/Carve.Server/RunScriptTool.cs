@@ -231,6 +231,8 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
             public string Hash { get; set; } = "";
             public IReadOnlyList<GeneratedParam> Params { get; set; } = [];
             public HashSet<string> Made { get; } = new(StringComparer.Ordinal);
+            /// <summary>What its latest run made, Made as it would be had it run once: a script run twice keeps only these (RV-114 W1).</summary>
+            public HashSet<string> Pass { get; } = new(StringComparer.Ordinal);
             public HashSet<string> Edited { get; } = new(StringComparer.Ordinal);
             public bool WholeModel { get; set; }
             /// <summary>The scripts that ran this one, at any depth: each may change what this one made (the filter's answer, 2026-11-29).</summary>
@@ -274,14 +276,19 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                 if (freed.Contains(m.Name)) continue;
                 // A caller owns what the scripts it ran made: the mesh stays theirs, at their hash, so the change reads as a hand edit
                 // and an exported script that edits a generated mesh after its run replays to the same model and record.
-                if (after is not null && frames.Values.Any(f => f != frame && f.Made.Contains(m.Name) && f.Callers.Contains(frame.Path))) continue;
+                if (frames.Values.Any(f => f != frame && f.Made.Contains(m.Name) && f.Callers.Contains(frame.Path))) continue;
                 if (!frame.WholeModel && !frame.Made.Contains(m.Name) && Recorded(model, frame.Path)?.Meshes.Any(g => g.Name == m.Name) != true)
                     return $"{tool}: '{m.Name}' was made by {Owner(model, m.Name)}, not by this script";
-                if (after is null) frame.Made.Remove(m.Name); else frame.Made.Add(m.Name);
+                if (after is null) { frame.Made.Remove(m.Name); frame.Pass.Remove(m.Name); } else { frame.Made.Add(m.Name); frame.Pass.Add(m.Name); }
             }
-            foreach (var m in now.Meshes) if (model.Find(m.Name) is null) frame.Made.Add(m.Name);
+            foreach (var m in now.Meshes) if (model.Find(m.Name) is null) { frame.Made.Add(m.Name); frame.Pass.Add(m.Name); }
             return null;
         }
+
+        /// <summary>Whether <paramref name="frame"/> may change <paramref name="name"/> under the ownership rule, as <see cref="Own"/> reads it.</summary>
+        private bool Mine(Frame frame, string name, Model model) => frame.WholeModel || frame.Made.Contains(name) || freed.Contains(name)
+            || frames.Values.Any(f => f != frame && f.Made.Contains(name) && f.Callers.Contains(frame.Path))
+            || Recorded(model, frame.Path)?.Meshes.Any(g => g.Name == name) == true;
 
         private string Owner(Model model, string name) =>
             frames.Values.FirstOrDefault(f => f.Made.Contains(name)) is { } f ? Path.GetFileName(f.Path)
@@ -297,12 +304,18 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
             var model = Store.Current.Model;
             foreach (var frame in frames.Values)
             {
-                if (Recorded(model, frame.Path) is not { } earlier) continue;
-                foreach (var g in earlier.Meshes.Where(g => model.Find(g.Name) is not null))
+                // RV-114 W1: a script run twice in one run keeps what its last run made; what only an earlier run of it made goes.
+                var dropped = frame.Made.Where(n => !frame.Pass.Contains(n)).ToList();
+                frame.Made.ExceptWith(dropped);
+                var earlier = Recorded(model, frame.Path);
+                // RV-114 F3: a clear or whole-model open emptied the record, so a whole-model rerun reads what it made again from the record it began with.
+                var begun = earlier is null && frame.WholeModel ? Recorded(before, frame.Path) : null;
+                foreach (var g in (earlier ?? begun)?.Meshes.Where(g => model.Find(g.Name) is not null && (begun is null || frame.Made.Contains(g.Name))) ?? [])
                 {
                     (frame.Made.Contains(g.Name) ? Replaced : Removed).Add(g.Name);
                     if (frame.Edited.Contains(g.Name)) Lost.Add(g.Name);
                 }
+                Removed.AddRange(dropped.Where(n => model.Find(n) is not null && !Removed.Contains(n)));
             }
             // The person's ruling (2026-11-29): a part still pointing at a mesh the rerun would remove refuses the rerun.
             foreach (var name in Removed)
@@ -347,6 +360,8 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                 foreach (var g in Recorded(model, script.FullPath)?.Meshes ?? [])
                     if (model.Find(g.Name) is not null && CarveFile.MeshHash(model, g.Name) != g.Hash) frame.Edited.Add(g.Name);
             }
+            else
+                frame.Pass.Clear();
             frame.Callers.UnionWith(chain);
             var host = new Host(this, frame, Path.GetDirectoryName(script.FullPath)!, [.. chain, script.FullPath]);
             var error = ScriptInterpreter.Run(script.Program, parameters, host, steps).Error?.ToString();
@@ -379,7 +394,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                 {
                     if (run.Store.BatchRestarts != restarts)
                     {
-                        foreach (var f in run.frames.Values) f.Made.Clear();
+                        foreach (var f in run.frames.Values) { f.Made.Clear(); f.Pass.Clear(); }
                         frame.WholeModel = true;
                     }
                     else if (run.Own(frame, s.Tool, model, now) is { } refusal) return ScriptToolAnswer.Fail(refusal);
@@ -388,8 +403,10 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                 if (s.Tool == "detach")
                     foreach (var name in arguments["meshes"].EnumerateArray().Select(e => e.GetString()!))
                     {
-                        foreach (var f in run.frames.Values) { f.Made.Remove(name); f.Hashes.Remove(name); }
-                        run.freed.Add(name);
+                        // RV-114 F2: a mesh another script owns is cut loose but not freed, so changing it after is still refused.
+                        var mine = run.Mine(frame, name, model);
+                        foreach (var f in run.frames.Values) { f.Made.Remove(name); f.Pass.Remove(name); f.Hashes.Remove(name); }
+                        if (mine) run.freed.Add(name);
                     }
                 if (s.Tool == "define_mesh")
                     foreach (var m in now.Meshes.Where(m => !ReferenceEquals(model.Find(m.Name), m.Mesh))) run.defined.Add(m.Name);

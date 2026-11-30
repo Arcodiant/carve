@@ -194,7 +194,8 @@ The tools that change the model or write a file take it too, on the same three
 levels: `define_part`, `keep_level`, `define_group`, `set_colour`,
 `define_material`, `set_material`, `set_shading`, `mark_edges`, `set_uvs`,
 `project_uvs`, `define_skeleton`, `set_weights`, `weigh`, `define_clip`,
-`delete_clip`, `define_target`, `delete_target`, `save`, `bake` and `displace`.
+`delete_clip`, `define_target`, `delete_target`, `detach`, `delete_mesh`, `save`, `bake`
+and `displace`.
 At `silent` each answers `{"ok":true}` with the change made (the file written, for
 `save` and `bake`); `summary` is the result as it was, and `full` the same, since
 none of these but `displace` shortens a list of warnings; `displace` groups its

@@ -112,6 +112,68 @@ public sealed class RerunToolTests() : TempFolderTests("carve-rerun")
         Assert.DoesNotContain(Model(carve).Generated.SelectMany(r => r.Meshes), m => m.Name == "step1");
     }
 
+    [Fact]
+    public async Task A_script_may_not_detach_another_scripts_mesh_and_then_change_it()
+    {
+        // RV-114 server F2: detach freed any generated mesh, so the delete after it passed the ownership check.
+        await using var carve = await Start();
+        var stairs = Stairs();
+        await Say(carve, "run_script", Run(stairs));
+        var other = Write("other.carvescript", "detach(meshes: [\"step3\"])\ndelete_mesh(mesh: \"step3\")\n");
+        Assert.StartsWith("line 2: delete_mesh: 'step3' was made by", await Say(carve, "run_script", Run(other), refused: true));
+        Assert.Contains(Model(carve).Generated.SelectMany(r => r.Meshes), m => m.Name == "step3");
+    }
+
+    [Fact]
+    public async Task A_whole_model_rerun_warns_of_the_hand_edit_it_overwrites()
+    {
+        // RV-114 server F3: the clear emptied the record Finish read, so replaced and the warning stayed empty.
+        await using var carve = await Start();
+        var clear = Write("clear.carvescript", $"clear()\ndefine_mesh(name: \"a\", {Quad})\n");
+        await Say(carve, "run_script", Run(clear));
+        await Say(carve, "define_mesh", """{"name":"a","vertices":[[0,0,0],[2,0,0],[2,2,0],[0,2,0]],"faces":[[0,1,2,3]]}""");
+        var rerun = await Say(carve, "run_script", Run(clear));
+        Assert.Equal(["a"], Names(rerun, "replaced"));
+        Assert.Contains("warnings", rerun);
+    }
+
+    [Fact]
+    public async Task A_script_run_twice_in_one_run_keeps_what_its_last_run_made()
+    {
+        // RV-114 W1: the two runs shared one frame, so step5 to step8 of the first survived the second, at 4 steps.
+        await using var carve = await Start();
+        var stairs = Stairs();
+        var twice = Write("twice.carvescript", "run_script(path: \"stairs.carvescript\")\nrun_script(path: \"stairs.carvescript\", params: {\"steps\": 4})\n");
+        await Say(carve, "run_script", Run(twice));
+        Assert.Equal([(stairs, Steps(1, 4))], Model(carve).Generated.Select(r => (r.Script, r.Meshes.Select(m => m.Name).ToArray())));
+        Assert.DoesNotContain(Steps(5, 8), n => Model(carve).Find(n) is not null);
+    }
+
+    [Fact]
+    public async Task A_script_may_delete_a_mesh_a_script_it_ran_made()
+    {
+        // RV-114 W2: the caller owned only changes, so a session's run then delete_mesh did not replay.
+        await using var carve = await Start();
+        Stairs();
+        var both = Write("both.carvescript", "run_script(path: \"stairs.carvescript\")\ndelete_mesh(mesh: \"step3\")\n");
+        await Say(carve, "run_script", Run(both));
+        Assert.Null(Model(carve).Find("step3"));
+        Assert.DoesNotContain(Model(carve).Generated.SelectMany(r => r.Meshes), m => m.Name == "step3");
+    }
+
+    [Fact]
+    public async Task A_piece_open_names_nothing_out_of_date()
+    {
+        // RV-114 server F5: a piece open keeps the session's record, and listed its stale scripts.
+        await using var carve = await Start();
+        var stairs = Stairs();
+        await Say(carve, "run_script", Run(stairs));
+        await Say(carve, "save", """{"path":"m.carve"}""");
+        File.AppendAllText(stairs, "# changed\n");
+        Assert.Contains("out_of_date", await Say(carve, "open", """{"path":"m.carve"}"""));
+        Assert.DoesNotContain("out_of_date", await Say(carve, "open", """{"path":"m.carve","mesh":"step1"}"""));
+    }
+
     /// <summary>detach as a statement may cut loose what the same run made, so an exported run_script then detach replays.</summary>
     [Fact]
     public async Task Detach_in_a_run_cuts_loose_a_mesh_the_same_run_made()

@@ -877,7 +877,6 @@ public static class CarveFile
         return problems.Length > 0 ? null : material;
     }
 
-    /// <summary>A version 10 graph slot (T-160): <c>graph</c>, resolved against the folder, <c>output</c> and <c>size</c>, each required; its shape is checked by <see cref="Material.Problems"/>.</summary>
     /// <summary>Version 11's run (T-244): <c>{"script", "sha256", "params": {name: number, string or bool}, "meshes": [{"name", "hash"}]}</c>, all required.</summary>
     private static GeneratedRun? ReadRun(JsonElement item, string at, string? folder, List<MeshError> errors)
     {
@@ -956,6 +955,7 @@ public static class CarveFile
         return null;
     }
 
+    /// <summary>A version 10 graph slot (T-160): <c>graph</c>, resolved against the folder, <c>output</c> and <c>size</c>, each required; its shape is checked by <see cref="Material.Problems"/>.</summary>
     private static MaterialGraph? ReadGraphSlot(JsonElement item, string at, string? folder, List<MeshError> errors)
     {
         var before = errors.Count;
