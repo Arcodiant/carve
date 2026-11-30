@@ -58,6 +58,7 @@ internal static class TurnMirrorChecks
                 }
 
                 Present(frame, start, end, Edge, $"edge {lo}-{hi}, {from:0.0} to {to:0.0} along it");
+                Holds(frame, start, end, false, $"edge {lo}-{hi}, {from:0.0} to {to:0.0} along it");
             }
         }
 

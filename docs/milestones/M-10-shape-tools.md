@@ -138,7 +138,7 @@ the review.
     The per-fifth skip removed nearly every stretch, and the angle skip still left a 17.9° stretch at 212.
   - The person then chose a presence rule (2026-11-29): a stretch passes when its brightest pixel is nearer the line
     colour than Fill. It is now the line rule for edges in `scenario-shapes` (`ShapesChecks.Present`).
-  - The person added a hue test (2026-11-29): the window's pixel nearest Orange is nearer Orange than Edge on a highlighted stretch and nearer Edge on a plain one (`ShapesChecks.Hued`). It holds for the primitives, the wheel, the barrel's highlighted stretches and the star arms (so those left Shed's `Line`). 12 plain stretches next to an orange pixel fail it and stay on presence, handed to the person (T-215's As built). The `highlight` break fails 172 checks.
+  - The filter's answer, for the person to confirm (2026-11-29): each checked edge stretch must hold a pixel of its own colour, nearer Edge than Orange if plain, nearer Orange than Edge if highlighted (`ShapesChecks.Holds`; the star arms stay on `Hued`). It clears the 12 plain stretches that failed the nearest-Orange rule. It does not hold on the highlighted side: Fill (85, 87, 89) is nearer Orange than Edge, so a highlighted stretch with no orange passes, and the `highlight` break fails 0 checks in `wheel-wireframe` (20 in `barrel-wireframe`). Handed to the person (T-215's As built).
     and checks the box's axis-aligned edges, which the person had first chosen to leave unchecked.
   - Every break still fails, and a new `edge` break is caught by the rule. Settling such a rule at planning, from a
     measured frame, would have saved three agents.

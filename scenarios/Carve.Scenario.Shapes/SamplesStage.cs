@@ -225,11 +225,7 @@ internal sealed class SamplesStage : IShapesStage
                 checkedFifths++;
                 var what = $"{(lit ? "highlighted" : "plain")} edge {lo}-{hi}, {from:0.0} to {to:0.0} along it";
                 Present(frame, qa, qb, lit ? Orange : Edge, what);
-                // Held back, for the person (T-215's As built): a plain barrel stretch next to a highlighted ring reads orange at the shared vertex.
-                if (lit || name != "barrel-wireframe")
-                {
-                    Hued(frame, qa, qb, lit, what);
-                }
+                Holds(frame, qa, qb, lit, what);
             }
 
             if (lit)

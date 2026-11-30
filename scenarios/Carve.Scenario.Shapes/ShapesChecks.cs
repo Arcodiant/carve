@@ -199,6 +199,46 @@ internal static class ShapesChecks
         }
     }
 
+    /// <summary>Holds' closest calls per frame and side ("lit" or "plain"): the pixel of the stretch's own colour with the least margin, and its squared gaps to Orange and Edge.</summary>
+    public static readonly Dictionary<string, ((byte R, byte G, byte B, byte A) P, double Orange, double Edge)> Own = [];
+
+    /// <summary>
+    /// The own-colour rule of every wireframe edge stretch (the filter's answer, for the person to confirm): the window Present reads holds a
+    /// pixel nearer Edge than Orange on a plain stretch, and nearer Orange than Edge on a highlighted one; no tuned number.
+    /// </summary>
+    public static void Holds(ScenarioFrame frame, Vector2 from, Vector2 to, bool lit, string what)
+    {
+        var best = (Margin: double.MinValue, X: 0, Y: 0, P: default((byte R, byte G, byte B, byte A)), O: 0d, E: 0d);
+        for (var step = 0; step <= 16; step++)
+        {
+            var at = Vector2.Lerp(from, to, step / 16f);
+            var (x, y) = ((int)MathF.Floor(at.X), (int)MathF.Floor(at.Y));
+            for (var dy = -1; dy <= 1; dy++)
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                var p = frame.Pixel(x + dx, y + dy);
+                var o = Math.Pow(Orange.R - p.R, 2) + Math.Pow(Orange.G - p.G, 2) + Math.Pow(Orange.B - p.B, 2);
+                var e = Math.Pow(Edge.R - p.R, 2) + Math.Pow(Edge.G - p.G, 2) + Math.Pow(Edge.B - p.B, 2);
+                var margin = lit ? e - o : o - e;
+                if (margin > best.Margin)
+                {
+                    best = (margin, x + dx, y + dy, p, o, e);
+                }
+            }
+        }
+
+        var key = $"{frame.Name} {(lit ? "lit" : "plain")}";
+        if (!Own.TryGetValue(key, out var low) || best.Margin < (lit ? low.Edge - low.Orange : low.Orange - low.Edge))
+        {
+            Own[key] = (best.P, best.O, best.E);
+        }
+
+        if (best.Margin <= 0)
+        {
+            Note($"{frame.Name}: {what}, {from} to {to}: no pixel of its own colour; the nearest is {best.P} at ({best.X}, {best.Y}), on a {(lit ? "highlighted" : "plain")} stretch");
+        }
+    }
+
     public static void CaptionHas(ScenarioFrame frame, string part)
     {
         if (frame.Caption?.Contains(part) != true)
