@@ -345,4 +345,24 @@ public sealed class RerunToolTests() : TempFolderTests("carve-rerun")
         Assert.Contains("line 1: delete_mesh: 'landing' was made by hand, not by this script", await Say(carve, "run_script", Run(hand), refused: true));
         Assert.NotNull(Model(carve).Find("landing"));
     }
+
+    /// <summary>RV-114 server F1: a mesh the session's whole-model open brought in as hand-made, untouched or edited, replays to the same model and record.</summary>
+    [Theory]
+    [InlineData("""{"name":"extra","vertices":[[5,0,0],[6,0,0],[6,0,1],[5,0,1]],"faces":[[0,1,2,3]]}""", "define_mesh")]
+    [InlineData("""{"mesh":"landing","faces":[0],"by":[0,0.1,0]}""", "move")]
+    public async Task A_session_begun_with_an_open_replays_to_the_same_model_and_record(string arguments, string tool)
+    {
+        await using var carve = await Start("define_mesh " + Landing);
+        await Say(carve, "run_script", Run(Stairs()));
+        await Say(carve, "save", """{"path":"start.carve"}""");
+        await Say(carve, "clear", "{}");
+        await Say(carve, "open", """{"path":"start.carve"}""");
+        await Say(carve, tool, arguments);
+        await Say(carve, "save", """{"path":"a.carve"}""");
+        await Say(carve, "save_script", """{"path":"replay/all.carvescript"}""");
+        await Say(carve, "clear", "{}");
+        await Say(carve, "run_script", Run(Path.Combine(Root, "replay", "all.carvescript")));
+        await Say(carve, "save", """{"path":"b.carve"}""");
+        Assert.Equal(File.ReadAllText(Path.Combine(Root, "a.carve")), File.ReadAllText(Path.Combine(Root, "b.carve")));
+    }
 }

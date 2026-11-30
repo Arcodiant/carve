@@ -51,7 +51,7 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
         + "File arguments (open's path, define_target's file, define_material's textures and graphs, displace's graph) are written as the path from the script's folder to the file, with / separators; a file with no such path (another drive) refuses the whole save, naming the call, its place in the list and the argument, and writes nothing. "
         + "Ids are literal, as the calls gave them: an earlier edit that changes the topology shifts the ids a later statement names. undo takes its call out of the list; clear and a whole-model open start the list again, so a script after one starts with it, and a fresh session's script starts with no clear(). "
         + "A run_script call is one statement, run_script(path: ..., params: {...}), its path from the script's folder; if that script has changed or gone since the run, the result warns, naming it, since a replay will not match until it is put back. "
-        + "When the model holds meshes no script run recorded (made by hand), the script ends with detach(meshes: [...]) naming them in the model's order, so a run of it records what this session recorded and no more. "
+        + "When the model holds meshes no script run recorded (made by hand), the script ends with detach(meshes: [...]) naming them in the model's order, so a run of it records what this session recorded and no more; one the list's whole-model open brought in by hand and no later call changed is left out, since that open brings it in again. "
         + "An empty list writes an empty file and the result says so. Returns the path, the number of statements and of lines ({\"ok\":true} at silent). "
         + "Worked example, on define_mesh's unit cube, then extrude of face 1, then this call, which writes:\n"
         + WorkedFile
@@ -71,7 +71,7 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
         if (target is null) return Error(pathError!);
 
         var folder = Path.GetDirectoryName(target.FullPath)!;
-        var (journal, model) = store.JournalAndModel();
+        var (journal, model, start) = store.JournalAndModel();
         var statements = new List<ScriptStatement>();
         for (var i = 0; i < journal.Count; i++)
         {
@@ -79,7 +79,7 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
             else return Error(problem!);
         }
 
-        if (HandMade(model) is { Count: > 0 } hand)
+        if (HandMade(model, start) is { Count: > 0 } hand)
             statements.Add(new ScriptStatement("detach", [("meshes", Json(w => { w.WriteStartArray(); foreach (var n in hand) w.WriteStringValue(n); w.WriteEndArray(); }))]));
 
         var script = ScriptWriter.Write(new CarveScript(statements));
@@ -94,12 +94,16 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
     /// <summary>
     /// The live meshes no run recorded, in definition order (T-247): a replay run records what its own statements make, so the
     /// script ends by detaching them and the replay's record matches the session's. One a run detached is named too: its replay
-    /// frees it again, and detach in a run takes a name the run has freed.
+    /// frees it again, and detach in a run takes a name the run has freed. One the journal's whole-model open brought in as
+    /// hand-made and no step has changed since is left out (RV-114 server F1): the replay's open brings it in hand-made too, and
+    /// its run records none of it. One a step changed is named: in the replay that step is the run's, which then records it.
     /// </summary>
-    private static List<string> HandMade(Model model)
+    private static List<string> HandMade(Model model, Model start)
     {
         var recorded = model.Generated.SelectMany(r => r.Meshes).Select(g => g.Name).ToHashSet();
-        return [.. model.Meshes.Select(m => m.Name).Where(n => !recorded.Contains(n))];
+        var opened = start.Generated.SelectMany(r => r.Meshes).Select(g => g.Name).ToHashSet();
+        return [.. model.Meshes.Where(m => !recorded.Contains(m.Name)
+            && !(ReferenceEquals(start.Find(m.Name), m.Mesh) && !opened.Contains(m.Name))).Select(m => m.Name)];
     }
 
     /// <summary>A warning for each run_script whose script's bytes no longer match the SHA-256 its run journalled (T-246).</summary>

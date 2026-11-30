@@ -25,13 +25,16 @@ public sealed class ModelStore
     public const int UndoDepth = 100;
 
     private readonly object _write = new();
-    private readonly List<(Model Model, string Tool, ImmutableList<JournalEntry> Journal)> _history = [];
+    private readonly List<(Model Model, string Tool, ImmutableList<JournalEntry> Journal, Model Base)> _history = [];
     private ModelSnapshot _current = new(Model.Empty, 0);
     private ImmutableList<JournalEntry> _journal = [];
+    // The model the journal starts from: the one its whole-model open or clear made, or the empty model (RV-114 server F1).
+    private Model _base = Model.Empty;
 
     // What another flow sees: _current and _journal as of the last step outside a batch (T-233), so a render never sees a half-run script.
     private ModelSnapshot _published = new(Model.Empty, 0);
     private ImmutableList<JournalEntry> _publishedJournal = [];
+    private Model _publishedBase = Model.Empty;
     private readonly AsyncLocal<bool> _inBatch = new();
     private bool _batchRestarted;
 
@@ -55,10 +58,13 @@ public sealed class ModelStore
     /// </summary>
     public ModelSnapshot Current => _inBatch.Value ? _current : Volatile.Read(ref _published);
 
-    /// <summary>The journal and the model it made, read together under the write lock, so no step lands between the two reads (RV-114 F4).</summary>
-    public (IReadOnlyList<JournalEntry> Journal, Model Model) JournalAndModel()
+    /// <summary>
+    /// The journal, the model it made and the model it starts from (its whole-model open's or clear's, else empty), read together
+    /// under the write lock, so no step lands between the reads (RV-114 F4).
+    /// </summary>
+    public (IReadOnlyList<JournalEntry> Journal, Model Model, Model Base) JournalAndModel()
     {
-        lock (_write) return (Journal, Current.Model);
+        lock (_write) return (Journal, Current.Model, _inBatch.Value ? _base : _publishedBase);
     }
 
     /// <summary>
@@ -434,7 +440,7 @@ public sealed class ModelStore
             var undone = _history[^1].Tool;
             _history.RemoveAt(_history.Count - 1);
             var next = new ModelSnapshot(_history[^1].Model, _current.Version + 1);
-            Set(next, _history[^1].Journal);
+            Set(next, _history[^1].Journal, _history[^1].Base);
             return new UndoResult(undone, next);
         }
     }
@@ -454,19 +460,22 @@ public sealed class ModelStore
         entries ??= call is null ? [] : [call.Entry()];
         if (restart && _inBatch.Value) { _batchRestarted = true; BatchRestarts++; }
         var journal = (restart ? ImmutableList<JournalEntry>.Empty : _journal).AddRange(entries);
-        _history.Add((model, tool, journal));
+        var start = restart ? model : _base;
+        _history.Add((model, tool, journal, start));
         if (_history.Count > UndoDepth + 1) _history.RemoveAt(0);
         var next = new ModelSnapshot(model, _current.Version + 1);
-        Set(next, journal);
+        Set(next, journal, start);
         return next;
     }
 
     /// <summary>Makes <paramref name="next"/> and <paramref name="journal"/> current, and publishes them to other flows unless a batch is under way on this one.</summary>
-    private void Set(ModelSnapshot next, ImmutableList<JournalEntry> journal)
+    private void Set(ModelSnapshot next, ImmutableList<JournalEntry> journal, Model start)
     {
         _current = next;
         _journal = journal;
+        _base = start;
         if (_inBatch.Value) return;
+        Volatile.Write(ref _publishedBase, start);
         Volatile.Write(ref _publishedJournal, journal);
         Volatile.Write(ref _published, next);
     }
@@ -485,7 +494,7 @@ public sealed class ModelStore
         lock (_write)
         {
             if (_inBatch.Value) throw new InvalidOperationException($"{tool}: a batch inside a batch");
-            var (current, journal, history) = (_current, _journal, _history.ToList());
+            var (current, journal, start, history) = (_current, _journal, _base, _history.ToList());
             Model model;
             bool restarted;
             try
@@ -498,7 +507,7 @@ public sealed class ModelStore
             {
                 _inBatch.Value = false;
                 (model, restarted) = (_current.Model, _batchRestarted);
-                (_current, _journal) = (current, journal);
+                (_current, _journal, _base) = (current, journal, start);
                 _history.Clear();
                 _history.AddRange(history);
             }

@@ -88,7 +88,8 @@ public sealed class SaveScriptToolTests() : TempFolderTests("carve-save-script")
         await Say(carve, "save", """{"path":"models/x.carve"}""");
         await Say(carve, "open", """{"path":"models/x.carve"}""");
         await Say(carve, "save_script", """{"path":"scripts/s.carvescript"}""");
-        Assert.Equal("open(path: \"../models/x.carve\")\ndetach(meshes: [\"mesh\"])\n", Read("scripts/s.carvescript"));
+        // RV-114 server F1: the open brings the untouched hand-made mesh back itself, so no detach names it
+        Assert.Equal("open(path: \"../models/x.carve\")\n", Read("scripts/s.carvescript"));
     }
 
     [Fact]
