@@ -4,7 +4,7 @@ description: >-
 ---
 # T-244 — Carve file version 11: the record of generated meshes
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -51,3 +51,80 @@ A `Model` carries a record of what scripts generated it. The Carve file writes t
 - Runs beside T-243, which works in `src/Carve.Core/Scripts/`. Do not touch that folder or D-8's language sections.
 - **Ask, don't land.** For example, if the hash cannot cover a layer without a second serialisation, ask.
 - Hand off at about 60 tool calls. Rebase (never merge) onto `origin/milestone/M-35`. Run `finish` from inside the worktree and leave the folder.
+
+### As built
+
+Ran on Opus 5.5 (claude-opus-5-5), in one agent.
+
+**For T-247: the types** (`src/Carve.Core/Generated.cs`).
+- `GeneratedParam(string name, object value)`: a record; the value is a finite `double`, a `string` or a `bool`, else
+  `ArgumentException`. A number keeps no raw text: it is written as the double's shortest round-trip text (`8`, `0.18`).
+- `GeneratedMesh(string Name, string Hash)`: a record.
+- `GeneratedRun(string script, string sha256, IReadOnlyList<GeneratedParam>, IReadOnlyList<GeneratedMesh>)`: `Script` (stored
+  through `Path.GetFullPath`; refused when not fully qualified), `Sha256` (64 lowercase hex digits), `Params` in order,
+  `Meshes` in order. Refuses a duplicate parameter or mesh name, a bad mesh name or hash. Equal by value, lists element by element.
+- `Model.Generated` (`IReadOnlyList<GeneratedRun>`, empty by default) and `Model.WithGenerated(runs)`. Every `Model` change
+  carries the record (it is a constructor field), so `ModelSnapshot` and undo carry it with no change to `ModelStore`.
+  `Model.Create` (the file reader's route) and `PartPiece` (a new one-mesh model) start empty. Nothing checks that a run's
+  meshes exist, nor that two runs name different scripts: those rules are T-247's.
+- **The content hash**: `CarveFile.MeshHash(Model model, string name)`, the SHA-256, as lowercase hex, of the mesh's own
+  text as a version 11 file writes it (`WriteMesh` at version 11: from its `{` and `"name"` line through its last key and its
+  kept `levels`, before the closing brace). It is the file's own serialisation, not a second one, at a fixed version, so the
+  hash does not move with the file's version. It covers positions, faces, holes, tombstones, colours, face materials (by
+  name, not the material's definition), groups, weights (by bone name), shading, hard edges, UVs, seams, targets and levels;
+  it includes the mesh's name. Not the part's transform or the skeleton itself.
+
+**The JSON shape** (version 11 = version 10 with `generated` after `parts`, before `skeleton`; written only when
+`Generated` is not empty; read only in a version 11 file, where it is required):
+
+```
+  "generated": [
+    {
+      "script": "scripts/stairs.carvescript",
+      "sha256": "<64 lowercase hex>",
+      "params": {"steps": 8, "rise": 0.18, "label": "oak", "open": true},
+      "meshes": [
+        {"name": "step0", "hash": "<64 lowercase hex>"}
+      ]
+    }
+  ],
+```
+
+The script path is relative to the `.carve` file's folder with `/` (the texture and graph route, `RelativePath`), or
+absolute as given when it has none (another drive); `open` resolves it with `Path.GetFullPath(Path.Combine(folder, ...))`,
+as `ReadGraphSlot` does. `CarveFile.Write(Model)` without a folder throws for a model with a record, and `Read` with no
+folder refuses one (`generated[i].script`), as for a graph. A run naming a mesh the file does not hold is kept.
+
+**Tests.** `tests/Carve.Core.Tests/GeneratedFileTests.cs`: a two-run round trip (byte for byte, the exact block pinned,
+a run naming a missing mesh kept), the record kept by model changes, the types' refusals, a script on another drive
+(absolute, read back), the hash changing on each of thirteen kinds of change plus holes and a weight's bone and staying put
+on five no-ops, the hash the same in a version 2 and a version 10 model, every `samples/*.carve` read with an empty record
+and written back byte for byte (four hand-minified inputs, `arms-cage`, `cutter-src`, `scanner-src`, `toolkit-src`, were
+never the writer's text: their written text round-trips instead), the version 10 fixture, `generated` an unknown key in
+a version 10 file, seventeen malformed sections each naming the field, and no folder. The existing byte checks of older
+versions still pass unchanged: `GraphSlotFileTests` (every sample, and v2..v9 pinned by SHA-256), `CarveFileV2Tests`,
+`MaterialFileTests`, `MorphTargetFileTests`, `PartTreeFileTests`, `SampleMeshTests`, and the server's
+`CarveFileVersion2Tests` and `ClipLibraryToolTests`; the scenarios that compare saved `.carve` files (Gatehouse, Morph,
+Parts, Replay) save no record, so they are untouched and were not run.
+
+**Pins moved, this task's own text only.** The version list "9 and 10" to "9, 10 and 11" in `CarveFileTests` and
+`SaveOpenToolTests`, and their unknown-version probes from 11 to 12.
+
+**Break table** (a change that would break each guarantee, and the test that catches it):
+
+| Break | Caught by |
+|---|---|
+| `generated` written for an empty record, or a model without one in version 11 | `Every_committed_sample_...`, `GraphSlotFileTests` SHA pins |
+| `generated` placed elsewhere, or a key or layout changed | `A_model_with_two_runs_...` (pinned block) |
+| A number, string or bool not round-tripped | `A_model_with_two_runs_...` |
+| A path written absolute when it could be relative, or not resolved on read | `A_model_with_two_runs_...` |
+| A path on another drive refused or mangled | `A_script_on_another_root_...` |
+| A run with a missing mesh refused | `A_model_with_two_runs_...` |
+| A model change dropping the record | `The_record_is_kept_...` |
+| The hash missing a layer, or moved by an unrelated change | `The_hash_changes_on_each_kind_...` |
+| The hash taken at the file's version | `The_hash_is_the_same_whatever_version_...` |
+| A malformed field accepted, or named wrongly | `A_malformed_generated_section_...` |
+| `generated` accepted below version 11 | `A_generated_key_in_a_version_10_file_...` |
+
+**README.** Nothing needed to change: no tool writes or reports a record until T-247. CLAUDE.md's Carve file line gains
+version 11. save's and open's descriptions are not touched (T-247 makes the first version 11 file).

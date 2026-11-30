@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -23,7 +24,7 @@ public sealed class CarveFileResult
     /// <summary>The model the file holds, every mesh, vertex, face, bone and clip in its place, or null when the file was refused.</summary>
     public Model? Model { get; }
 
-    /// <summary>The version the file was read as, 1 to 10, or 0 when the file was refused.</summary>
+    /// <summary>The version the file was read as, 1 to 11, or 0 when the file was refused.</summary>
     public int Version { get; }
 
     /// <summary>The model's only mesh, or null when the file was refused or holds several.</summary>
@@ -79,6 +80,9 @@ public sealed class CarveFileResult
 /// <c>{"graph": "graphs/iron.texgraph", "output": "base_colour", "size": 1024}</c>, the path relative to the file's folder with
 /// <c>/</c> separators and <c>size</c> always written. It is written for every model with a graph slot, whatever else it has,
 /// and for no other. Reading does not open the graph file (the Core holds no graph content): a missing one is the tools' warning.
+/// Version 11 (T-244) is version 10 with, after <c>parts</c>, <c>generated</c>: the model's record of the script runs that
+/// made meshes (<see cref="Model.Generated"/>), each script's path relative to the file's folder (absolute when it has none),
+/// written only when the record is not empty, so every other model is written as before, byte for byte.
 /// Version 3 (T-42) added, after <c>weights</c> in every mesh, <c>shading</c> (<c>"flat"</c> or <c>"smooth"</c>) and
 /// <c>hard_edges</c> (vertex-id pairs, lower id first, in order).
 /// Version 2: the keys <c>carve</c>, <c>meshes</c>, <c>skeleton</c>
@@ -101,10 +105,13 @@ public static class CarveFile
     public const int Version = 8;
 
     /// <summary>The versions <see cref="Read(string)"/> reads.</summary>
-    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 
     /// <summary>The version that holds graph slots: version 9 with a slot naming a <c>.texgraph</c> output (M-29, T-160).</summary>
     public const int GraphSlotsVersion = 10;
+
+    /// <summary>The version that holds the record of generated meshes: version 10 with a top-level <c>generated</c> (M-35, T-244).</summary>
+    public const int GeneratedVersion = 11;
 
     /// <summary>The version that holds a part tree and kept levels (M-9, T-92).</summary>
     public const int PartTreeVersion = 7;
@@ -112,8 +119,8 @@ public static class CarveFile
     /// <summary>The version that holds a part tree and kept levels beside morph targets (M-9, T-132).</summary>
     public const int PartsAndTargetsVersion = 9;
 
-    /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7, 9 and 10.</summary>
-    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion;
+    /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7, 9, 10 and 11.</summary>
+    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion;
 
     private const string VersionKey = "carve";
     private const string VerticesKey = "vertices";
@@ -132,6 +139,11 @@ public static class CarveFile
     private const string LevelsKey = "levels";
     // Version 7 (T-92): version 6 with "parts" after "meshes", and "levels" after the last key of a mesh.
     private static readonly string[] FileKeysV7 = [VersionKey, MaterialsKey, "meshes", PartsKey, "skeleton", "clips"];
+    private const string GeneratedKey = "generated";
+    // Version 11 (T-244): version 10 with "generated" after "parts".
+    private static readonly string[] FileKeysV11 = [VersionKey, MaterialsKey, "meshes", PartsKey, GeneratedKey, "skeleton", "clips"];
+    private static readonly string[] RunKeys = ["script", "sha256", "params", "meshes"];
+    private static readonly string[] RunMeshKeys = ["name", "hash"];
     private static readonly string[] MeshKeysV7 = [.. MeshKeysV6, LevelsKey];
     private static readonly string[] LevelKeys = ["level", .. MeshKeysV6.Skip(1)];
     // Version 9 (T-132): version 8 with version 7's additions; "levels" after "targets", and a level holds targets as a mesh does.
@@ -172,6 +184,8 @@ public static class CarveFile
         ArgumentNullException.ThrowIfNull(model);
         if (model.Materials.Any(m => m.HasTexture))
             throw new ArgumentException("a material has a texture, and a texture's path is written relative to the file's folder; pass the folder", nameof(model));
+        if (model.Generated.Count > 0)
+            throw new ArgumentException("the model records generated meshes, and a script's path is written relative to the file's folder; pass the folder", nameof(model));
         return WriteText(model, null);
     }
 
@@ -226,8 +240,9 @@ public static class CarveFile
         // or the parts are not the meshes in mesh order: an empty part, or plain parts in another order (RV-71).
         // Version 9 only when the model needs both: a part tree and a morph target, on a mesh or a kept level (T-132).
         var targeted = model.Meshes.Any(m => m.Mesh.Targets is not null) || model.Parts.Any(p => p.Levels.Any(l => l.Mesh.Targets is not null));
-        // Version 10 for any model with a graph slot, whatever else it has (T-160).
-        var version = model.Materials.Any(m => m.HasGraph) ? GraphSlotsVersion
+        // Version 10 for any model with a graph slot, whatever else it has (T-160); version 11 for any model with a record of generated meshes (T-244).
+        var version = model.Generated.Count > 0 ? GeneratedVersion
+            : model.Materials.Any(m => m.HasGraph) ? GraphSlotsVersion
             : HasPartTree(model) ? targeted ? PartsAndTargetsVersion : PartTreeVersion
             : targeted ? Version
             : model.Materials.Count > 0 ? 6
@@ -246,6 +261,22 @@ public static class CarveFile
         w.Close(1, "],", model.Meshes.Count == 0);
         // Version 7 (T-92) and 9 (T-132): every part's record, one per line in pre-order, so the tree and its order come back as they were.
         if (HoldsParts(version)) w.List(1, PartsKey, model.Parts.Count, i => PartText(model.Parts[i]), ",");
+        // Version 11 (T-244): the record of generated meshes, a run per object, a mesh per line.
+        if (version == GeneratedVersion)
+        {
+            w.Line(1, $"\"{GeneratedKey}\": [");
+            for (var i = 0; i < model.Generated.Count; i++)
+            {
+                var run = model.Generated[i];
+                w.Line(2, "{");
+                w.Line(3, $"\"script\": {Text(RelativePath(folder!, run.Script) ?? run.Script)},");
+                w.Line(3, $"\"sha256\": {Text(run.Sha256)},");
+                w.Line(3, $"\"params\": {{{string.Join(", ", run.Params.Select(p => $"{Text(p.Name)}: {ParamText(p.Value)}"))}}},");
+                w.List(3, "meshes", run.Meshes.Count, j => $"{{\"name\": {Text(run.Meshes[j].Name)}, \"hash\": {Text(run.Meshes[j].Hash)}}}", "");
+                w.Line(2, i < model.Generated.Count - 1 ? "}," : "}");
+            }
+            w.Line(1, "],");
+        }
 
         if (model.Skeleton is not { } skeleton) w.Line(1, "\"skeleton\": null,");
         else
@@ -269,6 +300,29 @@ public static class CarveFile
         w.Close(1, "]", model.Clips.Count == 0);
         w.Line(0, "}");
         return w.ToString();
+    }
+
+    private static string ParamText(object value) => value switch
+    {
+        bool b => b ? "true" : "false",
+        string t => Text(t),
+        _ => Weight((double)value),
+    };
+
+    /// <summary>
+    /// The content hash of the mesh <paramref name="name"/> (T-244): the SHA-256, as lowercase hex, of the mesh's own text as a
+    /// version 11 file writes it, from its <c>{</c> and name to its last key and kept levels. So it covers its positions, faces,
+    /// holes, tombstones, colours, face materials (by name), groups, weights (by bone name), shading, hard edges, UVs, seams,
+    /// targets and levels, and nothing else: two meshes hash equal exactly when the file writes them equal.
+    /// </summary>
+    /// <exception cref="ArgumentException">The model has no mesh of that name.</exception>
+    public static string MeshHash(Model model, string name)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var named = model.Meshes.FirstOrDefault(m => m.Name == name) ?? throw new ArgumentException($"the model has no mesh named '{name}'", nameof(name));
+        var w = new Writer();
+        WriteMesh(w, named, model.Skeleton, GeneratedVersion, model.FindPart(name)?.Levels ?? []);
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(w.ToString())));
     }
 
     private static void WriteMesh(Writer w, NamedMesh named, Skeleton? skeleton, int version, IReadOnlyList<PartLevel> levels)
@@ -520,7 +574,7 @@ public static class CarveFile
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
                 return Refused(new MeshError("file", $"the file is a JSON {Kind(root)}; a Carve file is a JSON object"));
-            return VersionOf(root) is (2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10) and { } version ? ReadVersion2(root, version, folder, mesh) : ReadVersion1(root);
+            return VersionOf(root) is (2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10 or 11) and { } version ? ReadVersion2(root, version, folder, mesh) : ReadVersion1(root);
         }
     }
 
@@ -610,7 +664,7 @@ public static class CarveFile
     private static CarveFileResult ReadVersion2(JsonElement root, int version, string? folder, string? only)
     {
         var errors = new List<MeshError>();
-        var fields = Fields(root, "", Invariant($"a version {version} Carve file"), HoldsParts(version) ? FileKeysV7 : version >= 6 ? FileKeysV6 : FileKeys, errors)!;
+        var fields = Fields(root, "", Invariant($"a version {version} Carve file"), version == GeneratedVersion ? FileKeysV11 : HoldsParts(version) ? FileKeysV7 : version >= 6 ? FileKeysV6 : FileKeys, errors)!;
         var used = only is null || version < 6 ? null : MaterialsUsedBy(fields, only);
 
         // The materials first, since faces name them (T-74); a name is known even when the rest of its material is not.
@@ -689,6 +743,15 @@ public static class CarveFile
                 if (ReadPart(item, Invariant($"{PartsKey}[{i++}]"), errors) is { } part) parts.Add(part);
         }
 
+        // Version 11 (T-244): the record of generated meshes; a run naming a mesh the file does not hold is kept.
+        var generated = new List<GeneratedRun>();
+        if (version == GeneratedVersion && Required(fields, "", GeneratedKey, "a version 11 Carve file", errors) is { } gs && List(gs, GeneratedKey, errors) is { } runList)
+        {
+            var i = 0;
+            foreach (var item in runList.EnumerateArray())
+                if (ReadRun(item, Invariant($"{GeneratedKey}[{i++}]"), folder, errors) is { } run) generated.Add(run);
+        }
+
         if (errors.Count > 0) return Refused(errors);
         if (used is not null && meshes.Count(x => x.Name == only) == 1)
         {
@@ -705,6 +768,7 @@ public static class CarveFile
         }
         var (model, problems) = Model.Create(meshes, skeleton, clips, materials, parts);
         if (model is null) return Refused(problems);
+        if (generated.Count > 0) model = model.WithGenerated(generated);
         return new CarveFileResult(model, [], model.Meshes.SelectMany(x => MeshReport.Create(x.Mesh).Warnings).ToArray(), version);
     }
 
@@ -811,6 +875,84 @@ public static class CarveFile
         var problems = Material.Problems(material).Where(p => p.Field != "name").ToArray();
         errors.AddRange(problems.Select(p => new MeshError($"{at}.{p.Field}", p.Problem)));
         return problems.Length > 0 ? null : material;
+    }
+
+    /// <summary>Version 11's run (T-244): <c>{"script", "sha256", "params": {name: number, string or bool}, "meshes": [{"name", "hash"}]}</c>, all required.</summary>
+    private static GeneratedRun? ReadRun(JsonElement item, string at, string? folder, List<MeshError> errors)
+    {
+        var before = errors.Count;
+        if (Fields(item, at, "a generated run", RunKeys, errors) is not { } f) return null;
+        var given = Required(f, at, "script", "a generated run", errors) is { } s ? Str(s, $"{at}.script", errors) : null;
+        var sha = Required(f, at, "sha256", "a generated run", errors) is { } h ? Str(h, $"{at}.sha256", errors) : null;
+        if (sha is not null && !GeneratedRun.IsSha256(sha)) errors.Add(new MeshError($"{at}.sha256", $"'{sha}' is not a SHA-256: 64 lowercase hex digits"));
+        var parameters = new List<GeneratedParam>();
+        if (Required(f, at, "params", "a generated run", errors) is { } ps)
+        {
+            if (ps.ValueKind != JsonValueKind.Object) errors.Add(new MeshError($"{at}.params", $"params is {Describe(ps)}, not an object"));
+            else
+            {
+                var good = true;
+                foreach (var (name, value) in Pairs(ps, $"{at}.params", errors, ref good))
+                {
+                    var where = $"{at}.params.{name}";
+                    if (name.Length == 0) errors.Add(new MeshError(where, "a parameter name is empty"));
+                    else if (parameters.Any(p => p.Name == name)) errors.Add(new MeshError(where, "key appears more than once"));
+                    else if ((value.ValueKind switch
+                    {
+                        JsonValueKind.True => true,
+                        JsonValueKind.False => false,
+                        JsonValueKind.String => Str(value, where, errors),
+                        JsonValueKind.Number => ParamNumber(value, where, errors),
+                        _ => Error(where, $"{name} is {Describe(value)}, not a number, a string or a bool", errors),
+                    }) is { } v) parameters.Add(new GeneratedParam(name, v));
+                }
+            }
+        }
+        var meshes = new List<GeneratedMesh>();
+        if (Required(f, at, "meshes", "a generated run", errors) is { } ms && List(ms, $"{at}.meshes", errors) is { } list)
+        {
+            var i = 0;
+            foreach (var m in list.EnumerateArray())
+            {
+                var where = Invariant($"{at}.meshes[{i++}]");
+                if (Fields(m, where, "a generated mesh", RunMeshKeys, errors) is not { } mf) continue;
+                var name = Required(mf, where, "name", "a generated mesh", errors) is { } n ? Str(n, $"{where}.name", errors) : null;
+                var hash = Required(mf, where, "hash", "a generated mesh", errors) is { } x ? Str(x, $"{where}.hash", errors) : null;
+                if (name is not null && Model.NameProblem(name) is { } problem) errors.Add(new MeshError($"{where}.name", problem));
+                else if (name is not null && meshes.Any(g => g.Name == name)) errors.Add(new MeshError($"{where}.name", $"the mesh '{name}' is named earlier in this run"));
+                if (hash is not null && !GeneratedRun.IsSha256(hash)) errors.Add(new MeshError($"{where}.hash", $"'{hash}' is not a SHA-256: 64 lowercase hex digits"));
+                if (name is not null && hash is not null) meshes.Add(new GeneratedMesh(name, hash));
+            }
+        }
+        if (errors.Count > before) return null;
+        if (folder is null)
+        {
+            errors.Add(new MeshError($"{at}.script", "a script needs the file's folder, since its path is relative to it"));
+            return null;
+        }
+        try
+        {
+            var full = given!.Length == 0 ? throw new ArgumentException("the path is empty") : Path.GetFullPath(Path.Combine(folder, given));
+            return new GeneratedRun(full, sha!, parameters, meshes);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            errors.Add(new MeshError($"{at}.script", $"cannot read '{given}': {e.Message}"));
+            return null;
+        }
+    }
+
+    private static object? ParamNumber(JsonElement element, string at, List<MeshError> errors)
+    {
+        var raw = element.GetRawText();
+        var value = double.Parse(raw, NumberStyles.Float, CultureInfo.InvariantCulture);
+        return double.IsFinite(value) ? value : Error(at, $"{raw} is not finite: it is outside the range of a double", errors);
+    }
+
+    private static object? Error(string at, string message, List<MeshError> errors)
+    {
+        errors.Add(new MeshError(at, message));
+        return null;
     }
 
     /// <summary>A version 10 graph slot (T-160): <c>graph</c>, resolved against the folder, <c>output</c> and <c>size</c>, each required; its shape is checked by <see cref="Material.Problems"/>.</summary>

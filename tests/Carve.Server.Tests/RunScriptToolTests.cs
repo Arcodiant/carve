@@ -57,7 +57,8 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
     {
         await using var carve = await Start("define_mesh " + Cube);
         await Say(carve, "clear", "{}");
-        Assert.Contains("\"statements\":14", await Say(carve, "run_script", Run(Sample("gatehouse.carvescript"))));
+        // T-247: the sample ends with save_script's detach of its hand-made mesh, so the run leaves no record, as the session had none.
+        Assert.Contains("\"statements\":15", await Say(carve, "run_script", Run(Sample("gatehouse.carvescript"))));
         await Say(carve, "save", """{"path":"gatehouse.carve"}""");
         Assert.Equal(File.ReadAllBytes(Sample("gatehouse.carve")), File.ReadAllBytes(Path.Combine(Root, "gatehouse.carve")));
     }
@@ -67,11 +68,14 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
     {
         await using var carve = await Start("define_mesh " + Cube);
         var before = carve.Store.Current;
-        Write("s.carvescript", "extrude(faces: [1], distance: 0.5)\nmove(faces: [1], by: [0, 0, 0.5])\nloop_cut(edge: [0, 1], at: [0.5])\n");
+        // T-247: a script may change only the meshes it made, so it makes its own beside the hand-made cube.
+        Write("s.carvescript", "define_mesh(name: \"b\", vertices: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], faces: [[0, 1, 2, 3]])\n"
+            + "extrude(mesh: \"b\", faces: [0], distance: 0.5)\nmove(mesh: \"b\", faces: [0], by: [0, 0, 0.5])\n");
         var result = await Say(carve, "run_script", """{"path":"s.carvescript"}""");
         Assert.Contains("\"statements\":3", result);
+        Assert.Same(before.Model.Find("mesh"), carve.Store.Current.Model.Find("mesh"));
         Assert.Equal(before.Version + 1, carve.Store.Current.Version);
-        Assert.Equal(["define_mesh", "extrude", "move", "loop_cut"], carve.Store.Journal.Select(e => e.Tool));
+        Assert.Equal(["define_mesh", "run_script"], carve.Store.Journal.Select(e => e.Tool)); // T-246: the call, not its statements
         Assert.Contains("\"undone\":\"run_script\"", await Say(carve, "undo", "{}"));
         Assert.Same(before.Model, carve.Store.Current.Model);
         Assert.Equal(["define_mesh"], carve.Store.Journal.Select(e => e.Tool));
@@ -85,10 +89,12 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
     {
         await using var carve = await Start("define_mesh " + Cube, """extrude {"faces":[1],"distance":0.5}""");
         var (model, version, journal) = (carve.Store.Current.Model, carve.Store.Current.Version, Calls(carve));
-        var lines = Enumerable.Range(1, 3).Select(i => i == bad ? "move(faces: [99], by: [0, 1, 0])" : "move(faces: [3], by: [0, 0.1, 0])");
-        Write("s.carvescript", string.Join("\n", lines) + "\n");
+        // T-247: the moves are on a mesh the script made (line 1), as a script may change only its own.
+        var lines = Enumerable.Range(1, 3).Select(i => i == bad ? "move(mesh: \"b\", faces: [99], by: [0, 1, 0])" : "move(mesh: \"b\", faces: [3], by: [0, 0.1, 0])");
+        Write("s.carvescript", "define_mesh(name: \"b\", vertices: [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]], "
+            + "faces: [[0,3,2,1],[4,5,6,7],[0,1,5,4],[3,7,6,2],[0,4,7,3],[1,2,6,5]])\n" + string.Join("\n", lines) + "\n");
         var error = await Say(carve, "run_script", """{"path":"s.carvescript"}""", refused: true);
-        Assert.StartsWith($"line {bad}: move", error);
+        Assert.StartsWith($"line {bad + 1}: move", error);
         Assert.Contains("99", error);
         Assert.Contains("the model is as before the call", error);
         Assert.Same(model, carve.Store.Current.Model);
@@ -137,7 +143,7 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
     {
         await using var carve = await Start();
         var names = (await carve.ListToolsAsync()).EnumerateArray().Select(t => t.GetProperty("name").GetString()!).ToHashSet();
-        string[] noStep = [.. VerbosityToolTests.Readers, .. JournalToolTests.NoStep, "undo", "run_script"];
+        string[] noStep = [.. VerbosityToolTests.Readers, .. JournalToolTests.NoStep, "undo"]; // T-246: run_script is a statement
         Assert.Equal(noStep.Order(), RunScriptTool.Refused.Keys.Order());
         Assert.Subset(names, RunScriptTool.Refused.Keys.ToHashSet());
     }
@@ -162,7 +168,8 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
         File.Copy(Path.Combine(Paths.RepoRoot, "tests", "Carve.Server.Tests", "Fixtures", "swatch.png"), texture);
         Write("sub/s.carvescript", "define_material(name: \"wood\", base_colour_texture: \"tex/a.png\")\n");
         await Say(carve, "run_script", """{"path":"sub/s.carvescript"}""");
-        Assert.Equal(texture, carve.Store.Journal[^1].Files["base_colour_texture"]);
+        Assert.NotNull(carve.Store.Current.Model.FindMaterial("wood"));
+        Assert.Equal(Path.Combine(Root, "sub", "s.carvescript"), carve.Store.Journal[^1].Files["path"]); // T-246: the run_script entry
         // The same call made directly resolves against carve's folder, where there is no tex/a.png.
         await Say(carve, "define_material", """{"name":"wood","base_colour_texture":"tex/a.png"}""", refused: true);
     }
@@ -175,7 +182,7 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
         await Say(carve, "run_script", RunScriptTool.WorkedCall);
         await Say(carve, "move", """{"faces":[0],"by":[0,0,0.25]}""");
         await Say(carve, "save_script", """{"path":"all.carvescript"}""");
-        Assert.Equal(RunScriptTool.WorkedFile + "move(faces: [0], by: [0, 0, 0.25])\n", File.ReadAllText(Path.Combine(Root, "all.carvescript")));
+        Assert.Equal("run_script(path: \"slab.carvescript\")\n" + "move(faces: [0], by: [0, 0, 0.25])\n", File.ReadAllText(Path.Combine(Root, "all.carvescript")));
         await Say(carve, "save", """{"path":"a.carve"}""");
         await Say(carve, "clear", "{}");
         await Say(carve, "run_script", """{"path":"all.carvescript"}""");
@@ -189,6 +196,6 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
         await using var carve = await Start("define_mesh " + Cube);
         Write("s.carvescript", "clear()\n" + RunScriptTool.WorkedFile);
         await Say(carve, "run_script", """{"path":"s.carvescript"}""");
-        Assert.Equal(["clear", "define_mesh", "extrude"], carve.Store.Journal.Select(e => e.Tool));
+        Assert.Equal(["run_script"], carve.Store.Journal.Select(e => e.Tool)); // T-246: restarted at the run_script entry
     }
 }

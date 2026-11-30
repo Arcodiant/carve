@@ -98,7 +98,7 @@ made an undo step, with its arguments as sent, for `save_script`: `undo` takes
 the call back out, and `clear` or a whole-model `open` starts the list again.
 `save` leaves it alone and the `.carve` file never holds it.
 
-`save_script` writes that list as a `.carvescript` file, one statement per call, that a person or an agent can read and edit; `help {"topic":"scripts"}` gives the format. A file a call read (`open`'s path, a texture, a graph) is written as a path relative to the script, and one with no such path (another drive) refuses the save. Ids are as the calls gave them, so an edit that changes the topology shifts the ids a later line names. The worked call, on `define_mesh`'s unit cube and then `extrude` `{"mesh":"mesh","faces":[1],"distance":0.5}`, is `save_script` `{"path":"cube.carvescript"}`, which writes:
+`save_script` writes that list as a `.carvescript` file, one statement per call, that a person or an agent can read and edit; `help {"topic":"scripts"}` gives the format. A file a call read (`open`'s path, a texture, a graph, a script `run_script` ran) is written as a path relative to the script, and one with no such path (another drive) refuses the save. A `run_script` call is one statement, `run_script(path: ..., params: {...})`, not the statements it ran; if that script has changed or gone since the run, `save_script` warns, naming it, since a replay will not match until it is put back. When the model holds meshes no script run made, the file may end with a `detach` line naming them, so that a run of it records only what the session recorded. Ids are as the calls gave them, so an edit that changes the topology shifts the ids a later line names. The worked call, on `define_mesh`'s unit cube and then `extrude` `{"mesh":"mesh","faces":[1],"distance":0.5}`, is `save_script` `{"path":"cube.carvescript"}`, which writes:
 
 ```
 define_mesh(
@@ -122,11 +122,12 @@ define_mesh(
   ]
 )
 extrude(mesh: "mesh", faces: [1], distance: 0.5)
+detach(meshes: ["mesh"])
 ```
 
-`samples/gatehouse.carvescript` is the gatehouse scenario's session as such a script: 14 statements, 42 lines, from the slab to the bridge of the window loops; `clear` then `run_script` of it saves `samples/gatehouse.carve` byte for byte.
+`samples/gatehouse.carvescript` is the gatehouse scenario's session as such a script: 15 statements, 43 lines, from the slab to the bridge of the window loops and the `detach` of its hand-made mesh; `clear` then `run_script` of it saves `samples/gatehouse.carve` byte for byte.
 
-`run_script` runs such a file on the current model: each statement is a call of its tool, with the same checks, and a relative file argument resolves against the script's folder. It is all or nothing and one undo step: a statement its tool refuses is a tool error naming its line, the tool and the tool's message, and leaves the model, undo history and the list of calls as they were. Tools that change nothing (`save`, `export`, `render`, the queries) and `undo` and `run_script` are refused as statements. The list of calls gets the script's statements, so `save_script` afterwards writes them. The worked call, on an empty model with `slab.carvescript` holding
+`run_script` runs such a file on the current model: each statement is a call of its tool, with the same checks, and a relative file argument resolves against the script's folder. It is all or nothing and one undo step: a statement its tool refuses is a tool error naming its line, the tool and the tool's message, and leaves the model, undo history and the list of calls as they were. Tools that change nothing (`save`, `export`, `render`, the queries) and `undo` are refused as statements, before anything runs. The list of calls gets the one `run_script` call, its path and params as given, so `save_script` afterwards writes that line; a script with a `clear()` or a whole-model `open` in it starts the list again at it. The worked call, on an empty model with `slab.carvescript` holding
 
 ```
 define_mesh(vertices: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], faces: [[0, 1, 2, 3]])
@@ -134,6 +135,10 @@ extrude(faces: [0], distance: 0.5)
 ```
 
 is `run_script` `{"path":"slab.carvescript"}`, which returns `{"statements":2,"meshes":[{"name":"mesh","vertices":8,"faces":5,"edges":12,"closed":false,"bounds":{"min":[0,0,0],"max":[1,1,0.5]},"warnings":[...]}]}`.
+
+A script is also a small language (`help {"topic":"scripts"}` is its reference): `param steps = 8` declares a value the call's `params` object may override (`run_script` `{"path":"stairs.carvescript","params":{"steps":12}}`), `let` names a value or a tool's full result, `fn` defines a function of its arguments, `for i in 0..n { ... }` and `if`/`else` steer, `#` starts a comment, and built-ins such as `str`, `sqrt`, `sin`, `min` and `len` compute. A run may take at most 250,000 faces in the meshes it creates and 1,000,000 steps, and may build no string past 1,000,000 characters and no list past 1,000,000 items (the person's ruling, 2026-11-29), nor give a tool more than 100,000,000 characters of JSON (enough for any mesh those caps allow, the person's ruling, 2026-11-30) or 64 deep. A `run_script` statement runs another script, its path from the calling script's folder, nested up to 8 deep; a cycle is refused naming the chain, and the whole run shares the budgets and is still one undo step. `samples/stairs.carvescript` is the worked example: one solid block per step, meshes `step1` to `step8` by default. `samples/stairs.carve` is that script run, beside a hand-made `landing`, as the staircase scenario saves it.
+
+Every run records in the model (and in a saved `.carve`) its script's path and SHA-256, its params and the meshes it made, so running a script again replaces only what it made: running `stairs.carvescript` at 12 steps on a model that holds its 8 steps and a hand-made `landing` gives twelve steps and leaves the landing as it was, and at 4 steps removes `step5` to `step12`. A statement that changes or deletes a mesh the script did not make is refused, naming the line and the owner (`line 12: define_mesh: 'post_3' was made by hand, not by this script`). A step edited by hand since the run is still replaced, and the result warns that the edits were lost; `undo` takes the whole rerun back. `detach` `{"meshes":["step3"]}` cuts a mesh loose from its script, so it is hand-made from then on and a rerun that would make it again is refused. `delete_mesh` `{"mesh":"post_3"}` removes one whole mesh, one undo step and a statement a script may run: an agent clears a hand-made old attempt out of a script's way with it before the run; it refuses an unknown mesh and one a part uses (naming the part), inside a run one the script may not change, and drops a generated mesh from its run's record. A whole-model `open` adds `out_of_date` naming each recorded script that is missing or has changed since its run, with its meshes; it reruns nothing.
 
 The loop this is for: explore with calls and renders, `save_script` to keep the steps, edit the script (from the end, since ids are literal), then `clear` and `run_script` it to rebuild the model in one step.
 
@@ -189,7 +194,8 @@ The tools that change the model or write a file take it too, on the same three
 levels: `define_part`, `keep_level`, `define_group`, `set_colour`,
 `define_material`, `set_material`, `set_shading`, `mark_edges`, `set_uvs`,
 `project_uvs`, `define_skeleton`, `set_weights`, `weigh`, `define_clip`,
-`delete_clip`, `define_target`, `delete_target`, `save`, `bake` and `displace`.
+`delete_clip`, `define_target`, `delete_target`, `detach`, `delete_mesh`, `save`, `bake`
+and `displace`.
 At `silent` each answers `{"ok":true}` with the change made (the file written, for
 `save` and `bake`); `summary` is the result as it was, and `full` the same, since
 none of these but `displace` shortens a list of warnings; `displace` groups its

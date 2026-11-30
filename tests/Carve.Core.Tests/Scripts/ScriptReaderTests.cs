@@ -57,7 +57,8 @@ public class ScriptReaderTests
     public static TheoryData<string, int, int, string> Errors => new()
     {
         // an unknown character
-        { "clear()\n#note", 2, 1, "unknown character '#': expected a tool name" },
+        // ('#' was an unknown character until T-243 made it a comment, ruled 2026-11-28: these two now use '@')
+        { "clear()\n@note", 2, 1, "unknown character '@': expected a statement" },
         { "f(a: 1);", 1, 8, "unknown character ';': expected a newline after the ')' that ends 'f'" },
         { "f(a\u00a0: 1)", 1, 4, "unknown character '\u00a0': expected ':' after the argument name 'a'" },
         // a name that is not an identifier
@@ -70,19 +71,20 @@ public class ScriptReaderTests
         { "f(a: 1 b: 2)", 1, 8, "expected ',' or ')' after the value of 'a'" },
         { "f(a: 1", 1, 7, "expected ',' or ')' after the value of 'a', found the end of the file" },
         { "f(", 1, 3, "expected an argument name, found the end of the file" },
-        // a value that is not JSON, the JSON reader's message at the script's line and column
-        { "f(a: [1, 2,])", 1, 12, "the value of 'a' is not JSON: The JSON array contains a trailing comma at the end which is not supported in this mode. Change the reader options." },
-        { "f(a: [\n  1,\n  tru\n])", 3, 6, "the value of 'a' is not JSON: 'tru ])' is an invalid JSON literal. Expected the literal 'true'." },
-        { "f(a: [1,\n 2, 3x])", 2, 6, "the value of 'a' is not JSON: 'x' is an invalid end of a number. Expected a delimiter." },
-        { "f(s: \"\u00e9\u00e9\", b: 'x')", 1, 15, "unknown character ''': expected a JSON value for 'b'" },
-        { "f(a: )", 1, 6, "expected a JSON value for 'a'" },
+        // a value that is not JSON, at the script's line and column (T-243: the expression reader's message, not the JSON reader's;
+        // 'tru' is now a name, refused as one not in scope, at its first character rather than after it)
+        { "f(a: [1, 2,])", 1, 12, "expected a value after ',' in the list: a trailing comma is not allowed" },
+        { "f(a: [\n  1,\n  tru\n])", 3, 3, "'tru' is not a param, let, loop variable or fn argument in scope here" },
+        { "f(a: [1,\n 2, 3x])", 2, 6, "the number '3' is followed by 'x': expected an operator or a delimiter" },
+        { "f(s: \"\u00e9\u00e9\", b: 'x')", 1, 15, "unknown character ''': expected a value for 'b'" },
+        { "f(a: )", 1, 6, "expected a value for 'a'" },
         // a repeated argument name in one statement
         { "f(a: 1, a: 2)", 1, 9, "the argument 'a' is given twice in 'f'" },
         // two statements on one line
         { "f() g()", 1, 5, "a second statement on the line of 'f': statements are separated by a newline" },
         // text after the last ')'
         { "f(a: 1))", 1, 8, "expected a newline after the ')' that ends 'f'" },
-        { "f()\n)", 2, 1, "expected a tool name" },
+        { "f()\n)", 2, 1, "expected a statement" },
         // what the grammar does not settle is refused: a trailing comma, a break before '('
         { "f(a: 1,)", 1, 8, "expected an argument name after ',' in 'f': a trailing comma is not allowed" },
         { "f\n(a: 1)", 1, 2, "expected '(' on the line of the tool name 'f': a statement may not break before its '('" },
@@ -90,7 +92,7 @@ public class ScriptReaderTests
         { "f(s: \"\u00e9\u00e9\u00e9\" b: 1)", 1, 12, "expected ',' or ')' after the value of 's'" },
         { "f\r\n(a: 1)", 1, 2, "expected '(' on the line of the tool name 'f': a statement may not break before its '('" },
         { "f()\r\ng(b 2)", 2, 5, "expected ':' after the argument name 'b'" },
-        { "\uFEFF#", 1, 1, "unknown character '#': expected a tool name" },
+        { "\uFEFF@", 1, 1, "unknown character '@': expected a statement" },
     };
 
     [Theory]

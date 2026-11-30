@@ -174,7 +174,7 @@ public sealed class GatehouseScenario : IScenario
     {
         await CallJsonAsync(driver, "clear", new { });
         var ran = await CallJsonAsync(driver, "run_script", new { path = Path.Combine(work, "gatehouse.carvescript") });
-        Equal("run_script: 14 statements", 14, ran.GetProperty("statements").GetInt32());
+        Equal("run_script: 15 statements", 15, ran.GetProperty("statements").GetInt32());
         var path = Path.Combine(work, "replayed.carve");
         await CallTextAsync(driver, "save", new { path });
         driver.AssertBytesEqual("replayed.carve against samples/gatehouse.carve", await File.ReadAllBytesAsync(Sample("gatehouse.carve")), await File.ReadAllBytesAsync(path));

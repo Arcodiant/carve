@@ -1,0 +1,1 @@
+The client now wants 7 posts, 2.4 m apart. Change the fence to that with the run call alone: pass the new values as run_script's params, and do not edit fence.carvescript. Save the result as fence-7.carve, and leave fence.carve as it is. Tell me briefly what you did.

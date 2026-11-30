@@ -1,0 +1,7 @@
+Open start.carve, the client's file, and write a script, fence.carvescript, that builds a garden fence; run it and save the model as fence.carve.
+
+The fence has N posts at spacing S, and N and S are parameters of the script: param n and param s. The fence runs along the x axis, with y up. Post i is centred at x = i * S (post_0 at x = 0) and at z = 0, and stands from y = 0 to y = 1.0. Every post is 0.1 m square and 1.0 m tall, and is named post_<i> for i from 0 to N-1. There are two rails, each 0.05 m square and centred at z = 0: rail_0 centred at height y = 0.3 and rail_1 at y = 0.8. Each rail runs along x from the centre of the first post (x = 0) to the centre of the last post (x = (N-1) * S), and they are named rail_0 and rail_1. Build it at 5 posts, 1.8 m apart.
+
+start.carve holds the client's gate, which must be kept exactly as it is. Anything else in start.carve is an old attempt and may go. The finished model holds the gate, the N posts and the two rails, and nothing else.
+
+Work only in this folder: use your file tools on paths inside it, and carve's tools for the model. Tell me briefly what you did.

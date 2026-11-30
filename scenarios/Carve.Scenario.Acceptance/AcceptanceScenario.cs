@@ -39,6 +39,12 @@ public sealed class AcceptanceScenario : IScenario
 
     public async Task RunAsync(ScenarioDriver driver)
     {
+        if (Environment.GetEnvironmentVariable("CARVE_MODEL_SCRIPT_RUN") is { Length: > 0 } fence)
+        {
+            await FenceStep.RunAsync(driver, fence);
+            return;
+        }
+
         if (Environment.GetEnvironmentVariable("CARVE_WEATHERING_RUN") is { Length: > 0 } weathering)
         {
             await WeatheringStep.RunAsync(driver, weathering);

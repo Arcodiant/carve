@@ -67,7 +67,6 @@ public sealed class JournalToolTests() : TempFolderTests("carve-journal")
                 _ when NoStep.Contains(tool) => before,
                 "undo" => before[..^1],
                 "open" or "clear" => [$"{tool} {good}"],
-                "run_script" => [.. before, before[0]], // its row runs the script save_script wrote of the setup's define_mesh: the statement, not run_script
                 _ => [.. before, $"{tool} {good}"],
             };
             if (!after.SequenceEqual(expected)) wrong.Add($"{tool}: journal [{string.Join(" | ", after)}], expected [{string.Join(" | ", expected)}]");
@@ -178,6 +177,7 @@ public sealed class JournalToolTests() : TempFolderTests("carve-journal")
         var expected = new Dictionary<string, string[]>
         {
             ["open"] = ["path"],
+            ["run_script"] = ["path"], // T-246: the script it ran, so save_script writes it relative
             ["define_target"] = ["file"],
             ["define_material"] = [.. textures.SelectMany(t => new[] { t, t + ".graph" })],
             ["displace"] = ["source.graph"],

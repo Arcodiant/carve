@@ -8,9 +8,10 @@ namespace Carve.Server;
 /// One call in the journal (M-34, T-231): the tool, its arguments as the MCP call sent them (in the order sent, each the
 /// raw <see cref="JsonElement"/>, numbers kept as their text), and for each argument naming a file the tool read, the
 /// absolute path it was resolved to, keyed by where the argument is (<c>path</c>, <c>file</c>, <c>normal_texture</c>,
-/// <c>normal_texture.graph</c>, <c>source.graph</c>).
+/// <c>normal_texture.graph</c>, <c>source.graph</c>). <paramref name="Hash"/> is the SHA-256 (hex) of the script a
+/// run_script call ran (T-246), so save_script can tell when its bytes have changed; null for every other call.
 /// </summary>
-public sealed record JournalEntry(string Tool, IReadOnlyList<KeyValuePair<string, JsonElement>> Arguments, IReadOnlyDictionary<string, string> Files);
+public sealed record JournalEntry(string Tool, IReadOnlyList<KeyValuePair<string, JsonElement>> Arguments, IReadOnlyDictionary<string, string> Files, string? Hash = null);
 
 /// <summary>
 /// The tool call under way on this async flow, set by <see cref="JournalledTool"/> for the length of the call, so that
@@ -29,6 +30,9 @@ internal sealed class JournalCall(string tool, IReadOnlyList<KeyValuePair<string
     /// <summary>Whether this call has pushed its step: a second push in one call is a bug (T-231).</summary>
     public bool Pushed { get; set; }
 
+    /// <summary>The SHA-256 of the script a run_script call ran, kept in its entry.</summary>
+    public string? Hash { get; set; }
+
     /// <summary>Notes that the call read the file <paramref name="given"/> as <paramref name="fullPath"/> (from <see cref="ToolPaths.Resolve"/>).</summary>
     public void Read(string given, string fullPath) => _resolved[given] = fullPath;
 
@@ -45,7 +49,7 @@ internal sealed class JournalCall(string tool, IReadOnlyList<KeyValuePair<string
         var undeclared = _resolved.Keys.Except(files.Keys.Select(k => Find(k)!.Value.GetString()!)).ToList();
         if (undeclared.Count > 0)
             throw new InvalidOperationException($"{tool} read {string.Join(", ", undeclared)} through an argument it does not declare as one it reads");
-        return new JournalEntry(tool, arguments, files);
+        return new JournalEntry(tool, arguments, files, Hash);
     }
 
     /// <summary>The argument at <paramref name="at"/>: a name, or <c>name.property</c> for a field of an object argument.</summary>

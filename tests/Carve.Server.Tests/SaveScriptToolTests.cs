@@ -35,7 +35,7 @@ public sealed class SaveScriptToolTests() : TempFolderTests("carve-save-script")
         Assert.EndsWith("Example: " + carve::Carve.Server.SaveScriptTool.WorkedCall + "\nMore: help {\"topic\":\"scripts\"} gives the statement format, the path rule and what is written.", description);
         await Say(carve, "extrude", carve::Carve.Server.SaveScriptTool.WorkedExtrude);
         var result = await Say(carve, "save_script", carve::Carve.Server.SaveScriptTool.WorkedCall);
-        Assert.Contains("2 statements, " + carve::Carve.Server.SaveScriptTool.WorkedFile.Count(c => c == '\n') + " lines", result);
+        Assert.Contains("3 statements, " + carve::Carve.Server.SaveScriptTool.WorkedFile.Count(c => c == '\n') + " lines", result);
         Assert.Equal(carve::Carve.Server.SaveScriptTool.WorkedFile, Read("cube.carvescript"));
         Assert.DoesNotContain("\r", Read("cube.carvescript"));
         Assert.Contains(carve::Carve.Server.SaveScriptTool.WorkedFile, carve::Carve.Server.HelpTool.Topic("scripts"));
@@ -58,8 +58,10 @@ public sealed class SaveScriptToolTests() : TempFolderTests("carve-save-script")
         Assert.Null(read.Error);
         var statements = read.Script!.Statements;
         Assert.Equal(session.Length, carve.Store.Journal.Count);
-        Assert.Equal(carve.Store.Journal.Count, statements.Count);
-        for (var i = 0; i < statements.Count; i++)
+        // T-247: and one more, the detach of the meshes the session made by hand.
+        Assert.Equal(carve.Store.Journal.Count + 1, statements.Count);
+        Assert.Equal("detach", statements[^1].Tool);
+        for (var i = 0; i < carve.Store.Journal.Count; i++)
         {
             var entry = carve.Store.Journal[i];
             Assert.Equal(entry.Tool, statements[i].Tool);
@@ -86,7 +88,30 @@ public sealed class SaveScriptToolTests() : TempFolderTests("carve-save-script")
         await Say(carve, "save", """{"path":"models/x.carve"}""");
         await Say(carve, "open", """{"path":"models/x.carve"}""");
         await Say(carve, "save_script", """{"path":"scripts/s.carvescript"}""");
+        // RV-114 server F1: the open brings the untouched hand-made mesh back itself, so no detach names it
         Assert.Equal("open(path: \"../models/x.carve\")\n", Read("scripts/s.carvescript"));
+    }
+
+    [Fact]
+    public async Task A_session_with_no_hand_made_mesh_writes_no_detach_and_one_with_some_names_them_in_order()
+    {
+        await using var carve = await Start();
+        File.Copy(Path.Combine(Paths.RepoRoot, "samples", "stairs.carvescript"), Path.Combine(Root, "stairs.carvescript"));
+        await Say(carve, "run_script", """{"path":"stairs.carvescript","params":{"steps":2}}""");
+        await Say(carve, "save_script", """{"path":"a.carvescript"}""");
+        Assert.DoesNotContain("detach", Read("a.carvescript"));
+        Assert.Single(Read("a.carvescript").Split('\n', StringSplitOptions.RemoveEmptyEntries));
+        await Say(carve, "define_mesh", """{"name":"b","vertices":[[0,0,0],[1,0,0],[1,1,0]],"faces":[[0,1,2]]}""");
+        await Say(carve, "define_mesh", """{"name":"a","vertices":[[0,0,0],[1,0,0],[1,1,0]],"faces":[[0,1,2]]}""");
+        await Say(carve, "detach", """{"meshes":["step2"]}""");
+        await Say(carve, "save_script", """{"path":"b.carvescript"}""");
+        Assert.EndsWith("detach(meshes: [\"step2\"])\ndetach(meshes: [\"step2\", \"b\", \"a\"])\n", Read("b.carvescript"));
+        // The replay frees step2 twice (the second detach takes a name the run freed) and gives the same model and record.
+        await Say(carve, "save", """{"path":"a.carve"}""");
+        await Say(carve, "clear", "{}");
+        await Say(carve, "run_script", """{"path":"b.carvescript"}""");
+        await Say(carve, "save", """{"path":"b.carve"}""");
+        Assert.Equal(File.ReadAllBytes(Path.Combine(Root, "a.carve")), File.ReadAllBytes(Path.Combine(Root, "b.carve")));
     }
 
     [Fact]
@@ -140,11 +165,11 @@ public sealed class SaveScriptToolTests() : TempFolderTests("carve-save-script")
     {
         await using var carve = await Start("define_mesh " + Cube, """move {"faces":[3],"by":[0,0.5,0]}""", "undo {}");
         await Say(carve, "save_script", """{"path":"a.carvescript"}""");
-        Assert.Equal(["define_mesh"], ScriptReader.Read(Read("a.carvescript")).Script!.Statements.Select(s => s.Tool));
+        Assert.Equal(["define_mesh", "detach"], ScriptReader.Read(Read("a.carvescript")).Script!.Statements.Select(s => s.Tool));
         await Say(carve, "clear", "{}");
         await Say(carve, "define_mesh", Cube);
         await Say(carve, "save_script", """{"path":"b.carvescript"}""");
-        Assert.Equal(["clear", "define_mesh"], ScriptReader.Read(Read("b.carvescript")).Script!.Statements.Select(s => s.Tool));
+        Assert.Equal(["clear", "define_mesh", "detach"], ScriptReader.Read(Read("b.carvescript")).Script!.Statements.Select(s => s.Tool));
         Assert.Equal(2, carve.Store.Journal.Count);
     }
 

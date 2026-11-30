@@ -25,14 +25,27 @@ public sealed class ModelStore
     public const int UndoDepth = 100;
 
     private readonly object _write = new();
-    private readonly List<(Model Model, string Tool, ImmutableList<JournalEntry> Journal)> _history = [];
+    private readonly List<(Model Model, string Tool, ImmutableList<JournalEntry> Journal, Model Base)> _history = [];
     private ModelSnapshot _current = new(Model.Empty, 0);
     private ImmutableList<JournalEntry> _journal = [];
+    // The model the journal starts from: the one its whole-model open or clear made, or the empty model (RV-114 server F1).
+    private Model _base = Model.Empty;
 
     // What another flow sees: _current and _journal as of the last step outside a batch (T-233), so a render never sees a half-run script.
     private ModelSnapshot _published = new(Model.Empty, 0);
     private ImmutableList<JournalEntry> _publishedJournal = [];
+    private Model _publishedBase = Model.Empty;
     private readonly AsyncLocal<bool> _inBatch = new();
+    private bool _batchRestarted;
+
+    /// <summary>How many steps inside a batch restarted the journal (a clear or whole-model open): run_script tells a whole-model statement by it (T-247).</summary>
+    internal int BatchRestarts { get; private set; }
+
+    /// <summary>During a run_script, the meshes the run has made so far, which detach may cut loose before the run records them (T-247).</summary>
+    internal Func<IEnumerable<string>>? RunMade { get; set; }
+
+    /// <summary>During a run_script, told each name a step places a mesh under, new or replacing (define_mesh, primitive, open mesh=): the face budget's count (D-8).</summary>
+    internal Action<string>? Placed { get; set; }
 
     /// <summary>
     /// The calls that made the current model (T-231): every tool call that pushed a step, since the last whole-model
@@ -49,6 +62,15 @@ public sealed class ModelStore
     public ModelSnapshot Current => _inBatch.Value ? _current : Volatile.Read(ref _published);
 
     /// <summary>
+    /// The journal, the model it made and the model it starts from (its whole-model open's or clear's, else empty), read together
+    /// under the write lock, so no step lands between the reads (RV-114 F4).
+    /// </summary>
+    public (IReadOnlyList<JournalEntry> Journal, Model Model, Model Base) JournalAndModel()
+    {
+        lock (_write) return (Journal, Current.Model, _inBatch.Value ? _base : _publishedBase);
+    }
+
+    /// <summary>
     /// Puts <paramref name="mesh"/> in the model under <paramref name="name"/> as the result of <paramref name="tool"/>:
     /// it replaces the mesh of that name, or is added when the name is new. One step, kept for undo.
     /// </summary>
@@ -56,6 +78,7 @@ public sealed class ModelStore
     {
         lock (_write)
         {
+            Placed?.Invoke(name);
             return PushLocked(_current.Model.With(name, mesh), tool);
         }
     }
@@ -69,7 +92,9 @@ public sealed class ModelStore
         lock (_write)
         {
             problem = refuse(_current.Model);
-            return problem is null ? PushLocked(_current.Model.With(name, mesh), tool) : null;
+            if (problem is not null) return null;
+            Placed?.Invoke(name);
+            return PushLocked(_current.Model.With(name, mesh), tool);
         }
     }
 
@@ -116,7 +141,9 @@ public sealed class ModelStore
             problem = refuse(_current.Model);
             if (problem is not null) return null;
             var next = _current.Model.WithPartPieceFrom(file, name, out problem);
-            return next is null ? null : PushLocked(next, tool);
+            if (next is null) return null;
+            Placed?.Invoke(name);
+            return PushLocked(next, tool);
         }
     }
 
@@ -421,7 +448,7 @@ public sealed class ModelStore
             var undone = _history[^1].Tool;
             _history.RemoveAt(_history.Count - 1);
             var next = new ModelSnapshot(_history[^1].Model, _current.Version + 1);
-            Set(next, _history[^1].Journal);
+            Set(next, _history[^1].Journal, _history[^1].Base);
             return new UndoResult(undone, next);
         }
     }
@@ -439,20 +466,24 @@ public sealed class ModelStore
             call.Pushed = true;
         }
         entries ??= call is null ? [] : [call.Entry()];
+        if (restart && _inBatch.Value) { _batchRestarted = true; BatchRestarts++; }
         var journal = (restart ? ImmutableList<JournalEntry>.Empty : _journal).AddRange(entries);
-        _history.Add((model, tool, journal));
+        var start = restart ? model : _base;
+        _history.Add((model, tool, journal, start));
         if (_history.Count > UndoDepth + 1) _history.RemoveAt(0);
         var next = new ModelSnapshot(model, _current.Version + 1);
-        Set(next, journal);
+        Set(next, journal, start);
         return next;
     }
 
     /// <summary>Makes <paramref name="next"/> and <paramref name="journal"/> current, and publishes them to other flows unless a batch is under way on this one.</summary>
-    private void Set(ModelSnapshot next, ImmutableList<JournalEntry> journal)
+    private void Set(ModelSnapshot next, ImmutableList<JournalEntry> journal, Model start)
     {
         _current = next;
         _journal = journal;
+        _base = start;
         if (_inBatch.Value) return;
+        Volatile.Write(ref _publishedBase, start);
         Volatile.Write(ref _publishedJournal, journal);
         Volatile.Write(ref _published, next);
     }
@@ -463,30 +494,32 @@ public sealed class ModelStore
     /// is the thread's: the tools it calls take it again). Inside, each call's step is pushed as usual and seen by this flow
     /// only; no other flow (the frame thread, another call) sees any of it. When <paramref name="run"/> gives a problem or
     /// throws, the model, history, journal and version are put back as they were; otherwise the steps are folded into one,
-    /// journalled as the entries they made (a clear or whole-model open among them restarting it), published as one version.
+    /// journalled as the one call under way (T-246: run_script, not the statements it ran), which restarts the journal when a
+    /// clear or whole-model open among the steps did, and published as one version.
     /// </summary>
     public ModelSnapshot? Batch(string tool, Func<string?> run, out string? problem)
     {
         lock (_write)
         {
             if (_inBatch.Value) throw new InvalidOperationException($"{tool}: a batch inside a batch");
-            var (current, journal, history) = (_current, _journal, _history.ToList());
+            var (current, journal, start, history) = (_current, _journal, _base, _history.ToList());
             Model model;
-            ImmutableList<JournalEntry> entries;
+            bool restarted;
             try
             {
+                _batchRestarted = false;
                 _inBatch.Value = true;
                 problem = run();
             }
             finally
             {
                 _inBatch.Value = false;
-                (model, entries) = (_current.Model, _journal);
-                (_current, _journal) = (current, journal);
+                (model, restarted) = (_current.Model, _batchRestarted);
+                (_current, _journal, _base) = (current, journal, start);
                 _history.Clear();
                 _history.AddRange(history);
             }
-            return problem is null ? PushLocked(model, tool, restart: true, entries) : null;
+            return problem is null ? PushLocked(model, tool, restarted) : null;
         }
     }
 }

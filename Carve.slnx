@@ -18,6 +18,7 @@
   <Project Path="scenarios/Carve.Scenario.Rig/Carve.Scenario.Rig.csproj" />
   <Project Path="scenarios/Carve.Scenario.Cuts/Carve.Scenario.Cuts.csproj" />
   <Project Path="scenarios/Carve.Scenario.Shapes/Carve.Scenario.Shapes.csproj" />
+  <Project Path="scenarios/Carve.Scenario.Stairs/Carve.Scenario.Stairs.csproj" />
   <Project Path="scenarios/Carve.Scenario.Parts/Carve.Scenario.Parts.csproj" />
   <Project Path="scenarios/Carve.Scenario.Gatehouse/Carve.Scenario.Gatehouse.csproj" />
   <Project Path="scenarios/Carve.Scenario.Patina/Carve.Scenario.Patina.csproj" />
@@ -36,6 +37,7 @@
   <Project Path="tests/Carve.AcceptanceLoad.Tests/Carve.AcceptanceLoad.Tests.csproj" />
   <Project Path="tests/Carve.ScriptAcceptance.Tests/Carve.ScriptAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.ShapesAcceptance.Tests/Carve.ShapesAcceptance.Tests.csproj" />
+  <Project Path="tests/Carve.ModelScriptAcceptance.Tests/Carve.ModelScriptAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.OrcwardLoad.Tests/Carve.OrcwardLoad.Tests.csproj" />
   <Project Path="tests/Carve.MorphLoad.Tests/Carve.MorphLoad.Tests.csproj" />
   <Project Path="spikes/Carve.ModelViewer/Carve.ModelViewer.csproj" />

@@ -4,7 +4,7 @@ description: >-
 ---
 # T-248 — The staircase scenario
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-247
 
-**Verify:** server-unit
+**Verify:** server-unit, scenario-stairs
 
 **Perf:** skip: Carve declares no heavy suites
 
@@ -48,3 +48,14 @@ On the real `carve`, the staircase sample is shown at three settings of `steps` 
 - **Ask, don't land.** A tolerance or region that a check needs and this file does not give goes back to the person.
 - Runs beside T-249. Both add to `Carve.slnx` and `tests.json`: on a conflict, keep both sides.
 - Hand off at about 60 tool calls. Rebase (never merge) onto `origin/milestone/M-35`. Run `finish` from inside the worktree and leave the folder.
+
+### As built
+
+Models: Sonnet 5.5 (`claude-sonnet-5-5`) for both agents and the frame-review subagent.
+
+- `scenarios/Carve.Scenario.Stairs` (`StairsStages.cs` list, `StairsWorld.cs` boxes, ray-test prediction, riser count, breaks; `Stages.cs` the five stages), suite `scenario-stairs` in `tests.json` and `Carve.slnx`, `samples/stairs.carve` (version 11, byte-compared), README sentence on the sample, CLAUDE.md Layout and samples rows. Runs in about 13 s.
+- Steps are named `step1`..`stepN` (T-246's sample, by the filter's `str` ruling); the spec's `step0` wording yields to the sample, so the hand edit moves `step1` and the detach is of `step2`.
+- **Budget stage, the filter's answer (for the person to confirm or overturn):** few big meshes. A script in the run folder defines three boxes, each subdivided to 98,304 faces (294,912 in all); the refusal names 250,000 faces and its line, and the model is unchanged. It does not use `steps: 50000`: that needs about 41,667 meshes and ran past 600 s, since each statement's cost grows with the number of meshes (run_script of the sample: 250 steps 0.3 s, 500 1.9 s, 1000 6.9 s, 2000 50.2 s). Filed as B-19, off-milestone. `samples/stairs.carvescript` is untouched.
+- **Landing colour**: five faces `#4a7a9b`, the +X face left the default grey. The Crate's colour rule reads a coloured +X face 2 or 3 too dark in a channel in the three-quarter view (measured with three colours, and with the prediction taken from the grey +X face of the last step as the Cuts do), past the 2 of `Exact`; no tolerance was loosened, the face is simply predicted as grey. Engine/rule need: `ColourRule.Lit` is off by 2-3 on a coloured +X face at three quarters.
+- **Breaks** (`CARVE_STAIRS_BREAK`, scenario side only): `steps-off-by-one`, `wrong-setting`: fail (get_mesh mismatch); `rise-ignored`: fails (1942 checks); `landing-moved`: fails (the saved file differs). The clean run is exit 0. No `breaks.tsv` is committed (other scenarios keep none in the tree).
+- **Frame review** (subagent, 8 frames): no defect; steps count right in the side views (4, 8, 12), landing distinct and apart from the stairs; the 12-step frames are the tightest (landing 8 px from the foot, a gap of 0.24). Reopened frames equal the 8-step ones. No choice for the person.

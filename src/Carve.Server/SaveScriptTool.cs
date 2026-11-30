@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Carve.Core;
 using Carve.Core.Scripts;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -40,7 +41,8 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
         "    [1, 2, 6, 5]\n" +
         "  ]\n" +
         ")\n" +
-        "extrude(mesh: \"mesh\", faces: [1], distance: 0.5)\n";
+        "extrude(mesh: \"mesh\", faces: [1], distance: 0.5)\n" +
+        "detach(meshes: [\"mesh\"])\n";
 
     public const string Text =
         "Writes what this session did to the model as a .carvescript file, one statement per call that made an undo step (define_mesh, the edits, open, clear, the looks that change the model; never save, export, bake, check or a query), in order, tool(name: value, ...) with each value the JSON the call sent. "
@@ -48,6 +50,8 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
         + "It changes nothing in the model and is not itself written. "
         + "File arguments (open's path, define_target's file, define_material's textures and graphs, displace's graph) are written as the path from the script's folder to the file, with / separators; a file with no such path (another drive) refuses the whole save, naming the call, its place in the list and the argument, and writes nothing. "
         + "Ids are literal, as the calls gave them: an earlier edit that changes the topology shifts the ids a later statement names. undo takes its call out of the list; clear and a whole-model open start the list again, so a script after one starts with it, and a fresh session's script starts with no clear(). "
+        + "A run_script call is one statement, run_script(path: ..., params: {...}), its path from the script's folder; if that script has changed or gone since the run, the result warns, naming it, since a replay will not match until it is put back. "
+        + "When the model holds meshes no script run recorded (made by hand), the script ends with detach(meshes: [...]) naming them in the model's order, so a run of it records what this session recorded and no more; one the list's whole-model open brought in by hand and no later call changed is left out, since that open brings it in again. "
         + "An empty list writes an empty file and the result says so. Returns the path, the number of statements and of lines ({\"ok\":true} at silent). "
         + "Worked example, on define_mesh's unit cube, then extrude of face 1, then this call, which writes:\n"
         + WorkedFile
@@ -67,7 +71,7 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
         if (target is null) return Error(pathError!);
 
         var folder = Path.GetDirectoryName(target.FullPath)!;
-        var journal = store.Journal;
+        var (journal, model, start) = store.JournalAndModel();
         var statements = new List<ScriptStatement>();
         for (var i = 0; i < journal.Count; i++)
         {
@@ -75,13 +79,43 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
             else return Error(problem!);
         }
 
+        if (HandMade(model, start) is { Count: > 0 } hand)
+            statements.Add(new ScriptStatement("detach", [("meshes", Json(w => { w.WriteStartArray(); foreach (var n in hand) w.WriteStringValue(n); w.WriteEndArray(); }))]));
+
         var script = ScriptWriter.Write(new CarveScript(statements));
         if (!ToolPaths.Write("save_script", target, new UTF8Encoding(false).GetBytes(script), out var replaced, out var writeError)) return Error(writeError!);
 
         var lines = script.Count(c => c == '\n');
         var inv = CultureInfo.InvariantCulture;
         var counts = statements.Count == 0 ? "no statements (the session has made no step), an empty file" : $"{statements.Count.ToString(inv)} statements, {lines.ToString(inv)} lines";
-        return Quiet(Line($"saved {target.Written(replaced)}: {counts}"), level);
+        return Quiet(Line($"saved {target.Written(replaced)}: {counts}" + string.Concat(Stale(journal))), level);
+    }
+
+    /// <summary>
+    /// The live meshes no run recorded, in definition order (T-247): a replay run records what its own statements make, so the
+    /// script ends by detaching them and the replay's record matches the session's. One a run detached is named too: its replay
+    /// frees it again, and detach in a run takes a name the run has freed. One the journal's whole-model open brought in as
+    /// hand-made and no step has changed since is left out (RV-114 server F1): the replay's open brings it in hand-made too, and
+    /// its run records none of it. One a step changed is named: in the replay that step is the run's, which then records it.
+    /// </summary>
+    private static List<string> HandMade(Model model, Model start)
+    {
+        var recorded = model.Generated.SelectMany(r => r.Meshes).Select(g => g.Name).ToHashSet();
+        var opened = start.Generated.SelectMany(r => r.Meshes).Select(g => g.Name).ToHashSet();
+        return [.. model.Meshes.Where(m => !recorded.Contains(m.Name)
+            && !(ReferenceEquals(start.Find(m.Name), m.Mesh) && !opened.Contains(m.Name))).Select(m => m.Name)];
+    }
+
+    /// <summary>A warning for each run_script whose script's bytes no longer match the SHA-256 its run journalled (T-246).</summary>
+    private static IEnumerable<string> Stale(IReadOnlyList<JournalEntry> journal)
+    {
+        for (var i = 0; i < journal.Count; i++)
+        {
+            if (journal[i] is not { Hash: { } hash } entry || !entry.Files.TryGetValue("path", out var file)) continue;
+            var now = RunScriptTool.Sha256Now(file);
+            if (now != hash)
+                yield return $"; warning: statement {(i + 1).ToString(CultureInfo.InvariantCulture)} runs {file}, which {(now is null ? "is gone" : "has changed")} since the run: a replay will not match until the script is put back";
+        }
     }
 
     /// <summary>The entry as a statement with each file argument written relative to <paramref name="folder"/>; false, with the refusal, when one has no relative path.</summary>
