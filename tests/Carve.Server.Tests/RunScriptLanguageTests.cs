@@ -99,6 +99,16 @@ public sealed class RunScriptLanguageTests() : TempFolderTests("carve-run-langua
     }
 
     [Fact]
+    public async Task A_long_else_if_chain_runs_through_run_script()
+    {
+        // RV-114 Core F3: the reader, the interpreter and run_script's scan of a script's tool calls each walked an else-if chain by recursion.
+        await using var carve = await Start();
+        Write("s.carvescript", "let x = 0\nif x == 1 {\n}" + string.Concat(Enumerable.Repeat(" else if x == 1 {\n}", 100000)) + $" else {{\ndefine_mesh(name: \"a\", {Quad})\n}}\n");
+        await Say(carve, "run_script", Run("s.carvescript"));
+        Assert.Equal(["a"], carve.Store.Current.Model.Names);
+    }
+
+    [Fact]
     public async Task A_named_result_is_the_full_one_whatever_verbosity_the_statement_passed()
     {
         await using var carve = await Start();

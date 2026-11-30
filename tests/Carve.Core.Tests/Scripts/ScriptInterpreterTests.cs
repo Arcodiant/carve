@@ -350,6 +350,47 @@ public class ScriptInterpreterTests
         Assert.Equal(calls.Select(Text), again.Select(Text));
     }
 
+    [Fact]
+    public void A_long_left_chain_runs_without_reaching_the_stack()
+    {
+        // RV-114 Core F1: 1 + 1 + ... + 1 was evaluated by recursion, one frame pair per operator, and overflowed the stack.
+        Assert.Equal(["2 f(a: 20001)"], Calls("let x = 1" + string.Concat(Enumerable.Repeat(" + 1", 20000)) + "\nf(a: x)"));
+        Assert.Equal(["2 f(a: true)"], Calls("let x = true" + string.Concat(Enumerable.Repeat(" and true", 20000)) + "\nf(a: x)"));
+    }
+
+    [Fact]
+    public void A_long_else_if_chain_reads_and_runs_without_reaching_the_stack()
+    {
+        // RV-114 Core F3: each else-if was read and run by recursion.
+        var text = "let x = 0\nif x == 1 {\n}" + string.Concat(Enumerable.Repeat(" else if x == 1 {\n}", 100000)) + " else {\nf(a: 1)\n}";
+        Assert.Equal(["100004 f(a: 1)"], Calls(text));
+        Assert.Equal(["4 f(a: 2)"], Calls("let x = 2\nif x == 1 {\n} else if x == 2 {\nf(a: 2)\n} else {\nf(a: 3)\n}"));
+    }
+
+    [Fact]
+    public void A_string_or_list_past_the_value_cap_is_refused_at_its_line()
+    {
+        // RV-114 Core F4, the person's ruling: a string of at most 1,000,000 characters, a list of at most 1,000,000 items.
+        Assert.Equal("line 3: the string would be 1,048,576 characters long, past the cap of 1,000,000 characters",
+            Run("let s = \"ab\"\nfor i in 0..30 {\ns = s + s\n}").Error?.ToString());
+        Assert.Equal("line 3: the list would be 1,048,576 items long, past the cap of 1,000,000 items",
+            Run("let l = [0]\nfor i in 0..30 {\nl = l + l\n}").Error?.ToString());
+        var tenfold = "let l = [0]\nfor i in 0..6 {\nl = l" + string.Concat(Enumerable.Repeat(" + l", 9)) + "\n}\n";
+        Assert.Equal("line 6: the list would be 1,000,001 items long, past the cap of 1,000,000 items",
+            Run(tenfold + "let n = len(l)\nlet m = push(l, 0)").Error?.ToString());
+        Assert.Null(Run(tenfold + "let n = len(l)").Error);
+    }
+
+    [Fact]
+    public void A_value_a_tool_could_not_read_is_refused_at_its_line()
+    {
+        // A tool's JSON reader stops past 64 deep, and a list holding itself twice over doubles its JSON each pass.
+        Assert.Single(Calls("let l = []\nfor i in 0..63 {\nl = [l]\n}\nf(a: l)"));
+        var past = "line 5: the value of 'a' is past what a tool is given: its JSON would nest more than 64 deep or be longer than 1,000,000 characters";
+        Assert.Equal(past, Run("let l = []\nfor i in 0..64 {\nl = [l]\n}\nf(a: l)").Error?.ToString());
+        Assert.Equal(past, Run("let l = [0]\nfor i in 0..21 {\nl = [l, l]\n}\nf(a: l)").Error?.ToString());
+    }
+
     private sealed class RecordingHost(List<ScriptStatement> calls) : IScriptHost
     {
         public ScriptToolAnswer Call(ScriptStatement call)

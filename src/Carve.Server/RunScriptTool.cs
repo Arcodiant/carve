@@ -179,14 +179,29 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
     }
 
     /// <summary>Every tool call a script's statements hold, in order, inside loops and ifs (a fn may not call a tool).</summary>
-    private static IEnumerable<ToolCall> ToolCalls(IEnumerable<SyntaxStatement> statements) => statements.SelectMany(s => s switch
+    private static IEnumerable<ToolCall> ToolCalls(IEnumerable<SyntaxStatement> statements)
     {
-        ToolStatement t => [t.Call],
-        LetStatement { Value: ToolCall c } => [c],
-        ForStatement f => ToolCalls(f.Body),
-        IfStatement i => ToolCalls(i.Then).Concat(ToolCalls(i.Else)),
-        _ => Enumerable.Empty<ToolCall>(),
-    });
+        foreach (var s in statements)
+            switch (s)
+            {
+                case ToolStatement t:
+                    yield return t.Call;
+                    break;
+                case LetStatement { Value: ToolCall c }:
+                    yield return c;
+                    break;
+                case ForStatement f:
+                    foreach (var c in ToolCalls(f.Body))
+                        yield return c;
+                    break;
+                case IfStatement i:
+                    // An else-if chain is walked in a loop, as the interpreter runs it, so its length never reaches the stack.
+                    for (var arm = i; arm is not null; arm = arm.Else is [IfStatement next] ? next : null)
+                        foreach (var c in ToolCalls(arm.Else is [IfStatement] ? arm.Then : arm.Then.Concat(arm.Else)))
+                            yield return c;
+                    break;
+            }
+    }
 
     /// <summary>
     /// One run_script call (for M-35 to build on): the state the interpreter's host keeps across the script and every script it

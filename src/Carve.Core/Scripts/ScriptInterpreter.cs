@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -17,6 +19,12 @@ public static class ScriptInterpreter
 
     /// <summary>How deep fn calls may nest; the call past it is refused.</summary>
     public const int MaxDepth = 64;
+
+    /// <summary>
+    /// The longest string (in characters) and list (in items) a run may build, and the longest JSON a tool is given: past it
+    /// the line is refused and nothing is kept (the person's ruling, 2026-11-29: "cap value size").
+    /// </summary>
+    public const int ValueCap = 1_000_000;
 
     /// <summary>
     /// Runs <paramref name="program"/>. <paramref name="parameters"/> overrides params by name; an unknown name, or a value whose
@@ -93,16 +101,49 @@ public static class ScriptInterpreter
     private static readonly JsonSerializerOptions Compact = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     // The value's JSON as a tool receives it: raw text where there is one, ", " and ": " between items as ScriptReader.Read writes them.
-    private static string Json(V v) => v switch
+    private static string Json(V v)
     {
-        Num n => n.Raw ?? n.D.ToString("R", CultureInfo.InvariantCulture),
-        Str s => s.Raw ?? JsonSerializer.Serialize(s.S, Compact),
-        Bool b => b.B ? "true" : "false",
-        Null => "null",
-        List l => "[" + string.Join(", ", l.Items.Select(Json)) + "]",
-        Obj o => "{" + string.Join(", ", o.Fields.Select(f => (f.KeyRaw ?? JsonSerializer.Serialize(f.Key, Compact)) + ": " + Json(f.Value))) + "}",
-        _ => throw new InvalidOperationException(),
-    };
+        var json = new StringBuilder();
+        Write(v, json, 0);
+        return json.ToString();
+    }
+
+    private static readonly string Cap = ValueCap.ToString("N0", CultureInfo.InvariantCulture);
+
+    // False once the JSON nests past MaxDepth (where a tool's JSON reader stops) or passes ValueCap characters, so a list
+    // that holds itself many times over (l = [l, l]) stops early rather than filling memory.
+    private static bool Write(V v, StringBuilder json, int depth)
+    {
+        switch (v)
+        {
+            case List or Obj when depth == MaxDepth:
+                return false;
+            case List l:
+                json.Append('[');
+                for (var i = 0; i < l.Items.Length; i++)
+                    if (!Write(l.Items[i], i == 0 ? json : json.Append(", "), depth + 1))
+                        return false;
+                json.Append(']');
+                break;
+            case Obj o:
+                json.Append('{');
+                for (var i = 0; i < o.Fields.Length; i++)
+                {
+                    var (key, raw, value) = o.Fields[i];
+                    if (i > 0)
+                        json.Append(", ");
+                    if (!Write(value, json.Append(raw ?? JsonSerializer.Serialize(key, Compact)).Append(": "), depth + 1))
+                        return false;
+                }
+                json.Append('}');
+                break;
+            case Num n: json.Append(n.Raw ?? n.D.ToString("R", CultureInfo.InvariantCulture)); break;
+            case Str s: json.Append(s.Raw ?? JsonSerializer.Serialize(s.S, Compact)); break;
+            case Bool b: json.Append(b.B ? "true" : "false"); break;
+            default: json.Append("null"); break;
+        }
+        return json.Length <= ValueCap;
+    }
 
     private static V FromJson(JsonElement e) => e.ValueKind switch
     {
@@ -133,6 +174,9 @@ public static class ScriptInterpreter
         {
             if (++steps.Taken > StepBudget)
                 throw Fail(at, $"the script passed its budget of {Budget} steps");
+            // A backstop: a stack overflow cannot be caught, so a run that nears the end of its stack is refused at the line.
+            if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+                throw Fail(at, "the script nests too deep for the interpreter's stack");
         }
 
         // A block's lets live until its end; the reader has refused shadowing, so one dictionary per fn call is enough.
@@ -185,7 +229,22 @@ public static class ScriptInterpreter
                     vars.Remove(f.Variable);
                     break;
                 case IfStatement i:
-                    Block(Condition(Eval(i.Condition, vars), i.Condition, "an if's condition") ? i.Then : i.Else, vars);
+                    // An else-if chain is walked in a loop, so its length never reaches the stack.
+                    while (true)
+                    {
+                        if (Condition(Eval(i.Condition, vars), i.Condition, "an if's condition"))
+                        {
+                            Block(i.Then, vars);
+                            break;
+                        }
+                        if (i.Else is not [IfStatement next])
+                        {
+                            Block(i.Else, vars);
+                            break;
+                        }
+                        Step(next);
+                        i = next;
+                    }
                     break;
                 case FnStatement fn:
                     fns[fn.Name] = fn;
@@ -200,7 +259,10 @@ public static class ScriptInterpreter
             var arguments = new List<(string, JsonElement)>();
             foreach (var (name, value) in call.Arguments)
             {
-                using var document = JsonDocument.Parse(Json(Eval(value, vars)));
+                var json = new StringBuilder();
+                if (!Write(Eval(value, vars), json, 0))
+                    throw Fail(value, $"the value of '{name}' is past what a tool is given: its JSON would nest more than {MaxDepth} deep or be longer than {Cap} characters");
+                using var document = JsonDocument.Parse(json.ToString());
                 arguments.Add((name, document.RootElement.Clone()));
             }
             var answer = host.Call(new ScriptStatement(call.Tool, arguments, call.Line));
@@ -256,9 +318,25 @@ public static class ScriptInterpreter
             };
         }
 
+        // A left-deep chain (1 + 1 + ... + 1) is walked in a loop from its leftmost operand, so its length never reaches the stack.
         private V Binary(BinaryExpression b, Dictionary<string, V> vars)
         {
-            var l = Eval(b.Left, vars);
+            var spine = new Stack<BinaryExpression>([b]);
+            var leftmost = b.Left;
+            while (leftmost is BinaryExpression inner)
+            {
+                Step(inner);
+                spine.Push(inner);
+                leftmost = inner.Left;
+            }
+            var l = Eval(leftmost, vars);
+            while (spine.TryPop(out var x))
+                l = Binary(x, l, vars);
+            return l;
+        }
+
+        private V Binary(BinaryExpression b, V l, Dictionary<string, V> vars)
+        {
             if (b.Operator is "and" or "or")
             {
                 // Short-circuit: the right side is not evaluated (nor its steps taken) once the left decides.
@@ -285,8 +363,10 @@ public static class ScriptInterpreter
                     };
                     return equal == (b.Operator == "==") ? True : False;
                 case "+" when l is Str ls && r is Str rs:
+                    Capped(ls.S.Length + rs.S.Length, b, "string", "characters");
                     return new Str(ls.S + rs.S, null);
                 case "+" when l is List ll && r is List rl:
+                    Capped(ll.Items.Length + rl.Items.Length, b, "list", "items");
                     return new List([.. ll.Items, .. rl.Items]);
                 case "+" when l is not Num || r is not Num:
                     throw Fail(b, $"'+' takes two numbers, two strings or two lists, not {both}");
@@ -341,7 +421,10 @@ public static class ScriptInterpreter
                         var v => throw Fail(c, $"str takes a number, a string or a bool, not {A(v)}"),
                     };
                 case "push":
-                    return args[0] is List list ? new List([.. list.Items, args[1]]) : throw Fail(c, $"push takes a list first, not {A(args[0])}");
+                    if (args[0] is not List list)
+                        throw Fail(c, $"push takes a list first, not {A(args[0])}");
+                    Capped(list.Items.Length + 1, c, "list", "items");
+                    return new List([.. list.Items, args[1]]);
                 case "min" or "max":
                     if (args[0] is not Num a || args[1] is not Num b)
                         throw Fail(c, $"{c.Function} takes two numbers, not {A(args[0])} and {A(args[1])}");
@@ -360,6 +443,12 @@ public static class ScriptInterpreter
                 _ => throw Fail(c, $"'{c.Function}' is no fn or built-in"),
             };
             return Finite(value, c, $"{c.Function}({Json(n)})");
+        }
+
+        private static void Capped(int length, ScriptNode at, string what, string unit)
+        {
+            if (length > ValueCap)
+                throw Fail(at, $"the {what} would be {length.ToString("N0", CultureInfo.InvariantCulture)} {unit} long, past the cap of {Cap} {unit}");
         }
 
         private static Num Finite(double value, ScriptNode at, string what) =>

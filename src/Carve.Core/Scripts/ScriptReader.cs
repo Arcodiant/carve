@@ -50,14 +50,14 @@ public static class ScriptReader
         foreach (var statement in program.Statements)
         {
             if (statement is not ToolStatement { Call: var call })
-                return (null, new ScriptError(statement.Line, statement.Column, $"this build runs only tool calls whose values are JSON, not {Kind(statement)}"));
+                return (null, new ScriptError(statement.Line, statement.Column, $"Read takes only M-34's flat statements, tool calls whose values are JSON, not {Kind(statement)}"));
             var arguments = new List<(string, JsonElement)>();
             foreach (var (name, value) in call.Arguments)
             {
                 ScriptExpression? bad = null;
                 var json = Json(value, ref bad);
                 if (json is null)
-                    return (null, new ScriptError(bad!.Line, bad.Column, $"this build runs only tool calls whose values are JSON, and the value of '{name}' is not"));
+                    return (null, new ScriptError(bad!.Line, bad.Column, $"Read takes only M-34's flat statements, tool calls whose values are JSON, and the value of '{name}' is not"));
                 using var document = JsonDocument.Parse(json);
                 arguments.Add((name, document.RootElement.Clone()));
             }
@@ -274,28 +274,33 @@ public static class ScriptReader
             return new AssignStatement(name, value, line, column);
         }
 
+        // An else-if chain is read in a loop and built from its end, so its length never reaches the stack.
         private IfStatement If(int line, int column)
         {
-            Blank();
-            var condition = Expression("a condition after 'if'");
-            var then = Block("if", line, new Scope(scope));
+            var arms = new List<(ScriptExpression Condition, IReadOnlyList<SyntaxStatement> Then, int Line, int Column)>();
             IReadOnlyList<SyntaxStatement> otherwise = [];
-            Blank();
-            if (PeekWord() == "else")
+            while (true)
             {
+                Blank();
+                var condition = Expression("a condition after 'if'");
+                arms.Add((condition, Block("if", line, new Scope(scope)), line, column));
+                Blank();
+                if (PeekWord() != "else")
+                    break;
                 var elseAt = p;
                 p += 4;
                 Blank();
-                if (PeekWord() == "if")
+                if (PeekWord() != "if")
                 {
-                    var (l, c) = Position(p);
-                    p += 2;
-                    otherwise = [If(l, c)];
-                }
-                else
                     otherwise = Block("else", Position(elseAt).Line, new Scope(scope));
+                    break;
+                }
+                (line, column) = Position(p);
+                p += 2;
             }
-            return new IfStatement(condition, then, otherwise, line, column);
+            for (var i = arms.Count - 1; i > 0; i--)
+                otherwise = [new IfStatement(arms[i].Condition, arms[i].Then, otherwise, arms[i].Line, arms[i].Column)];
+            return new IfStatement(arms[0].Condition, arms[0].Then, otherwise, arms[0].Line, arms[0].Column);
         }
 
         private FnStatement Fn(int at, bool top, int line, int column)
@@ -645,6 +650,7 @@ public static class ScriptReader
             if (Callable(word) is not { } callable)
                 throw Fail(at, $"'{word}' is no fn or built-in, so '{word}(...)' is a tool call, which stands only as a statement or as a let's whole value");
             p++;
+            Enter();
             nest++;
             var arguments = Items(')', $"the call to '{word}'", () =>
             {
@@ -653,6 +659,7 @@ public static class ScriptReader
                 return Expression($"a value for '{word}'");
             });
             nest--;
+            depth--;
             var arity = fns.TryGetValue(word, out var n) ? n : Builtins[word];
             if (arguments.Count != arity)
                 throw Fail(at, $"'{word}' takes {arity} argument{(arity == 1 ? "" : "s")}, and is given {arguments.Count}");

@@ -252,6 +252,17 @@ public class ScriptLanguageTests
     }
 
     [Fact]
+    public void Nested_calls_count_toward_the_nesting_of_64()
+    {
+        // RV-114 Core F2: a positional call's arguments did not count, so abs(abs(...)) read past 64 and, far deeper, overflowed the stack.
+        Assert.Single(Parse("let x = " + string.Concat(Enumerable.Repeat("abs(", 64)) + "1" + new string(')', 64)).Statements);
+        var (_, error) = ScriptReader.Parse("let x = " + string.Concat(Enumerable.Repeat("abs(", 65)) + "1" + new string(')', 65));
+        Assert.Equal(new ScriptError(1, 269, "the script nests more than 64 deep"), error);
+        (_, error) = ScriptReader.Parse("let x = " + string.Concat(Enumerable.Repeat("abs(", 50000)) + "1" + new string(')', 50000));
+        Assert.Equal("the script nests more than 64 deep", error?.Message);
+    }
+
+    [Fact]
     public void A_string_keeps_its_raw_text_and_decodes_its_escapes()
     {
         var s = (StringLiteral)((ToolStatement)Parse("f(s: \"a\\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e9\\ud800\")").Statements[0]).Call.Arguments[0].Value;
@@ -270,9 +281,9 @@ public class ScriptLanguageTests
     public void Read_gives_the_flat_statements_only_of_a_script_of_json_tool_calls()
     {
         var (_, error) = ScriptReader.Read("clear()\nlet x = 1");
-        Assert.Equal(new ScriptError(2, 1, "this build runs only tool calls whose values are JSON, not a let"), error);
+        Assert.Equal(new ScriptError(2, 1, "Read takes only M-34's flat statements, tool calls whose values are JSON, not a let"), error);
         (_, error) = ScriptReader.Read("f(a: [1, -2, 1 + 1])");
-        Assert.Equal(new ScriptError(1, 14, "this build runs only tool calls whose values are JSON, and the value of 'a' is not"), error);
+        Assert.Equal(new ScriptError(1, 14, "Read takes only M-34's flat statements, tool calls whose values are JSON, and the value of 'a' is not"), error);
         var (script, _) = ScriptReader.Read("f(a: {\"k\": [1, -0, 1e5], \"k\": null}, b: \"\\u00e9\")");
         Assert.Equal(["{\"k\": [1, -0, 1e5], \"k\": null}", "\"\\u00e9\""], script!.Statements[0].Arguments.Select(a => a.Value.GetRawText()));
     }
