@@ -22,6 +22,7 @@ public class PatinaProcessTests
         };
         start.ArgumentList.Add("exec");
         start.ArgumentList.Add(Paths.PatinaDll);
+        start.Environment["UpdateCheck"] = "false"; // T-242: no test reaches GitHub.
         using var process = Process.Start(start)!;
         var stderr = new System.Text.StringBuilder();
         process.ErrorDataReceived += (_, e) => { lock (stderr) stderr.AppendLine(e.Data); };

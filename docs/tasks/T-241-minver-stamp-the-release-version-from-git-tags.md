@@ -4,7 +4,7 @@ description: >-
 ---
 # T-241 — MinVer: stamp the release version from git tags
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P2
 
@@ -30,3 +30,14 @@ MinVer takes the release version from the `vX.Y.Z` git tags and stamps it into t
 ## Notes
 
 - 2026-11-27 discussion: the person chose MinVer over a hand-edited `<Version>` property, so a release needs only its tag. `.cairn.yml`'s `release:` stays empty.
+
+### As built
+
+Model: Sonnet 5.5.
+
+- `Directory.Build.props`: `MinVerVersion` (7.0.0) and `MinVerTagPrefix` (`v`) properties, plus an `ItemGroup` with `MinVer` `PrivateAssets="all"`, so every project gets it.
+- `Carve.Hosting`: the one place is `EngineHost.VersionOf(Assembly)` (public static). It returns `AssemblyInformationalVersionAttribute` with `+commit` dropped (falls back to the assembly version). `EngineHost.RunAsync` uses it for `ServerInfo.Version`. T-242 should call `EngineHost.VersionOf(typeof(Program).Assembly)`.
+- CI: `actions/checkout` has `fetch-depth: 0`.
+- Test: `tests/Carve.Server.Tests/EngineHostVersionTests.cs` (server-unit).
+- `update.ps1` (read, not run): it runs `dotnet publish` on `src/<project>` in `D:/repos/carve/branches/main`, a git worktree. MinVer shells out to `git` there; worktrees share the repo's tags, so the publish is stamped, provided the main repo has the tags fetched locally. Not verified by running.
+- README: a short paragraph under "Build and test" on where the version comes from and that a tagless clone builds as 0.0.0-alpha.0.

@@ -19,5 +19,11 @@
     <MicrosoftNETTestSdkVersion>17.14.1</MicrosoftNETTestSdkVersion>
     <XunitV3Version>1.1.0</XunitV3Version>
     <XunitRunnerVisualStudioVersion>3.1.5</XunitRunnerVisualStudioVersion>
+    <!-- Stamps the release version from the vX.Y.Z git tags (T-241). -->
+    <MinVerVersion>7.0.0</MinVerVersion>
+    <MinVerTagPrefix>v</MinVerTagPrefix>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="MinVer" Version="$(MinVerVersion)" PrivateAssets="all" />
+  </ItemGroup>
 </Project>

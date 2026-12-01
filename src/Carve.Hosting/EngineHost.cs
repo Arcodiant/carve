@@ -59,6 +59,15 @@ public sealed class EngineHostContext(IServiceCollection services, IMcpServerBui
 /// </summary>
 public static class EngineHost
 {
+    /// <summary>The product's full semantic version (what MinVer stamped), without the <c>+commit</c> metadata. This is <c>serverInfo.version</c>.</summary>
+    public static string VersionOf(Assembly product)
+    {
+        var v = product.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? product.GetName().Version?.ToString() ?? "0";
+        var plus = v.IndexOf('+');
+        return plus < 0 ? v : v[..plus];
+    }
+
     /// <summary>Runs the server to its end. The result is the process exit code.</summary>
     public static async Task<int> RunAsync(string[] args, EngineHostOptions options)
     {
@@ -89,7 +98,7 @@ public static class EngineHost
 
         var services = builder.Services;
         var mcp = services.AddMcpServer(o =>
-            o.ServerInfo = new Implementation { Name = name, Version = options.Product.GetName().Version?.ToString() ?? "0" });
+            o.ServerInfo = new Implementation { Name = name, Version = VersionOf(options.Product) });
 
         // After the SDK has gathered the tools, so that tools/list answers even when there are none.
         services.PostConfigure<McpServerOptions>(o => o.ToolCollection ??= []);
@@ -120,6 +129,7 @@ public static class EngineHost
         }
 
         options.AddServer(new EngineHostContext(services, mcp, builder.Configuration));
+        UpdateCheck.Register(services, mcp, builder.Configuration, new UpdateCheck(name, VersionOf(options.Product)));
 
         // A server's tools await it; one that registered its own (carve does, for its in-process harness) keeps it.
         services.TryAddSingleton<EngineStatus>();

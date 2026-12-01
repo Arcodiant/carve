@@ -46,8 +46,8 @@ if (-not $NoPublish) {
 }
 
 $mcp = @{ mcpServers = [ordered]@{
-    carve  = @{ command = (Join-Path $Servers 'carve/carve.exe'); args = @() }
-    patina = @{ command = (Join-Path $Servers 'patina/patina.exe'); args = @() } } }
+    carve  = @{ command = (Join-Path $Servers 'carve/carve.exe'); args = @(); env = @{ UpdateCheck = 'false' } }
+    patina = @{ command = (Join-Path $Servers 'patina/patina.exe'); args = @(); env = @{ UpdateCheck = 'false' } } } }
 $mcp | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $Round '.mcp.json') -Encoding utf8NoBOM
 
 @'
