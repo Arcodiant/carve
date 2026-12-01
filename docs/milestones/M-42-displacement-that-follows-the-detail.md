@@ -36,7 +36,9 @@ half its area and holds a diagonal ridge and a square step in the other half):
   the group, except where `min_edge` stopped refinement (reported). The flat half holds no more vertices than a
   uniform `tessellate` at `max_edge` would put there, and the whole group fewer than a uniform `tessellate` at
   `min_edge`.
-- After the flips, no edge crosses the ridge line where a flip could have put that edge along the line instead.
+- After the flips, no edge crosses the ridge line where a flip could have put that edge along the line instead, judged
+  for edges at least one texel of the field long: finer than that, the field cannot place the ridge (the person,
+  2026-12-01, T-279).
 - With the feature level set at the step's height, the step's contour lies on mesh edges.
 - Decimating a dense displaced copy to the same tolerance leaves its border vertices and every face outside the group
   unmoved and the mesh closed.
