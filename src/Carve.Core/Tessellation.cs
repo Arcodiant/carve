@@ -366,7 +366,8 @@ public static class Tessellation
         if (left < 0) return false;
         context.Over += left;
         // A split's new edges are Delaunay but may pass max_edge; the cap holds after refinement too.
-        return cdt.Refine(maxEdge, cap);
+        // Without flips: in a near-cocircular lattice a flip lengthens a neighbour past max_edge and the re-split cascades.
+        return cdt.Refine(maxEdge, cap, legalize: false);
     }
 
     private static int IndexOf(IReadOnlyList<int> corners, int v)

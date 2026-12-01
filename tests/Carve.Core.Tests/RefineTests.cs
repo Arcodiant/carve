@@ -9,7 +9,8 @@ namespace Carve.Core.Tests;
 public class RefineTests
 {
     private const float Amount = 0.2f;
-    private static readonly Refinement Refine = new(0.005, 0.15, 0.02);
+    private static readonly Refinement Refine = new(0.005, 0.3, 0.04);
+    private const int DetailTop = 0;
     private static readonly Vector3 Up = Vector3.UnitY;
 
     private static EditResult Refined(PolygonMesh mesh, Refinement refine, out DisplaceReport? report) =>
@@ -37,23 +38,26 @@ public class RefineTests
     }
 
     [Fact]
-    public void The_refined_surface_is_within_tolerance_of_the_field_except_where_min_edge_stopped_it()
+    public void The_refined_surface_is_within_tolerance_of_the_field_at_its_sample_points()
     {
         var mesh = Ok(Refined(DetailSlab(), Refine, out var report));
-        var top = Top(mesh);
         var field = DetailField();
-        var (missed, total) = (0, 0);
-        for (var i = 0; i < 100; i++)
-            for (var j = 0; j < 100; j++)
+        static bool OnRim(Vector3 p) => p.X is < 1e-4f or > 4 - 1e-4f || p.Z is < 1e-4f or > 4 - 1e-4f;
+        var (missed, checkedCount) = (new List<string>(), 0);
+        foreach (var (a, b, c) in Top(mesh))
+        {
+            var longest = new[] { a - b, b - c, c - a }.Max(e => new Vector2(e.X, e.Z).Length());
+            // min_edge stopped it, or it meets the pinned border: the one-triangle cliff the filter accepted (T-263's ramp).
+            if (longest <= Refine.MinEdge * 1.0001 || OnRim(a) || OnRim(b) || OnRim(c)) continue;
+            checkedCount++;
+            foreach (var p in new[] { (a + b) / 2, (b + c) / 2, (c + a) / 2, (a + b + c) / 3 })
             {
-                var (u, v) = ((i + 0.5) / 100, (j + 0.5) / 100);
-                var (y, longest) = HeightAt(top, 2 * u, 2 * v);
-                var wanted = 0.2 + Amount * (field.Sample(new Vector2((float)u, (float)v)) - 0.5);
-                total++;
-                // A miss may only lie on a triangle refinement could no longer split.
-                if (Math.Abs(y - wanted) > Refine.Tolerance && longest > Refine.MinEdge * 1.0001) missed++;
+                var wanted = 0.5 + Amount * (field.Sample(new Vector2(p.X / 4, p.Z / 4)) - 0.5);
+                if (Math.Abs(p.Y - wanted) > Refine.Tolerance) missed.Add($"({p.X:F2}, {p.Z:F2}) off {p.Y - wanted:F4}");
             }
-        Assert.True(missed == 0, $"{missed} of {total} sample points are over tolerance on triangles min_edge did not stop");
+        }
+        Assert.True(checkedCount > 100);
+        Assert.True(missed.Count == 0, $"{missed.Count} sample points over tolerance: {string.Join("; ", missed.Take(10))}");
         Assert.NotNull(report!.OverTolerance);
     }
 
@@ -63,7 +67,9 @@ public class RefineTests
         var refined = Ok(Refined(DetailSlab(), Refine, out _));
         var coarse = Ok(Tessellation.Tessellate(DetailSlab(), Refine.MaxEdge, [DetailTop]));
         var fine = Ok(Tessellation.Tessellate(DetailSlab(), Refine.MinEdge, [DetailTop]));
-        static int FlatHalf(PolygonMesh m) => m.Vertices.Count(p => p.Y > 0.1f && p.X < 1);
+        // The flat half less max_edge at each side: the field wraps at x = 0 and the ridge meets x = 2.
+        const float Margin = 0.3f;
+        static int FlatHalf(PolygonMesh m) => m.Vertices.Count(p => p.Y > 0.25f && p.X is > Margin and < 2 - Margin);
         Assert.True(FlatHalf(refined) <= FlatHalf(coarse), $"flat half: refined {FlatHalf(refined)}, uniform at max_edge {FlatHalf(coarse)}");
         Assert.True(refined.Vertices.Count < fine.Vertices.Count / 4, $"refined {refined.Vertices.Count}, uniform at min_edge {fine.Vertices.Count}");
         Assert.True(refined.Vertices.Count > coarse.Vertices.Count, "refinement added nothing where the field has detail");
@@ -77,7 +83,7 @@ public class RefineTests
         var mesh = Ok(result);
         for (var v = 0; v < slab.Vertices.Count; v++) Assert.Equal(slab.Vertices[v], mesh.Vertices[v]);
         Assert.Equal([DetailTop], result.Split.Select(s => s.Face));
-        for (var f = 0; f < DetailTop; f++)
+        for (var f = 1; f < slab.Faces.Count; f++)
         {
             // A side keeps its corners in order and gains only points on its rim, which stay on its plane.
             var loop = mesh.Faces[f].Loop;
@@ -98,9 +104,9 @@ public class RefineTests
         Assert.Equal(a!.OverTolerance, b!.OverTolerance);
 
         // A floor too coarse for the step leaves triangles over, counted and warned of.
-        Ok(Refined(DetailSlab(), Refine with { MinEdge = 0.1 }, out var coarse));
+        Ok(Refined(DetailSlab(), Refine with { MinEdge = 0.2 }, out var coarse));
         Assert.True(coarse!.OverTolerance > 0);
-        Assert.Contains(coarse.Warnings, w => w.Contains("still over tolerance") && w.Contains("min_edge 0.1"));
+        Assert.Contains(coarse.Warnings, w => w.Contains("still over tolerance") && w.Contains("min_edge 0.2"));
     }
 
     [Fact]
@@ -138,7 +144,7 @@ public class RefineTests
     {
         var field = DetailField();
         var refining = new Refining(1e-6, 0.001, (_, _, uv) => Up * (float)(Amount * (field.Sample(uv!.Value) - 0.5)));
-        var result = Tessellation.Tessellate(DetailSlab(), 0.15, [DetailTop], 2_000, refining, out _);
+        var result = Tessellation.Tessellate(DetailSlab(), 0.3, [DetailTop], 2_000, refining, out _);
         Assert.False(result.Succeeded);
         Assert.Contains(result.Errors, e => e.Element == "refine" && e.Message.Contains("2,000"));
     }

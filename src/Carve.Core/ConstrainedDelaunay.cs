@@ -129,8 +129,9 @@ internal sealed class ConstrainedDelaunay
     }
 
     /// <summary>Splits every unconstrained edge inside that is longer than <paramref name="limit"/> at its midpoint, longest first, until none is.
-    /// Stops and returns false once the points reach <paramref name="maxPoints"/> (T-237's hard stop, RV-101).</summary>
-    public bool Refine(double limit, int maxPoints = int.MaxValue)
+    /// Stops and returns false once the points reach <paramref name="maxPoints"/> (T-237's hard stop, RV-101).
+    /// Without <paramref name="legalize"/> no edge is flipped, so a split makes no edge longer (T-274: the cap after refinement).</summary>
+    public bool Refine(double limit, int maxPoints = int.MaxValue, bool legalize = true)
     {
         var over = limit * (1 + 1e-9);
         for (var pass = 0; ; pass++)
@@ -154,7 +155,7 @@ internal sealed class ConstrainedDelaunay
                 var i = _p.Count;
                 _p.Add((_p[a] + _p[b]) * 0.5);
                 _vt.Add(e.T);
-                SplitEdge(e.T, e.K, i);
+                SplitEdge(e.T, e.K, i, legalize);
             }
         }
     }
@@ -280,7 +281,7 @@ internal sealed class ConstrainedDelaunay
         Legalize(new Stack<(int, int)>([(t, 0), (t1, 0), (t2, 0)]));
     }
 
-    private void SplitEdge(int t, int k, int p)
+    private void SplitEdge(int t, int k, int p, bool legalize = true)
     {
         var (a, b, c) = (V(t, k), V(t, k + 1), V(t, k + 2));
         var (nbc, nca) = (N(t, k + 1), N(t, k + 2));
@@ -300,7 +301,7 @@ internal sealed class ConstrainedDelaunay
         (_inside[t2], _inside[u2]) = (inT, inU);
         Relink(nca, t, t2);
         Relink(ndb, u, u2);
-        Legalize(new Stack<(int, int)>([(t, 1), (t2, 2), (u, 1), (u2, 2)]));
+        if (legalize) Legalize(new Stack<(int, int)>([(t, 1), (t2, 2), (u, 1), (u2, 2)]));
     }
 
     /// <summary>Flips edge <paramref name="k"/> of <paramref name="t"/>, pushing the four outer edges onto <paramref name="stack"/> when given.</summary>
