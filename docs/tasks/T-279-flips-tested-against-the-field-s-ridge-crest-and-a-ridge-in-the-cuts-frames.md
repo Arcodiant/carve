@@ -36,3 +36,13 @@ that edge along it, and the Cuts frames show a ridge being followed rather than 
 
 Raised by the person on 2026-12-01, after T-275 landed with a proxy test and noise frames (T-275's `### As built`).
 A minimum-angle guard against slivers is T-280, off-milestone.
+
+### Hand-off
+
+Stopped by Claude Sonnet 5.5 after about 24 calls: the exact test cannot be held without a decision. No code is committed.
+
+- **Done.** The exact test was written (the crest traced per texel row of `DetailField()` as the centroid of the rise, rows v 0.33 to 0.68; a miss is an edge crossing the crest whose quad is strictly convex, whose other diagonal is not already an edge, and whose ends are both within T of the crest without crossing it). On T-275's flips it fails: 28 misses of 152 crossing edges at T = 0.02 m (37 unflipped), 8 at 0.01, 3 at 0.005, 1 at 0.0025.
+- **Why.** The misses are all at min_edge scale (edges 0.02 to 0.06 m, the crest known to a texel, 0.0625 m), where every cell near the crest has corners within 0.02 m of it, and T-275's height fit differs by sub-millimetres between the diagonals. "Along" needs a definition finer than the mesh resolves (an angle, or T well under min_edge), which the spec does not give.
+- **Tried (filter's answer A: a crest-blind tie-break in `HeightFlips`).** Within a band of the fit error (2% to 20% of the quad's largest rise, as an rms), take the diagonal along which the field's second difference, probed 3 diagonals out, is under half the other's. It changes the crossings (146 down to 102) but not the misses (27 to 29). The patch (test and tie-break) is `G:\My Drive\artifacts\carve\M-42\T-279\round-1\t279-experiment.patch`; the filter answered the question as its own, the person has not.
+- **Left.** The person to say what "along" means (an angle of the diagonal to the crest with ends within a quarter texel, say, and the diagonal at least min_edge long), or to accept a crest-aware flip rule (one that reads the field's ridge direction at texel scale, not from corner samples). Then the test, the rule if needed, the `FlipStage` ridge frames (a diagonal-ridge `.texgraph` written as `FeatureStage.cs` writes `step.texgraph`), `verify`, the frame review, As built.
+- **Not checked.** `FlipStage.cs` untouched, no capture run, no `verify`.
