@@ -2,7 +2,7 @@
 description: >-
   Review of T-278 round 3: checking RV-124's answer
 ---
-# RV-125 â€” Review of T-278 round 3: checking RV-124's answer
+# RV-125 — Review of T-278 round 3: checking RV-124's answer
 
 **Status:** Answered
 
@@ -12,14 +12,14 @@ description: >-
 
 **Previous:** RV-124
 
-**Diff:** â€”
+**Diff:** —
 
 **Reviewer:** Claude (fresh subagent)
 
 <!-- Diff: `<patch-id> against <base>`, the `git patch-id --stable` of `git diff <base>...HEAD`
      with the tracker's docs/ left out (reviews.diff_patch_id computes it). Reviewer: the model
      or agent that reviewed. The reviewer writes one ### per finding under ## Findings, saying
-     what was found and where, with an **Outcome:** line left as â€”; the implementer fills each
+     what was found and where, with an **Outcome:** line left as —; the implementer fills each
      with `fixed`, `skipped: <reason>` or `no change needed: <reason>`, then sets
      **Status:** Answered. Several reviewers in one round write into this one file, each under
      its own `## Findings: <its part>` heading in place of ## Findings; every ### under any of
