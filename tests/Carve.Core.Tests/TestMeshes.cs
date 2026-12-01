@@ -297,6 +297,43 @@ internal static class TestMeshes
             .WithStyle(FaceStyle.None.WithGroup("wear", [0, 1]));
     }
 
+    /// <summary>
+    /// M-42's slab: 4 x 0.5 x 4, closed, flat-shaded; face 0 the top (+y, in group <see cref="DetailGroup"/>, mapped so uv = (x, z) / 4),
+    /// 1 the bottom, 2..5 the sides. Vertices 0..3 the bottom corners, 4..7 the top's.
+    /// </summary>
+    public static PolygonMesh DetailSlab()
+    {
+        Vector3[] v = [new(0, 0, 0), new(4, 0, 0), new(4, 0, 4), new(0, 0, 4), new(0, .5f, 0), new(4, .5f, 0), new(4, .5f, 4), new(0, .5f, 4)];
+        int[][] f = [[4, 7, 6, 5], [0, 1, 2, 3], [0, 4, 5, 1], [3, 2, 6, 7], [0, 3, 7, 4], [1, 5, 6, 2]];
+        Vector2[] top = [new(0, 0), new(0, 1), new(1, 1), new(1, 0)];
+        return Make(v, f)
+            .WithStyle(FaceStyle.None.WithGroup(DetailGroup, [0]))
+            .WithUvs(MeshUvs.None.WithFace(0, top));
+    }
+
+    public const string DetailGroup = "top";
+
+    /// <summary>
+    /// M-42's height field, 64 x 64: 0.5 (no displacement at midlevel 0.5) over the left half, and in the right half a
+    /// diagonal ridge (a tent 0.07 wide in uv, up to 1) along u + v = 1.25 and a square step (to 0.75) over u 0.55..0.7, v 0.05..0.2.
+    /// </summary>
+    public static HeightField DetailField()
+    {
+        var values = new float[64 * 64];
+        for (var y = 0; y < 64; y++)
+            for (var x = 0; x < 64; x++)
+            {
+                double u = (x + 0.5) / 64, w = (y + 0.5) / 64, h = 0.5;
+                if (u >= 0.5)
+                {
+                    h = Math.Max(h, 1 - Math.Abs(u + w - 1.25) / Math.Sqrt(2) / 0.035 * 0.5);
+                    if (u is >= 0.55 and <= 0.7 && w is >= 0.05 and <= 0.2) h = 0.75;
+                }
+                values[y * 64 + x] = (float)h;
+            }
+        return new HeightField(64, 64, values);
+    }
+
     /// <summary>The dais's group: its top faces.</summary>
     public const string DaisGroup = "wear";
 

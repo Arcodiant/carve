@@ -73,6 +73,10 @@ public sealed class EditResult
     /// </summary>
     public IReadOnlyList<SplitFace> Split { get; }
 
+    /// <summary>This result with <paramref name="mesh"/> as its mesh (T-277: decimate sets the corner UVs the carry cannot).</summary>
+    internal EditResult WithMesh(PolygonMesh mesh) =>
+        Succeeded ? new(mesh, Errors, MovedVertices, NewVertices, NewFaces, Extruded, Deleted, Split) : this;
+
     /// <summary>This result with <paramref name="split"/> as the faces it split (T-65).</summary>
     internal EditResult WithSplit(IReadOnlyList<SplitFace> split) =>
         Succeeded ? new(Mesh, Errors, MovedVertices, NewVertices, NewFaces, Extruded, Deleted, split) : this;

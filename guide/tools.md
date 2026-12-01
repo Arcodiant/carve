@@ -36,6 +36,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | `extrude` | Pushes faces out along their normals, with walls | **`faces`**, **`distance`**, `inset` | [Modelling](modelling.md) |
 | `subdivide` | Catmull-Clark subdivision, 1 to 3 levels | **`levels`** | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md) |
 | `tessellate` | Cuts faces into flat triangles, ready to displace | **`max_edge`**, `faces`, `group` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md) |
+| `decimate` | Thins a densely displaced region back to the triangles its shape needs | `tolerance`, `max_faces`, `faces`, `group` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md) |
 | `displace` | Moves vertices along their normals by a graph or noise | **`source`**, **`amount`**, `midlevel`, `axis`, `pin_border`, `vertices`, `faces`, `group` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md), `help {"tool":"displace"}` |
 
 ### Cutting

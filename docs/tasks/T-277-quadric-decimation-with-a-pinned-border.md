@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** — (none)
 
-**Verify:** core-unit, server-unit, scenario-cuts
+**Verify:** core-unit, server-unit, scenario-cuts, scenario-replay
 
 ## Goal
 
