@@ -63,7 +63,7 @@ public sealed class MergeBridgeToolTests() : TempFolderTests("carve-merge-bridge
     }
 
     /// <summary>The guide's <c>Cutting</c> page's example for <paramref name="tool"/>: the last inline JSON on its bullet.</summary>
-    private static string ReadmeExample(string tool)
+    private static string GuideExample(string tool)
     {
         var section = File.ReadAllLines(Path.Combine(Paths.RepoRoot, "guide", "cutting.md"));
         var bullet = section.Single(l => l.StartsWith($"- `{tool}` ", StringComparison.Ordinal));

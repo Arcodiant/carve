@@ -48,8 +48,8 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
         Assert.Equal("""{"ok":true}""", await Say(carve, "run_script", """{"path":"slab.carvescript","verbosity":"silent"}"""));
         Assert.Contains("run_script {\"path\":\"x.carvescript\"}", carve::Carve.Server.HelpTool.Topic("scripts"));
         // The guide's Scripts page's worked call is this one, its result cut before the warnings.
-        var readme = File.ReadAllText(Path.Combine(Paths.RepoRoot, "guide", "scripts.md")).ReplaceLineEndings("\n");
-        Assert.Contains("```\n" + RunScriptTool.WorkedFile + "```\n\nis `run_script` `" + RunScriptTool.WorkedCall + "`, which returns `" + RunScriptTool.WorkedResult[..RunScriptTool.WorkedResult.IndexOf("[\"", StringComparison.Ordinal)] + "[...]}]}`", readme);
+        var page = File.ReadAllText(Path.Combine(Paths.RepoRoot, "guide", "scripts.md")).ReplaceLineEndings("\n");
+        Assert.Contains("```\n" + RunScriptTool.WorkedFile + "```\n\nis `run_script` `" + RunScriptTool.WorkedCall + "`, which returns `" + RunScriptTool.WorkedResult[..RunScriptTool.WorkedResult.IndexOf("[\"", StringComparison.Ordinal)] + "[...]}]}`", page);
     }
 
     [Fact]

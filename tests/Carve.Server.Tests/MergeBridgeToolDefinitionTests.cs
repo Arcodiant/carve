@@ -52,7 +52,7 @@ public sealed class MergeBridgeToolDefinitionTests() : TempFolderTests("carve-me
     }
 
     /// <summary>The guide's <c>Cutting</c> page's example for <paramref name="tool"/>: the last inline JSON on its bullet.</summary>
-    private static string ReadmeExample(string tool)
+    private static string GuideExample(string tool)
     {
         var section = File.ReadAllLines(Path.Combine(Paths.RepoRoot, "guide", "cutting.md"));
         var bullet = section.Single(l => l.StartsWith($"- `{tool}` ", StringComparison.Ordinal));
@@ -143,7 +143,7 @@ public sealed class MergeBridgeToolDefinitionTests() : TempFolderTests("carve-me
             await carve.InitializeAsync();
             var cube = CubeInput(await carve.ListToolsAsync());
             Ok(await carve.CallToolAsync("define_mesh", cube));
-            Ok(await carve.CallToolAsync(tool, ReadmeExample(tool)));
+            Ok(await carve.CallToolAsync(tool, GuideExample(tool)));
         }
 
         using (var carve = new ToolHarness(workingDirectory: Root))
@@ -151,8 +151,8 @@ public sealed class MergeBridgeToolDefinitionTests() : TempFolderTests("carve-me
             await carve.InitializeAsync();
             var cube = CubeInput(await carve.ListToolsAsync());
             Ok(await carve.CallToolAsync("define_mesh", cube));
-            Ok(await carve.CallToolAsync("loop_cut", ReadmeExample("loop_cut")));
-            var merged = Ok(await carve.CallToolAsync("merge_faces", ReadmeExample("merge_faces")));
+            Ok(await carve.CallToolAsync("loop_cut", GuideExample("loop_cut")));
+            var merged = Ok(await carve.CallToolAsync("merge_faces", GuideExample("merge_faces")));
             Assert.Equal([7], Ints(merged.GetProperty("deleted").GetProperty("faces")));
             Assert.Empty(merged.GetProperty("warnings").EnumerateArray());
         }
@@ -160,7 +160,7 @@ public sealed class MergeBridgeToolDefinitionTests() : TempFolderTests("carve-me
         var (bridging, _) = await StartAsync("bridge");
         using (bridging)
         {
-            var box = Ok(await bridging.CallToolAsync("bridge", ReadmeExample("bridge")));
+            var box = Ok(await bridging.CallToolAsync("bridge", GuideExample("bridge")));
             Assert.True(box.GetProperty("closed").GetBoolean());
         }
     }
