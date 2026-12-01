@@ -55,5 +55,6 @@ half its area and holds a diagonal ridge and a square step in the other half):
 - [ ] [T-275](../tasks/T-275-height-fitting-edge-flips-after-displace.md) — Choose each triangle pair's diagonal by height error so ridges and valleys run along edges instead of a lattice staircase
 - [ ] [T-276](../tasks/T-276-feature-line-constraints-from-a-height-threshold.md) — Contours of the height field at a threshold, traced in UV space, inserted as constraint edges before refinement so hard steps come out crisp
 - [ ] [T-277](../tasks/T-277-quadric-decimation-with-a-pinned-border.md) — Collapse edges of a densely displaced region by quadric error down to a tolerance or face budget, keeping its border so neighbours stay closed
+- [ ] [T-279](../tasks/T-279-flips-tested-against-the-field-s-ridge-crest-and-a-ridge-in-the-cuts-frames.md) — Test T-275's flips against the ridge crest traced from the field, and show a ridge in the Cuts frames instead of noise
 
 ## Retrospective
