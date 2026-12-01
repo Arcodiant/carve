@@ -4,7 +4,7 @@ description: >-
 ---
 # T-279 — Flips tested against the field's ridge crest, and a ridge in the Cuts frames
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P2
 
