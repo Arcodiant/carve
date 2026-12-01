@@ -4,7 +4,7 @@ description: >-
 ---
 # T-242 — Tell the agent when a newer carve is tagged on GitHub
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P3
 
@@ -13,6 +13,8 @@ description: >-
 **Batch:** BA-1
 
 **Depends on:** T-241
+
+**Verify:** server-unit, patina-unit, scenario-cube
 
 ## Goal
 
@@ -45,3 +47,17 @@ When a newer carve is tagged on GitHub, the agent using carve or patina is told 
   - Make the check passive rather than a tool, because an agent would not call an update tool unprompted.
   - Put the notice in a tool result, not in the MCP `instructions`. Those are sent at `initialize`, before the check can finish.
 - Carve cannot update itself. It runs either through `dotnet run` from a checkout or as the published copy that `update.ps1` refreshes, so the notice can only inform.
+
+### As built
+
+Model: Opus 5.5.
+
+- `src/Carve.Hosting/UpdateCheck.cs`: the check. `UpdateCheck(product, running, HttpMessageHandler? handler)`; the handler is the test seam (the network when null). `RunAsync` sends the unauthenticated GET with `User-Agent: <product>/<version>` and a 3 s timeout, takes the highest `^v\d+\.\d+\.\d+$` tag (`Latest`), compares it with `IsNewer` (a release tag beats a prerelease of the same X.Y.Z), and sets `Notice`; every failure (exception, timeout, non-200, bad JSON, no tag, unparseable running version) logs one line and ends. `Stamp` adds `Notice` as an extra text block to the first non-error result after the check finishes, once (an `Interlocked` flag); a result whose text already holds the notice (`help {}`) counts as the telling and gets no second block.
+- The request is `.../tags?per_page=100`, not the bare URL: the API pages at 30 and the repo already has 37 tags (checked live with curl, highest `v0.24.0`). A `shortcut:` comment marks the 100-tag limit.
+- Filter API, confirmed in `modelcontextprotocol/2.3.0/lib/net10.0/ModelContextProtocol.xml` in the NuGet cache: `IMcpServerBuilder.WithRequestFilters(Action<IMcpRequestFilterBuilder>)` with `IMcpRequestFilterBuilder.AddCallToolFilter(McpRequestFilter<CallToolRequestParams, CallToolResult>)`. `UpdateCheck.Register` adds the singleton, the filter, and, unless configuration `UpdateCheck` is `false` (case-insensitive), a hosted service whose `StartAsync` starts the check on `Task.Run` and returns at once. `EngineHost.RunAsync` calls it after `AddServer` with `EngineHost.VersionOf(options.Product)`, so carve and patina both get it, from the host's layered configuration (environment and command line).
+- `HelpTool` takes an optional `UpdateCheck` (constructor, resolved by `ActivatorUtilities`); `help {}` ends with the notice while one is known. Patina has no help tool, so nothing there.
+- Check off under test: `CarveProcess` and patina's three process launchers (`PatinaProcessTests`, `ExportBoundedMemoryTests`, `TransformDistanceBoundedMemoryTests`) set `UpdateCheck=false` in the child's environment; `scripts/bounded-run.ps1` (every scenario script, the viewer and the acceptance scripts go through it) sets `$env:UpdateCheck = 'false'` before starting dotnet. `ToolHarness` and patina's harness register no check unless a test passes one (`ToolHarness(update: ...)`), with a stub handler.
+- Tests: `tests/Carve.Server.Tests/UpdateCheckTests.cs` (server-unit): tag picking from an unsorted list with non-semver tags, precedence against prerelease running versions, newer/equal/older/failed (non-200, rate limit, bad JSON, throwing handler), User-Agent and no auth, the notice on exactly one result skipping an error, `help {}` carrying it, and `UpdateCheck=false` from the command line and from a real environment variable stopping the fetch.
+- `**Verify:**` names `scenario-cube` only because `scripts/bounded-run.ps1` changed and the coverage check asked for a scenario; no frames were expected to change and the suite passed its golden comparison.
+- README: a paragraph under "Build and test" on the check, the line the agent sees, and the `UpdateCheck=false` / `--UpdateCheck false` opt-out.
+- Not checked: a real carve or patina process telling an agent over stdio against live GitHub (the live endpoint's shape was checked with curl only).
