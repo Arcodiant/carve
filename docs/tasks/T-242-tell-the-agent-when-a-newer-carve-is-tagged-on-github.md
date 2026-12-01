@@ -4,7 +4,7 @@ description: >-
 ---
 # T-242 — Tell the agent when a newer carve is tagged on GitHub
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P3
 
