@@ -4,7 +4,7 @@ description: >-
 ---
 # T-275 — Height-fitting edge flips after displace
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P2
 
