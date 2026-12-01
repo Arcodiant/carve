@@ -4,7 +4,7 @@ description: >-
 ---
 # BA-1 — Update check
 
-**Status:** Active
+**Status:** Done
 
 **Milestone:** — (standalone)
 
