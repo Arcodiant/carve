@@ -133,7 +133,8 @@ public class HeightFlipTests
     /// convex seen from above, the other diagonal not already an edge) and whose other diagonal lies along the crest: both of
     /// its ends within 0.02 m of it (and not across it). Each is a place where a flip could have put the edge along the ridge.
     /// An edge shorter than one texel of the field is not counted as a miss (the person's ruling, 2026-12-01): the field cannot place
-    /// the ridge finer than that; those are counted in <paramref name="subTexel"/>.
+    /// the ridge finer than that; those are counted in <paramref name="subTexel"/>. Nor does an edge with an end within a quarter texel
+    /// (0.016 m) of the traced crest (the person's second ruling, 2026-12-01): the crest is traced only to a texel.
     /// </summary>
     private static List<(int A, int B)> MissedFlips(PolygonMesh m, Vector2[] crest, out int crossing, out int subTexel)
     {
@@ -152,7 +153,7 @@ public class HeightFlipTests
             if (Enumerable.Range(0, 4).Any(k => Math.Abs(Cross2(quad[k], quad[(k + 1) % 4], quad[(k + 2) % 4])) <= 1e-6 * 2 * Math.Max((quad[0] - quad[2]).LengthSquared(), (quad[1] - quad[3]).LengthSquared()) / 4)) continue;
             if (edges.Contains(c < d ? (c, d) : (d, c))) continue;
             if (DistanceTo(crest, Uv(c)) * 4 > 0.02 || DistanceTo(crest, Uv(d)) * 4 > 0.02 || Crosses(crest, Uv(c), Uv(d))) continue;
-            if ((m.Vertices[a] - m.Vertices[b]).Length() < texel) subTexel++; else missed.Add((a, b));
+            if ((m.Vertices[a] - m.Vertices[b]).Length() < texel || Math.Min(DistanceTo(crest, Uv(a)), DistanceTo(crest, Uv(b))) * 4 <= texel / 4) subTexel++; else missed.Add((a, b));
         }
         return missed;
     }
