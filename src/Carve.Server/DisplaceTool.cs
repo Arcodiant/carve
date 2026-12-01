@@ -71,7 +71,7 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
             ["group"] = new JsonObject { ["description"] = "A face group from define_group whose corners to displace.", ["type"] = "string" },
             ["refine"] = new JsonObject
             {
-                ["description"] = "With faces or group: tessellate them first, denser where the field has detail: {\"tolerance\": metres, \"max_edge\": metres, \"min_edge\": metres}.",
+                ["description"] = "With faces or group: tessellate them first, denser where the field has detail: {\"tolerance\": metres, \"max_edge\": metres, \"min_edge\": metres, \"feature_level\": 0 to 1, graph only, optional}.",
                 ["type"] = "object",
             },
         },
