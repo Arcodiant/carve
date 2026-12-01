@@ -4,7 +4,7 @@ description: >-
 ---
 # T-241 — MinVer: stamp the release version from git tags
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P2
 
