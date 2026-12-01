@@ -26,7 +26,7 @@ internal sealed class DecimateStage : ICutsStage
         await CallJsonAsync(driver, "define_mesh", new { vertices = Vertices, faces = Faces });
         await CallJsonAsync(driver, "define_group", new { name = "top", faces = new[] { 0 } });
         await CallJsonAsync(driver, "tessellate", new { max_edge = 0.12, group = "top" });
-        var rough = await CallJsonAsync(driver, "displace", new { source = new { noise = new { seed = 5, scale = 0.9, octaves = 3 } }, amount = 0.25, axis = new[] { 0, 1, 0 }, group = "top", pin_border = true });
+        var rough = await CallJsonAsync(driver, "displace", new { source = new { noise = new { seed = 5, scale = 1.5, octaves = 2 } }, amount = 0.25, axis = new[] { 0, 1, 0 }, group = "top", pin_border = true });
         Equal("displace: closed", true, rough.GetProperty("closed").GetBoolean());
         var dense = await Solid.ReadAsync(driver);
         var inGroup = Enumerable.Range(0, dense.Faces.Length).Where(f => !dense.IsDeleted(f) && f != 1 && f != 2 && f != 3 && f != 4 && f != 5).ToArray();
@@ -51,10 +51,11 @@ internal sealed class DecimateStage : ICutsStage
         foreach (var v in live) Equal($"decimate: vertex {v} unmoved", dense.Vertices[v], thin.Vertices[v]);
         Equal("decimate: live faces", after + outside.Length, Enumerable.Range(0, thin.Faces.Length).Count(f => !thin.IsDeleted(f)));
 
+        var counts = $"{result.GetProperty("vertices").GetInt32()} vertices, {result.GetProperty("faces").GetInt32()} faces";
         var wire = await driver.CaptureAsync("decimate-wireframe", new { direction = View, mode = "wireframe" });
-        Caption(wire, $"512x512, direction (0.6, 0.9, 1), wireframe, {thin.Vertices.Length} vertices, {thin.Faces.Length} faces");
+        Caption(wire, $"512x512, direction (0.6, 0.9, 1), wireframe, {counts}");
         var shaded = await driver.CaptureAsync("decimate-shaded", new { direction = View });
-        Caption(shaded, $"512x512, direction (0.6, 0.9, 1), {thin.Vertices.Length} vertices, {thin.Faces.Length} faces");
+        Caption(shaded, $"512x512, direction (0.6, 0.9, 1), {counts}");
         foreach (var frame in new[] { wireDense, wire, shaded })
         {
             Size(frame, 512, 512);

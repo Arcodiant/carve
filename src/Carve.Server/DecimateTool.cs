@@ -21,7 +21,7 @@ public sealed class DecimateTool(ModelStore store)
         + "A collapse is skipped when it would turn a triangle over, make the mesh non-manifold, or cross a hard edge, a seam, a UV split, or a change of colour, material or group. "
         + "max_faces counts the selected faces left, so with tolerance too, whichever is reached first stops it. The error is a bound on the distance to the planes of the triangles collapsed together, not a guarantee against the original surface. "
         + "Ties go to the lower vertex id, so a call is repeatable. "
-        + "Returns JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], decimated:{faces_before, faces_after, largest_error}, deleted:{vertices, faces}}, faces_before and faces_after the selected faces, largest_error the greatest error of a collapse made (metres); deleted lists are {count, first} with the first 10 ids at summary, whole at full. "
+        + "Returns JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], decimated:{faces_before, faces_after, largest_error}, deleted:{vertices, faces}, split:[]}, faces_before and faces_after the selected faces, largest_error the greatest error of a collapse made (metres); deleted lists are {count, first} with the first 10 ids at summary, whole at full. "
         + "Errors, each a tool error that changes nothing: neither tolerance nor max_faces; tolerance not above 0 or not a number; max_faces not a whole number of at least 1; an unknown face or group; both faces and group; an empty faces []; a selected face that is not a triangle, named; an argument decimate does not take. "
         + "Needs a mesh, from define_mesh or open, first; when the model has several meshes, mesh names the one to decimate. "
         + PartSpaceText
@@ -73,6 +73,7 @@ public sealed class DecimateTool(ModelStore store)
         var body = Report(snapshot.Model.Find(name ?? snapshot.Model.Meshes[0].Name)!, level);
         body["decimated"] = new { faces_before = report!.FacesBefore, faces_after = report.FacesAfter, largest_error = report.LargestError };
         body["deleted"] = new { vertices = Moved(result.Deleted.Vertices, level), faces = Moved(result.Deleted.Faces, level) };
+        body["split"] = Split(result.Split, level);
         return Quiet(Ok(body), level);
     }
 }
