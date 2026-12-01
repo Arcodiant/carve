@@ -50,7 +50,7 @@ internal sealed class FlipStage : ICutsStage
     }
 
     private static HashSet<(int, int)> EdgeSet(Solid s) =>
-        [.. s.Faces.Where(f => f.Loop.Count > 0).SelectMany(f => f.Loop.Select((v, i) => (v, w: f.Loop[(i + 1) % f.Loop.Count]))).Select(e => e.v < e.w ? (e.v, e.w) : (e.w, e.v))];
+        [.. s.Faces.Where(f => f.Loop.Length > 0).SelectMany(f => f.Loop.Select((v, i) => (v, w: f.Loop[(i + 1) % f.Loop.Length]))).Select(e => e.v < e.w ? (e.v, e.w) : (e.w, e.v))];
 
     /// <summary>Checks the mesh read back is closed, and takes its wireframe from above.</summary>
     private static async Task<Solid> SeeAsync(ScenarioDriver driver, string name, JsonElement report, string what)
