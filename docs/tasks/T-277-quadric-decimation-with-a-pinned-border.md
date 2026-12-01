@@ -4,7 +4,7 @@ description: >-
 ---
 # T-277 — Quadric decimation with a pinned border
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P3
 
