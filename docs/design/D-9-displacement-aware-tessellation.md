@@ -48,9 +48,10 @@ decimation (T-277) never moves or removes a border vertex.
 **Options:** (a) `displace` takes a `refine` object (`tolerance`, `max_edge`, `min_edge`) and tessellates and
 displaces in one edit; (b) `tessellate` takes the same `source` as `displace` and a `tolerance`, and `displace` stays
 as it is. Recommended in the discussion: (a), since where the vertices go depends on the source, and two calls invite
-a pair whose sources do not match. The person has not chosen.
+a pair whose sources do not match.
 
-**Decided by:** the person, before T-274 starts.
+**Decided:** (a), by the person on 2026-12-01 at the start of M-42: `displace` takes `refine`. T-275's flips and
+T-276's `feature_level` are reached the same way, on `displace`.
 
 ### The vertex budget when the count cannot be predicted
 
@@ -68,4 +69,5 @@ stops at the budget and reports where the tolerance was not met.
 
 **Options:** a `decimate` tool of its own on a face selection; a step of `displace`.
 
-**Decided by:** T-277, put to the person before it lands.
+**Decided:** a `decimate` tool of its own on a `faces` or `group` selection, by the person on 2026-12-01 at the
+start of M-42.
