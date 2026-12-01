@@ -4,7 +4,7 @@ description: >-
 ---
 # M-42 — Displacement that follows the detail
 
-**Status:** Planned
+**Status:** Active
 
 **One-liner:** *Displaced surfaces get vertices where the height field has detail, edges along its features, and few vertices where it is flat*
 
