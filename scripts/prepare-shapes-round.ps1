@@ -32,7 +32,7 @@ if (-not $NoPublish) {
     if ($LASTEXITCODE -ne 0) { throw 'publish of carve failed' }
 }
 
-@{ mcpServers = @{ carve = @{ command = (Join-Path $Servers 'carve/carve.exe'); args = @() } } } |
+@{ mcpServers = @{ carve = @{ command = (Join-Path $Servers 'carve/carve.exe'); args = @(); env = @{ UpdateCheck = 'false' } } } } |
     ConvertTo-Json -Depth 5 | Set-Content (Join-Path $Round '.mcp.json') -Encoding utf8NoBOM
 
 @'

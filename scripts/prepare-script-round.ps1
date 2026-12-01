@@ -33,7 +33,7 @@ if (-not $NoPublish) {
 }
 
 # ConvertTo-Json writes the path's backslashes escaped, as JSON needs.
-@{ mcpServers = @{ carve = @{ command = (Join-Path $Servers 'carve/carve.exe'); args = @() } } } |
+@{ mcpServers = @{ carve = @{ command = (Join-Path $Servers 'carve/carve.exe'); args = @(); env = @{ UpdateCheck = 'false' } } } } |
     ConvertTo-Json -Depth 5 | Set-Content (Join-Path $Round '.mcp.json') -Encoding utf8NoBOM
 
 $session = [guid]::NewGuid().ToString()

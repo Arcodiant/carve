@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-121 — Review of BA-1
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** BA-1
 
@@ -33,7 +33,7 @@ description: >-
 
 Severity: Minor
 
-**Outcome:** —
+**Outcome:** fixed
 
 ### `bounded-run.ps1` leaves `UpdateCheck=false` in the caller's session
 
@@ -41,7 +41,7 @@ Severity: Minor
 
 Severity: Nit
 
-**Outcome:** —
+**Outcome:** fixed
 
 ### README gives the request URL without `per_page=100`
 
@@ -49,7 +49,7 @@ Severity: Nit
 
 Severity: Nit
 
-**Outcome:** —
+**Outcome:** fixed
 
 ## Summary
 

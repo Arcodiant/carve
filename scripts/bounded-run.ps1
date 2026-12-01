@@ -20,6 +20,7 @@ function Invoke-BoundedDotnet([string[]]$Arguments, [string]$WorkingDirectory, [
 
     $stderr = [IO.Path]::GetTempFileName()
     $stdout = [IO.Path]::GetTempFileName()
+    $priorUpdateCheck = $env:UpdateCheck
     try {
         $env:UpdateCheck = 'false' # T-242: no scenario or test run reaches GitHub; the child inherits it.
         $process = Start-Process dotnet -ArgumentList $quoted -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru `
@@ -45,6 +46,7 @@ function Invoke-BoundedDotnet([string[]]$Arguments, [string]$WorkingDirectory, [
         }
     }
     finally {
+        $env:UpdateCheck = $priorUpdateCheck # assigning $null removes the variable
         Remove-Item $stderr, $stdout -ErrorAction SilentlyContinue
     }
 }

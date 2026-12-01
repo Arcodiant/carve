@@ -49,7 +49,7 @@ The version comes from the `vX.Y.Z` git tags (MinVer): a tagged commit is `X.Y.Z
 `X.Y.(Z+1)-alpha.0.N`. A clone without the tags builds as `0.0.0-alpha.0`; fetch them.
 
 At start, carve and patina each read the repo's tags on GitHub once, in the background
-(`GET https://api.github.com/repos/Arcodiant/carve/tags`, unauthenticated, 3 s timeout).
+(`GET https://api.github.com/repos/Arcodiant/carve/tags?per_page=100`, unauthenticated, 3 s timeout).
 When a `vX.Y.Z` tag is newer than the running version, the next tool result that is not
 an error carries one extra line saying so, and carve's `help {}` ends with it. A failed
 check says nothing to the agent and leaves a line in the log. `UpdateCheck=false` (the
