@@ -75,7 +75,7 @@ public sealed record NoiseSource(int Seed, double Scale, int Octaves) : Displace
 
 /// <summary>
 /// T-274's <c>refine</c>: the selected faces are tessellated before they are displaced, triangles split until the displaced
-/// surface is within <see cref="Tolerance"/> metres of the field (sampled at edge midpoints and centres), no edge longer than
+/// surface is within <see cref="Tolerance"/> metres of the field (sampled at 25 points of each triangle), no edge longer than
 /// <see cref="MaxEdge"/> and none split once it is <see cref="MinEdge"/> or shorter (D-9).
 /// </summary>
 public sealed record Refinement(double Tolerance, double MaxEdge, double MinEdge);

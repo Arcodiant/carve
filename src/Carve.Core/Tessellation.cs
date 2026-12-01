@@ -73,7 +73,7 @@ public static class Tessellation
     /// <summary>
     /// T-274's refinement step, the Core entry point <c>displace</c>'s <c>refine</c> reaches: the selected faces tessellated at
     /// <c>max_edge</c> as <see cref="Tessellate(PolygonMesh, double, IReadOnlyList{int}?)"/> does, then each triangle whose
-    /// displaced surface, sampled at its edge midpoints and centre, departs from the flat triangle through its displaced
+    /// displaced surface, sampled at 25 points over it, departs from the flat triangle through its displaced
     /// corners by more than the tolerance has its longest edge (above <c>min_edge</c>) split, the triangulation kept
     /// constrained Delaunay, until none is left. A split on an edge of the selection's border goes into the neighbour's loop,
     /// as tessellate's edge points do (with <c>pin_border</c> it stays there, on the neighbour's plane).
