@@ -140,11 +140,7 @@ public static class Displacement
         if (pinBorder && (vertices is not null || faces is null))
             errors.Add(new MeshError("pin_border", "needs faces or group: a selection of vertices, or none, has no border"));
         else if (pinBorder && errors.Count == 0)
-        {
-            // A corner of any live face outside the selected faces stays where it is.
-            var inside = faces!.ToHashSet();
-            selected.ExceptWith(mesh.LiveFaces.Where(f => !inside.Contains(f)).SelectMany(f => mesh.Faces[f].Corners));
-        }
+            selected.ExceptWith(Border(mesh, faces!));
         // Refinement adds the vertices to move, so an all-border selection is checked after it, on the cut faces.
         if (refine is not null && errors.Count == 0) return Refined(mesh, source, amount, midlevel, direction, out report, faces!, pinBorder, refine);
         if (errors.Count == 0 && selected.Count == 0)
@@ -191,6 +187,13 @@ public static class Displacement
         return edited;
     }
 
+    /// <summary>pin_border's fixed vertices: every corner of a live face outside <paramref name="faces"/>.</summary>
+    private static IEnumerable<int> Border(PolygonMesh mesh, IEnumerable<int> faces)
+    {
+        var inside = faces.ToHashSet();
+        return mesh.LiveFaces.Where(f => !inside.Contains(f)).SelectMany(f => mesh.Faces[f].Corners);
+    }
+
     /// <summary>
     /// T-274: the faces refined by the displaced field's error (<see cref="Tessellation.Refine"/>), then every corner of them
     /// and their pieces displaced, as one edit. The error reads the same heights as the displacement: noise at the position,
@@ -200,7 +203,6 @@ public static class Displacement
         out DisplaceReport? report, IReadOnlyCollection<int> faces, bool pinBorder, Refinement refine)
     {
         report = null;
-        var uvs = mesh.Uvs is { IsEmpty: false } ? mesh.Uvs : null;
         double Rise(Vector3 at, Vector2? uv)
         {
             var h = source switch
@@ -217,8 +219,7 @@ public static class Displacement
         var cut = Tessellation.Refine(mesh, refine.MaxEdge, [.. faces], refining, out var over);
         if (!cut.Succeeded) return cut;
         var pieces = faces.Concat(cut.NewFaces).ToList();
-        var inPieces = pieces.ToHashSet();
-        var pinned = pinBorder ? cut.Mesh!.LiveFaces.Where(f => !inPieces.Contains(f)).SelectMany(f => cut.Mesh!.Faces[f].Corners).ToHashSet() : [];
+        var pinned = pinBorder ? Border(cut.Mesh!, pieces).ToHashSet() : [];
         var flipped = HeightFlips.Flip(cut.Mesh!, pieces, pinned, Rise); // T-275: reading the field on the flat mesh gives what displacing then reading would
         if (!flipped.Succeeded) return flipped;
         var displaced = Displace(flipped.Mesh!, null, source, amount, midlevel, axis, out var moved, pieces, pinBorder);

@@ -2,6 +2,7 @@ using Carve.Debug;
 using Carve.Scenario.Shed;
 using static Carve.Scenario.Shed.Checks;
 using static Carve.Scenario.Cuts.CutsChecks;
+using static Carve.Scenario.Cuts.Slab;
 
 namespace Carve.Scenario.Cuts;
 
@@ -14,17 +15,9 @@ namespace Carve.Scenario.Cuts;
 /// </summary>
 internal sealed class DecimateStage : ICutsStage
 {
-    private static readonly double[] View = [0.8, 0.4, 1];
-
-    private static readonly double[][] Vertices =
-        [[0, 0, 0], [4, 0, 0], [4, 0, 4], [0, 0, 4], [0, 0.5, 0], [4, 0.5, 0], [4, 0.5, 4], [0, 0.5, 4]];
-
-    private static readonly int[][] Faces = [[4, 7, 6, 5], [0, 1, 2, 3], [0, 4, 5, 1], [3, 2, 6, 7], [0, 3, 7, 4], [1, 5, 6, 2]];
-
     public async Task RunAsync(ScenarioDriver driver)
     {
-        await CallJsonAsync(driver, "define_mesh", new { vertices = Vertices, faces = Faces });
-        await CallJsonAsync(driver, "define_group", new { name = "top", faces = new[] { 0 } });
+        await Slab.DefineAsync(driver);
         await CallJsonAsync(driver, "tessellate", new { max_edge = 0.12, group = "top" });
         var rough = await CallJsonAsync(driver, "displace", new { source = new { noise = new { seed = 5, scale = 1.5, octaves = 2 } }, amount = 0.5, axis = new[] { 0, 1, 0 }, group = "top", pin_border = true });
         Equal("displace: closed", true, rough.GetProperty("closed").GetBoolean());

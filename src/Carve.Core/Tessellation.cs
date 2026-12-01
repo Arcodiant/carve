@@ -239,16 +239,13 @@ public static class Tessellation
         return edit.WithSplit(split);
     }
 
-    /// <summary>One refinement pass's shared state: the chain points by vertex id, and what the faces found.</summary>
-    private sealed class RefineContext(Refining refine, Dictionary<int, ((int Lo, int Hi) Key, double T)> chainAt,
-        List<((int Lo, int Hi) Key, double T)> splits, HashSet<(int, int)>? rim, Dictionary<int, List<List<Vector3D>>> features)
+    /// <summary>
+    /// One refinement pass's shared state: the chain points by vertex id, and what the faces found. <see cref="Rim"/>: with
+    /// pin_border, the edges the selection shares with faces outside it; else null.
+    /// </summary>
+    private sealed record RefineContext(Refining Refine, Dictionary<int, ((int Lo, int Hi) Key, double T)> ChainAt,
+        List<((int Lo, int Hi) Key, double T)> Splits, HashSet<(int, int)>? Rim, Dictionary<int, List<List<Vector3D>>> Features)
     {
-        public Dictionary<int, List<List<Vector3D>>> Features => features;
-        public Refining Refine => refine;
-        /// <summary>With pin_border, the edges the selection shares with faces outside it; else null.</summary>
-        public HashSet<(int, int)>? Rim => rim;
-        public Dictionary<int, ((int Lo, int Hi) Key, double T)> ChainAt => chainAt;
-        public List<((int Lo, int Hi) Key, double T)> Splits => splits;
         public int Over { get; set; }
     }
 

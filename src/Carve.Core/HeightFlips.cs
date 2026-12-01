@@ -36,8 +36,7 @@ internal static class HeightFlips
             if (mesh.FaceProblem(f) is not null || mesh.Faces[f] is not { Corners.Count: 3, HasHoles: false } face) continue;
             tris[f] = [.. face.Corners];
             uvs[f] = mesh.Uvs?.Of(f) is { } c ? [.. c] : null;
-            var groups = mesh.Style?.Groups.Where(g => g.Faces.Contains(f)).Select(g => g.Name) ?? [];
-            keys[f] = $"{mesh.Style?.ColourOf(f)}|{mesh.Style?.MaterialOf(f)}|{string.Join(",", groups)}";
+            keys[f] = FaceStyle.KeyOf(mesh.Style, f);
         }
 
         var uses = new Dictionary<(int, int), List<int>>();
@@ -70,10 +69,10 @@ internal static class HeightFlips
         var result = mesh.Edit(reshapedFaces: changed.Select(f => KeyValuePair.Create(f, new Face(tris[f]))));
         if (!result.Succeeded) return EditResult.Refused(result.Errors);
         var edited = EditResult.From(mesh, result, [], [], [], [], provenance: provenance);
-        if (!edited.Succeeded || mesh.Uvs is not { } mapped) return edited;
+        if (!edited.Succeeded || mesh.Uvs is null) return edited;
         var withUvs = edited.Mesh!.Uvs!.WithFaces(changed.Where(f => uvs[f] is not null)
             .Select(f => KeyValuePair.Create(f, (IReadOnlyList<Vector2>?)uvs[f])));
-        return EditResult.Made(edited.Mesh!.WithUvs(withUvs), [], [], []);
+        return edited.WithMesh(edited.Mesh!.WithUvs(withUvs));
     }
 
     private static List<int> Edge(Dictionary<(int, int), List<int>> uses, int a, int b)

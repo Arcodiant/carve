@@ -42,6 +42,10 @@ public sealed class FaceStyle
 
     public string? ColourOf(int face) => _colours.GetValueOrDefault(face);
 
+    /// <summary>A face's colour, material and groups as one string: faces whose keys differ are never joined (T-275's flips, T-277's collapses).</summary>
+    internal static string KeyOf(FaceStyle? style, int face) =>
+        $"{style?.ColourOf(face)}|{style?.MaterialOf(face)}|{string.Join(",", (style?.Groups ?? []).Where(g => g.Faces.Contains(face)).Select(g => g.Name))}";
+
     /// <summary>The faces of a group, or null when there is no group of that name.</summary>
     public IReadOnlyList<int>? FacesOf(string group)
     {

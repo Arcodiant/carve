@@ -16,11 +16,6 @@ namespace Carve.Scenario.Cuts;
 /// </summary>
 internal sealed class FlipStage : ICutsStage
 {
-    private static readonly double[][] Vertices =
-        [[0, 0, 0], [4, 0, 0], [4, 0, 4], [0, 0, 4], [0, 0.5, 0], [4, 0.5, 0], [4, 0.5, 4], [0, 0.5, 4]];
-
-    private static readonly int[][] Faces = [[4, 7, 6, 5], [0, 1, 2, 3], [0, 4, 5, 1], [3, 2, 6, 7], [0, 3, 7, 4], [1, 5, 6, 2]];
-
     /// <summary>One tent (1 on its crest, 0 half a texture away) turned 45 degrees: a ridge across the slab's diagonal, crossing the lattice at a slant.</summary>
     private const string RidgeGraph = """
         { "version": 1, "size": 256, "seed": 0, "nodes": {
@@ -34,16 +29,12 @@ internal sealed class FlipStage : ICutsStage
         var graph = Path.Combine(driver.RunFolder, "ridge.texgraph");
         File.WriteAllText(graph, RidgeGraph);
         object Noise = new { graph, output = "ridge" };
-        await CallJsonAsync(driver, "define_mesh", new { vertices = Vertices, faces = Faces });
-        await CallJsonAsync(driver, "define_group", new { name = "top", faces = new[] { 0 } });
-        await CallTextAsync(driver, "project_uvs", new { method = "planar", view = "+y", faces = new[] { 0 } });
+        await Slab.DefineAsync(driver, uvs: true);
         await CallJsonAsync(driver, "tessellate", new { max_edge = 0.25, group = "top" });
         var plain = await CallJsonAsync(driver, "displace", new { source = Noise, amount = 0.6, axis = new[] { 0, 1, 0 }, group = "top", pin_border = true });
         var before = await SeeAsync(driver, "flip-before", plain, "tessellated, not flipped");
 
-        await CallJsonAsync(driver, "define_mesh", new { vertices = Vertices, faces = Faces });
-        await CallJsonAsync(driver, "define_group", new { name = "top", faces = new[] { 0 } });
-        await CallTextAsync(driver, "project_uvs", new { method = "planar", view = "+y", faces = new[] { 0 } });
+        await Slab.DefineAsync(driver, uvs: true);
         var flipped = await CallJsonAsync(driver, "displace", new
         {
             source = Noise, amount = 0.6, axis = new[] { 0, 1, 0 }, group = "top", pin_border = true,
@@ -53,7 +44,7 @@ internal sealed class FlipStage : ICutsStage
 
         Equal("flips: the same vertex count", before.Vertices.Length, after.Vertices.Length);
         Equal("flips: the same vertices, where they were", true, before.Vertices.SequenceEqual(after.Vertices));
-        for (var f = 1; f < Faces.Length; f++)
+        for (var f = 1; f < Slab.Faces.Length; f++)
             Equal($"flips: faces[{f}] as it was", true, before.Faces[f].Loop.SequenceEqual(after.Faces[f].Loop));
         var (a, b) = (EdgeSet(before), EdgeSet(after));
         Equal($"flips: {a.Except(b).Count()} edges changed", true, a.Except(b).Any());

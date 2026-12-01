@@ -80,9 +80,7 @@ public static class Decimation
         foreach (var (lo, hi) in mesh.HardEdges.Concat(mesh.Seams)) { pinned[lo] = true; pinned[hi] = true; }
 
         var signature = new string[mesh.Faces.Count];
-        var groups = mesh.Style?.Groups ?? [];
-        foreach (var f in selected)
-            signature[f] = $"{mesh.Style?.ColourOf(f)}|{mesh.Style?.MaterialOf(f)}|" + string.Join(",", groups.Where(g => g.Faces.Contains(f)).Select(g => g.Name));
+        foreach (var f in selected) signature[f] = FaceStyle.KeyOf(mesh.Style, f);
 
         // The quadric of each vertex: the squared distance to the planes of its selected triangles, unit normals.
         var q = new Dictionary<int, double[]>();
