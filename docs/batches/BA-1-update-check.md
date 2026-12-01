@@ -14,8 +14,8 @@ An agent using carve or patina cannot tell it is running an old build. Neither s
 
 ## Members
 
-- T-241 — MinVer: stamp the release version from git tags
-- T-242 — Tell the agent when a newer carve is tagged on GitHub
+- [ ] [T-241](../tasks/T-241-minver-stamp-the-release-version-from-git-tags.md) — MinVer: stamp the release version from git tags
+- [ ] [T-242](../tasks/T-242-tell-the-agent-when-a-newer-carve-is-tagged-on-github.md) — Tell the agent when a newer carve is tagged on GitHub
 
 ## Notes
 
