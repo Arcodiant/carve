@@ -45,6 +45,9 @@ dotnet test tests/Carve.Core.Tests --filter "Tier!=regression"
 dotnet test tests/Carve.Server.Tests --filter "Tier!=regression"
 ```
 
+The version comes from the `vX.Y.Z` git tags (MinVer): a tagged commit is `X.Y.Z`, a later one
+`X.Y.(Z+1)-alpha.0.N`. A clone without the tags builds as `0.0.0-alpha.0`; fetch them.
+
 Those two suites need no GPU and are what CI runs. `tests.json` lists every
 suite, its tier, its command and the files it reads, and `cairn test list` prints
 them with the device each needs and about how long it takes. By tier:
