@@ -4,7 +4,7 @@ description: >-
 ---
 # T-276 — Feature-line constraints from a height threshold
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P3
 
