@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** —
 
-**Diff:** —
+**Diff:** 87ba9ae1d4fa2240f90dcdeb062e2f31e8409e49 against origin/main
 
 **Reviewer:** Claude (fresh subagent)
 
@@ -36,12 +36,16 @@ docs/tasks/T-278-restructure-the-readme-and-documentation.md ("Tier 3") says onl
 
 All four edits are reasonable. The note should say they were made, or a later reader will take the pages as verbatim.
 
-**Outcome:** fixed: the As built note now says the section was split in two and lists each of the four edits.
+Fix: the As built note now says the section was split in two and lists each of the four edits.
+
+**Outcome:** fixed
 
 ### building.md suite list: two "and"s in a row, and "(the two above)" now points off the page
 guide/building.md:19-21: "`patina-unit` (...) and `weathering-unit` (...) and `model-script-unit` (...)". `model-script-unit` was added without changing the earlier "and" to a comma. guide/building.md:18: "`core-unit` and `server-unit` (the two above)" was moved as written. The two commands it refers to are now on README.md, not above it on this page. Line 14 does name the README, so the meaning holds, but "(the two in the README)" or "(the two CI runs)" would read properly. The list itself matches tests.json: all 35 suite ids are present, each under the right tier, and the GPU split agrees with `resources`. The claim that `cairn ... verify` no longer runs verify.ps1 matches the cairn contract: with a tests.json, the `.cairn.yml` `verify:` hook is not used.
 
-**Outcome:** fixed: guide/building.md reads "(the two in the README)" and the list is joined by commas with one final "and".
+Fix: guide/building.md reads "(the two in the README)" and the list is joined by commas with one final "and".
+
+**Outcome:** fixed
 
 Links checked and fine: every relative link in README.md and guide/**.md resolves, including `../README.md#install`, `#build-and-test` and `../../README.md#install`, and each points at the intended page. The README facts check out against the code: both servers hold descriptions to 3,686 characters, CI runs the two commands shown, and Carve.slnx exists. The remaining "above"/"below" wording in the pages (dense-meshes.md:20,28; cutting.md:8) refers to text on the same page.
 
@@ -50,27 +54,37 @@ Links checked and fine: every relative link in README.md and guide/**.md resolve
 ### The help-pointer test checks one direction only, and not per row
 tests/Carve.Server.Tests/QuickReferenceTests.cs:37-45 asserts that each `HelpTool` entry and topic appears somewhere in guide/tools.md. Three things get past it: a pointer on the wrong row; a stale pointer to an entry that does not exist; and a row that leaves out a pointer its tool's description gives. The last one is already in the reference: the served descriptions of `export` and `open` both end with `help {"topic":"warnings"}`, but their rows (guide/tools.md:116-117) name only `help {"tool":...}`. The test passes only because `check`'s row names the warnings topic. A tighter check would compare each row's `help {...}` pointers with the `help {...}` references in that tool's served description, which `tools/list` already returns. That one check would cover all three cases.
 
-**Outcome:** fixed: new `Each_row_points_to_the_help_its_tools_description_points_to` compares each row's `help {...}` pointers with its tool's served description; it failed on `open` and `export` as found, and their rows now name `help {"topic":"warnings"}`.
+Fix: new `Each_row_points_to_the_help_its_tools_description_points_to` compares each row's `help {...}` pointers with its tool's served description; it failed on `open` and `export` as found, and their rows now name `help {"topic":"warnings"}`.
+
+**Outcome:** fixed
 
 ### render_glb's `path` is bold but the served schema does not require it
 guide/tools.md:60 shows `path` in bold. The served schema has `path` as `["string","null"]`, default null, with no `required` (src/Carve.Server/RenderGlbTool.cs:67 `string? path = null`). A call without it fails at run time through `ToolPaths.Resolve`. So the bold is right in practice, but As built says "required in bold, taken from the served schemas". Either word As built as "required in practice", or make the parameter required in the schema (that is out of scope here). Every other row's bold matches the schema's `required` exactly, and no required argument is left unbolded (I compared the dumped `tools/list` of both servers).
 
-**Outcome:** fixed: As built now says bold is the schema's `required` plus `render_glb`'s `path`, required in practice; making it required in the schema is out of scope.
+Fix: As built now says bold is the schema's `required` plus `render_glb`'s `path`, required in practice; making it required in the schema is out of scope.
+
+**Outcome:** fixed
 
 ### One test name still says README
 tests/Carve.Server.Tests/MergeBridgeToolDefinitionTests.cs:137 `Each_README_cutting_example_works_on_the_input_it_names` now reads guide/cutting.md. Commit e82e7f81 renamed the helpers (`GuideExample`) but not this test.
 
-**Outcome:** fixed: renamed to `Each_guide_cutting_example_works_on_the_input_it_names`.
+Fix: renamed to `Each_guide_cutting_example_works_on_the_input_it_names`.
+
+**Outcome:** fixed
 
 ### The link test does not check `#fragment` anchors
 QuickReferenceTests.cs:55 drops everything after `#`. The test also misses reference-style links and inline links that have a title, because of the regex at :62. The three links that have anchors today (guide/building.md:14, guide/modelling.md:3, guide/patina/README.md:6 → `README.md#install` / `#build-and-test`) do resolve. If README's `## Install` or `## Build and test` were renamed, the links would break and the test would not notice. Otherwise the test does real work: its regex matches about 108 links. In a deliberate break, a bad link in tools.md, a removed `detach` row and a removed `help {"tool":"bake"}` each failed their test. I reverted the break.
 
-**Outcome:** fixed: the link test now checks each `#anchor` against the target file's headings (GitHub slugs), shown failing on a broken `#instal`; reference-style links are not checked, and the docs use none (noted in As built).
+Fix: the link test now checks each `#anchor` against the target file's headings (GitHub slugs), shown failing on a broken `#instal`; reference-style links are not checked, and the docs use none (noted in As built).
+
+**Outcome:** fixed
 
 ### The CLAUDE.md rule names the row but not the help pointer
 CLAUDE.md:278-284 says a new tool adds a row to guide/tools.md "or `QuickReferenceTests` fails". The test also fails when a tool gains a `HelpTool` entry or a new topic is added and no `help {...}` pointer for it is added to guide/tools.md. The rule should say so, so that the next person adding a help entry is not surprised by the failure. Everything else matches what was built: the planning rule, the Layout row (CLAUDE.md:155) and the tests.json inputs (`server-unit` has `README.md` + `guide/**`, `patina-unit` has `guide/tools.md`). No other test or script reads README.md or guide/.
 
-**Outcome:** fixed: CLAUDE.md's rule now names every way `QuickReferenceTests` fails, the help pointers included.
+Fix: CLAUDE.md's rule now names every way `QuickReferenceTests` fails, the help pointers included.
+
+**Outcome:** fixed
 
 ## Summary
 

@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** RV-123
 
-**Diff:** —
+**Diff:** e2facceb8545cdfd40ca228591d3996bd7c9e6c7 against origin/main
 
 **Reviewer:** Claude (fresh subagent)
 
@@ -30,7 +30,9 @@ description: >-
 ### CLAUDE.md's rule leaves out one of the checks, and one line is not wrapped
 CLAUDE.md:281-285. RV-123's answer says the rule now "names every way `QuickReferenceTests` fails". It names three: no row, row pointers that differ from the description, and a broken link or anchor. It leaves out a fourth, `Each_help_entry_and_topic_is_named_in_the_quick_reference`, which fails when a `HelpTool` entry or topic has no `help {...}` in guide/tools.md. The parenthetical "(so a new `help` entry or topic is added to its tools' rows)" covers this only when some tool's description points to the new entry. Also, line 285 ("is added to its tools' rows), or when a link or anchor ... Its `### As built` says what changed in the docs, or that") runs to about 130 characters, while the rest of the paragraph wraps at 80. This is minor and blocks nothing.
 
-**Outcome:** fixed: CLAUDE.md's rule now also names a `help` entry or topic named on no row, and the paragraph is wrapped at 80.
+Fix: CLAUDE.md's rule now also names a `help` entry or topic named on no row, and the paragraph is wrapped at 80.
+
+**Outcome:** fixed
 
 ## Summary
 

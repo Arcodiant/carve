@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** RV-124
 
-**Diff:** —
+**Diff:** 63879d5f990c4c2f4bfb299f2d26758064a06e96 against origin/main
 
 **Reviewer:** Claude (fresh subagent)
 
