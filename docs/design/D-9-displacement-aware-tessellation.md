@@ -63,6 +63,10 @@ stops at the budget and reports where the tolerance was not met.
 
 **Decided by:** T-274, put to the person before it lands (CLAUDE.md: ask, don't land).
 
+**Decided:** (a), by the person on 2026-12-01 (T-274's review, round 1): the uniform start at `max_edge` is predicted and
+refused up front as `tessellate` does, and refinement is refused, nothing changed, when it would make more than 200,000
+new vertices (give a larger `tolerance` or `min_edge`).
+
 ### How decimation is reached
 
 **Certainty:** Open · **Strictness:** Guideline
