@@ -12,7 +12,7 @@ namespace Carve.Scenario.Cuts;
 /// <c>max_edge</c> 0.25 and displaced along y by noise with <c>pin_border</c>, once as it comes from <c>tessellate</c> and
 /// once by <c>refine</c> with a tolerance too wide to split anything, so only the flips differ. From get_mesh: the same
 /// vertices in the same places, still closed, the sides as they were, and some of the top's edges changed; each seen in the
-/// wireframe from straight above, where a ridge crossing the lattice shows as a staircase of edges before and along edges after.
+/// wireframe from a slant, where the relief shows and a ridge crossing the lattice reads as a staircase of edges before and along edges after.
 /// </summary>
 internal sealed class FlipStage : ICutsStage
 {
@@ -52,13 +52,13 @@ internal sealed class FlipStage : ICutsStage
     private static HashSet<(int, int)> EdgeSet(Solid s) =>
         [.. s.Faces.Where(f => f.Loop.Length > 0).SelectMany(f => f.Loop.Select((v, i) => (v, w: f.Loop[(i + 1) % f.Loop.Length]))).Select(e => e.v < e.w ? (e.v, e.w) : (e.w, e.v))];
 
-    /// <summary>Checks the mesh read back is closed, and takes its wireframe from above.</summary>
+    /// <summary>Checks the mesh read back is closed, and takes its wireframe from a slant.</summary>
     private static async Task<Solid> SeeAsync(ScenarioDriver driver, string name, JsonElement report, string what)
     {
         Equal($"{what}: closed", true, report.GetProperty("closed").GetBoolean());
         var solid = await Solid.ReadAsync(driver);
-        var wire = await driver.CaptureAsync($"{name}-wireframe", new { direction = new[] { 0.05, 1, 0.05 }, mode = "wireframe" });
-        Caption(wire, $"512x512, direction (0.05, 1, 0.05), wireframe, {report.GetProperty("vertices").GetInt32()} vertices, {report.GetProperty("faces").GetInt32()} faces");
+        var wire = await driver.CaptureAsync($"{name}-wireframe", new { direction = new[] { 0.8, 0.7, 1 }, mode = "wireframe" });
+        Caption(wire, $"512x512, direction (0.8, 0.7, 1), wireframe, {report.GetProperty("vertices").GetInt32()} vertices, {report.GetProperty("faces").GetInt32()} faces");
         return solid;
     }
 }
