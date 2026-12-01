@@ -113,8 +113,8 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | Tool | What it does | Key arguments | More |
 |---|---|---|---|
 | `save` | Writes the model to a `.carve` file | **`path`** | [Modelling](modelling.md), `help {"tool":"save"}` |
-| `open` | Reads a `.carve` file, the whole model or one mesh | **`path`**, `mesh`, `drop_targets` | [Modelling](modelling.md), `help {"tool":"open"}` |
-| `export` | Writes a `.glb` for the game: `model`, `clips` or `piece` | **`path`**, `overwrite`, `mode`, `meshes`, `allow_unweighted`, `limits`, `write_limits` | [Modelling](modelling.md), [Characters](characters.md), `help {"tool":"export"}` |
+| `open` | Reads a `.carve` file, the whole model or one mesh | **`path`**, `mesh`, `drop_targets` | [Modelling](modelling.md), `help {"tool":"open"}`, `help {"topic":"warnings"}` |
+| `export` | Writes a `.glb` for the game: `model`, `clips` or `piece` | **`path`**, `overwrite`, `mode`, `meshes`, `allow_unweighted`, `limits`, `write_limits` | [Modelling](modelling.md), [Characters](characters.md), `help {"tool":"export"}`, `help {"topic":"warnings"}` |
 | `save_script` | Writes the session's calls as a `.carvescript` | **`path`** | [Scripts](scripts.md), `help {"topic":"scripts"}` |
 | `run_script` | Runs a `.carvescript` as one undo step | **`path`**, `params` | [Scripts](scripts.md), `help {"topic":"scripts"}` |
 | `detach` | Cuts generated meshes loose from their script | **`meshes`** | [Scripts](scripts.md) |

@@ -134,7 +134,7 @@ public sealed class MergeBridgeToolDefinitionTests() : TempFolderTests("carve-me
     }
 
     [Fact]
-    public async Task Each_README_cutting_example_works_on_the_input_it_names()
+    public async Task Each_guide_cutting_example_works_on_the_input_it_names()
     {
         // RV-31: each on a fresh define_mesh unit cube, merge_faces after the loop_cut, bridge on bridge's own two squares.
         foreach (var tool in new[] { "plane_cut", "loop_cut", "knife", "delete" })

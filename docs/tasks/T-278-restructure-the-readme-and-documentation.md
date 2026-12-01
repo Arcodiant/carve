@@ -80,8 +80,9 @@ reference.
 grouped by area (carve: making meshes, editing, cutting, asking and looking,
 groups/colours/shading, UVs, materials and bakes, parts, characters and morph
 targets, files and scripts; patina: one table), with its purpose, key arguments
-(required in bold, taken from the served schemas; `mesh` and `verbosity` said
-once), the guide page and the `help {...}` entry or topic where there is one.
+(required in bold: the served schemas' `required`, and `render_glb`'s `path`,
+which its schema leaves optional but a call fails without; `mesh` and
+`verbosity` said once), the guide page and the `help {...}` entry or topic where there is one.
 
 **Tier 3, the pages**: each README section moved as written (headings raised a
 level) to `guide/building.md`, `modelling.md`, `scripts.md`,
@@ -90,13 +91,21 @@ level) to `guide/building.md`, `modelling.md`, `scripts.md`,
 `baking.md`, `characters.md`, `morph-targets.md`, and `guide/patina/README.md`
 (the overview, with a page list), `nodes.md`, `outputs.md`,
 `parameters-and-nested-graphs.md`, `swatch.md`, `check.md`, `samples.md`,
-`worked-example.md`, `limits.md`; `guide/README.md` is the index. Only the
-references that said "above" or "this section" were changed to links.
+`worked-example.md`, `limits.md`; `guide/README.md` is the index. "From an
+empty file to a game" was split in two, `modelling.md` and `scripts.md` (which
+gained an opening sentence to say what "that list" is). The other edits to the
+moved text: the references that said "above" or "this section" became links,
+`modelling.md` links to the Scripts page, patina's page points at the README's
+`.mcp.json` block in place of its own copy, and `building.md` names the README
+for the two CI suites.
 
 **Tests.** `QuickReferenceTests` (unit): in `tests/Carve.Server.Tests`, the carve
-tables name every tool `tools/list` serves, once, and no other; every
-`HelpTool` entry and topic is named as `help {...}` in the reference; every
-relative link in `README.md` and `guide/**.md` reaches a file. In
+tables name every tool `tools/list` serves, once, and no other; each row's
+`help {...}` pointers are exactly those in its tool's served description; every
+`HelpTool` entry and topic is named in the reference; every relative link in
+`README.md` and `guide/**.md` reaches a file, and its `#anchor` a heading there
+(GitHub's slug: lower case, punctuation dropped, spaces as hyphens). Reference-
+style links are not checked; the docs use none. In
 `tests/Patina.Server.Tests`, the same for patina's table. The three tests that
 read README sections now read the pages: `MergeBridgeToolTests` and
 `MergeBridgeToolDefinitionTests` the cutting examples in `guide/cutting.md`,

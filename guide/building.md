@@ -15,9 +15,9 @@ The two unit suites in the [README](../README.md#build-and-test) need no GPU and
 suite, its tier, its command and the files it reads, and `cairn test list` prints
 them with the device each needs and about how long it takes. By tier:
 
-- unit, no GPU: `core-unit` and `server-unit` (the two above), `graphs-unit` (the
-  graph library), `patina-unit` (patina's graphs and its server) and
-  `weathering-unit` (the weathering acceptance project's round-free fact) and
+- unit, no GPU: `core-unit` and `server-unit` (the two in the README),
+  `graphs-unit` (the graph library), `patina-unit` (patina's graphs and its
+  server), `weathering-unit` (the weathering acceptance project's round-free fact) and
   `model-script-unit` (the fence acceptance checks' reference round).
 - regression, no GPU: `graphs-regression` and `patina-regression`.
 - regression, on a Vulkan device: `server-regression`, `viewer-cube`, and the
