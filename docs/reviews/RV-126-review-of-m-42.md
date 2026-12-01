@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** —
 
-**Diff:** `4775e8abc9f1f396f0d2323796f22f25b0ce0d06` against `origin/main`
+**Diff:** 4775e8abc9f1f396f0d2323796f22f25b0ce0d06 against origin/main
 
 **Reviewer:** claude-opus-5-5 (three reviewers: refinement, flips and feature lines; decimation; the whole diff)
 
