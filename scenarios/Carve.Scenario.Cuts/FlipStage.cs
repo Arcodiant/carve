@@ -58,7 +58,7 @@ internal sealed class FlipStage : ICutsStage
         Equal($"{what}: closed", true, report.GetProperty("closed").GetBoolean());
         var solid = await Solid.ReadAsync(driver);
         var wire = await driver.CaptureAsync($"{name}-wireframe", new { direction = new[] { 0.05, 1, 0.05 }, mode = "wireframe" });
-        Caption(wire, $"512x512, from above, wireframe, {report.GetProperty("vertices").GetInt32()} vertices, {report.GetProperty("faces").GetInt32()} faces");
+        Caption(wire, $"512x512, direction (0.05, 1, 0.05), wireframe, {report.GetProperty("vertices").GetInt32()} vertices, {report.GetProperty("faces").GetInt32()} faces");
         return solid;
     }
 }
