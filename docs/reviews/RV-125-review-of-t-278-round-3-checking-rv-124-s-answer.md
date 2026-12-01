@@ -2,7 +2,7 @@
 description: >-
   Review of T-278 round 3: checking RV-124's answer
 ---
-# RV-125 — Review of T-278 round 3: checking RV-124's answer
+# RV-125 â€” Review of T-278 round 3: checking RV-124's answer
 
 **Status:** Open
 
@@ -12,14 +12,14 @@ description: >-
 
 **Previous:** RV-124
 
-**Diff:** —
+**Diff:** â€”
 
 **Reviewer:** Claude (fresh subagent)
 
 <!-- Diff: `<patch-id> against <base>`, the `git patch-id --stable` of `git diff <base>...HEAD`
      with the tracker's docs/ left out (reviews.diff_patch_id computes it). Reviewer: the model
      or agent that reviewed. The reviewer writes one ### per finding under ## Findings, saying
-     what was found and where, with an **Outcome:** line left as —; the implementer fills each
+     what was found and where, with an **Outcome:** line left as â€”; the implementer fills each
      with `fixed`, `skipped: <reason>` or `no change needed: <reason>`, then sets
      **Status:** Answered. Several reviewers in one round write into this one file, each under
      its own `## Findings: <its part>` heading in place of ## Findings; every ### under any of
@@ -31,7 +31,7 @@ description: >-
 
 CLAUDE.md:283-287. Both `QuickReferenceTests` (tests/Carve.Server.Tests/QuickReferenceTests.cs:39, tests/Patina.Server.Tests/QuickReferenceTests.cs:21) fail when a tool has two rows (`Assert.Equal(rows.Count, rows.Distinct().Count())`). The rule names a missing row and a row naming no served tool, but not a tool listed twice. Minor: "a served tool has no row (or a row names no served tool)" could add "or has two".
 
-**Outcome:** �
+**Outcome:** no change needed: the rule says what to update and why the test fails, not every assertion; a row listed twice fails its own `Assert.Equal` with a clear count, and a third round on wording in this one paragraph is not worth it (closed under the recurring-nit rule).
 
 ## Summary
 
