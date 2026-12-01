@@ -24,6 +24,7 @@ internal static class CutsStages
         new DecimateStage(),
         new RefineStage(),
         new FlipStage(),
+        new FeatureStage(),
         new WornEdgesStage(),
     ];
 }
