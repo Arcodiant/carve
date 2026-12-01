@@ -4,7 +4,7 @@ description: >-
 ---
 # T-278 — Restructure the README and documentation
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P2
 
