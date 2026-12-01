@@ -132,6 +132,22 @@ public static class Tessellation
                     edgeOrder.Add(key);
                 }
 
+        // T-276: each selected face's feature lines, their ends on the face's edges added to those edges' cuts (every face on the edge takes them).
+        var features = new Dictionary<int, List<List<Vector3D>>>();
+        if (refine?.Feature is { } feature)
+            foreach (var f in selected)
+            {
+                var lines = FeatureLines.Trace(mesh, f, feature, refine.Tolerance, refine.MinEdge);
+                if (lines.Count == 0) continue;
+                features[f] = lines;
+                foreach (var p in lines.SelectMany(l => new[] { l[0], l[^1] }))
+                    foreach (var (key, t) in FeatureLines.EdgeHits(mesh, f, p))
+                    {
+                        var length = Length(D(verts[key.Hi]) - D(verts[key.Lo]));
+                        if (!cuts[key].Any(c => Math.Abs(c - t) * length < refine.MinEdge / 2)) cuts[key].Add(t);
+                    }
+            }
+
         // Refinement may split a face's loop edge; then the whole cut is redone with that point on the edge, so every face on
         // the edge takes it and the ids stay in tessellate's order. Plain tessellate settles in one pass.
         Dictionary<(int Lo, int Hi), List<int>> chains;
@@ -175,7 +191,7 @@ public static class Tessellation
             made = [];
             over = 0;
             var splits = new List<((int Lo, int Hi) Key, double T)>();
-            var context = refine is null ? null : new RefineContext(refine, chainAt, splits, rim);
+            var context = refine is null ? null : new RefineContext(refine, chainAt, splits, rim, features);
             foreach (var f in selected)
             {
                 var original = mesh.Faces[f];
@@ -225,8 +241,9 @@ public static class Tessellation
 
     /// <summary>One refinement pass's shared state: the chain points by vertex id, and what the faces found.</summary>
     private sealed class RefineContext(Refining refine, Dictionary<int, ((int Lo, int Hi) Key, double T)> chainAt,
-        List<((int Lo, int Hi) Key, double T)> splits, HashSet<(int, int)>? rim)
+        List<((int Lo, int Hi) Key, double T)> splits, HashSet<(int, int)>? rim, Dictionary<int, List<List<Vector3D>>> features)
     {
+        public Dictionary<int, List<List<Vector3D>>> Features => features;
         public Refining Refine => refine;
         /// <summary>With pin_border, the edges the selection shares with faces outside it; else null.</summary>
         public HashSet<(int, int)>? Rim => rim;
@@ -263,9 +280,40 @@ public static class Tessellation
                 ids.Add(v);
             }
 
-        var lattice = Lattice(loops.Select(l => l.Select(Of).ToArray()).ToArray(), maxEdge);
-        if (lattice.Count > room) return null;
-        var cap = cdt.PointCount + room; // the loop points and super triangle are not new vertices
+        // T-276: the feature lines' points (an end on a loop edge is that edge's cut point), their segments constrained below.
+        var before = cdt.PointCount;
+        var planeLoops = loops.Select(l => l.Select(Of).ToArray()).ToArray();
+        var featureEdges = new List<(int, int)>();
+        if (refining is not null && refining.Features.TryGetValue(f, out var lines))
+            foreach (var line in lines)
+            {
+                var previous = -1;
+                // A segment over max_edge is cut into equal pieces: refinement never splits a constrained edge.
+                var spots = new List<(Vector2D P, bool End)>();
+                for (var i = 0; i < line.Count; i++)
+                {
+                    var q = Q(line[i]);
+                    if (i > 0)
+                    {
+                        var pieces = (int)Math.Ceiling(Distance(spots[^1].P, q) / maxEdge - 1e-9);
+                        for (var k = 1; k < pieces; k++) spots.Add((spots[^1].P + (q - spots[^1].P) * (1.0 / (pieces - k + 1)), false));
+                    }
+                    spots.Add((q, i == 0 || i == line.Count - 1));
+                }
+                foreach (var (p, end) in spots)
+                {
+                    var snap = end ? refining.Refine.MinEdge / 2 : 1e-6;
+                    var hit = Enumerable.Range(3, cdt.PointCount - 3).Where(k => (k < ids.Count && ids[k] >= 0 || Distance(cdt.Point(k), p) < 1e-6) && Distance(cdt.Point(k), p) <= snap)
+                        .OrderBy(k => Distance(cdt.Point(k), p)).Cast<int?>().FirstOrDefault();
+                    if (hit is null) { hit = cdt.Add(p); ids.Add(-1); }
+                    if (previous >= 0 && previous != hit) featureEdges.Add((previous, hit.Value));
+                    previous = hit.Value;
+                }
+            }
+        var lattice = Lattice(planeLoops, maxEdge)
+            .Where(p => !featureEdges.Any(e => SegmentDistance(new Vector3D(p.X, p.Y, 0), new Vector3D(cdt.Point(e.Item1).X, cdt.Point(e.Item1).Y, 0), new Vector3D(cdt.Point(e.Item2).X, cdt.Point(e.Item2).Y, 0)) < 1e-6)).ToList();
+        if (lattice.Count + cdt.PointCount - before > room) return null;
+        var cap = before + room; // the loop points and super triangle are not new vertices
         foreach (var p in lattice)
         {
             cdt.Add(p);
@@ -276,6 +324,10 @@ public static class Tessellation
             for (var i = 0; i < loop.Count; i++) cdt.Constrain(index[loop[i]], index[loop[(i + 1) % loop.Count]]);
         cdt.Legalize();
         cdt.Classify();
+        // After Classify: a feature line is a constraint but no boundary, so it must not flip what is inside.
+        foreach (var (a, b) in featureEdges)
+            if (!cdt.IsConstrained(a, b)) cdt.Constrain(a, b);
+        if (featureEdges.Count > 0) cdt.Legalize();
         if (!cdt.Refine(maxEdge, cap)) return null;
 
         // A point of the face's plane, on the face's own triangles: the one it lies in and its weights there.
@@ -297,7 +349,10 @@ public static class Tessellation
             return (own[best].A, own[best].B, own[best].C, weights.Item1, weights.Item2, weights.Item3);
         }
 
-        if (refining is not null && !RefineByError(mesh, f, cdt, ids, Blend, refining, cap, maxEdge)) return null;
+        // A point on one of the face's own loop edges (not a feature line's).
+        bool OnLoop(Vector2D m) => planeLoops.Any(l => l.Select((a, k) => SegmentDistance(new Vector3D(m.X, m.Y, 0), new Vector3D(a.X, a.Y, 0), new Vector3D(l[(k + 1) % l.Length].X, l[(k + 1) % l.Length].Y, 0))).Any(d => d < 1e-5));
+
+        if (refining is not null && !RefineByError(mesh, f, cdt, ids, Blend, refining, cap, maxEdge, featureEdges.Count == 0 ? null : OnLoop)) return null;
 
         // Each new inner point blended from the corners of the face's own triangle it lies in.
         var vertexOf = new int[cdt.PointCount];
@@ -320,7 +375,7 @@ public static class Tessellation
     /// context as a fraction along its mesh edge. False at the hard stop.
     /// </summary>
     private static bool RefineByError(PolygonMesh mesh, int f, ConstrainedDelaunay cdt, List<int> ids,
-        Func<Vector2D, (int A, int B, int C, double Wa, double Wb, double Wc)> blend, RefineContext context, int cap, double maxEdge)
+        Func<Vector2D, (int A, int B, int C, double Wa, double Wb, double Wc)> blend, RefineContext context, int cap, double maxEdge, Func<Vector2D, bool>? onLoop)
     {
         var refine = context.Refine;
         var corners = mesh.Faces[f].Corners;
@@ -346,7 +401,8 @@ public static class Tessellation
             return position + D(refine.Offset(f, at, uv));
         }
         // With pin_border, a loop edge on the selection's border stays put, and so do the points on it.
-        bool RimEdge(int a, int b) => context.Rim is { } rim && cdt.IsConstrained(a, b) && rim.Contains(EdgeOf(a, b));
+        bool Loop(int a, int b) => onLoop is null || onLoop((cdt.Point(a) + cdt.Point(b)) * 0.5);
+        bool RimEdge(int a, int b) => context.Rim is { } rim && cdt.IsConstrained(a, b) && Loop(a, b) && rim.Contains(EdgeOf(a, b));
         bool Pinned(int i) => context.Rim is { } rim && (on.TryGetValue(i, out var e) ? rim.Contains(e.Key)
             : i < ids.Count && ids[i] >= 0 && rim.Any(r => r.Item1 == ids[i] || r.Item2 == ids[i]));
         var cache = new Dictionary<int, Vector3D>();
@@ -384,6 +440,7 @@ public static class Tessellation
 
         void Split(int a, int b, int p)
         {
+            if (!Loop(a, b)) return; // a feature line's edge is no mesh edge
             var key = EdgeOf(a, b);
             double T(int i) => on.TryGetValue(i, out var e) ? e.T : ids[i] == key.Item1 ? 0 : 1;
             var t = (T(a) + T(b)) / 2;
@@ -398,6 +455,8 @@ public static class Tessellation
         // Without flips: in a near-cocircular lattice a flip lengthens a neighbour past max_edge and the re-split cascades.
         return cdt.Refine(maxEdge, cap, legalize: false);
     }
+
+    private static double Distance(Vector2D a, Vector2D b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
     private static int IndexOf(IReadOnlyList<int> corners, int v)
     {
@@ -473,4 +532,4 @@ public static class Tessellation
 /// and the offset the displacement gives a point of a face (face id,
 /// position, UV when the face has them).
 /// </summary>
-internal sealed record Refining(double Tolerance, double MinEdge, Func<int, Vector3, Vector2?, Vector3> Offset, bool PinBorder = false);
+internal sealed record Refining(double Tolerance, double MinEdge, Func<int, Vector3, Vector2?, Vector3> Offset, bool PinBorder = false, FeatureSpec? Feature = null);

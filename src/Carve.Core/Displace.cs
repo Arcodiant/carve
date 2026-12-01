@@ -78,7 +78,7 @@ public sealed record NoiseSource(int Seed, double Scale, int Octaves) : Displace
 /// surface is within <see cref="Tolerance"/> metres of the field (sampled at 25 points of each triangle), no edge longer than
 /// <see cref="MaxEdge"/> and none split once it is <see cref="MinEdge"/> or shorter (D-9).
 /// </summary>
-public sealed record Refinement(double Tolerance, double MaxEdge, double MinEdge);
+public sealed record Refinement(double Tolerance, double MaxEdge, double MinEdge, double? FeatureLevel = null);
 
 /// <summary>
 /// What a displace did beside its edit: the largest offset, in metres, its warnings, and with <see cref="Refinement"/> the
@@ -109,6 +109,8 @@ public static class Displacement
             if (!(refine.MaxEdge > 0 && double.IsFinite(refine.MaxEdge))) errors.Add(new MeshError("refine.max_edge", Invariant($"{refine.MaxEdge} is not above 0")));
             if (!(refine.MinEdge > 0 && double.IsFinite(refine.MinEdge))) errors.Add(new MeshError("refine.min_edge", Invariant($"{refine.MinEdge} is not above 0")));
             else if (refine.MinEdge > refine.MaxEdge) errors.Add(new MeshError("refine.min_edge", Invariant($"{refine.MinEdge} is above max_edge {refine.MaxEdge}")));
+            if (refine.FeatureLevel is { } level && !(level >= 0 && level <= 1)) errors.Add(new MeshError("refine.feature_level", Invariant($"{level} is outside 0 to 1")));
+            if (refine.FeatureLevel is not null && source is NoiseSource) errors.Add(new MeshError("refine.feature_level", "needs a graph source: noise has no steps to follow"));
             if (vertices is not null || faces is null) errors.Add(new MeshError("refine", "needs faces or group: refinement cuts faces, not vertices"));
         }
         if (!float.IsFinite(amount)) errors.Add(new MeshError("amount", "is not finite"));
@@ -210,7 +212,8 @@ public static class Displacement
             return amount * (h - midlevel);
         }
         Vector3 Offset(int f, Vector3 at, Vector2? uv) => (axis ?? mesh.FaceNormal(f)) * (float)Rise(at, uv);
-        var refining = new Refining(refine.Tolerance, refine.MinEdge, Offset, pinBorder);
+        var refining = new Refining(refine.Tolerance, refine.MinEdge, Offset, pinBorder,
+            refine.FeatureLevel is { } level && source is FieldSource fs ? new FeatureSpec(fs.Field, level) : null);
         var cut = Tessellation.Refine(mesh, refine.MaxEdge, [.. faces], refining, out var over);
         if (!cut.Succeeded) return cut;
         var pieces = faces.Concat(cut.NewFaces).ToList();

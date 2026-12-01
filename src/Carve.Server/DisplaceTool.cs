@@ -176,8 +176,8 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
             return null;
         }
         var before = errors.Count;
-        foreach (var p in x.EnumerateObject().Where(p => p.Name is not ("tolerance" or "max_edge" or "min_edge")))
-            errors.Add($"refine.{p.Name}: refine takes tolerance, max_edge and min_edge");
+        foreach (var p in x.EnumerateObject().Where(p => p.Name is not ("tolerance" or "max_edge" or "min_edge" or "feature_level")))
+            errors.Add($"refine.{p.Name}: refine takes tolerance, max_edge, min_edge and feature_level");
         double Metres(string key)
         {
             if (!x.TryGetProperty(key, out var n) || n.ValueKind == JsonValueKind.Null) errors.Add($"refine.{key}: required but missing");
@@ -185,7 +185,8 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
             else errors.Add($"refine.{key}: expected a number of metres, got {(n.ValueKind == JsonValueKind.Number ? n.GetRawText() : Describe(n))}");
             return 0;
         }
-        var refine = new Refinement(Metres("tolerance"), Metres("max_edge"), Metres("min_edge"));
+        var refine = new Refinement(Metres("tolerance"), Metres("max_edge"), Metres("min_edge"),
+            x.TryGetProperty("feature_level", out var fl) && fl.ValueKind != JsonValueKind.Null ? Metres("feature_level") : null);
         return errors.Count == before ? refine : null;
     }
 
