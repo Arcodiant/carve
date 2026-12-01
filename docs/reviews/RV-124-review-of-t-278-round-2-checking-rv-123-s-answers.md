@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-124 — Review of T-278 round 2: checking RV-123's answers
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** T-278
 
