@@ -11,6 +11,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using CarveServer = carve::Carve.Server.CarveServer;
 using EngineStatus = Carve.Hosting.EngineStatus;
+using UpdateCheck = Carve.Hosting.UpdateCheck;
 
 namespace Carve.Server.Tests;
 
@@ -36,7 +37,8 @@ internal sealed class ToolHarness : IToolCaller, IDisposable, IAsyncDisposable
     private McpClient? _client;
 
     /// <param name="workingDirectory">What a relative path given to a tool resolves against; this process's working directory when null.</param>
-    public ToolHarness(string? workingDirectory = null)
+    /// <param name="update">T-242: the update check, registered as carve's host does and started with the host; none when null, so no test reaches GitHub.</param>
+    public ToolHarness(string? workingDirectory = null, UpdateCheck? update = null)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         var mcp = builder.Services.AddMcpServer(o => o.ServerInfo = new Implementation
@@ -47,6 +49,7 @@ internal sealed class ToolHarness : IToolCaller, IDisposable, IAsyncDisposable
         mcp.WithStreamServerTransport(_toServer.Reader.AsStream(), _fromServer.Writer.AsStream());
         CarveServer.AddTools(builder.Services, mcp, workingDirectory is null ? null : Path.GetFullPath(workingDirectory));
         builder.Services.Replace(ServiceDescriptor.Singleton(EngineStatus.Faulted(NoEngine)));
+        if (update is not null) UpdateCheck.Register(builder.Services, mcp, builder.Configuration, update);
         _host = builder.Build();
     }
 

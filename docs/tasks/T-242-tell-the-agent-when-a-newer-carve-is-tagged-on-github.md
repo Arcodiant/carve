@@ -14,6 +14,8 @@ description: >-
 
 **Depends on:** T-241
 
+**Verify:** server-unit, patina-unit, scenario-cube
+
 ## Goal
 
 When a newer carve is tagged on GitHub, the agent using carve or patina is told so once per session, without calling anything. The notice names the version it runs and the version that is out.
