@@ -145,6 +145,7 @@ Written 2026-12-01, before the person's go. The rebase onto `main`, the refactor
 
 **Known and left.**
 
+- [T-281](../tasks/T-281-legible-shaded-frames-for-the-cuts-displacement-stages.md) (P3, off-milestone): the pale shaded frames, filed at the person's go.
 - [T-280](../tasks/T-280-a-minimum-angle-guard-on-height-fitting-flips.md) (P3, off-milestone): flips on noise make
   slivers.
 - T-263 (`falloff`) is the gentle slope to a pinned border.
