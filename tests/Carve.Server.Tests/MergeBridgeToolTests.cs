@@ -62,11 +62,10 @@ public sealed class MergeBridgeToolTests() : TempFolderTests("carve-merge-bridge
         Assert.StartsWith("faces[7]: ", warning, StringComparison.Ordinal);
     }
 
-    /// <summary>The README's <c>Cutting</c> example for <paramref name="tool"/>: the last inline JSON on its bullet.</summary>
+    /// <summary>The guide's <c>Cutting</c> page's example for <paramref name="tool"/>: the last inline JSON on its bullet.</summary>
     private static string ReadmeExample(string tool)
     {
-        var lines = File.ReadAllLines(Path.Combine(Paths.RepoRoot, "README.md"));
-        var section = lines.SkipWhile(l => l != "## Cutting").Skip(1).TakeWhile(l => !l.StartsWith("## ", StringComparison.Ordinal));
+        var section = File.ReadAllLines(Path.Combine(Paths.RepoRoot, "guide", "cutting.md"));
         var bullet = section.Single(l => l.StartsWith($"- `{tool}` ", StringComparison.Ordinal));
         var end = bullet.LastIndexOf("}`", StringComparison.Ordinal);
         var start = bullet.LastIndexOf("`{", end, StringComparison.Ordinal);

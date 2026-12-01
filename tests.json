@@ -109,6 +109,7 @@
         {
           "dotnet-closure": "tests/Patina.Graphs.Tests/Patina.Graphs.Tests.csproj"
         },
+        "guide/tools.md",
         "samples/graphs/**",
         {
           "dotnet-closure": "tests/Patina.Server.Tests/Patina.Server.Tests.csproj"
@@ -171,6 +172,7 @@
         "samples/stairs.carvescript",
         "scripts/script-round/*",
         "README.md",
+        "guide/**",
         "tests/Carve.Core.Tests/TestMeshes.cs",
         "tests/Carve.Core.Tests/RoverSpec.cs",
         "tests/Carve.Core.Tests/RoverSpec.Model.cs",
