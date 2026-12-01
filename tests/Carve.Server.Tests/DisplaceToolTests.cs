@@ -91,6 +91,8 @@ public sealed class DisplaceToolTests() : FileToolTests("carve-displace")
         Assert.Equal("displace", Ok(await carve.CallToolAsync("undo", "{}")).GetProperty("undone").GetString());
         Assert.Equal(before, Positions(Ok(await carve.CallToolAsync("get_mesh", "{}"))));
 
+        Assert.Contains("refine.feature_level", Refused(await carve.CallToolAsync("displace",
+            """{"source":{"noise":{}},"amount":0.1,"faces":[3],"refine":{"tolerance":0.01,"max_edge":0.1,"min_edge":0.02,"feature_level":0.5}}""")));
         Assert.Contains("refine.min_edge", Refused(await carve.CallToolAsync("displace",
             """{"source":{"noise":{}},"amount":0.1,"faces":[3],"refine":{"tolerance":0.01,"max_edge":0.1,"min_edge":0.2}}""")));
         Assert.Contains("refine.max_edge: required", Refused(await carve.CallToolAsync("displace",
@@ -309,7 +311,7 @@ public sealed class DisplaceToolTests() : FileToolTests("carve-displace")
         static double[][] At(JsonElement mesh) => [.. mesh.GetProperty("vertices").EnumerateArray().Select(p => p.GetProperty("at").EnumerateArray().Select(c => Math.Round(c.GetDouble(), 6)).ToArray())];
     }
 
-    private const string SchemaHash = "12F419E18F00192B4BFE855E4760D809B5FB23DA3743DA31EE9FACD294448477";
+    private const string SchemaHash = "9397C762FEF558E769D0BF77DACEC0C5576244DF97444B7A91B3A9B2C78E179D";
 
     /// <summary>
     /// RV-109, RV-110: the checks run before the bake move nothing. On the L-block subdivided 3 levels, a mesh-reading graph whose
