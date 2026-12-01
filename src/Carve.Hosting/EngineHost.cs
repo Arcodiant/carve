@@ -129,6 +129,7 @@ public static class EngineHost
         }
 
         options.AddServer(new EngineHostContext(services, mcp, builder.Configuration));
+        UpdateCheck.Register(services, mcp, builder.Configuration, new UpdateCheck(name, VersionOf(options.Product)));
 
         // A server's tools await it; one that registered its own (carve does, for its in-process harness) keeps it.
         services.TryAddSingleton<EngineStatus>();

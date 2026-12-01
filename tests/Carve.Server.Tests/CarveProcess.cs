@@ -69,6 +69,7 @@ internal sealed class CarveProcess : IToolCaller, IDisposable
         };
         start.ArgumentList.Add("exec");
         start.ArgumentList.Add(Paths.CarveDll);
+        start.Environment["UpdateCheck"] = "false"; // T-242: no test reaches GitHub; a caller's environment may override it.
         foreach (var argument in arguments)
         {
             start.ArgumentList.Add(argument);

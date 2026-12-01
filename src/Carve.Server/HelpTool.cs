@@ -10,7 +10,8 @@ namespace Carve.Server;
 /// <c>help</c> (T-207): the reference of the tools whose description had to be cut to fit Claude Code's limit of 4,096
 /// characters. Each entry holds what left its tool's description, in the same words; a tool's result is not cut there.
 /// </summary>
-public sealed class HelpTool
+/// <param name="update">T-242: while a newer carve is known, <c>help {}</c> ends with its notice; absent in a harness that has no check.</param>
+public sealed class HelpTool(Carve.Hosting.UpdateCheck? update = null)
 {
     /// <summary>
     /// The entries, in the order <c>help {}</c> lists them: tool name, what its reference covers, the reference
@@ -83,7 +84,8 @@ public sealed class HelpTool
             var topicName = topic!.Value.GetString()!;
             return Topic(topicName) is { } text ? Line(text) : Error($"help: there is no topic '{topicName}'; the topics are {string.Join(", ", TopicNames)}");
         }
-        if (Absent(tool)) return Line(string.Join('\n', Entries.Select(e => $"{e.Tool}: {e.Covers}").Concat(Topics.Select(t => $"topic {t.Topic}: {t.Covers}"))));
+        if (Absent(tool)) return Line(string.Join('\n', Entries.Select(e => $"{e.Tool}: {e.Covers}").Concat(Topics.Select(t => $"topic {t.Topic}: {t.Covers}"))
+            .Concat(update?.Notice is { } notice ? [notice] : [])));
         var name = tool!.Value.GetString()!;
         if (Entry(name) is not { } reference) return Error($"help: there is no entry for '{name}'; the entries are {string.Join(", ", Tools)}");
         return Line(reference);

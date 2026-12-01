@@ -21,6 +21,7 @@ function Invoke-BoundedDotnet([string[]]$Arguments, [string]$WorkingDirectory, [
     $stderr = [IO.Path]::GetTempFileName()
     $stdout = [IO.Path]::GetTempFileName()
     try {
+        $env:UpdateCheck = 'false' # T-242: no scenario or test run reaches GitHub; the child inherits it.
         $process = Start-Process dotnet -ArgumentList $quoted -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru `
             -RedirectStandardError $stderr -RedirectStandardOutput $stdout
         $null = $process.Handle # Without this the exit code is lost once the process has gone.
