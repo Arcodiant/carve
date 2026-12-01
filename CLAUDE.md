@@ -281,9 +281,10 @@ extension API is built ready for it.
   its area, its row in `guide/tools.md`, and `README.md` only for install,
   build or what the servers are. `QuickReferenceTests` fails when a served tool
   has no row (or a row names no served tool), when a row's `help {...}`
-  pointers differ from its tool's description's (so a new `help` entry or topic
-  is added to its tools' rows), or when a link or anchor in the docs is broken. Its `### As built` says what changed in the docs, or that
-  nothing needed to.
+  pointers differ from its tool's description's, when a `help` entry or topic
+  is named on no row (so a new one is added to its tools' rows), or when a link
+  or anchor in the docs is broken. Its `### As built` says what changed in the
+  docs, or that nothing needed to.
 - **A tool description is held under Claude Code's cut.** Every tool description
   of carve or patina is at most 3,686 characters (Claude Code cuts a tool
   description at 4,096, less 10%), no tool exempt: `HelpToolTests` holds carve's,
