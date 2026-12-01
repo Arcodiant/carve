@@ -400,4 +400,53 @@ internal static class TestMeshes
             yield return new Face([cap, cap + 3, cap + 2, cap + 1]);
         }
     }
+
+    /// <summary>
+    /// M-42's fixture (T-274, T-277): a 2 x 2 m slab 0.2 m thick, its top (face 5, y = 0.2) in group <see cref="DetailGroup"/>
+    /// and UV-mapped (x / 2, z / 2), so <see cref="DetailField"/> covers it once. Faces 0 to 4 are the bottom and sides.
+    /// </summary>
+    public static PolygonMesh DetailSlab()
+    {
+        Vector3[] vertices =
+        [
+            new(0, 0, 0), new(2, 0, 0), new(2, 0, 2), new(0, 0, 2),
+            new(0, 0.2f, 0), new(2, 0.2f, 0), new(2, 0.2f, 2), new(0, 0.2f, 2),
+        ];
+        int[][] faces = [[0, 1, 2, 3], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0], [4, 7, 6, 5]];
+        return Make(vertices, faces)
+            .WithStyle(FaceStyle.None.WithGroup(DetailGroup, [DetailTop]))
+            .WithUvs(MeshUvs.None.WithFace(DetailTop, [new(0, 0), new(0, 1), new(1, 1), new(1, 0)]));
+    }
+
+    public const string DetailGroup = "top";
+
+    public const int DetailTop = 5;
+
+    /// <summary>
+    /// M-42's height field, 64 x 64: 0.5 (flat) wherever u is below 0.5; in the other half a diagonal ridge, rising to 1
+    /// along the segment uv (0.62, 0.08) to (0.92, 0.38) and falling to 0.5 at 0.04 from it, and a square step of 1 over
+    /// u 0.62 to 0.9, v 0.55 to 0.9. Every feature is at least 0.08 in uv (0.16 m) from the flat half and the slab's rim.
+    /// </summary>
+    public static HeightField DetailField()
+    {
+        const int n = 64;
+        var values = new float[n * n];
+        for (var y = 0; y < n; y++)
+            for (var x = 0; x < n; x++)
+            {
+                var (u, v) = ((x + 0.5) / n, (y + 0.5) / n);
+                var h = 0.5;
+                if (u >= 0.5)
+                {
+                    // Distance from the ridge's segment.
+                    var (ax, ay, dx, dy) = (0.62, 0.08, 0.3, 0.3);
+                    var t = Math.Clamp(((u - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy), 0, 1);
+                    var d = Math.Sqrt(Math.Pow(u - ax - t * dx, 2) + Math.Pow(v - ay - t * dy, 2));
+                    if (d < 0.04) h = 0.5 + 0.5 * (1 - d / 0.04);
+                    if (u >= 0.62 && u <= 0.9 && v >= 0.55 && v <= 0.9) h = 1;
+                }
+                values[y * n + x] = (float)h;
+            }
+        return new HeightField(n, n, values);
+    }
 }

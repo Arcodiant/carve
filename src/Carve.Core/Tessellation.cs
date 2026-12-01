@@ -62,12 +62,34 @@ public static class Tessellation
     private static MeshError OverBudget(double maxEdge, string about, int budget) => new("max_edge", MeshEdits.Invariant(
         $"{maxEdge:G6} would add {about} new vertices, over the budget of {budget:N0}; give a larger max_edge or fewer faces"));
 
+    private static MeshError OverBudget(Refining? refine, double maxEdge, int stop) => refine is null
+        ? OverBudget(maxEdge, MeshEdits.Invariant($"more than {stop:N0}"), stop)
+        : new("refine", MeshEdits.Invariant(
+            $"would add more than {stop:N0} new vertices, over the budget of {stop:N0}; give a larger tolerance or min_edge, or fewer faces"));
+
     public static EditResult Tessellate(PolygonMesh mesh, double maxEdge, IReadOnlyList<int>? faces = null) =>
-        Tessellate(mesh, maxEdge, faces, Budget);
+        Tessellate(mesh, maxEdge, faces, Budget, null, out _);
+
+    /// <summary>
+    /// T-274's refinement step, the Core entry point <c>displace</c>'s <c>refine</c> reaches: the selected faces tessellated at
+    /// <c>max_edge</c> as <see cref="Tessellate(PolygonMesh, double, IReadOnlyList{int}?)"/> does, then each triangle whose
+    /// displaced surface, sampled at its edge midpoints and centre, departs from the flat triangle through its displaced
+    /// corners by more than the tolerance has its longest edge (above <c>min_edge</c>) split, the triangulation kept
+    /// constrained Delaunay, until none is left. A split on an edge of the selection's border goes into the neighbour's loop,
+    /// as tessellate's edge points do (with <c>pin_border</c> it stays there, on the neighbour's plane).
+    /// Nothing is displaced: <see cref="Displacement.Displace"/> moves the vertices afterwards.
+    /// </summary>
+    /// <param name="over">The triangles left over the tolerance because <c>min_edge</c> stopped them.</param>
+    internal static EditResult Refine(PolygonMesh mesh, double maxEdge, IReadOnlyList<int> faces, Refining refine, out int over) =>
+        Tessellate(mesh, maxEdge, faces, Budget, refine, out over);
 
     /// <param name="stop">The hard stop: the new vertices actually made may not pass it (<see cref="Budget"/>; lower only in tests).</param>
-    internal static EditResult Tessellate(PolygonMesh mesh, double maxEdge, IReadOnlyList<int>? faces, int stop)
+    internal static EditResult Tessellate(PolygonMesh mesh, double maxEdge, IReadOnlyList<int>? faces, int stop) =>
+        Tessellate(mesh, maxEdge, faces, stop, null, out _);
+
+    internal static EditResult Tessellate(PolygonMesh mesh, double maxEdge, IReadOnlyList<int>? faces, int stop, Refining? refine, out int over)
     {
+        over = 0;
         var errors = new List<MeshError>();
         if (!double.IsFinite(maxEdge) || maxEdge <= 0)
             errors.Add(new MeshError("max_edge", MeshEdits.Invariant($"{maxEdge} is not above 0")));
@@ -84,69 +106,97 @@ public static class Tessellation
         var stencils = new List<Stencil>();
         Vector3 At(int v) => v < verts.Count ? verts[v] : added[v - verts.Count];
 
-        // 1. Every edge of a selected face, cut into equal pieces by its own length.
-        var chains = new Dictionary<(int Lo, int Hi), List<int>>();
+        // 1. Every edge of a selected face, cut into equal pieces by its own length: each edge's points as fractions from its lower id.
+        var cuts = new Dictionary<(int Lo, int Hi), SortedSet<double>>();
+        var edgeOrder = new List<(int Lo, int Hi)>();
         foreach (var f in selected)
             foreach (var loop in mesh.Faces[f].Holes.Prepend(mesh.Faces[f].Loop))
                 for (var i = 0; i < loop.Count; i++)
                 {
                     var (a, b) = (loop[i], loop[(i + 1) % loop.Count]);
                     var key = a < b ? (a, b) : (b, a);
-                    if (chains.ContainsKey(key)) continue;
+                    if (cuts.ContainsKey(key)) continue;
                     var length = Length(D(verts[key.Item2]) - D(verts[key.Item1]));
                     var pieces = (int)Math.Ceiling(length / maxEdge - 1e-9);
-                    var chain = new List<int>();
-                    for (var k = 1; k < pieces; k++)
-                    {
-                        var t = (double)k / pieces;
-                        chain.Add(verts.Count + added.Count);
-                        stencils.Add(Stencil.Lerp(key.Item1, key.Item2, t));
-                        added.Add(Vector3.Lerp(verts[key.Item1], verts[key.Item2], (float)t));
-                    }
-                    if (chain.Count > 0) chains[key] = chain;
+                    cuts[key] = [.. Enumerable.Range(1, Math.Max(0, pieces - 1)).Select(k => (double)k / pieces)];
+                    edgeOrder.Add(key);
                 }
-        if (added.Count > stop) return EditResult.Refused([OverBudget(maxEdge, MeshEdits.Invariant($"more than {stop:N0}"), stop)]);
 
-        // 2. Every live face takes the new points on its edges into its loops.
-        var reshaped = new SortedDictionary<int, Face>();
-        foreach (var f in mesh.LiveFaces)
+        // Refinement may split a face's loop edge; then the whole cut is redone with that point on the edge, so every face on
+        // the edge takes it and the ids stay in tessellate's order. Plain tessellate settles in one pass.
+        Dictionary<(int Lo, int Hi), List<int>> chains;
+        SortedDictionary<int, Face> reshaped;
+        List<Face> newFaces;
+        List<(int Face, int[] Added)> made;
+        for (var pass = 0; ; pass++)
         {
-            var face = mesh.Faces[f];
-            var changed = false;
-            var loop = FaceSplit.Insert(face.Loop, chains, ref changed);
-            var holes = face.Holes.Select(h => FaceSplit.Insert(h, chains, ref changed)).ToArray();
-            if (changed) reshaped[f] = new Face(loop, holes);
-        }
+            added.Clear();
+            stencils.Clear();
+            chains = [];
+            var chainAt = new Dictionary<int, ((int Lo, int Hi) Key, double T)>();
+            foreach (var key in edgeOrder)
+            {
+                if (cuts[key].Count == 0) continue;
+                var chain = new List<int>();
+                foreach (var t in cuts[key])
+                {
+                    chainAt[verts.Count + added.Count] = (key, t);
+                    chain.Add(verts.Count + added.Count);
+                    stencils.Add(Stencil.Lerp(key.Item1, key.Item2, t));
+                    added.Add(Vector3.Lerp(verts[key.Item1], verts[key.Item2], (float)t));
+                }
+                chains[key] = chain;
+            }
+            if (added.Count > stop) return EditResult.Refused([OverBudget(refine, maxEdge, stop)]);
 
-        // 3. Each selected face, triangulated with its lattice.
-        var newFaces = new List<Face>();
-        var made = new List<(int Face, int[] Added)>();
-        foreach (var f in selected)
-        {
-            var original = mesh.Faces[f];
-            var face = reshaped.GetValueOrDefault(f) ?? original;
-            List<(int A, int B, int C)>? triangles;
-            try { triangles = Triangulate(mesh, f, face, maxEdge, At, added, stencils, stop - added.Count); }
-            catch (InvalidOperationException)
+            // 2. Every live face takes the new points on its edges into its loops.
+            reshaped = [];
+            foreach (var f in mesh.LiveFaces)
             {
-                // RV-101: thin faces turned off the axes are refused by the triangulation (B-15); its own message is internal.
-                errors.Add(new MeshError($"faces[{f}]", MeshEdits.Invariant($"is too thin for max_edge {maxEdge:G6}; give a larger max_edge, or cut the face across first")));
-                continue;
+                var face = mesh.Faces[f];
+                var changed = false;
+                var loop = FaceSplit.Insert(face.Loop, chains, ref changed);
+                var holes = face.Holes.Select(h => FaceSplit.Insert(h, chains, ref changed)).ToArray();
+                if (changed) reshaped[f] = new Face(loop, holes);
             }
-            // The hard stop (RV-101): the made count passed the budget though the prediction did not; nothing is committed.
-            if (triangles is null) return EditResult.Refused([OverBudget(maxEdge, MeshEdits.Invariant($"more than {stop:N0}"), stop)]);
-            var first = triangles.FindIndex(t => t.A == original.Loop[0] || t.B == original.Loop[0] || t.C == original.Loop[0]);
-            if (first > 0) (triangles[0], triangles[first]) = (triangles[first], triangles[0]);
-            reshaped[f] = new Face([triangles[0].A, triangles[0].B, triangles[0].C]);
-            var ids = new int[triangles.Count - 1];
-            for (var i = 1; i < triangles.Count; i++)
+
+            // 3. Each selected face, triangulated with its lattice (and refined by the field's error).
+            newFaces = [];
+            made = [];
+            over = 0;
+            var splits = new List<((int Lo, int Hi) Key, double T)>();
+            var context = refine is null ? null : new RefineContext(refine, chainAt, splits);
+            foreach (var f in selected)
             {
-                ids[i - 1] = mesh.Faces.Count + newFaces.Count;
-                newFaces.Add(new Face([triangles[i].A, triangles[i].B, triangles[i].C]));
+                var original = mesh.Faces[f];
+                var face = reshaped.GetValueOrDefault(f) ?? original;
+                List<(int A, int B, int C)>? triangles;
+                try { triangles = Triangulate(mesh, f, face, maxEdge, At, added, stencils, stop - added.Count, context); }
+                catch (InvalidOperationException)
+                {
+                    // RV-101: thin faces turned off the axes are refused by the triangulation (B-15); its own message is internal.
+                    errors.Add(new MeshError($"faces[{f}]", MeshEdits.Invariant($"is too thin for max_edge {maxEdge:G6}; give a larger max_edge, or cut the face across first")));
+                    continue;
+                }
+                // The hard stop (RV-101): the made count passed the budget though the prediction did not; nothing is committed.
+                if (triangles is null) return EditResult.Refused([OverBudget(refine, maxEdge, stop)]);
+                var first = triangles.FindIndex(t => t.A == original.Loop[0] || t.B == original.Loop[0] || t.C == original.Loop[0]);
+                if (first > 0) (triangles[0], triangles[first]) = (triangles[first], triangles[0]);
+                reshaped[f] = new Face([triangles[0].A, triangles[0].B, triangles[0].C]);
+                var ids = new int[triangles.Count - 1];
+                for (var i = 1; i < triangles.Count; i++)
+                {
+                    ids[i - 1] = mesh.Faces.Count + newFaces.Count;
+                    newFaces.Add(new Face([triangles[i].A, triangles[i].B, triangles[i].C]));
+                }
+                made.Add((f, ids));
             }
-            made.Add((f, ids));
+            if (errors.Count > 0) return EditResult.Refused(errors);
+            if (context is not null) over = context.Over;
+            if (splits.Count == 0) break;
+            if (pass >= 64) return EditResult.Refused([new MeshError("refine", "the selection's edges did not settle; give a larger min_edge")]);
+            foreach (var (key, t) in splits) cuts[key].Add(t);
         }
-        if (errors.Count > 0) return EditResult.Refused(errors);
 
         var result = mesh.Edit(reshapedFaces: reshaped, addedVertices: added, addedFaces: newFaces);
         if (!result.Succeeded) return EditResult.Refused(result.Errors);
@@ -163,13 +213,23 @@ public static class Tessellation
         return edit.WithSplit(split);
     }
 
+    /// <summary>One refinement pass's shared state: the chain points by vertex id, and what the faces found.</summary>
+    private sealed class RefineContext(Refining refine, Dictionary<int, ((int Lo, int Hi) Key, double T)> chainAt,
+        List<((int Lo, int Hi) Key, double T)> splits)
+    {
+        public Refining Refine => refine;
+        public Dictionary<int, ((int Lo, int Hi) Key, double T)> ChainAt => chainAt;
+        public List<((int Lo, int Hi) Key, double T)> Splits => splits;
+        public int Over { get; set; }
+    }
+
     /// <summary>
     /// Face <paramref name="f"/>, with the edge points already in its loops (<paramref name="face"/>), as triangles by vertex
     /// id, counter-clockwise seen from outside; its new inner points are appended to <paramref name="added"/>.
     /// </summary>
     /// <returns>Null when the face's new inner points would pass <paramref name="room"/>.</returns>
     private static List<(int A, int B, int C)>? Triangulate(PolygonMesh mesh, int f, Face face, double maxEdge,
-        Func<int, Vector3> at, List<Vector3> added, List<Stencil> stencils, int room)
+        Func<int, Vector3> at, List<Vector3> added, List<Stencil> stencils, int room, RefineContext? refining)
     {
         var original = mesh.Faces[f];
         var normal = PolygonMesh.Unit(PolygonMesh.NewellVector(mesh.Vertices, original.Loop));
@@ -206,13 +266,10 @@ public static class Tessellation
         cdt.Classify();
         if (!cdt.Refine(maxEdge, cap)) return null;
 
-        // Each new inner point, on the face's own triangles: blended from the corners of the one it lies in.
+        // A point of the face's plane, on the face's own triangles: the one it lies in and its weights there.
         var own = Triangulator.TriangulateFace(mesh, f).Select(t => (t.A, t.B, t.C, P: Q(D(mesh.Vertices[t.A])), R: Q(D(mesh.Vertices[t.B])), S: Q(D(mesh.Vertices[t.C])))).ToArray();
-        var vertexOf = new int[cdt.PointCount];
-        for (var i = 3; i < cdt.PointCount; i++)
+        (int A, int B, int C, double Wa, double Wb, double Wc) Blend(Vector2D p)
         {
-            if (i < ids.Count && ids[i] >= 0) { vertexOf[i] = ids[i]; continue; }
-            var p = cdt.Point(i);
             var (best, weights) = (-1, (0.0, 0.0, 0.0));
             var bestMin = double.NegativeInfinity;
             for (var k = 0; k < own.Length; k++)
@@ -225,14 +282,98 @@ public static class Tessellation
                 var least = Math.Min(wa, Math.Min(wb, wc));
                 if (least > bestMin) (best, bestMin, weights) = (k, least, (wa, wb, wc));
             }
-            var (ta, tb, tc) = (own[best].A, own[best].B, own[best].C);
-            var stencil = Stencil.Of([(ta, weights.Item1), (tb, weights.Item2), (tc, weights.Item3)]);
+            return (own[best].A, own[best].B, own[best].C, weights.Item1, weights.Item2, weights.Item3);
+        }
+
+        if (refining is not null && !RefineByError(mesh, f, cdt, ids, Blend, refining, cap, maxEdge)) return null;
+
+        // Each new inner point blended from the corners of the face's own triangle it lies in.
+        var vertexOf = new int[cdt.PointCount];
+        for (var i = 3; i < cdt.PointCount; i++)
+        {
+            if (i < ids.Count && ids[i] >= 0) { vertexOf[i] = ids[i]; continue; }
+            var (ta, tb, tc, wa, wb, wc) = Blend(cdt.Point(i));
+            var stencil = Stencil.Of([(ta, wa), (tb, wb), (tc, wc)]);
             vertexOf[i] = mesh.Vertices.Count + added.Count;
             stencils.Add(stencil);
-            var position = D(mesh.Vertices[ta]) * weights.Item1 + D(mesh.Vertices[tb]) * weights.Item2 + D(mesh.Vertices[tc]) * weights.Item3;
+            var position = D(mesh.Vertices[ta]) * wa + D(mesh.Vertices[tb]) * wb + D(mesh.Vertices[tc]) * wc;
             added.Add(new Vector3((float)position.X, (float)position.Y, (float)position.Z));
         }
         return cdt.Inside().Select(t => (vertexOf[t.A], vertexOf[t.B], vertexOf[t.C])).ToList();
+    }
+
+    /// <summary>
+    /// T-274: refines face <paramref name="f"/>'s triangulation where the displaced field departs from the flat triangle by
+    /// more than the tolerance (<see cref="ConstrainedDelaunay.RefineWhere"/>), recording each split of a loop edge in the
+    /// context as a fraction along its mesh edge. False at the hard stop.
+    /// </summary>
+    private static bool RefineByError(PolygonMesh mesh, int f, ConstrainedDelaunay cdt, List<int> ids,
+        Func<Vector2D, (int A, int B, int C, double Wa, double Wb, double Wc)> blend, RefineContext context, int cap, double maxEdge)
+    {
+        var refine = context.Refine;
+        var corners = mesh.Faces[f].Corners;
+        var uvs = mesh.Uvs?.Of(f);
+        Vector2? UvOf(int v) => uvs is null ? null : uvs[IndexOf(corners, v)];
+        // Each loop point that lies on a mesh edge, by triangulation index: the edge and the fraction along it from its lower id.
+        var on = new Dictionary<int, ((int Lo, int Hi) Key, double T)>();
+        for (var i = 3; i < ids.Count; i++)
+            if (ids[i] >= 0 && context.ChainAt.TryGetValue(ids[i], out var e)) on[i] = e;
+
+        (int, int) EdgeOf(int a, int b) =>
+            on.TryGetValue(a, out var ea) ? ea.Key : on.TryGetValue(b, out var eb) ? eb.Key
+            : ids[a] < ids[b] ? (ids[a], ids[b]) : (ids[b], ids[a]);
+
+        // Where the displaced surface is at a point of the face: on the face, then offset by the field. A pinned border is
+        // read as if it moved too: held to the field it could never meet, refinement along it would not settle.
+        Vector3D Displaced(Vector2D p)
+        {
+            var (a, b, c, wa, wb, wc) = blend(p);
+            var position = D(mesh.Vertices[a]) * wa + D(mesh.Vertices[b]) * wb + D(mesh.Vertices[c]) * wc;
+            Vector2? uv = UvOf(a) is { } ua ? ua * (float)wa + UvOf(b)!.Value * (float)wb + UvOf(c)!.Value * (float)wc : null;
+            var at = new Vector3((float)position.X, (float)position.Y, (float)position.Z);
+            return position + D(refine.Offset(f, at, uv));
+        }
+        var cache = new Dictionary<int, Vector3D>();
+        Vector3D Corner(int i) => cache.TryGetValue(i, out var d) ? d : cache[i] = Displaced(cdt.Point(i));
+
+        bool Over(int a, int b, int c)
+        {
+            var (da, db, dc) = (Corner(a), Corner(b), Corner(c));
+            var (pa, pb, pc) = (cdt.Point(a), cdt.Point(b), cdt.Point(c));
+            bool Off(double wa, double wb, double wc)
+            {
+                var flat = da * wa + db * wb + dc * wc;
+                var surface = Displaced(pa * wa + pb * wb + pc * wc);
+                return Length(surface - flat) > refine.Tolerance;
+            }
+            // Edge midpoints, the centre, and halfway from the centre to each corner (D-9: "at least" the first two), so a
+            // feature smaller than the triangle that misses its midpoints is still seen.
+            const double third = 1.0 / 3, near = 2.0 / 3, far = 1.0 / 6;
+            return Off(0.5, 0.5, 0) || Off(0, 0.5, 0.5) || Off(0.5, 0, 0.5)
+                || Off(third, third, third) || Off(near, far, far) || Off(far, near, far) || Off(far, far, near);
+        }
+
+        void Split(int a, int b, int p)
+        {
+            var key = EdgeOf(a, b);
+            double T(int i) => on.TryGetValue(i, out var e) ? e.T : ids[i] == key.Item1 ? 0 : 1;
+            var t = (T(a) + T(b)) / 2;
+            on[p] = (key, t);
+            context.Splits.Add((key, t));
+        }
+
+        var left = cdt.RefineWhere(Over, refine.MinEdge, Split, cap);
+        if (left < 0) return false;
+        context.Over += left;
+        // A split's new edges are Delaunay but may pass max_edge; the cap holds after refinement too.
+        return cdt.Refine(maxEdge, cap);
+    }
+
+    private static int IndexOf(IReadOnlyList<int> corners, int v)
+    {
+        for (var k = 0; k < corners.Count; k++)
+            if (corners[k] == v) return k;
+        throw new InvalidOperationException("a vertex not on its face");
     }
 
     /// <summary>
@@ -296,3 +437,10 @@ public static class Tessellation
         return kept;
     }
 }
+
+/// <summary>
+/// T-274: what error-driven refinement needs beside <c>max_edge</c>: the tolerance in metres, the floor on edge length,
+/// and the offset the displacement gives a point of a face (face id,
+/// position, UV when the face has them).
+/// </summary>
+internal sealed record Refining(double Tolerance, double MinEdge, Func<int, Vector3, Vector2?, Vector3> Offset);

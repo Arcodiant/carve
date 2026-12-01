@@ -159,6 +159,52 @@ internal sealed class ConstrainedDelaunay
         }
     }
 
+    /// <summary>
+    /// T-274's error-driven refinement: while <paramref name="over"/> says an inside triangle (by point index) is over its
+    /// tolerance, that triangle's longest edge longer than <paramref name="minEdge"/> is split at its midpoint (a constraint
+    /// too, its halves staying constraints, each such split told to <paramref name="split"/>: its two ends and the new
+    /// point), longest first, until no triangle over can be split.
+    /// </summary>
+    /// <returns>The inside triangles left over, which <paramref name="minEdge"/> stopped; -1
+    /// once the points reach <paramref name="maxPoints"/> (the hard stop).</returns>
+    public int RefineWhere(Func<int, int, int, bool> over, double minEdge, Action<int, int, int> split, int maxPoints)
+    {
+        var floor = minEdge * (1 + 1e-9);
+        for (var pass = 0; ; pass++)
+        {
+            var wanted = new SortedSet<(double Length, int A, int B)>(Comparer<(double Length, int A, int B)>.Create((x, y) =>
+                y.Length != x.Length ? y.Length.CompareTo(x.Length) : x.A != y.A ? x.A.CompareTo(y.A) : x.B.CompareTo(y.B)));
+            var stuck = 0;
+            for (var t = 0; t < TriangleCount; t++)
+            {
+                if (!_inside[t] || !over(V(t, 0), V(t, 1), V(t, 2))) continue;
+                (double Length, int A, int B)? best = null;
+                for (var k = 0; k < 3; k++)
+                {
+                    var (a, b) = (V(t, k), V(t, k + 1));
+                    var d = _p[b] - _p[a];
+                    var length = Math.Sqrt(d.X * d.X + d.Y * d.Y);
+                    if (length <= floor || length <= (best?.Length ?? 0)) continue;
+                    best = (length, Math.Min(a, b), Math.Max(a, b));
+                }
+                if (best is { } e) wanted.Add(e); else stuck++;
+            }
+            if (wanted.Count == 0) return stuck;
+            if (pass > 1000) throw new InvalidOperationException("refinement did not settle");
+            foreach (var (_, a, b) in wanted)
+            {
+                if (FindEdge(a, b) is not { } e) continue; // flipped away by an earlier split
+                if (_p.Count >= maxPoints) return -1;
+                var constrained = C(e.T, e.K);
+                var i = _p.Count;
+                _p.Add((_p[a] + _p[b]) * 0.5);
+                _vt.Add(e.T);
+                SplitEdge(e.T, e.K, i);
+                if (constrained) split(a, b, i);
+            }
+        }
+    }
+
     /// <summary>The triangles inside, counter-clockwise, by point index.</summary>
     public IEnumerable<(int A, int B, int C)> Inside()
     {

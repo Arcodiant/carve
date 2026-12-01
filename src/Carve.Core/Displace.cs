@@ -73,8 +73,18 @@ public sealed record FieldSource(HeightField Field, string Name) : DisplaceSourc
 /// </summary>
 public sealed record NoiseSource(int Seed, double Scale, int Octaves) : DisplaceSource;
 
-/// <summary>What a displace did beside its edit: the largest offset, in metres, and its warnings.</summary>
-public sealed record DisplaceReport(double Largest, IReadOnlyList<string> Warnings);
+/// <summary>
+/// T-274's <c>refine</c>: the selected faces are tessellated before they are displaced, triangles split until the displaced
+/// surface is within <see cref="Tolerance"/> metres of the field (sampled at edge midpoints and centres), no edge longer than
+/// <see cref="MaxEdge"/> and none split once it is <see cref="MinEdge"/> or shorter (D-9).
+/// </summary>
+public sealed record Refinement(double Tolerance, double MaxEdge, double MinEdge);
+
+/// <summary>
+/// What a displace did beside its edit: the largest offset, in metres, its warnings, and with <see cref="Refinement"/> the
+/// triangles left over the tolerance because <c>min_edge</c> stopped them (null without refine).
+/// </summary>
+public sealed record DisplaceReport(double Largest, IReadOnlyList<string> Warnings, int? OverTolerance = null);
 
 /// <summary>
 /// T-223's displace: each selected vertex moves along its vertex normal (or a fixed axis) by
@@ -89,10 +99,18 @@ public static class Displacement
     /// vertices (those on a live face) when both are null. <paramref name="report"/> is set when the edit succeeds.
     /// </summary>
     public static EditResult Displace(PolygonMesh mesh, IReadOnlyCollection<int>? vertices, DisplaceSource source,
-        float amount, float midlevel, Vector3? axis, out DisplaceReport? report, IReadOnlyCollection<int>? faces = null, bool pinBorder = false)
+        float amount, float midlevel, Vector3? axis, out DisplaceReport? report, IReadOnlyCollection<int>? faces = null, bool pinBorder = false, Refinement? refine = null)
     {
         report = null;
         var errors = new List<MeshError>();
+        if (refine is not null)
+        {
+            if (!(refine.Tolerance > 0 && double.IsFinite(refine.Tolerance))) errors.Add(new MeshError("refine.tolerance", Invariant($"{refine.Tolerance} is not above 0")));
+            if (!(refine.MaxEdge > 0 && double.IsFinite(refine.MaxEdge))) errors.Add(new MeshError("refine.max_edge", Invariant($"{refine.MaxEdge} is not above 0")));
+            if (!(refine.MinEdge > 0 && double.IsFinite(refine.MinEdge))) errors.Add(new MeshError("refine.min_edge", Invariant($"{refine.MinEdge} is not above 0")));
+            else if (refine.MinEdge > refine.MaxEdge) errors.Add(new MeshError("refine.min_edge", Invariant($"{refine.MinEdge} is above max_edge {refine.MaxEdge}")));
+            if (vertices is not null || faces is null) errors.Add(new MeshError("refine", "needs faces or group: refinement cuts faces, not vertices"));
+        }
         if (!float.IsFinite(amount)) errors.Add(new MeshError("amount", "is not finite"));
         else if (amount == 0) errors.Add(new MeshError("amount", "is zero: nothing would change"));
         if (!(midlevel >= 0 && midlevel <= 1)) errors.Add(new MeshError("midlevel", Invariant($"{midlevel} is outside 0 to 1")));
@@ -125,6 +143,8 @@ public static class Displacement
             var inside = faces!.ToHashSet();
             selected.ExceptWith(mesh.LiveFaces.Where(f => !inside.Contains(f)).SelectMany(f => mesh.Faces[f].Corners));
         }
+        // Refinement adds the vertices to move, so an all-border selection is checked after it, on the cut faces.
+        if (refine is not null && errors.Count == 0) return Refined(mesh, source, amount, midlevel, direction, out report, faces!, pinBorder, refine);
         if (errors.Count == 0 && selected.Count == 0)
             errors.Add(new MeshError("selection", pinBorder ? "matches no vertex off the border: nothing to displace" : "matches no vertex: nothing to displace"));
         if (errors.Count > 0) return EditResult.Refused(errors);
@@ -167,6 +187,41 @@ public static class Displacement
             report = new DisplaceReport(largest, warnings);
         }
         return edited;
+    }
+
+    /// <summary>
+    /// T-274: the faces refined by the displaced field's error (<see cref="Tessellation.Refine"/>), then every corner of them
+    /// and their pieces displaced, as one edit. The error reads the same heights as the displacement: noise at the position,
+    /// a field at the UV blended from the face's corners; along the axis, or the face's normal.
+    /// </summary>
+    private static EditResult Refined(PolygonMesh mesh, DisplaceSource source, float amount, float midlevel, Vector3? axis,
+        out DisplaceReport? report, IReadOnlyCollection<int> faces, bool pinBorder, Refinement refine)
+    {
+        report = null;
+        var uvs = mesh.Uvs is { IsEmpty: false } ? mesh.Uvs : null;
+        Vector3 Offset(int f, Vector3 at, Vector2? uv)
+        {
+            var h = source switch
+            {
+                NoiseSource noise => Noise.Height(at, noise),
+                FieldSource field when uv is { } st => field.Field.Sample(st),
+                _ => midlevel, // a face without UVs: the displacement after refuses it and says why
+            };
+            return (axis ?? mesh.FaceNormal(f)) * (float)(amount * (h - midlevel));
+        }
+        var refining = new Refining(refine.Tolerance, refine.MinEdge, Offset);
+        var cut = Tessellation.Refine(mesh, refine.MaxEdge, [.. faces], refining, out var over);
+        if (!cut.Succeeded) return cut;
+        var pieces = faces.Concat(cut.NewFaces).ToList();
+        var displaced = Displace(cut.Mesh!, null, source, amount, midlevel, axis, out var moved, pieces, pinBorder);
+        if (!displaced.Succeeded) return displaced;
+        var warnings = moved!.Warnings.ToList();
+        if (over > 0)
+            warnings.Add(Invariant($"{over} triangles are still over tolerance {refine.Tolerance:G6} where min_edge {refine.MinEdge:G6} stopped refinement; give a smaller min_edge to follow the field closer"));
+        report = moved with { Warnings = warnings, OverTolerance = over };
+        var count = mesh.Vertices.Count;
+        return EditResult.Made(displaced.Mesh!, [.. displaced.MovedVertices.Where(v => v < count)], cut.NewVertices, cut.NewFaces,
+            split: cut.Split);
     }
 
     private static Dictionary<int, double> Heights(PolygonMesh mesh, IEnumerable<int> selected, DisplaceSource source, List<MeshError> errors)

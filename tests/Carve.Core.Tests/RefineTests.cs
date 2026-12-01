@@ -1,0 +1,156 @@
+using System.Numerics;
+using Xunit;
+using static Carve.Core.Tests.TestMeshes;
+
+namespace Carve.Core.Tests;
+
+/// <summary>T-274: displace's refine, error-driven refinement, on M-42's fixture (<see cref="TestMeshes.DetailSlab"/>).</summary>
+[Trait("Tier", "unit")]
+public class RefineTests
+{
+    private const float Amount = 0.2f;
+    private static readonly Refinement Refine = new(0.005, 0.15, 0.02);
+    private static readonly Vector3 Up = Vector3.UnitY;
+
+    private static EditResult Refined(PolygonMesh mesh, Refinement refine, out DisplaceReport? report) =>
+        Displacement.Displace(mesh, null, new FieldSource(DetailField(), "detail"), Amount, 0.5f, Up, out report,
+            [DetailTop], pinBorder: true, refine: refine);
+
+    /// <summary>The top's triangles (the group after the edit), projected to x-z.</summary>
+    private static List<(Vector3 A, Vector3 B, Vector3 C)> Top(PolygonMesh mesh) =>
+        [.. mesh.Style!.FacesOf(DetailGroup)!.Select(f => mesh.Faces[f].Loop).Select(l => (mesh.Vertices[l[0]], mesh.Vertices[l[1]], mesh.Vertices[l[2]]))];
+
+    /// <summary>The displaced surface's height at (x, z), from the triangle it lies in, and that triangle's longest edge.</summary>
+    private static (double Y, double Longest) HeightAt(List<(Vector3 A, Vector3 B, Vector3 C)> top, double x, double z)
+    {
+        foreach (var (a, b, c) in top)
+        {
+            double Cross(Vector3 p, Vector3 q, double px, double pz) => (q.X - p.X) * (pz - p.Z) - (q.Z - p.Z) * (px - p.X);
+            var area = Cross(a, b, c.X, c.Z);
+            var (wa, wb) = (Cross(b, c, x, z) / area, Cross(c, a, x, z) / area);
+            var wc = 1 - wa - wb;
+            if (wa < -1e-9 || wb < -1e-9 || wc < -1e-9) continue;
+            var longest = new[] { a - b, b - c, c - a }.Max(e => new Vector2(e.X, e.Z).Length());
+            return (wa * a.Y + wb * b.Y + wc * c.Y, longest);
+        }
+        throw new InvalidOperationException($"({x}, {z}) is on no top triangle");
+    }
+
+    [Fact]
+    public void The_refined_surface_is_within_tolerance_of_the_field_except_where_min_edge_stopped_it()
+    {
+        var mesh = Ok(Refined(DetailSlab(), Refine, out var report));
+        var top = Top(mesh);
+        var field = DetailField();
+        var (missed, total) = (0, 0);
+        for (var i = 0; i < 100; i++)
+            for (var j = 0; j < 100; j++)
+            {
+                var (u, v) = ((i + 0.5) / 100, (j + 0.5) / 100);
+                var (y, longest) = HeightAt(top, 2 * u, 2 * v);
+                var wanted = 0.2 + Amount * (field.Sample(new Vector2((float)u, (float)v)) - 0.5);
+                total++;
+                // A miss may only lie on a triangle refinement could no longer split.
+                if (Math.Abs(y - wanted) > Refine.Tolerance && longest > Refine.MinEdge * 1.0001) missed++;
+            }
+        Assert.True(missed == 0, $"{missed} of {total} sample points are over tolerance on triangles min_edge did not stop");
+        Assert.NotNull(report!.OverTolerance);
+    }
+
+    [Fact]
+    public void The_flat_half_is_no_denser_than_uniform_at_max_edge_and_the_whole_lighter_than_uniform_at_min_edge()
+    {
+        var refined = Ok(Refined(DetailSlab(), Refine, out _));
+        var coarse = Ok(Tessellation.Tessellate(DetailSlab(), Refine.MaxEdge, [DetailTop]));
+        var fine = Ok(Tessellation.Tessellate(DetailSlab(), Refine.MinEdge, [DetailTop]));
+        static int FlatHalf(PolygonMesh m) => m.Vertices.Count(p => p.Y > 0.1f && p.X < 1);
+        Assert.True(FlatHalf(refined) <= FlatHalf(coarse), $"flat half: refined {FlatHalf(refined)}, uniform at max_edge {FlatHalf(coarse)}");
+        Assert.True(refined.Vertices.Count < fine.Vertices.Count / 4, $"refined {refined.Vertices.Count}, uniform at min_edge {fine.Vertices.Count}");
+        Assert.True(refined.Vertices.Count > coarse.Vertices.Count, "refinement added nothing where the field has detail");
+    }
+
+    [Fact]
+    public void Neighbours_are_unmoved_and_unsplit_and_the_mesh_stays_closed()
+    {
+        var slab = DetailSlab();
+        var result = Refined(slab, Refine, out _);
+        var mesh = Ok(result);
+        for (var v = 0; v < slab.Vertices.Count; v++) Assert.Equal(slab.Vertices[v], mesh.Vertices[v]);
+        Assert.Equal([DetailTop], result.Split.Select(s => s.Face));
+        for (var f = 0; f < DetailTop; f++)
+        {
+            // A side keeps its corners in order and gains only points on its rim, which stay on its plane.
+            var loop = mesh.Faces[f].Loop;
+            Assert.Equal(slab.Faces[f].Loop, loop.Where(v => v < slab.Vertices.Count));
+            Assert.All(loop, v => Assert.Equal(0, Vector3.Dot(mesh.Vertices[v] - slab.Vertices[slab.Faces[f].Loop[0]], slab.FaceNormal(f)), 5));
+        }
+        var report = MeshReport.Create(mesh);
+        Assert.True(report.Closed);
+        Assert.Equal(MeshReport.Create(slab).Warnings, report.Warnings);
+    }
+
+    [Fact]
+    public void Refinement_is_deterministic_and_reports_what_min_edge_stopped()
+    {
+        var first = Ok(Refined(DetailSlab(), Refine, out var a));
+        var again = Ok(Refined(DetailSlab(), Refine, out var b));
+        Assert.Equal(first.Vertices, again.Vertices);
+        Assert.Equal(a!.OverTolerance, b!.OverTolerance);
+
+        // A floor too coarse for the step leaves triangles over, counted and warned of.
+        Ok(Refined(DetailSlab(), Refine with { MinEdge = 0.1 }, out var coarse));
+        Assert.True(coarse!.OverTolerance > 0);
+        Assert.Contains(coarse.Warnings, w => w.Contains("still over tolerance") && w.Contains("min_edge 0.1"));
+    }
+
+    [Fact]
+    public void Noise_refines_too_and_shared_edges_between_selected_faces_stay_matched()
+    {
+        // Two faces of a grid share an edge; refinement splits it for both, so the mesh stays closed with no T-junction.
+        var grid = Grid(2, 1);
+        var result = Displacement.Displace(grid, null, new NoiseSource(3, 0.2, 3), 0.1f, 0.5f, Vector3.UnitZ, out var report,
+            [0, 1], refine: new Refinement(0.002, 0.2, 0.01));
+        var mesh = Ok(result);
+        Assert.True(mesh.Vertices.Count > Ok(Tessellation.Tessellate(grid, 0.2, [0, 1])).Vertices.Count);
+        var edges = mesh.LiveFaces.SelectMany(f => mesh.Faces[f].Loop.Select((v, i) => (v, w: mesh.Faces[f].Loop[(i + 1) % mesh.Faces[f].Loop.Count])))
+            .GroupBy(e => e.v < e.w ? (e.v, e.w) : (e.w, e.v)).ToList();
+        // Open grid: every edge is on one or two faces, never a dangling half of a split edge inside.
+        var inner = edges.Where(g => g.Count() == 1).Select(g => g.Key).Where(e =>
+            mesh.Vertices[e.Item1].X is > 0.01f and < 0.49f && mesh.Vertices[e.Item1].Y is > 0.01f and < 0.24f).ToList();
+        Assert.Empty(inner);
+        Assert.Equal(0, report!.OverTolerance);
+    }
+
+    [Fact]
+    public void Refine_needs_faces_and_a_floor_below_its_cap()
+    {
+        var field = new FieldSource(DetailField(), "detail");
+        var byVertices = Displacement.Displace(DetailSlab(), [4, 5], field, Amount, 0.5f, Up, out _, refine: Refine);
+        Assert.Contains(byVertices.Errors, e => e.Element == "refine");
+        var upsideDown = Displacement.Displace(DetailSlab(), null, field, Amount, 0.5f, Up, out _, [DetailTop], refine: new Refinement(0.01, 0.1, 0.2));
+        Assert.Contains(upsideDown.Errors, e => e.Element == "refine.min_edge");
+        var zero = Displacement.Displace(DetailSlab(), null, field, Amount, 0.5f, Up, out _, [DetailTop], refine: new Refinement(0, 0.1, 0.01));
+        Assert.Contains(zero.Errors, e => e.Element == "refine.tolerance");
+    }
+
+    [Fact]
+    public void The_hard_stop_refuses_a_refinement_that_passes_it_and_changes_nothing()
+    {
+        var field = DetailField();
+        var refining = new Refining(1e-6, 0.001, (_, _, uv) => Up * (float)(Amount * (field.Sample(uv!.Value) - 0.5)));
+        var result = Tessellation.Tessellate(DetailSlab(), 0.15, [DetailTop], 2_000, refining, out _);
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Errors, e => e.Element == "refine" && e.Message.Contains("2,000"));
+    }
+
+    [Fact]
+    public void The_help_example_refines_the_cube_top_by_noise()
+    {
+        var result = Displacement.Displace(Cube(), null, new NoiseSource(7, 0.2, 3), 0.1f, 0.5f, null, out var report, [3],
+            pinBorder: true, refine: new Refinement(0.005, 0.25, 0.02));
+        var mesh = Ok(result);
+        Assert.True(MeshReport.Create(mesh).Closed);
+        Assert.InRange(result.NewVertices.Count, 25, 3000);
+        Assert.NotNull(report!.OverTolerance);
+    }
+}

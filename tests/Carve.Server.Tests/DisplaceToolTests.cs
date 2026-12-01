@@ -73,6 +73,32 @@ public sealed class DisplaceToolTests() : FileToolTests("carve-displace")
         Assert.Equal(File.ReadAllText(SamplePath()).ReplaceLineEndings("\n"), made);
     }
 
+    /// <summary>T-274: help's refine example, on the cube's top: one edit, new vertices created, the sides unmoved, one undo.</summary>
+    [Fact]
+    public async Task Refine_cuts_and_displaces_the_top_in_one_edit_that_one_undo_takes_back()
+    {
+        var (carve, _) = await StartAsync();
+        using var _ = carve;
+        var before = Positions(Ok(await carve.CallToolAsync("get_mesh", "{}")));
+        const string example = """{"source":{"noise":{"seed":7,"scale":0.2,"octaves":3}},"amount":0.1,"faces":[3],"pin_border":true,"refine":{"tolerance":0.005,"max_edge":0.25,"min_edge":0.02}}""";
+        Assert.Contains(example, carve::Carve.Server.DisplaceTool.Reference);
+        var body = Ok(await carve.CallToolAsync("displace", example));
+        Assert.True(body.GetProperty("closed").GetBoolean());
+        Assert.True(body.GetProperty("created").GetProperty("vertices").GetArrayLength() > 25);
+        Assert.Equal(0, body.GetProperty("moved").GetProperty("count").GetInt32()); // every corner of the top is on a side: pinned
+        Assert.True(body.GetProperty("over_tolerance").GetInt32() >= 0);
+        Assert.Equal(3, body.GetProperty("split").EnumerateArray().Single().GetProperty("face").GetInt32());
+        Assert.Equal("displace", Ok(await carve.CallToolAsync("undo", "{}")).GetProperty("undone").GetString());
+        Assert.Equal(before, Positions(Ok(await carve.CallToolAsync("get_mesh", "{}"))));
+
+        Assert.Contains("refine.min_edge", Refused(await carve.CallToolAsync("displace",
+            """{"source":{"noise":{}},"amount":0.1,"faces":[3],"refine":{"tolerance":0.01,"max_edge":0.1,"min_edge":0.2}}""")));
+        Assert.Contains("refine.max_edge: required", Refused(await carve.CallToolAsync("displace",
+            """{"source":{"noise":{}},"amount":0.1,"faces":[3],"refine":{"tolerance":0.01,"min_edge":0.2}}""")));
+        Assert.Contains("refine: needs faces or group", Refused(await carve.CallToolAsync("displace",
+            """{"source":{"noise":{}},"amount":0.1,"refine":{"tolerance":0.01,"max_edge":0.1,"min_edge":0.02}}""")));
+    }
+
     [Fact]
     public async Task A_coarse_cube_is_warned_of()
     {
@@ -283,7 +309,7 @@ public sealed class DisplaceToolTests() : FileToolTests("carve-displace")
         static double[][] At(JsonElement mesh) => [.. mesh.GetProperty("vertices").EnumerateArray().Select(p => p.GetProperty("at").EnumerateArray().Select(c => Math.Round(c.GetDouble(), 6)).ToArray())];
     }
 
-    private const string SchemaHash = "C02CB7D7C7EE9B6D141AC972CFEE40FF03C2D7016BF58A7E42DFEE2263B2F3EC";
+    private const string SchemaHash = "12F419E18F00192B4BFE855E4760D809B5FB23DA3743DA31EE9FACD294448477";
 
     /// <summary>
     /// RV-109, RV-110: the checks run before the bake move nothing. On the L-block subdivided 3 levels, a mesh-reading graph whose
