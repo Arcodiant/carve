@@ -93,12 +93,79 @@ public class HeightFlipTests
         return count;
     }
 
-    [Fact]
-    public void After_the_flips_few_quads_have_a_diagonal_that_fits_a_denser_lattice_better_than_before()
+    /// <summary>
+    /// The ridge crest traced from the fixture's field: for each texel row whose whole tent lies in the texture (v 0.33 to 0.68),
+    /// the centroid of the row's rise above 0.5, as a point in uv; the points in row order are the crest, a polyline.
+    /// </summary>
+    private static Vector2[] Crest()
     {
-        var (before, after) = (Misfits(Unflipped()), Misfits(Flipped()));
-        Assert.True(before > 20, $"the fixture should have misfit diagonals before the flips: {before}");
-        Assert.True(after * 4 < before, $"{after} of {before} remain");
+        var field = DetailField();
+        var points = new List<Vector2>();
+        for (var y = 21; y <= 43; y++)
+        {
+            double sum = 0, at = 0;
+            for (var x = 32; x < 64; x++)
+            {
+                var h = field.Sample(new Vector2((x + 0.5f) / 64, (y + 0.5f) / 64)) - 0.5;
+                if (h <= 0) continue;
+                sum += h; at += h * (x + 0.5) / 64;
+            }
+            points.Add(new Vector2((float)(at / sum), (y + 0.5f) / 64));
+        }
+        return [.. points];
+    }
+
+    private static double Cross2(Vector2 o, Vector2 a, Vector2 b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+
+    /// <summary>Whether the segment p - q passes through the crest polyline (strictly across one of its pieces).</summary>
+    private static bool Crosses(Vector2[] crest, Vector2 p, Vector2 q) => Enumerable.Range(0, crest.Length - 1).Any(i =>
+        Math.Sign(Cross2(p, q, crest[i])) * Math.Sign(Cross2(p, q, crest[i + 1])) < 0 && Math.Sign(Cross2(crest[i], crest[i + 1], p)) * Math.Sign(Cross2(crest[i], crest[i + 1], q)) < 0);
+
+    private static double DistanceTo(Vector2[] crest, Vector2 p) => Enumerable.Range(0, crest.Length - 1).Min(i =>
+    {
+        Vector2 a = crest[i], d = crest[i + 1] - a;
+        var t = Math.Clamp(Vector2.Dot(p - a, d) / d.LengthSquared(), 0, 1);
+        return (p - (a + d * t)).Length();
+    });
+
+    /// <summary>
+    /// The edges of the top that cross the crest, whose quad T-275's rules would let flip (both faces of the top, strictly
+    /// convex seen from above, the other diagonal not already an edge) and whose other diagonal lies along the crest: both of
+    /// its ends within 0.02 m of it (and not across it). Each is a place where a flip could have put the edge along the ridge.
+    /// An edge shorter than one texel of the field is not counted as a miss (the person's ruling, 2026-12-01): the field cannot place
+    /// the ridge finer than that; those are counted in <paramref name="subTexel"/>.
+    /// </summary>
+    private static List<(int A, int B)> MissedFlips(PolygonMesh m, Vector2[] crest, out int crossing, out int subTexel)
+    {
+        crossing = subTexel = 0;
+        var texel = 4.0 / DetailField().Width; // the field cannot place the ridge finer than one texel
+        var missed = new List<(int, int)>();
+        var edges = Quads(m).Select(q => (q.A, q.B)).ToHashSet();
+        Vector2 Uv(int v) => new(m.Vertices[v].X / 4, m.Vertices[v].Z / 4);
+        foreach (var (a, b, c, d) in Quads(m))
+        {
+            if (!Crosses(crest, Uv(a), Uv(b))) continue;
+            crossing++;
+            Vector2[] quad = [Uv(a), Uv(c), Uv(b), Uv(d)];
+            var signs = Enumerable.Range(0, 4).Select(k => Math.Sign(Cross2(quad[k], quad[(k + 1) % 4], quad[(k + 2) % 4]))).ToList();
+            if (signs.Any(s => s != signs[0]) || signs[0] == 0) continue; // not strictly convex: cannot flip
+            if (Enumerable.Range(0, 4).Any(k => Math.Abs(Cross2(quad[k], quad[(k + 1) % 4], quad[(k + 2) % 4])) <= 1e-6 * 2 * Math.Max((quad[0] - quad[2]).LengthSquared(), (quad[1] - quad[3]).LengthSquared()) / 4)) continue;
+            if (edges.Contains(c < d ? (c, d) : (d, c))) continue;
+            if (DistanceTo(crest, Uv(c)) * 4 > 0.02 || DistanceTo(crest, Uv(d)) * 4 > 0.02 || Crosses(crest, Uv(c), Uv(d))) continue;
+            if ((m.Vertices[a] - m.Vertices[b]).Length() < texel) subTexel++; else missed.Add((a, b));
+        }
+        return missed;
+    }
+
+    [Fact]
+    public void After_the_flips_no_edge_crosses_the_ridge_crest_where_a_flip_could_have_put_it_along_the_crest()
+    {
+        var crest = Crest();
+        var before = MissedFlips(Unflipped(), crest, out _, out var subBefore);
+        var after = MissedFlips(Flipped(), crest, out var crossing, out var subTexel);
+        Assert.True(crossing > 5, $"{crossing} edges cross the crest after the flips");
+        Console.Error.WriteLine($"ridge crest: {crossing} crossing edges, {after.Count} misses of a texel or longer, {subTexel} sub-texel misses ignored (unflipped: {before.Count} and {subBefore})");
+        Assert.True(after.Count == 0, $"{after.Count} of {crossing} crossing edges (a texel or longer) could lie along the crest (before the flips: {before.Count}): {string.Join(", ", after.Take(5))}");
     }
 
     [Fact]
