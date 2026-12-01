@@ -4,7 +4,7 @@ description: >-
 ---
 # T-278 — Restructure the README and documentation
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P2
 
@@ -62,3 +62,75 @@ reader can find the level of detail they need:
   bounded), License.
 - Consider a test or lint that fails when a registered tool is missing from the
   quick reference, so the reference stays complete.
+
+### As built
+
+**Where the docs live (the Scope's open choice).** User docs are a top-level
+`guide/` folder beside `README.md`, not a section of the tracker's mkdocs site:
+`mkdocs.yml` serves `docs/` only, so the tracker site is unchanged, and the
+guide reads as plain markdown on GitHub and in an editor. Putting it in the site
+later is one `nav` change, not a move.
+
+**Tier 1, `README.md`** (564 lines to about 75): what carve and patina are, the
+`.mcp.json` entry for both servers, .NET 10 and Vulkan, the `help` tool in one
+paragraph, the two CI test commands, and links to the guide and the quick
+reference.
+
+**Tier 2, `guide/tools.md`**: every tool of both servers, one table row each,
+grouped by area (carve: making meshes, editing, cutting, asking and looking,
+groups/colours/shading, UVs, materials and bakes, parts, characters and morph
+targets, files and scripts; patina: one table), with its purpose, key arguments
+(required in bold: the served schemas' `required`, and `render_glb`'s `path`,
+which its schema leaves optional but a call fails without; `mesh` and
+`verbosity` said once), the guide page and the `help {...}` entry or topic where there is one.
+
+**Tier 3, the pages**: each README section moved as written (headings raised a
+level) to `guide/building.md`, `modelling.md`, `scripts.md`,
+`asking-the-mesh.md`, `dense-meshes.md`, `cutting.md`,
+`meshes-colours-and-surfaces.md`, `parts.md`, `uvs.md`, `materials.md`,
+`baking.md`, `characters.md`, `morph-targets.md`, and `guide/patina/README.md`
+(the overview, with a page list), `nodes.md`, `outputs.md`,
+`parameters-and-nested-graphs.md`, `swatch.md`, `check.md`, `samples.md`,
+`worked-example.md`, `limits.md`; `guide/README.md` is the index. "From an
+empty file to a game" was split in two, `modelling.md` and `scripts.md` (which
+gained an opening sentence to say what "that list" is). The other edits to the
+moved text: the references that said "above" or "this section" became links,
+`modelling.md` links to the Scripts page, patina's page points at the README's
+`.mcp.json` block in place of its own copy, and `building.md` names the README
+for the two CI suites.
+
+**Tests.** `QuickReferenceTests` (unit): in `tests/Carve.Server.Tests`, the carve
+tables name every tool `tools/list` serves, once, and no other; each row's
+`help {...}` pointers are exactly those in its tool's served description; every
+`HelpTool` entry and topic is named in the reference; every relative link in
+`README.md` and `guide/**.md` reaches a file, and its `#anchor` a heading there
+(GitHub's slug: lower case, punctuation dropped, spaces as hyphens). Reference-
+style links are not checked; the docs use none. In
+`tests/Patina.Server.Tests`, the same for patina's table. The three tests that
+read README sections now read the pages: `MergeBridgeToolTests` and
+`MergeBridgeToolDefinitionTests` the cutting examples in `guide/cutting.md`,
+`RunScriptToolTests` the worked call in `guide/scripts.md`. `tests.json`:
+`server-unit` gains `guide/**`, `patina-unit` `guide/tools.md`.
+
+**Links fixed.** No `CONTRIBUTING` exists, and no tool description or `help`
+text points into the README (searched `src/`), so nothing there changed.
+`CLAUDE.md`: the planning rule and the working rule now name the user docs
+(`README.md` and `guide/`), saying a new tool adds its row to `guide/tools.md`;
+the Layout table has a `README.md`, `guide/` row. D-1's mention of "the README's
+`.mcp.json` entry" is still true.
+
+**Stale or duplicated, found in the review.**
+- Fixed: the suite list missed `model-script-unit`, `scenario-shapes`,
+  `scenario-stairs` and `scenario-replay`; it said `scripts/verify.ps1` was the
+  run, which the gate no longer uses (now in `guide/building.md`).
+- Fixed: the README's `help` paragraph listed the entries by hand (eleven), a
+  copy of `help {}` that would drift; it now points at `help {}`.
+- Left, flagged: `guide/dense-meshes.md`'s two lists of the tools that take
+  `verbosity` repeat what each tool's schema says and will drift; its budget
+  table's "Planning (`main`)" column is a historical measurement. The patina
+  overview's list of `edit_graph` operations repeats that tool's description.
+  Rewriting these is outside this task.
+
+**Not verified.** The guide is not rendered anywhere but GitHub-flavoured
+markdown; no mkdocs build includes it. The pages' prose was moved, not
+re-checked against the tools' current behaviour beyond the tests above.
