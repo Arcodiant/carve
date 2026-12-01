@@ -4,7 +4,7 @@ description: >-
 ---
 # T-274 — Error-driven refinement for displacement
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P2
 
