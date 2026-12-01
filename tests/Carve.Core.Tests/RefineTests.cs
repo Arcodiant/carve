@@ -21,8 +21,11 @@ public class RefineTests
     private static List<(Vector3 A, Vector3 B, Vector3 C)> Top(PolygonMesh mesh) =>
         [.. mesh.Style!.FacesOf(DetailGroup)!.Select(f => mesh.Faces[f].Loop).Select(l => (mesh.Vertices[l[0]], mesh.Vertices[l[1]], mesh.Vertices[l[2]]))];
 
-    /// <summary>The displaced surface's height at (x, z), from the triangle it lies in, and that triangle's longest edge.</summary>
-    private static (double Y, double Longest) HeightAt(List<(Vector3 A, Vector3 B, Vector3 C)> top, double x, double z)
+    /// <summary>
+    /// The displaced surface's height at (x, z), from the triangle it lies in, that triangle's longest edge, and whether it
+    /// touches the slab's rim.
+    /// </summary>
+    private static (double Y, double Longest, bool Rim) HeightAt(List<(Vector3 A, Vector3 B, Vector3 C)> top, double x, double z)
     {
         foreach (var (a, b, c) in top)
         {
@@ -32,32 +35,34 @@ public class RefineTests
             var wc = 1 - wa - wb;
             if (wa < -1e-9 || wb < -1e-9 || wc < -1e-9) continue;
             var longest = new[] { a - b, b - c, c - a }.Max(e => new Vector2(e.X, e.Z).Length());
-            return (wa * a.Y + wb * b.Y + wc * c.Y, longest);
+            static bool OnRim(Vector3 p) => p.X is < 1e-4f or > 4 - 1e-4f || p.Z is < 1e-4f or > 4 - 1e-4f;
+            return (wa * a.Y + wb * b.Y + wc * c.Y, longest, OnRim(a) || OnRim(b) || OnRim(c));
         }
         throw new InvalidOperationException($"({x}, {z}) is on no top triangle");
     }
 
     [Fact]
-    public void The_refined_surface_is_within_tolerance_of_the_field_at_its_sample_points()
+    public void The_refined_surface_is_within_tolerance_of_the_field_on_a_100_by_100_grid()
     {
+        // The person, 2026-12-01: an independent grid across the group, skipping only the triangles on the pinned rim (the
+        // filter's accepted cliff, T-263's ramp) and those min_edge stopped (reported).
         var mesh = Ok(Refined(DetailSlab(), Refine, out var report));
+        var top = Top(mesh);
         var field = DetailField();
-        static bool OnRim(Vector3 p) => p.X is < 1e-4f or > 4 - 1e-4f || p.Z is < 1e-4f or > 4 - 1e-4f;
-        var (missed, checkedCount) = (new List<string>(), 0);
-        foreach (var (a, b, c) in Top(mesh))
-        {
-            var longest = new[] { a - b, b - c, c - a }.Max(e => new Vector2(e.X, e.Z).Length());
-            // min_edge stopped it, or it meets the pinned border: the one-triangle cliff the filter accepted (T-263's ramp).
-            if (longest <= Refine.MinEdge * 1.0001 || OnRim(a) || OnRim(b) || OnRim(c)) continue;
-            checkedCount++;
-            foreach (var p in new[] { (a + b) / 2, (b + c) / 2, (c + a) / 2, (a + b + c) / 3 })
+        var (missed, checkedCount, stopped) = (new List<string>(), 0, 0);
+        for (var i = 0; i < 100; i++)
+            for (var j = 0; j < 100; j++)
             {
-                var wanted = 0.5 + Amount * (field.Sample(new Vector2(p.X / 4, p.Z / 4)) - 0.5);
-                if (Math.Abs(p.Y - wanted) > Refine.Tolerance) missed.Add($"({p.X:F2}, {p.Z:F2}) off {p.Y - wanted:F4}");
+                var (x, z) = ((i + 0.5) * 0.04, (j + 0.5) * 0.04);
+                var (y, longest, rim) = HeightAt(top, x, z);
+                if (rim) continue;
+                if (longest <= Refine.MinEdge * 1.0001) { stopped++; continue; }
+                checkedCount++;
+                var wanted = 0.5 + Amount * (field.Sample(new Vector2((float)x / 4, (float)z / 4)) - 0.5);
+                if (Math.Abs(y - wanted) > Refine.Tolerance) missed.Add($"({x:F2}, {z:F2}) off {y - wanted:F4}");
             }
-        }
-        Assert.True(checkedCount > 100);
-        Assert.True(missed.Count == 0, $"{missed.Count} sample points over tolerance: {string.Join("; ", missed.Take(10))}");
+        Assert.True(checkedCount > 8000, $"checked {checkedCount}, stopped {stopped}");
+        Assert.True(missed.Count == 0, $"{missed.Count} of {checkedCount} grid points over tolerance: {string.Join("; ", missed.Take(10))}");
         Assert.NotNull(report!.OverTolerance);
     }
 

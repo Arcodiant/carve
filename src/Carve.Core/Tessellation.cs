@@ -98,6 +98,16 @@ public static class Tessellation
         var selected = (faces ?? mesh.LiveFaces.ToList()).Distinct().Order().ToList();
         if (selected.Count == 0) return EditResult.Refused([new MeshError("faces", "list at least one face")]);
         var predicted = Predicted(mesh, selected, maxEdge);
+        // With pin_border, the selection's border edges and their corners stay put: the error reads them unmoved.
+        HashSet<(int, int)>? rim = null;
+        if (refine is { PinBorder: true })
+        {
+            var inside = selected.ToHashSet();
+            rim = [.. mesh.LiveFaces.Where(f => !inside.Contains(f))
+                .SelectMany(f => new[] { mesh.Faces[f].Loop }.Concat(mesh.Faces[f].Holes))
+                .SelectMany(l => l.Select((v, i) => (v, w: l[(i + 1) % l.Count])))
+                .Select(e => e.v < e.w ? (e.v, e.w) : (e.w, e.v))];
+        }
         if (predicted > Budget)
             return EditResult.Refused([OverBudget(maxEdge, MeshEdits.Invariant($"about {predicted:N0}"), Budget)]);
 
@@ -165,7 +175,7 @@ public static class Tessellation
             made = [];
             over = 0;
             var splits = new List<((int Lo, int Hi) Key, double T)>();
-            var context = refine is null ? null : new RefineContext(refine, chainAt, splits);
+            var context = refine is null ? null : new RefineContext(refine, chainAt, splits, rim);
             foreach (var f in selected)
             {
                 var original = mesh.Faces[f];
@@ -215,9 +225,11 @@ public static class Tessellation
 
     /// <summary>One refinement pass's shared state: the chain points by vertex id, and what the faces found.</summary>
     private sealed class RefineContext(Refining refine, Dictionary<int, ((int Lo, int Hi) Key, double T)> chainAt,
-        List<((int Lo, int Hi) Key, double T)> splits)
+        List<((int Lo, int Hi) Key, double T)> splits, HashSet<(int, int)>? rim)
     {
         public Refining Refine => refine;
+        /// <summary>With pin_border, the edges the selection shares with faces outside it; else null.</summary>
+        public HashSet<(int, int)>? Rim => rim;
         public Dictionary<int, ((int Lo, int Hi) Key, double T)> ChainAt => chainAt;
         public List<((int Lo, int Hi) Key, double T)> Splits => splits;
         public int Over { get; set; }
@@ -323,34 +335,51 @@ public static class Tessellation
             on.TryGetValue(a, out var ea) ? ea.Key : on.TryGetValue(b, out var eb) ? eb.Key
             : ids[a] < ids[b] ? (ids[a], ids[b]) : (ids[b], ids[a]);
 
-        // Where the displaced surface is at a point of the face: on the face, then offset by the field. A pinned border is
-        // read as if it moved too: held to the field it could never meet, refinement along it would not settle.
-        Vector3D Displaced(Vector2D p)
+        // Where the surface is at a point of the face: on the face, then offset by the field, or unmoved on a pinned border.
+        Vector3D Displaced(Vector2D p, bool pinned = false)
         {
             var (a, b, c, wa, wb, wc) = blend(p);
             var position = D(mesh.Vertices[a]) * wa + D(mesh.Vertices[b]) * wb + D(mesh.Vertices[c]) * wc;
+            if (pinned) return position;
             Vector2? uv = UvOf(a) is { } ua ? ua * (float)wa + UvOf(b)!.Value * (float)wb + UvOf(c)!.Value * (float)wc : null;
             var at = new Vector3((float)position.X, (float)position.Y, (float)position.Z);
             return position + D(refine.Offset(f, at, uv));
         }
+        // With pin_border, a loop edge on the selection's border stays put, and so do the points on it.
+        bool RimEdge(int a, int b) => context.Rim is { } rim && cdt.IsConstrained(a, b) && rim.Contains(EdgeOf(a, b));
+        bool Pinned(int i) => context.Rim is { } rim && (on.TryGetValue(i, out var e) ? rim.Contains(e.Key)
+            : i < ids.Count && ids[i] >= 0 && rim.Any(r => r.Item1 == ids[i] || r.Item2 == ids[i]));
         var cache = new Dictionary<int, Vector3D>();
-        Vector3D Corner(int i) => cache.TryGetValue(i, out var d) ? d : cache[i] = Displaced(cdt.Point(i));
+        Vector3D Corner(int i) => cache.TryGetValue(i, out var d) ? d : cache[i] = Displaced(cdt.Point(i), Pinned(i));
 
+        // The barycentric lattice of order 6 less the corners: the edge midpoints, the centre and 22 more (the person,
+        // 2026-12-01: enough samples that a feature narrower than the triangle, as the step's edge, is still seen).
+        const int Order = 6;
+        // Each pass asks of every triangle again; one whose corners are unchanged has the same answer.
+        var known = new Dictionary<(int, int, int), bool>();
         bool Over(int a, int b, int c)
+        {
+            var key = a < b && a < c ? (a, b, c) : b < c ? (b, c, a) : (c, a, b);
+            if (known.TryGetValue(key, out var answer)) return answer;
+            return known[key] = Measured(a, b, c);
+        }
+        bool Measured(int a, int b, int c)
         {
             var (da, db, dc) = (Corner(a), Corner(b), Corner(c));
             var (pa, pb, pc) = (cdt.Point(a), cdt.Point(b), cdt.Point(c));
-            bool Off(double wa, double wb, double wc)
-            {
-                var flat = da * wa + db * wb + dc * wc;
-                var surface = Displaced(pa * wa + pb * wb + pc * wc);
-                return Length(surface - flat) > refine.Tolerance;
-            }
-            // Edge midpoints, the centre, and halfway from the centre to each corner (D-9: "at least" the first two), so a
-            // feature smaller than the triangle that misses its midpoints is still seen.
-            const double third = 1.0 / 3, near = 2.0 / 3, far = 1.0 / 6;
-            return Off(0.5, 0.5, 0) || Off(0, 0.5, 0.5) || Off(0.5, 0, 0.5)
-                || Off(third, third, third) || Off(near, far, far) || Off(far, near, far) || Off(far, far, near);
+            var (rab, rbc, rca) = (RimEdge(a, b), RimEdge(b, c), RimEdge(c, a));
+            for (var i = 0; i <= Order; i++)
+                for (var j = 0; i + j <= Order; j++)
+                {
+                    var k = Order - i - j;
+                    if (i == Order || j == Order || k == Order) continue;
+                    // A point on a pinned edge is where the flat triangle is: the cliff to the border is accepted (T-263's ramp).
+                    if ((k == 0 && rab) || (i == 0 && rbc) || (j == 0 && rca)) continue;
+                    var (wa, wb, wc) = ((double)i / Order, (double)j / Order, (double)k / Order);
+                    var surface = Displaced(pa * wa + pb * wb + pc * wc);
+                    if (Length(surface - (da * wa + db * wb + dc * wc)) > refine.Tolerance) return true;
+                }
+            return false;
         }
 
         void Split(int a, int b, int p)
@@ -444,4 +473,4 @@ public static class Tessellation
 /// and the offset the displacement gives a point of a face (face id,
 /// position, UV when the face has them).
 /// </summary>
-internal sealed record Refining(double Tolerance, double MinEdge, Func<int, Vector3, Vector2?, Vector3> Offset);
+internal sealed record Refining(double Tolerance, double MinEdge, Func<int, Vector3, Vector2?, Vector3> Offset, bool PinBorder = false);

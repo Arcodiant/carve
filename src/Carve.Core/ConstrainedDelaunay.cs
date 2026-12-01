@@ -206,6 +206,9 @@ internal sealed class ConstrainedDelaunay
         }
     }
 
+    /// <summary>Whether a and b are joined by a constrained edge (a loop's).</summary>
+    public bool IsConstrained(int a, int b) => FindEdge(a, b) is { } e && C(e.T, e.K);
+
     /// <summary>The triangles inside, counter-clockwise, by point index.</summary>
     public IEnumerable<(int A, int B, int C)> Inside()
     {

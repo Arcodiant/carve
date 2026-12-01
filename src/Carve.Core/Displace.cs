@@ -209,7 +209,7 @@ public static class Displacement
             };
             return (axis ?? mesh.FaceNormal(f)) * (float)(amount * (h - midlevel));
         }
-        var refining = new Refining(refine.Tolerance, refine.MinEdge, Offset);
+        var refining = new Refining(refine.Tolerance, refine.MinEdge, Offset, pinBorder);
         var cut = Tessellation.Refine(mesh, refine.MaxEdge, [.. faces], refining, out var over);
         if (!cut.Succeeded) return cut;
         var pieces = faces.Concat(cut.NewFaces).ToList();
