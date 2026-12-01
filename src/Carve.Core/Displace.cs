@@ -199,7 +199,7 @@ public static class Displacement
     {
         report = null;
         var uvs = mesh.Uvs is { IsEmpty: false } ? mesh.Uvs : null;
-        Vector3 Offset(int f, Vector3 at, Vector2? uv)
+        double Rise(Vector3 at, Vector2? uv)
         {
             var h = source switch
             {
@@ -207,13 +207,18 @@ public static class Displacement
                 FieldSource field when uv is { } st => field.Field.Sample(st),
                 _ => midlevel, // a face without UVs: the displacement after refuses it and says why
             };
-            return (axis ?? mesh.FaceNormal(f)) * (float)(amount * (h - midlevel));
+            return amount * (h - midlevel);
         }
+        Vector3 Offset(int f, Vector3 at, Vector2? uv) => (axis ?? mesh.FaceNormal(f)) * (float)Rise(at, uv);
         var refining = new Refining(refine.Tolerance, refine.MinEdge, Offset, pinBorder);
         var cut = Tessellation.Refine(mesh, refine.MaxEdge, [.. faces], refining, out var over);
         if (!cut.Succeeded) return cut;
         var pieces = faces.Concat(cut.NewFaces).ToList();
-        var displaced = Displace(cut.Mesh!, null, source, amount, midlevel, axis, out var moved, pieces, pinBorder);
+        var inPieces = pieces.ToHashSet();
+        var pinned = pinBorder ? cut.Mesh!.LiveFaces.Where(f => !inPieces.Contains(f)).SelectMany(f => cut.Mesh!.Faces[f].Corners).ToHashSet() : [];
+        var flipped = HeightFlips.Flip(cut.Mesh!, pieces, pinned, Rise); // T-275: reading the field on the flat mesh gives what displacing then reading would
+        if (!flipped.Succeeded) return flipped;
+        var displaced = Displace(flipped.Mesh!, null, source, amount, midlevel, axis, out var moved, pieces, pinBorder);
         if (!displaced.Succeeded) return displaced;
         var warnings = moved!.Warnings.ToList();
         if (over > 0)
