@@ -4,7 +4,7 @@ description: >-
 ---
 # T-286 — The sweep tool
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
