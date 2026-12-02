@@ -21,6 +21,7 @@ internal sealed class ConstrainedDelaunay
     private readonly List<bool> _c = [];
     private readonly List<bool> _inside = [];
     private readonly List<int> _vt = [];
+    private readonly List<bool> _changed = []; // a triangle set since RefineWhere last looked at it
     private readonly double _eps;
     private int _last;
 
@@ -37,6 +38,7 @@ internal sealed class ConstrainedDelaunay
         _n.AddRange([-1, -1, -1]);
         _c.AddRange([false, false, false]);
         _inside.Add(false);
+        _changed.Add(true);
     }
 
     public int PointCount => _p.Count;
@@ -129,8 +131,9 @@ internal sealed class ConstrainedDelaunay
     }
 
     /// <summary>Splits every unconstrained edge inside that is longer than <paramref name="limit"/> at its midpoint, longest first, until none is.
-    /// Stops and returns false once the points reach <paramref name="maxPoints"/> (T-237's hard stop, RV-101).</summary>
-    public bool Refine(double limit, int maxPoints = int.MaxValue)
+    /// Stops and returns false once the points reach <paramref name="maxPoints"/> (T-237's hard stop, RV-101).
+    /// Without <paramref name="legalize"/> no edge is flipped, so a split makes no edge longer (T-274: the cap after refinement).</summary>
+    public bool Refine(double limit, int maxPoints = int.MaxValue, bool legalize = true)
     {
         var over = limit * (1 + 1e-9);
         for (var pass = 0; ; pass++)
@@ -154,10 +157,70 @@ internal sealed class ConstrainedDelaunay
                 var i = _p.Count;
                 _p.Add((_p[a] + _p[b]) * 0.5);
                 _vt.Add(e.T);
-                SplitEdge(e.T, e.K, i);
+                SplitEdge(e.T, e.K, i, legalize);
             }
         }
     }
+
+    /// <summary>
+    /// T-274's error-driven refinement: while <paramref name="over"/> says an inside triangle (by point index) is over its
+    /// tolerance, that triangle's longest edge longer than <paramref name="minEdge"/> is split at its midpoint (a constraint
+    /// too, its halves staying constraints, each such split told to <paramref name="split"/>: its two ends and the new
+    /// point), longest first, until no triangle over can be split.
+    /// </summary>
+    /// <returns>The inside triangles left over, which <paramref name="minEdge"/> stopped, less those <paramref name="excused"/>
+    /// says not to count; -1 once the points reach <paramref name="maxPoints"/> (the hard stop).</returns>
+    public int RefineWhere(Func<int, int, int, bool> over, double minEdge, Action<int, int, int> split, int maxPoints, Func<int, int, int, bool>? excused = null)
+    {
+        var floor = minEdge * (1 + 1e-9);
+        // RV-126: a triangle unchanged since the last pass has the same answer, so only a stuck one's count is carried.
+        var stuckBefore = new List<bool>();
+        for (var pass = 0; ; pass++)
+        {
+            var wanted = new SortedSet<(double Length, int A, int B)>(Comparer<(double Length, int A, int B)>.Create((x, y) =>
+                y.Length != x.Length ? y.Length.CompareTo(x.Length) : x.A != y.A ? x.A.CompareTo(y.A) : x.B.CompareTo(y.B)));
+            var stuck = 0;
+            for (var t = 0; t < TriangleCount; t++)
+            {
+                if (t == stuckBefore.Count) stuckBefore.Add(false);
+                else if (!_changed[t])
+                {
+                    if (stuckBefore[t]) stuck++;
+                    continue;
+                }
+                _changed[t] = false;
+                stuckBefore[t] = false;
+                if (!_inside[t] || !over(V(t, 0), V(t, 1), V(t, 2))) continue;
+                (double Length, int A, int B)? best = null;
+                for (var k = 0; k < 3; k++)
+                {
+                    var (a, b) = (V(t, k), V(t, k + 1));
+                    var d = _p[b] - _p[a];
+                    var length = Math.Sqrt(d.X * d.X + d.Y * d.Y);
+                    if (length <= floor || length <= (best?.Length ?? 0)) continue;
+                    best = (length, Math.Min(a, b), Math.Max(a, b));
+                }
+                if (best is { } e) { wanted.Add(e); _changed[t] = true; } // asked again next pass
+                else if (excused is null || !excused(V(t, 0), V(t, 1), V(t, 2))) { stuck++; stuckBefore[t] = true; }
+            }
+            if (wanted.Count == 0) return stuck;
+            if (pass > 1000) throw new InvalidOperationException("refinement did not settle");
+            foreach (var (_, a, b) in wanted)
+            {
+                if (FindEdge(a, b) is not { } e) continue; // flipped away by an earlier split
+                if (_p.Count >= maxPoints) return -1;
+                var constrained = C(e.T, e.K);
+                var i = _p.Count;
+                _p.Add((_p[a] + _p[b]) * 0.5);
+                _vt.Add(e.T);
+                SplitEdge(e.T, e.K, i);
+                if (constrained) split(a, b, i);
+            }
+        }
+    }
+
+    /// <summary>Whether a and b are joined by a constrained edge (a loop's).</summary>
+    public bool IsConstrained(int a, int b) => FindEdge(a, b) is { } e && C(e.T, e.K);
 
     /// <summary>The triangles inside, counter-clockwise, by point index.</summary>
     public IEnumerable<(int A, int B, int C)> Inside()
@@ -199,6 +262,7 @@ internal sealed class ConstrainedDelaunay
             _n.AddRange([na, nb, nc]);
             _c.AddRange([ca, cb, cc]);
             _inside.Add(false);
+            _changed.Add(true);
         }
         else
         {
@@ -207,6 +271,7 @@ internal sealed class ConstrainedDelaunay
             (_c[3 * t], _c[3 * t + 1], _c[3 * t + 2]) = (ca, cb, cc);
         }
         _vt[a] = _vt[b] = _vt[c] = t;
+        _changed[t] = true;
         _last = t;
     }
 
@@ -234,7 +299,7 @@ internal sealed class ConstrainedDelaunay
         Legalize(new Stack<(int, int)>([(t, 0), (t1, 0), (t2, 0)]));
     }
 
-    private void SplitEdge(int t, int k, int p)
+    private void SplitEdge(int t, int k, int p, bool legalize = true)
     {
         var (a, b, c) = (V(t, k), V(t, k + 1), V(t, k + 2));
         var (nbc, nca) = (N(t, k + 1), N(t, k + 2));
@@ -254,7 +319,7 @@ internal sealed class ConstrainedDelaunay
         (_inside[t2], _inside[u2]) = (inT, inU);
         Relink(nca, t, t2);
         Relink(ndb, u, u2);
-        Legalize(new Stack<(int, int)>([(t, 1), (t2, 2), (u, 1), (u2, 2)]));
+        if (legalize) Legalize(new Stack<(int, int)>([(t, 1), (t2, 2), (u, 1), (u2, 2)]));
     }
 
     /// <summary>Flips edge <paramref name="k"/> of <paramref name="t"/>, pushing the four outer edges onto <paramref name="stack"/> when given.</summary>

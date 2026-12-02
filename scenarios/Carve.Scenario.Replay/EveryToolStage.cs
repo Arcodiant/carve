@@ -14,7 +14,7 @@ internal sealed class EveryToolStage : IReplayStage
     /// <summary>The tools this stage calls: each must be a statement of the script it exports.</summary>
     public static readonly string[] ModelChanging =
     [
-        "define_mesh", "primitive", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "subdivide", "tessellate",
+        "define_mesh", "primitive", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "subdivide", "tessellate", "decimate",
         "displace", "unwrap", "project_uvs", "set_uvs", "set_colour", "define_material", "set_material", "set_shading", "mark_edges",
         "define_group", "define_part", "keep_level", "define_skeleton", "set_weights", "weigh", "define_clip", "delete_clip",
         "define_target", "delete_target", "open", "clear", "run_script", "detach", "delete_mesh",
@@ -89,7 +89,10 @@ internal sealed class EveryToolStage : IReplayStage
         await Ok(d, "subdivide", new { mesh = "fine", levels = 2 });
         await Ok(d, "displace", new { mesh = "fine", source = new { noise = new { seed = 7, scale = 0.35, octaves = 5 } }, amount = 0.2 });
         await DefineCube(d, "tiled");
+        await Ok(d, "define_group", new { mesh = "tiled", name = "dense", faces = new[] { 1 } });
         await Ok(d, "tessellate", new { mesh = "tiled", max_edge = 0.25, faces = new[] { 1 } });
+        // The group follows face 1's pieces, whose inner points are flat and so collapse: a real decimate, not a no-op.
+        await Ok(d, "decimate", new { mesh = "tiled", tolerance = 0.01, group = "dense" });
         await Ok(d, "project_uvs", new { mesh = "tiled", method = "box" });
         await Ok(d, "displace", new { mesh = "tiled", source = new { graph = Path.Combine(inputs, "floor-tiles.texgraph"), output = "height" }, amount = 0.05 });
         await DefineCube(d, "flat");

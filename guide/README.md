@@ -15,7 +15,7 @@ carve's `help` tool serves what did not fit in one.
 - [Asking the mesh](asking-the-mesh.md): `get_mesh`, `check`, `select`, `render`'s labels and sheets.
 - [Dense meshes](dense-meshes.md): warning grouping, `verbosity` and the result budget.
 - [Cutting](cutting.md): plane cut, loop cut, knife, merge, delete, bridge, rotate, scale, mirror.
-- [Several meshes, colours and smooth surfaces](meshes-colours-and-surfaces.md): `primitive`, groups, colours, shading, subdivide, tessellate, displace.
+- [Several meshes, colours and smooth surfaces](meshes-colours-and-surfaces.md): `primitive`, groups, colours, shading, subdivide, tessellate, decimate, displace.
 - [Parts and levels](parts.md)
 - [UVs](uvs.md)
 - [Materials and textures](materials.md)

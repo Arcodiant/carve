@@ -70,7 +70,9 @@ public sealed class VerbosityToolTests
         { "save", ["define_mesh " + Cube], """{"path":"v.carve"}""", """{"path":"v.txt"}""" },
         { "bake", ["define_mesh " + Cube, """project_uvs {"method":"box"}"""], """{"size":64,"padding":0,"maps":["normal"],"bevel":{"width":0.1}}""", """{"size":64,"maps":["nope"]}""" },
         { "tessellate", ["define_mesh " + Cube], """{"max_edge":0.25,"faces":[1]}""", """{"max_edge":0}""" },
-        { "displace", ["define_mesh " + Cube, """subdivide {"levels":2}"""], """{"source":{"noise":{"seed":7,"scale":0.35,"octaves":5}},"amount":0.6}""", """{"amount":"x"}""" },
+        { "decimate", ["define_mesh " + Cube, """tessellate {"max_edge":0.25}"""], """{"max_faces":40}""", """{"tolerance":0}""" },
+        // RV-126: with refine, created and split are ranges and a short list at summary, as tessellate's are.
+        { "displace", ["define_mesh " + Cube, """subdivide {"levels":2}"""], """{"source":{"noise":{"seed":7,"scale":0.35,"octaves":5}},"amount":0.1,"faces":[3],"refine":{"tolerance":0.005,"max_edge":0.25,"min_edge":0.02}}""", """{"amount":"x"}""" },
     };
 
     internal const string Rig = """{"bones":[{"name":"base","parent":null,"position":[0,0,0],"rotation":[0,0,0,1]},{"name":"joint","parent":"base","position":[0,1,0],"rotation":[0,0,0,1]}]}""";
@@ -153,7 +155,7 @@ public sealed class VerbosityToolTests
                 var (a, b) = (JsonDocument.Parse(plain.Text).RootElement, JsonDocument.Parse(full.Text).RootElement);
                 // moved, split and each of split's pieces is {count, first} at summary (the first 10) and the whole list at full.
                 static string[] Rest(JsonElement e, params string[] skip) => [.. e.EnumerateObject().Where(x => !skip.Contains(x.Name)).Select(x => x.ToString())];
-                Assert.Equal(Rest(a, "warnings", "moved", "split"), Rest(b, "warnings", "moved", "split"));
+                Assert.Equal(Rest(a, "warnings", "moved", "split", "deleted"), Rest(b, "warnings", "moved", "split", "deleted"));
                 static void Short(JsonElement summary, JsonElement whole)
                 {
                     var ids = whole.EnumerateArray().Select(i => i.GetInt32()).ToArray();
@@ -161,8 +163,11 @@ public sealed class VerbosityToolTests
                     Assert.Equal(ids.Take(10), summary.GetProperty("first").EnumerateArray().Select(i => i.GetInt32()));
                 }
                 if (b.TryGetProperty("moved", out var moved)) Short(a.GetProperty("moved"), moved);
-                if (tool != "tessellate" && b.TryGetProperty("split", out var other))
-                    Assert.Equal(other.ToString(), a.GetProperty("split").ToString()); // split short only on tessellate
+                if (tool == "decimate") // the deleted ids are short at summary only here
+                    foreach (var kind in new[] { "vertices", "faces" })
+                        Short(a.GetProperty("deleted").GetProperty(kind), b.GetProperty("deleted").GetProperty(kind));
+                if (tool is not ("tessellate" or "displace") && b.TryGetProperty("split", out var other))
+                    Assert.Equal(other.ToString(), a.GetProperty("split").ToString()); // split short only on tessellate and displace
                 else if (b.TryGetProperty("split", out var split))
                 {
                     // RV-101: split itself is {count, first} at summary, the first 10 faces, each with its pieces short.
@@ -176,7 +181,7 @@ public sealed class VerbosityToolTests
                     }
                 }
                 // A row that differs in anything but moved and split differs in its warnings, and full shows more of them.
-                if (!Rest(a, "moved", "split").SequenceEqual(Rest(b, "moved", "split")))
+                if (!Rest(a, "moved", "split", "deleted").SequenceEqual(Rest(b, "moved", "split", "deleted")))
                 {
                     Assert.True(b.GetProperty("warnings").GetArrayLength() > a.GetProperty("warnings").GetArrayLength(), $"{tool}: full does not show more warnings");
                     Assert.All(b.GetProperty("warnings").EnumerateArray(), w => Assert.Matches(@"^[a-z]+\[[0-9-]+\]: ", w.GetString()!));
