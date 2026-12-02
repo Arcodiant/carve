@@ -84,6 +84,11 @@ pinned, so no M-42 test sees it.
   sides read very different heights is a step split down to `min_edge`; the drop to a pinned border stays `min_edge`
   wide). The help's cube-top example is pinned and documents no output numbers, so it has nothing to update; its test's
   bounds still hold.
+- **Flips read before themselves** (RV-131, the person's choice of 2026-12-02 to land this and file the rest as T-297):
+  the moves the flips are judged under are worked out on the cut before flipping. A flip changes the piece areas, and so
+  the normals `displace` then uses, and that is not read again: on the whole unit cube (no axis, 0.005/0.25/0.02) 2 of
+  5,118 triangles end up over (worst 0.0055); the cube top alone and every axis case are clean. `over_tolerance` is
+  counted on the cut before the flips. T-297 holds the flipped result and counts on it.
 - **Not verified**: the error is held at the measure's 25 samples per triangle, not on the continuous surface; the
   8-round cap was not reached by any test (a large seam jump on a fold does reach it, and is counted); the unwelded-crease
   fix has no test that tells it apart (a wrong direction there only over-refines).

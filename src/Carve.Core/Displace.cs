@@ -260,6 +260,8 @@ public static class Displacement
             if (!cut.Succeeded) return cut;
             List<int> pieces = [.. faces.Concat(cut.NewFaces)];
             var pinned = pinBorder ? Border(cut.Mesh!, pieces).ToHashSet() : [];
+            // RV-131: the flips are judged under the moves displace will make on this cut, not the last round's.
+            Remeasure(cut.Mesh!, pieces, pinned, source, amount, midlevel, axis, moves);
             var worst = Worst(cut.Mesh!, pieces, pinned, Rise, axis, refine.Tolerance, refine.MinEdge, moves);
             flipped = HeightFlips.Flip(cut.Mesh!, pieces, pinned, Rise, features, (worst, refine.Tolerance)); // T-275: reading the field on the flat mesh gives what displacing then reading would
             if (!flipped.Succeeded) return flipped;
