@@ -4,7 +4,7 @@ description: >-
 ---
 # T-282 — Refine measures its error along the direction displace moves each point
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P3
 
