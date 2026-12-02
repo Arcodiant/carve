@@ -42,10 +42,10 @@ public sealed class WallToolTests() : TempFolderTests("carve-wall")
         Assert.Equal(24, body.GetProperty("vertices").GetInt32());
         var check = Ok(await carve.CallToolAsync("check", """{"mesh":"wall"}"""));
         var warnings = check.GetProperty("warnings").EnumerateArray().Select(w => w.ToString()).ToArray();
-        Assert.NotEmpty(warnings);
+        var only = Assert.Single(warnings);
         Assert.All(warnings, w => Assert.Contains("faces have UVs that overlap another face", w));
-        Assert.Equal(1, warnings.Length);
-        Assert.StartsWith("14 faces", warnings[0]); // every face of the wall
+        
+        Assert.StartsWith("14 faces", only); // every face of the wall
     }
 
     [Theory]
