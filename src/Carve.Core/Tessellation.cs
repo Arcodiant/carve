@@ -68,7 +68,7 @@ public static class Tessellation
             $"would add more than {stop:N0} new vertices, over the budget of {stop:N0}; give a larger tolerance or min_edge, or fewer faces"));
 
     public static EditResult Tessellate(PolygonMesh mesh, double maxEdge, IReadOnlyList<int>? faces = null) =>
-        Tessellate(mesh, maxEdge, faces, Budget, null, out _);
+        Tessellate(mesh, maxEdge, faces, Budget, null, out _, out _);
 
     /// <summary>
     /// T-274's refinement step, the Core entry point <c>displace</c>'s <c>refine</c> reaches: the selected faces tessellated at
@@ -80,16 +80,20 @@ public static class Tessellation
     /// Nothing is displaced: <see cref="Displacement.Displace"/> moves the vertices afterwards.
     /// </summary>
     /// <param name="over">The triangles left over the tolerance because <c>min_edge</c> stopped them.</param>
-    internal static EditResult Refine(PolygonMesh mesh, double maxEdge, IReadOnlyList<int> faces, Refining refine, out int over) =>
-        Tessellate(mesh, maxEdge, faces, Budget, refine, out over);
+    /// <param name="kept">The feature lines' edges in the result, by vertex id (lower first), which the flip pass must keep.</param>
+    internal static EditResult Refine(PolygonMesh mesh, double maxEdge, IReadOnlyList<int> faces, Refining refine, out int over,
+        out IReadOnlySet<(int, int)> kept) =>
+        Tessellate(mesh, maxEdge, faces, Budget, refine, out over, out kept);
 
     /// <param name="stop">The hard stop: the new vertices actually made may not pass it (<see cref="Budget"/>; lower only in tests).</param>
     internal static EditResult Tessellate(PolygonMesh mesh, double maxEdge, IReadOnlyList<int>? faces, int stop) =>
-        Tessellate(mesh, maxEdge, faces, stop, null, out _);
+        Tessellate(mesh, maxEdge, faces, stop, null, out _, out _);
 
-    internal static EditResult Tessellate(PolygonMesh mesh, double maxEdge, IReadOnlyList<int>? faces, int stop, Refining? refine, out int over)
+    internal static EditResult Tessellate(PolygonMesh mesh, double maxEdge, IReadOnlyList<int>? faces, int stop, Refining? refine, out int over,
+        out IReadOnlySet<(int, int)> kept)
     {
         over = 0;
+        kept = new HashSet<(int, int)>();
         var errors = new List<MeshError>();
         if (!double.IsFinite(maxEdge) || maxEdge <= 0)
             errors.Add(new MeshError("max_edge", MeshEdits.Invariant($"{maxEdge} is not above 0")));
@@ -219,7 +223,7 @@ public static class Tessellation
                 made.Add((f, ids));
             }
             if (errors.Count > 0) return EditResult.Refused(errors);
-            if (context is not null) over = context.Over;
+            if (context is not null) (over, kept) = (context.Over, context.FeatureEdges);
             if (splits.Count == 0) break;
             if (pass >= 64) return EditResult.Refused([new MeshError("refine", "the selection's edges did not settle; give a larger min_edge")]);
             foreach (var (key, t) in splits) cuts[key].Add(t);
@@ -249,6 +253,9 @@ public static class Tessellation
         Dictionary<int, Dictionary<((Vector2D, Vector2D, Vector2D) Points, int Flags), bool>> Measured)
     {
         public int Over { get; set; }
+
+        /// <summary>RV-126: the feature lines' edges as made, by vertex id, lower first.</summary>
+        public HashSet<(int, int)> FeatureEdges { get; } = [];
     }
 
     /// <summary>
@@ -365,7 +372,14 @@ public static class Tessellation
             var position = D(mesh.Vertices[ta]) * wa + D(mesh.Vertices[tb]) * wb + D(mesh.Vertices[tc]) * wc;
             added.Add(new Vector3((float)position.X, (float)position.Y, (float)position.Z));
         }
-        return cdt.Inside().Select(t => (vertexOf[t.A], vertexOf[t.B], vertexOf[t.C])).ToList();
+        var inside = cdt.Inside().ToList();
+        // RV-126: a feature line's edges (and the halves refinement split them into) are the constraints on no loop edge.
+        if (featureEdges.Count > 0)
+            foreach (var t in inside)
+                foreach (var (a, b) in new[] { (t.A, t.B), (t.B, t.C), (t.C, t.A) })
+                    if (cdt.IsConstrained(a, b) && !OnLoop((cdt.Point(a) + cdt.Point(b)) * 0.5))
+                        refining!.FeatureEdges.Add(vertexOf[a] < vertexOf[b] ? (vertexOf[a], vertexOf[b]) : (vertexOf[b], vertexOf[a]));
+        return inside.Select(t => (vertexOf[t.A], vertexOf[t.B], vertexOf[t.C])).ToList();
     }
 
     /// <summary>

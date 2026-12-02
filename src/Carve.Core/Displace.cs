@@ -216,11 +216,11 @@ public static class Displacement
         Vector3 Offset(int f, Vector3 at, Vector2? uv) => (axis ?? mesh.FaceNormal(f)) * (float)Rise(at, uv);
         var refining = new Refining(refine.Tolerance, refine.MinEdge, Offset, pinBorder,
             refine.FeatureLevel is { } level && source is FieldSource fs ? new FeatureSpec(fs.Field, level) : null);
-        var cut = Tessellation.Refine(mesh, refine.MaxEdge, [.. faces], refining, out var over);
+        var cut = Tessellation.Refine(mesh, refine.MaxEdge, [.. faces], refining, out var over, out var features);
         if (!cut.Succeeded) return cut;
         var pieces = faces.Concat(cut.NewFaces).ToList();
         var pinned = pinBorder ? Border(cut.Mesh!, pieces).ToHashSet() : [];
-        var flipped = HeightFlips.Flip(cut.Mesh!, pieces, pinned, Rise); // T-275: reading the field on the flat mesh gives what displacing then reading would
+        var flipped = HeightFlips.Flip(cut.Mesh!, pieces, pinned, Rise, features); // T-275: reading the field on the flat mesh gives what displacing then reading would
         if (!flipped.Succeeded) return flipped;
         var displaced = Displace(flipped.Mesh!, null, source, amount, midlevel, axis, out var moved, pieces, pinBorder);
         if (!displaced.Succeeded) return displaced;

@@ -149,7 +149,7 @@ public class RefineTests
     {
         var field = DetailField();
         var refining = new Refining(1e-6, 0.001, (_, _, uv) => Up * (float)(Amount * (field.Sample(uv!.Value) - 0.5)));
-        var result = Tessellation.Tessellate(DetailSlab(), 0.3, [DetailTop], 2_000, refining, out _);
+        var result = Tessellation.Tessellate(DetailSlab(), 0.3, [DetailTop], 2_000, refining, out _, out _);
         Assert.False(result.Succeeded);
         Assert.Contains(result.Errors, e => e.Element == "refine" && e.Message.Contains("2,000"));
     }

@@ -6,7 +6,8 @@ namespace Carve.Core;
 /// T-275: data-dependent triangulation (Dyn, Levin and Rippa, 1990) of a refined displace. For each pair of triangles that
 /// share an interior edge and form a convex quad in one plane, the diagonal whose two triangles fit the displacement
 /// better is kept, so a ridge or valley that crosses the lattice at an angle runs along edges. No vertex is added. A border
-/// edge of the selection, a hard edge, a seam, and an edge between faces of different colour, material or group never flip.
+/// edge of the selection, a hard edge, a seam, a feature line's edge (T-276), and an edge between faces of different colour,
+/// material or group never flip.
 /// The fit is read on the flat mesh, where the rise at a corner is what displacement will give it (0 at a pinned corner).
 /// </summary>
 internal static class HeightFlips
@@ -24,9 +25,11 @@ internal static class HeightFlips
 
     /// <summary>
     /// Flips among <paramref name="pieces"/> (the selected faces and what refinement cut them into). <paramref name="rise"/>
-    /// is the displacement at a position and UV along the shared direction; <paramref name="pinned"/> are the vertices that stay.
+    /// is the displacement at a position and UV along the shared direction; <paramref name="pinned"/> are the vertices that stay;
+    /// <paramref name="kept"/> the edges (lower id first) that never flip, a feature line's.
     /// </summary>
-    public static EditResult Flip(PolygonMesh mesh, IEnumerable<int> pieces, IReadOnlySet<int> pinned, Func<Vector3, Vector2?, double> rise)
+    public static EditResult Flip(PolygonMesh mesh, IEnumerable<int> pieces, IReadOnlySet<int> pinned, Func<Vector3, Vector2?, double> rise,
+        IReadOnlySet<(int, int)>? kept = null)
     {
         var tris = new Dictionary<int, int[]>();
         var uvs = new Dictionary<int, Vector2[]?>();
@@ -72,7 +75,7 @@ internal static class HeightFlips
                 if (!uses.TryGetValue(edge, out var pair) || pair.Count != 2) continue;
                 int f1 = pair[0], f2 = pair[1];
                 if (!tris.ContainsKey(f1) || !tris.ContainsKey(f2) || keys[f1] != keys[f2]) continue;
-                if (mesh.Shade?.IsHard(edge.Item1, edge.Item2) == true || mesh.Uvs?.IsSeam(edge.Item1, edge.Item2) == true) continue;
+                if (mesh.Shade?.IsHard(edge.Item1, edge.Item2) == true || mesh.Uvs?.IsSeam(edge.Item1, edge.Item2) == true || kept?.Contains(edge) == true) continue;
                 // An edge whose two triangles are unchanged since it was last asked has the same answer (a flip replaces the arrays).
                 if (asked.TryGetValue(edge, out var last) && last.F1 == f1 && last.F2 == f2 && last.T1 == tris[f1] && last.T2 == tris[f2]
                     && (!last.Ok || uses.ContainsKey(last.Diagonal)))
