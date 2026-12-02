@@ -18,5 +18,6 @@ internal static class ShapesStages
         new MirrorStage(),
         new SamplesStage(),
         new WallStage(),
+        new PrismStage(),
     ];
 }
