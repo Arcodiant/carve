@@ -61,7 +61,7 @@ half its area and holds a diagonal ridge and a square step in the other half):
 
 ## Retrospective
 
-Written 2026-12-01, before the person's go. The rebase onto `main`, the refactor pass and the review are still to come.
+Written 2026-12-01, before the person's go; the rebase, refactor pass and review after it are under *After the go*.
 
 **As planned.**
 
@@ -166,6 +166,36 @@ Written 2026-12-01, before the person's go. The rebase onto `main`, the refactor
 
   Nothing to file.
 
+**After the go** (2026-12-01 to 12-02).
+
+- **Rebase onto `main`** (Sonnet 5.5): clean but for the README. `main`'s T-278 had moved tool docs into `guide/`, and
+  each member's doc change was re-applied there.
+- **Refactor pass** (Opus 5.5, `b2505db1`): 198 lines out, 142 in. The four new Cuts stages share `Slab.cs`; one
+  border helper in `Displace.cs`; `FaceStyle.KeyOf` shared by flips and decimation. No behaviour change.
+- **Review: three rounds, every reviewer claude-opus-5-5.**
+  - **RV-126** (three reviewers, split by area plus the whole diff): 20 findings, 9 important. 19 fixed by three
+    fixers, refine and decimation on Opus 5.5 and docs on Sonnet 5.5. One skipped and filed as
+    [T-282](../tasks/T-282-refine-measures-its-error-along-the-direction-displace-moves-each-point.md): refine's error
+    direction without an axis.
+  - **RV-127** (two reviewers): 5 findings, all fixed in `a79d4d37`. The important one was RV-126's doubled-face
+    finding, whose fix had seen only selected faces.
+  - **RV-128** (one reviewer): no findings.
+- **The person ruled twice more:** fix refine's speed inside M-42, and leave pinned-rim triangles out of
+  `over_tolerance`. **Waystone's filter ruled, for the person to confirm:** fix decimate's speed inside M-42 too.
+- **Speed near the 200,000 budget**, both held by timing tests in the new `core-regression` suite:
+  - refine: 297 s to 9.2 s on the 6 x 6 case, meshes byte-identical;
+  - decimate: 269.5 s to 9.1 s, by a new tie-break (fewest neighbours first). Its output changed, 4,676 to 4,610 faces
+    on the timing case, with every guarantee test passing.
+- **A bug no reviewer named:** T-275's flips flipped away T-276's feature-line edges (0.910 of the outline on edges
+  instead of 1.000), fixed in `68b1b463`. It came out only when `FeatureStage`'s check, which could not fail, was
+  made able to: on the 0.5 grid plain refine already followed the step, so the step was moved off it. The *Done when*
+  for feature lines had been held only on a fixture where the flips left the step alone.
+- **Also fixed:** `displace` with `refine` returned every new id in full (now short at `summary`, as `tessellate`);
+  decimation lost queued candidates, was quadratic on a large group, and could double a face; its promised refusals
+  had no tests.
+- **Filed:** [T-281](../tasks/T-281-legible-shaded-frames-for-the-cuts-displacement-stages.md) (the pale shaded
+  frames, at the person's go) and T-282 (above).
+
 **What the next plan should do differently.**
 
 - **Write the exact test's tolerance into the *Done when* at planning**, in the units the data can resolve (texels of a
@@ -175,3 +205,7 @@ Written 2026-12-01, before the person's go. The rebase onto `main`, the refactor
   landed.
 - **Give a scenario's shaded frames a contrast check** (a darker material or a lower light), or leave them out: all five of
   this milestone's shaded frames are too pale to show their point.
+- **Give a member's *Done when* test a case where every later pass runs.** T-276's feature lines held on a fixture the
+  flips never touched; the bug showed only once a later member's pass ran over them.
+- **Time each tool near its budget in the member that adds it.** Both refine and decimate were minutes near 200,000,
+  found only at review.
