@@ -43,7 +43,9 @@ know (Refine has `f`, and RefinedCut can map pieces to their face through `cut.S
 than one vertex in Remeasure and leave them out of `moves` and `changed`, which falls back to today's reading for them.
 I found this by reading the code; I did not run a scratch test for it.
 
-**Outcome:** fixed: `Remeasure` gives no move to a position two of the vertices it moves share, so each face reads it as its own; the rounds now end on the result's triangles being within tolerance under their own moves (below), not on the moves holding still, so such a refine no longer runs to the cap. Not covered by a test: a fold of two unwelded quads passed with and without the fix (a wrong direction there only over-refines), so it was not kept.
+**Outcome:** fixed
+
+`Remeasure` gives no move to a position two of the vertices it moves share, so each face reads it as its own; the rounds now end on the result's triangles being within tolerance under their own moves (below), not on the moves holding still, so such a refine no longer runs to the cap. Not covered by a test: a fold of two unwelded quads passed with and without the fix (a wrong direction there only over-refines), so it was not kept.
 
 ### The change threshold looks only at the corner's displacement, not at the direction the measure blends
 
@@ -62,7 +64,9 @@ more than tol/1000, or when the direction changes and the triangle has any nonze
 matters wherever the field is nonzero, the simplest choice is to flag any corner that was read with the plain fallback
 (`!moves.ContainsKey(at)` when `Moved` was called) and whose real direction is not the face's.
 
-**Outcome:** fixed: the change threshold is gone. A round now ends when every triangle of the flipped result, measured with the moves displace will make (`Worst` with `Remeasure`'s moves), is within tolerance or at min_edge; what is still over after 8 rounds is added to over_tolerance. A direction change that matters is caught there directly.
+**Outcome:** fixed
+
+the change threshold is gone. A round now ends when every triangle of the flipped result, measured with the moves displace will make (`Worst` with `Remeasure`'s moves), is within tolerance or at min_edge; what is still over after 8 rounds is added to over_tolerance. A direction change that matters is caught there directly.
 
 ### Remeasure works on a different vertex set from the one displace moves
 
@@ -80,7 +84,9 @@ succeeds, and the whole T-282 measure is silently skipped (plain readings throug
 pin_border, where one small selected face on the border has no UVs and every corner of it is on the border. This is
 rare, but it costs nothing to avoid: pass Remeasure the set displace will move.
 
-**Outcome:** fixed: `Remeasure` now takes the vertices displace moves (the pieces' corners less the pinned border), so a pinned vertex on no face with UVs no longer stops it, and a vertex with no normal and no axis gets a zero move (it stays).
+**Outcome:** fixed
+
+`Remeasure` now takes the vertices displace moves (the pieces' corners less the pinned border), so a pinned vertex on no face with UVs no longer stops it, and a vertex with no normal and no axis gets a zero move (it stays).
 
 ## Findings: the flips, cost and tests
 
@@ -106,7 +112,9 @@ Measured on the documented cube-top example (noise 7/0.2/3, amount 0.1, faces [3
 hold the flips to refine's measure, and at the rim it does not. One possible fix: in the flip check, excuse a triangle
 only when its longest edge is already at min_edge, as refine's own rule would leave it.
 
-**Outcome:** fixed: `Worst` reads a triangle over tolerance with an edge longer than min_edge (with a 1e-4 slack for the mesh's floats) as infinitely over, so a flip never makes one; the pinned excusal applies only at min_edge. The rounds' end check uses the same reading.
+**Outcome:** fixed
+
+`Worst` reads a triangle over tolerance with an edge longer than min_edge (with a 1e-4 slack for the mesh's floats) as infinitely over, so a flip never makes one; the pinned excusal applies only at min_edge. The rounds' end check uses the same reading.
 
 ### The UV seam test cannot fail: with an axis the seam mean cancels out of the measure, and the test's field reads alike on both sides
 
@@ -137,7 +145,9 @@ and its check that displace moved each corner. Its surface between the corners i
 restated. Fix: make the seam test axis-free on a bent pair of faces, with a field that differs across the seam, and
 check that it fails on the base. Or drop the seam claim from the docs.
 
-**Outcome:** fixed: replaced by `A_fold_on_a_uv_seam_is_within_tolerance_where_displace_reads_the_seam_mean`: two quads folded 90 degrees, no axis, a seam on the fold with the field reading about 0.22 on one side and 0.20 on the other, amount 0.3. It fails on the old measure (8 of 102 triangles over, worst 0.025 against 0.004) and passes on the new one. A larger seam jump on a fold is a step no triangulation follows (the jump times the change in direction does not shrink with size); the guide now says such a seam is split down to min_edge. The cube test also fails on the old measure (36 of 794 over). `Held`'s surface between corners is the definition the task states, so it restates it by design; its normals, corner means and corner moves are worked independently.
+**Outcome:** fixed
+
+replaced by `A_fold_on_a_uv_seam_is_within_tolerance_where_displace_reads_the_seam_mean`: two quads folded 90 degrees, no axis, a seam on the fold with the field reading about 0.22 on one side and 0.20 on the other, amount 0.3. It fails on the old measure (8 of 102 triangles over, worst 0.025 against 0.004) and passes on the new one. A larger seam jump on a fold is a step no triangulation follows (the jump times the change in direction does not shrink with size); the guide now says such a seam is split down to min_edge. The cube test also fails on the old measure (36 of 794 over). `Held`'s surface between corners is the definition the task states, so it restates it by design; its normals, corner means and corner moves are worked independently.
 
 ### The docs say flips need both new triangles within tolerance; the code also lets an over-tolerance pair flip
 
@@ -150,7 +160,9 @@ the first finding). A reader of `help` would conclude that a flip never leaves a
 true near a hard step or a pinned rim. One clause fixes it, for example: "when both are within tolerance, or no worse
 than the pair they replace".
 
-**Outcome:** fixed: `Reference` and the guide now say a flip keeps a pair within tolerance or, for a pair already over it, no worse, and that a flip never makes a triangle over tolerance wider than min_edge, a ramp to a pinned border included; `Reference` also says how the rounds end and that the leftover is counted.
+**Outcome:** fixed
+
+`Reference` and the guide now say a flip keeps a pair within tolerance or, for a pair already over it, no worse, and that a flip never makes a triangle over tolerance wider than min_edge, a ramp to a pinned border included; `Reference` also says how the rounds end and that the leftover is counted.
 
 ### The timing test is close to its bound, and the flip check has no obvious cheap cut
 
