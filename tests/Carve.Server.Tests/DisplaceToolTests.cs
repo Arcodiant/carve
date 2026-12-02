@@ -86,7 +86,7 @@ public sealed class DisplaceToolTests() : FileToolTests("carve-displace")
         Assert.True(body.GetProperty("closed").GetBoolean());
         Assert.True(body.GetProperty("created").GetProperty("vertices").GetProperty("count").GetInt32() > 25);
         Assert.Equal(0, body.GetProperty("moved").GetProperty("count").GetInt32()); // every corner of the top is on a side: pinned
-        Assert.True(body.GetProperty("over_tolerance").GetInt32() >= 0);
+        Assert.Equal(0, body.GetProperty("over_tolerance").GetInt32());
         Assert.True(body.GetRawText().Length <= DenseMeshBudgetTests.Budget);
         Assert.Equal(3, body.GetProperty("split").GetProperty("first").EnumerateArray().Single().GetProperty("face").GetInt32());
         Assert.Equal("displace", Ok(await carve.CallToolAsync("undo", "{}")).GetProperty("undone").GetString());
