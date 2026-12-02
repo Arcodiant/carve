@@ -65,8 +65,15 @@ pinned, so no M-42 test sees it.
   streakier shading where base had ramps); the person chose it over keeping the ramps on 2026-12-02 (review of
   `G:/My Drive/artifacts/carve/T-282/round-1`). `Worst` reads the field once per point (neighbours' edge points
   coincide), keeps whole answers by corners, and stops past the bound it is given.
-- **Cost**: `RefineTimingTests` (the 200,000-vertex budget case) takes 41 s against the base's 26 s, each measured
-  alone on a quiet machine, in Debug; its 60 s bound is unchanged. It went over (91.5 s) once, in a fully loaded verify.
+- **Cost**: `RefineTimingTests` (the 200,000-vertex budget case) took 41 s alone on a quiet machine before RV-131's
+  change (main: 26 s), and went over its 60 s bound in suite `core-regression` (run beside the decimate budget test:
+  91 s even on an idle queue) once the flips were judged under the cut's own moves. Waystone's filter answered (not the
+  person; 2026-12-02, for the person to confirm or overturn): read the flip check's triangles in parallel, as the bakes
+  are, keep the bound and the check, and come back with measured times if that is not enough. `Worst` now reads every
+  piece and both triangles of every interior edge's flip up front with `Parallel.For`, to the tolerance (an answer past it
+  is kept as the point a reading to any bound at or under the tolerance stops at too), in a fixed order, so the flips are
+  the same; the rest are read as asked. The suite then passed on an idle queue (both tests 55 s); the refine case alone
+  took 48 s. Under a loaded machine it has gone over; the margin is thin.
 - `Displacement.RefinedCut` is internal: the flat, flipped mesh `displace` then moves, for tests.
 - **Tests** (`RefineAlongDisplaceTests`, core-unit): the unit cube's top refined by noise with no axis and no pin, and
   two quads folded 90 degrees with a UV seam on the fold (no axis, a field reading about 0.22 and 0.20 across it), each
