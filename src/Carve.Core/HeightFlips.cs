@@ -28,8 +28,7 @@ internal static class HeightFlips
     /// is the displacement at a position and UV along the shared direction; <paramref name="pinned"/> are the vertices that stay;
     /// <paramref name="kept"/> the edges (lower id first) that never flip, a feature line's; <paramref name="error"/>, when
     /// given, refine's measure of a triangle (of the face the quad's first triangle is, its corners, its UVs, and a bound past
-    /// which the answer is only that it is past it) and its tolerance
-    /// (T-282): a flip is made only when its two triangles' worst error is within the larger of the tolerance and the worst of
+    /// which the answer is only that it is past it) and its tolerance (T-282): a flip is made only when its two triangles' worst error is within the larger of the tolerance and the worst of
     /// the two it replaces, so a pair within tolerance stays within it.
     /// </summary>
     public static EditResult Flip(PolygonMesh mesh, IEnumerable<int> pieces, IReadOnlySet<int> pinned, Func<Vector3, Vector2?, double> rise,

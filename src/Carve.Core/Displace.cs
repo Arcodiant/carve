@@ -285,6 +285,7 @@ public static class Displacement
         Func<Vector3, Vector2?, double> rise, Vector3? axis, double tolerance, Dictionary<Vector3, (Vector3 Along, double Rise)> moves)
     {
         static (int, int) Key(int a, int b) => a < b ? (a, b) : (b, a);
+        static (int, int, int) Sorted(int a, int b, int c) => a > b ? Sorted(b, a, c) : b > c ? Sorted(a, c, b) : (a, b, c);
         var inside = pieces.ToHashSet();
         var rim = mesh.LiveFaces.Where(f => !inside.Contains(f))
             .SelectMany(f => mesh.Faces[f].Loop.Select((v, k) => Key(v, mesh.Faces[f].Loop[(k + 1) % mesh.Faces[f].Loop.Count]))).ToHashSet();
@@ -294,7 +295,7 @@ public static class Displacement
         double Read(Vector3 at, Vector2? uv) => risen.TryGetValue((at, uv), out var h) ? h : risen[(at, uv)] = rise(at, uv);
         return (f, c, uvs, bound) =>
         {
-            var key = (Math.Min(c[0], Math.Min(c[1], c[2])), c[0] + c[1] + c[2] - Math.Min(c[0], Math.Min(c[1], c[2])) - Math.Max(c[0], Math.Max(c[1], c[2])), Math.Max(c[0], Math.Max(c[1], c[2])));
+            var key = Sorted(c[0], c[1], c[2]);
             if (known.TryGetValue(key, out var answer)) return answer;
             var along = axis ?? mesh.FaceNormal(f);
             var stop = Math.Max(bound, tolerance);
