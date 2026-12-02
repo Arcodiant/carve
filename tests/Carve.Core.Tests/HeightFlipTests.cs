@@ -26,6 +26,9 @@ public class HeightFlipTests
     private static PolygonMesh Flipped() =>
         Ok(Displacement.Displace(DetailSlab(), null, Source, Amount, 0.5f, Vector3.UnitY, out _, [0], pinBorder: true, refine: Refine));
 
+    [Fact]
+    public void The_flips_add_no_check_warnings() => Assert.Equal(MeshReport.Create(DetailSlab()).Warnings, MeshReport.Create(Flipped()).Warnings);
+
     /// <summary>Signed distance of a top point from the ridge line x + z = 5 (u + v = 1.25).</summary>
     private static double Side(Vector3 p) => (p.X + p.Z - 5) / Math.Sqrt(2);
 

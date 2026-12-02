@@ -31,7 +31,8 @@ internal sealed class RefineStage : ICutsStage
             refine = new { tolerance = 0.01, max_edge = 0.4, min_edge = 0.05 },
             verbosity = "full",
         });
-        Equal("refine: over_tolerance reported", true, refined.TryGetProperty("over_tolerance", out var over) && over.GetInt32() >= 0);
+        // RV-126: the cliff to the pinned rim is accepted, so it is not counted over tolerance.
+        Equal("refine: over_tolerance", 0, refined.TryGetProperty("over_tolerance", out var over) ? over.GetInt32() : -1);
         var fine = await SeeAsync(driver, "refine-refined", refined, "refined, tolerance 0.01", sidesOnPlane: true);
         Equal($"refine: {fine.Vertices.Length} vertices refined, fewer than {even.Vertices.Length} uniform", true, fine.Vertices.Length < even.Vertices.Length);
         // The relief is kept up to the rim: on a 39 x 39 grid from 0.1 to 3.9, the refined top's height is the uniform one's

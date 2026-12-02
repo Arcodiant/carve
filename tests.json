@@ -52,6 +52,17 @@
       "est-seconds": 10
     },
     {
+      "id": "core-regression",
+      "tier": "regression",
+      "build": "solution",
+      "run": "dotnet test tests/Carve.Core.Tests/Carve.Core.Tests.csproj -c Debug --no-build --filter Tier=regression",
+      "inputs": [
+        {
+          "dotnet-closure": "tests/Carve.Core.Tests/Carve.Core.Tests.csproj"
+        }
+      ]
+    },
+    {
       "id": "graphs-regression",
       "tier": "regression",
       "build": "solution",

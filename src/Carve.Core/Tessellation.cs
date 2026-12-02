@@ -154,6 +154,7 @@ public static class Tessellation
         SortedDictionary<int, Face> reshaped;
         List<Face> newFaces;
         List<(int Face, int[] Added)> made;
+        var measured = new Dictionary<int, Dictionary<((Vector2D, Vector2D, Vector2D) Points, int Flags), bool>>();
         for (var pass = 0; ; pass++)
         {
             added.Clear();
@@ -191,7 +192,7 @@ public static class Tessellation
             made = [];
             over = 0;
             var splits = new List<((int Lo, int Hi) Key, double T)>();
-            var context = refine is null ? null : new RefineContext(refine, chainAt, splits, rim, features);
+            var context = refine is null ? null : new RefineContext(refine, chainAt, splits, rim, features, measured);
             foreach (var f in selected)
             {
                 var original = mesh.Faces[f];
@@ -244,7 +245,8 @@ public static class Tessellation
     /// pin_border, the edges the selection shares with faces outside it; else null.
     /// </summary>
     private sealed record RefineContext(Refining Refine, Dictionary<int, ((int Lo, int Hi) Key, double T)> ChainAt,
-        List<((int Lo, int Hi) Key, double T)> Splits, HashSet<(int, int)>? Rim, Dictionary<int, List<List<Vector3D>>> Features)
+        List<((int Lo, int Hi) Key, double T)> Splits, HashSet<(int, int)>? Rim, Dictionary<int, List<List<Vector3D>>> Features,
+        Dictionary<int, Dictionary<((Vector2D, Vector2D, Vector2D) Points, int Flags), bool>> Measured)
     {
         public int Over { get; set; }
     }
@@ -414,13 +416,24 @@ public static class Tessellation
         {
             var key = a < b && a < c ? (a, b, c) : b < c ? (b, c, a) : (c, a, b);
             if (known.TryGetValue(key, out var answer)) return answer;
-            return known[key] = Measured(a, b, c);
+            return known[key] = Remembered(a, b, c);
         }
-        bool Measured(int a, int b, int c)
+        // RV-126: a later pass redoes the cut and asks again of the same triangles: the answer is the same for the same corners,
+        // in the same order, pinned and on the rim alike.
+        var seen = context.Measured.TryGetValue(f, out var m) ? m : context.Measured[f] = [];
+        bool Remembered(int a, int b, int c)
         {
-            var (da, db, dc) = (Corner(a), Corner(b), Corner(c));
+            var flags = context.Rim is null ? 0 : (Pinned(a) ? 1 : 0) | (Pinned(b) ? 2 : 0) | (Pinned(c) ? 4 : 0)
+                | (RimEdge(a, b) ? 8 : 0) | (RimEdge(b, c) ? 16 : 0) | (RimEdge(c, a) ? 32 : 0);
+            var key = ((cdt.Point(a), cdt.Point(b), cdt.Point(c)), flags);
+            return seen.TryGetValue(key, out var answer) ? answer : seen[key] = Measured(a, b, c);
+        }
+        // With pin_border off (pinnedRim false), every corner is where the displacement puts it and no sample is skipped.
+        bool Measured(int a, int b, int c, bool pinnedRim = true)
+        {
+            var (da, db, dc) = pinnedRim ? (Corner(a), Corner(b), Corner(c)) : (Displaced(cdt.Point(a)), Displaced(cdt.Point(b)), Displaced(cdt.Point(c)));
             var (pa, pb, pc) = (cdt.Point(a), cdt.Point(b), cdt.Point(c));
-            var (rab, rbc, rca) = (RimEdge(a, b), RimEdge(b, c), RimEdge(c, a));
+            var (rab, rbc, rca) = pinnedRim ? (RimEdge(a, b), RimEdge(b, c), RimEdge(c, a)) : (false, false, false);
             for (var i = 0; i <= Order; i++)
                 for (var j = 0; i + j <= Order; j++)
                 {
@@ -445,7 +458,10 @@ public static class Tessellation
             context.Splits.Add((key, t));
         }
 
-        var left = cdt.RefineWhere(Over, refine.MinEdge, Split, cap);
+        // RV-126: a triangle left over only because a corner is pinned (the accepted cliff to the rim, T-263's ramp) is not
+        // counted: unpinned it would be within tolerance, so no smaller min_edge would help it.
+        bool Excused(int a, int b, int c) => (Pinned(a) || Pinned(b) || Pinned(c)) && !Measured(a, b, c, pinnedRim: false);
+        var left = cdt.RefineWhere(Over, refine.MinEdge, Split, cap, context.Rim is null ? null : Excused);
         if (left < 0) return false;
         context.Over += left;
         // A split's new edges are Delaunay but may pass max_edge; the cap holds after refinement too.

@@ -79,7 +79,9 @@ public class FeatureLineTests
     public void Neighbours_are_unmoved_and_the_mesh_stays_closed()
     {
         var before = DetailSlab();
-        var after = Ok(Displaced(before, new Refinement(0.02, 0.4, 0.04, Level)));
+        var result = Displaced(before, new Refinement(0.02, 0.4, 0.04, Level));
+        var after = Ok(result);
+        Assert.Equal([0], result.Split.Select(s => s.Face)); // only the top is split
         for (var v = 0; v < before.Vertices.Count; v++) Assert.Equal(before.Vertices[v], after.Vertices[v]);
         for (var f = 1; f < before.Faces.Count; f++)
         {
@@ -89,5 +91,6 @@ public class FeatureLineTests
             Assert.All(loop, v => Assert.Equal(0, Vector3.Dot(after.Vertices[v] - before.Vertices[before.Faces[f].Loop[0]], before.FaceNormal(f)), 5));
         }
         Assert.True(MeshReport.Create(after).Closed, string.Join("; ", MeshReport.Create(after).Warnings));
+        Assert.Equal(MeshReport.Create(before).Warnings, MeshReport.Create(after).Warnings);
     }
 }

@@ -44,7 +44,7 @@ internal sealed class FeatureStage : ICutsStage
         }.Max());
         var (missWith, missWithout) = (Miss(with), Miss(without));
         Equal($"feature_level: the top is 0 outside the step's outline and {Amount} inside it, 0.05 either side (worst {missWith:F3}, {missWithout:F3} without)", true, missWith <= 0.02f);
-        Equal($"feature_level: {with.Vertices.Length} vertices with it, {without.Vertices.Length} without", true, with.Vertices.Length > 0);
+        Equal($"feature_level: without it the refine misses the step by more than 0.02 ({missWithout:F3})", true, missWithout > 0.02f);
     }
 
     private static async Task<JsonElement> DisplaceAsync(ScenarioDriver driver, object source, double? level)

@@ -63,7 +63,7 @@ public class RefineTests
             }
         Assert.True(checkedCount > 8000, $"checked {checkedCount}, stopped {stopped}");
         Assert.True(missed.Count == 0, $"{missed.Count} of {checkedCount} grid points over tolerance: {string.Join("; ", missed.Take(10))}");
-        Assert.NotNull(report!.OverTolerance);
+        Assert.Equal(84, report!.OverTolerance); // RV-126: the step's edge, which min_edge stops; the triangles on the pinned rim are not counted
     }
 
     [Fact]
@@ -162,6 +162,27 @@ public class RefineTests
         var mesh = Ok(result);
         Assert.True(MeshReport.Create(mesh).Closed);
         Assert.InRange(result.NewVertices.Count, 25, 3000);
-        Assert.NotNull(report!.OverTolerance);
+        // RV-126: the cliff to the pinned rim is accepted, so it is neither counted nor warned of.
+        Assert.Equal(0, report!.OverTolerance);
+        Assert.DoesNotContain(report.Warnings, w => w.Contains("still over tolerance"));
+    }
+}
+
+/// <summary>RV-126: refine near the 200,000-vertex budget finishes well inside a minute.</summary>
+[Trait("Tier", "regression")]
+public class RefineTimingTests
+{
+    [Fact]
+    public void A_refine_near_the_budget_takes_well_under_a_minute()
+    {
+        // The reviewer's case (a 6 x 6 quad, noise 7/0.3/5, refine 0.001/0.2/0.04, 272 s in Debug before), on an 8 x 8 quad at min_edge 0.025.
+        var quad = Make([new(0, 0, 0), new(0, 0, 8), new(8, 0, 8), new(8, 0, 0)], [[0, 1, 2, 3]]);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var result = Displacement.Displace(quad, null, new NoiseSource(7, 0.3, 5), 1f, 0.5f, Vector3.UnitY, out _, [0],
+            refine: new Refinement(0.001, 0.2, 0.025));
+        clock.Stop();
+        Assert.True(result.Succeeded, string.Join("; ", result.Errors));
+        Assert.InRange(result.NewVertices.Count, 150_000, Tessellation.Budget);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60), $"{result.NewVertices.Count} new vertices in {clock.Elapsed.TotalSeconds:F1} s");
     }
 }
