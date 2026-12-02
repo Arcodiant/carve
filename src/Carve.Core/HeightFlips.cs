@@ -26,10 +26,12 @@ internal static class HeightFlips
     /// <summary>
     /// Flips among <paramref name="pieces"/> (the selected faces and what refinement cut them into). <paramref name="rise"/>
     /// is the displacement at a position and UV along the shared direction; <paramref name="pinned"/> are the vertices that stay;
-    /// <paramref name="kept"/> the edges (lower id first) that never flip, a feature line's.
+    /// <paramref name="kept"/> the edges (lower id first) that never flip, a feature line's; <paramref name="within"/>, when
+    /// given, whether a triangle a flip would make (of the face the quad's first triangle is, its corners and UVs) is within
+    /// refine's tolerance (T-282): a flip is made only when both are.
     /// </summary>
     public static EditResult Flip(PolygonMesh mesh, IEnumerable<int> pieces, IReadOnlySet<int> pinned, Func<Vector3, Vector2?, double> rise,
-        IReadOnlySet<(int, int)>? kept = null)
+        IReadOnlySet<(int, int)>? kept = null, Func<int, int[], Vector2[]?, bool>? within = null)
     {
         var tris = new Dictionary<int, int[]>();
         var uvs = new Dictionary<int, Vector2[]?>();
@@ -83,7 +85,7 @@ internal static class HeightFlips
                     if (last.Ok) Wait(last.Diagonal, edge);
                     continue;
                 }
-                if (!TryFlip(mesh, tris, uvs, uses, pinned, rise, fits, asked, edge, f1, f2))
+                if (!TryFlip(mesh, tris, uvs, uses, pinned, rise, fits, asked, edge, f1, f2, within))
                 {
                     if (asked[edge] is { Ok: true } blocked) Wait(blocked.Diagonal, edge);
                     continue;
@@ -124,18 +126,19 @@ internal static class HeightFlips
 
     private static bool TryFlip(PolygonMesh mesh, Dictionary<int, int[]> tris, Dictionary<int, Vector2[]?> uvs, Dictionary<(int, int), List<int>> uses,
         IReadOnlySet<int> pinned, Func<Vector3, Vector2?, double> rise, Dictionary<FitKey, bool> fits, Dictionary<(int, int), Asked> asked,
-        (int, int) edge, int f1, int f2)
+        (int, int) edge, int f1, int f2, Func<int, int[], Vector2[]?, bool>? within)
     {
         var t1 = tris[f1]; var t2 = tris[f2];
         var ok = Flippable(mesh, tris, uvs, pinned, rise, fits, edge, f1, f2, out var p, out var q, out var r, out var s);
         var diagonal = s < r ? (s, r) : (r, s);
+        // f1 becomes r, p, s and f2 becomes s, q, r; the edges q - r and p - s change hands, p - q goes and s - r joins.
+        Vector2? Uv(int f, int v) => uvs[f] is { } u ? u[Array.IndexOf(tris[f], v)] : null;
+        var u1 = !ok || uvs[f1] is null ? null : new[] { Uv(f1, r)!.Value, Uv(f1, p)!.Value, Uv(f2, s)!.Value };
+        var u2 = !ok || uvs[f1] is null ? null : new[] { Uv(f2, s)!.Value, Uv(f1, q)!.Value, Uv(f1, r)!.Value };
+        ok &= within is null || within(f1, [r, p, s], u1) && within(f1, [s, q, r], u2);
         asked[edge] = new Asked(f1, f2, t1, t2, diagonal, ok);
         if (!ok || uses.ContainsKey(diagonal)) return false;
 
-        // f1 becomes r, p, s and f2 becomes s, q, r; the edges q - r and p - s change hands, p - q goes and s - r joins.
-        Vector2? Uv(int f, int v) => uvs[f] is { } u ? u[Array.IndexOf(tris[f], v)] : null;
-        var u1 = uvs[f1] is null ? null : new[] { Uv(f1, r)!.Value, Uv(f1, p)!.Value, Uv(f2, s)!.Value };
-        var u2 = uvs[f1] is null ? null : new[] { Uv(f2, s)!.Value, Uv(f1, q)!.Value, Uv(f1, r)!.Value };
         tris[f1] = [r, p, s]; tris[f2] = [s, q, r];
         uvs[f1] = u1; uvs[f2] = u2;
         uses.Remove(p < q ? (p, q) : (q, p));
