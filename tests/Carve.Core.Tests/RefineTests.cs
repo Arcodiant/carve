@@ -214,6 +214,17 @@ public class RefineAlongDisplaceTests
         Assert.True(held.Rim > 10, $"checked {held.Rim} triangles on the fold");
     }
 
+    [Fact]
+    public void A_bent_quad_reports_nothing_over_that_min_edge_did_not_stop()
+    {
+        // RV-130: refine reads a bent face's points on its own triangles, the pieces are flat; that difference is no stale move.
+        var bent = Make([new(0, 0, 0), new(0, 0, 1), new(1, 0.1f, 1), new(1, 0, 0)], [[0, 1, 2, 3]]);
+        var result = Displacement.Displace(bent, null, new NoiseSource(7, 0.2, 3), 0.1f, 0.5f, null, out var report, [0],
+            refine: new Refinement(0.002, 0.25, 0.02));
+        Ok(result);
+        Assert.Equal(0, report!.OverTolerance);
+    }
+
     /// <summary>
     /// Each piece of the flat cut with its longest edge above min_edge, sampled at the measure's 25 points: the displaced
     /// triangle against the surface, each point moved along its corners' directions blended, by the field's height there

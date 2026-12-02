@@ -243,16 +243,19 @@ public static class Displacement
         }
         var feature = refine.FeatureLevel is { } level && source is FieldSource fs ? new FeatureSpec(fs.Field, level) : null;
         // T-282: a corner is measured as displace will move it, which only the cut shows (the areas of its pieces weigh its
-        // normal, a seam's corners its height): each round measures with the moves the last round's cut gave, until every
-        // triangle of the result is within tolerance under its own moves (or min_edge stopped it). An answer over tolerance is
-        // kept from round to round. A flip may not put a pair of triangles over tolerance, measured the same way.
+        // normal, a seam's corners its height): each round measures with the moves the last round's cut gave, until no
+        // triangle refine passed with a corner's move other than displace's is over tolerance (or min_edge stopped it). An
+        // answer over tolerance is kept from round to round. A flip makes no pair worse, measured the same way.
         var moves = new Dictionary<Vector3, (Vector3 Along, double Rise)>();
+        var used = new Dictionary<Vector3, (Vector3 Along, double Rise)>();
+        var largest = Math.Abs(amount) * Math.Max(midlevel, 1 - midlevel);
         var measured = new Dictionary<int, Dictionary<((Vector2D, Vector2D, Vector2D) Points, int Flags), bool>>();
         EditResult flipped;
         for (var round = 1; ; round++)
         {
+            used.Clear();
             var refining = new Refining(refine.Tolerance, refine.MinEdge, f => axis ?? mesh.FaceNormal(f), Rise, pinBorder, feature)
-                { Moved = (at, plain) => moves.GetValueOrDefault(at, plain), Measured = measured };
+                { Moved = (at, plain) => used[at] = moves.GetValueOrDefault(at, plain), Measured = measured };
             cut = Tessellation.Refine(mesh, refine.MaxEdge, [.. faces], refining, out over, out var features);
             if (!cut.Succeeded) return cut;
             List<int> pieces = [.. faces.Concat(cut.NewFaces)];
@@ -261,16 +264,21 @@ public static class Displacement
             flipped = HeightFlips.Flip(cut.Mesh!, pieces, pinned, Rise, features, (worst, refine.Tolerance)); // T-275: reading the field on the flat mesh gives what displacing then reading would
             if (!flipped.Succeeded) return flipped;
             Remeasure(flipped.Mesh!, pieces, pinned, source, amount, midlevel, axis, moves);
-            // Refine's own triangles, read with the moves displace will make: one over tolerance and wider than min_edge is
-            // one refine would have split had it known them. The flips then make no pair worse than it was.
+            // Refine's own triangles, read with the moves displace will make. One wider than min_edge and over tolerance with
+            // a corner refine read another move for is one it would have split had it known (RV-130: refine reads a bent
+            // face's points on its own triangles, so a triangle refine read with displace's moves is its answer to keep).
             var made = cut.Mesh!;
             var check = Worst(made, pieces, pinned, Rise, axis, refine.Tolerance, refine.MinEdge, moves);
-            var left = pieces.Count(f => made.Faces[f].Corners is { Count: 3 } c && Wide(made, c, refine.MinEdge)
-                && check(f, [.. c], made.Uvs?.Of(f) is { } u ? [.. u] : null, refine.Tolerance) > refine.Tolerance);
+            bool Stale(int v) => used.TryGetValue(made.Vertices[v], out var was) && moves.TryGetValue(made.Vertices[v], out var now)
+                && ((now.Along * (float)now.Rise - was.Along * (float)was.Rise).Length() > refine.Tolerance * 1e-3
+                    || (now.Along - was.Along).Length() * largest > refine.Tolerance * 1e-3);
+            bool Over(int f, IReadOnlyList<int> c) => check(f, [.. c], made.Uvs?.Of(f) is { } u ? [.. u] : null, refine.Tolerance) > refine.Tolerance;
+            var left = pieces.Count(f => made.Faces[f].Corners is { Count: 3 } c && Wide(made, c, refine.MinEdge) && c.Any(Stale) && Over(f, c));
             // shortcut: what is still over after MaxRounds is displaced as it stands and counted; raise MaxRounds if it is ever seen.
             if (left == 0 || round == MaxRounds)
             {
-                over += left;
+                // RV-130: what min_edge stopped, read with the moves displace makes, not refine's answers under earlier ones.
+                over = left + pieces.Count(f => made.Faces[f].Corners is { Count: 3 } c && !Wide(made, c, refine.MinEdge) && Over(f, c));
                 break;
             }
             foreach (var answers in measured.Values)
