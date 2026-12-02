@@ -262,7 +262,7 @@ public static class Displacement
             var pinned = pinBorder ? Border(cut.Mesh!, pieces).ToHashSet() : [];
             // RV-131: the flips are judged under the moves displace will make on this cut, not the last round's.
             Remeasure(cut.Mesh!, pieces, pinned, source, amount, midlevel, axis, moves);
-            var worst = Worst(cut.Mesh!, pieces, pinned, Rise, axis, refine.Tolerance, refine.MinEdge, moves);
+            var worst = Worst(cut.Mesh!, pieces, pinned, Rise, axis, refine.Tolerance, refine.MinEdge, moves, flips: true);
             flipped = HeightFlips.Flip(cut.Mesh!, pieces, pinned, Rise, features, (worst, refine.Tolerance)); // T-275: reading the field on the flat mesh gives what displacing then reading would
             if (!flipped.Succeeded) return flipped;
             Remeasure(flipped.Mesh!, pieces, pinned, source, amount, midlevel, axis, moves);
@@ -291,6 +291,13 @@ public static class Displacement
 
     private const int MaxRounds = 8;
 
+    private static int IndexOf(IReadOnlyList<int> corners, int v)
+    {
+        for (var k = 0; k < corners.Count; k++)
+            if (corners[k] == v) return k;
+        throw new InvalidOperationException("a vertex not on its face");
+    }
+
     /// <summary>Whether a triangle has an edge longer than min_edge, with room for the mesh's floats.</summary>
     private static bool Wide(PolygonMesh mesh, IReadOnlyList<int> c, double minEdge) =>
         Enumerable.Range(0, 3).Any(k => Vector3.Distance(mesh.Vertices[c[k]], mesh.Vertices[c[(k + 1) % 3]]) > minEdge * (1 + 1e-4));
@@ -305,26 +312,22 @@ public static class Displacement
     /// Past the bound it is given the call stops, with an answer past it. Whole answers are kept by the triangle's corners.
     /// </summary>
     private static Func<int, int[], Vector2[]?, double, double> Worst(PolygonMesh mesh, List<int> pieces, IReadOnlySet<int> pinned,
-        Func<Vector3, Vector2?, double> rise, Vector3? axis, double tolerance, double minEdge, Dictionary<Vector3, (Vector3 Along, double Rise)> moves)
+        Func<Vector3, Vector2?, double> rise, Vector3? axis, double tolerance, double minEdge, Dictionary<Vector3, (Vector3 Along, double Rise)> moves,
+        bool flips = false)
     {
         static (int, int) Key(int a, int b) => a < b ? (a, b) : (b, a);
         static (int, int, int) Sorted(int a, int b, int c) => a > b ? Sorted(b, a, c) : b > c ? Sorted(a, c, b) : (a, b, c);
         var inside = pieces.ToHashSet();
         var rim = mesh.LiveFaces.Where(f => !inside.Contains(f))
             .SelectMany(f => mesh.Faces[f].Loop.Select((v, k) => Key(v, mesh.Faces[f].Loop[(k + 1) % mesh.Faces[f].Loop.Count]))).ToHashSet();
-        var known = new Dictionary<(int, int, int), double>();
-        // The edge points of neighbouring triangles are the same points: the field is read once at each (as HeightFlips reads it).
-        var risen = new Dictionary<(Vector3, Vector2?), double>();
-        double Read(Vector3 at, Vector2? uv) => risen.TryGetValue((at, uv), out var h) ? h : risen[(at, uv)] = rise(at, uv);
-        return (f, c, uvs, bound) =>
+
+        // The worst error of triangle c of face f, read through read; past stop the reading stops with an answer past it.
+        double Measure(int f, int[] c, Vector2[]? uvs, double stop, Func<Vector3, Vector2?, double> read)
         {
-            var key = Sorted(c[0], c[1], c[2]);
-            if (known.TryGetValue(key, out var answer)) return answer;
             var along = axis ?? mesh.FaceNormal(f);
-            var stop = Math.Max(bound, tolerance);
             Span<Vector3D> flat = stackalloc Vector3D[3], dirs = stackalloc Vector3D[3], corner = stackalloc Vector3D[3];
             Span<double> plain = stackalloc double[3], extra = stackalloc double[3];
-            for (var k = 0; k < 3; k++) { flat[k] = D(mesh.Vertices[c[k]]); plain[k] = Read(mesh.Vertices[c[k]], uvs?[k]); }
+            for (var k = 0; k < 3; k++) { flat[k] = D(mesh.Vertices[c[k]]); plain[k] = read(mesh.Vertices[c[k]], uvs?[k]); }
             double Off(bool pinning, Span<Vector3D> flat, Span<Vector3D> dirs, Span<Vector3D> corner, Span<double> plain, Span<double> extra)
             {
                 for (var k = 0; k < 3; k++)
@@ -345,7 +348,7 @@ public static class Displacement
                         var (wa, wb, wc) = (i / 6.0, j / 6.0, k / 6.0);
                         var p = flat[0] * wa + flat[1] * wb + flat[2] * wc;
                         Vector2? uv = uvs is null ? null : uvs[0] * (float)wa + uvs[1] * (float)wb + uvs[2] * (float)wc;
-                        var h = Read(new Vector3((float)p.X, (float)p.Y, (float)p.Z), uv) + wa * extra[0] + wb * extra[1] + wc * extra[2];
+                        var h = read(new Vector3((float)p.X, (float)p.Y, (float)p.Z), uv) + wa * extra[0] + wb * extra[1] + wc * extra[2];
                         var surface = p + (dirs[0] * wa + dirs[1] * wb + dirs[2] * wc) * h;
                         off = Math.Max(off, Length(surface - (corner[0] * wa + corner[1] * wb + corner[2] * wc)));
                         if (off > stop) return off;
@@ -356,8 +359,65 @@ public static class Displacement
             // read as it is. The mesh holds floats: an edge refine left at min_edge reads a little longer.
             var wide = Math.Max(Length(flat[0] - flat[1]), Math.Max(Length(flat[1] - flat[2]), Length(flat[2] - flat[0]))) > minEdge * (1 + 1e-4);
             var worst = Off(true, flat, dirs, corner, plain, extra);
-            if (worst > tolerance && wide) return worst > stop ? worst : known[key] = worst;
-            if (worst > tolerance && pinned.Count > 0 && Off(false, flat, dirs, corner, plain, extra) is var unpinned && unpinned <= tolerance) worst = unpinned;
+            if (worst > tolerance && !wide && pinned.Count > 0 && Off(false, flat, dirs, corner, plain, extra) is var unpinned && unpinned <= tolerance) worst = unpinned;
+            return worst;
+        }
+
+        // Every piece, and for the flips both triangles each interior edge's flip would make, read in full in parallel first
+        // (as the bakes are): each answer is the same whichever thread reads it, and they are kept in a fixed order.
+        var jobs = new List<(int F, int[] C, Vector2[]? Uv)>();
+        var triangles = pieces.Where(f => mesh.Faces[f].Corners.Count == 3 && !mesh.Faces[f].HasHoles).ToList();
+        foreach (var f in triangles) jobs.Add((f, [.. mesh.Faces[f].Corners], mesh.Uvs?.Of(f) is { } u ? [.. u] : null));
+        if (flips)
+        {
+            var sides = new Dictionary<(int, int), List<int>>();
+            foreach (var f in triangles)
+            {
+                var c = mesh.Faces[f].Corners;
+                for (var k = 0; k < 3; k++)
+                {
+                    var e = Key(c[k], c[(k + 1) % 3]);
+                    if (!sides.TryGetValue(e, out var list)) sides[e] = list = [];
+                    list.Add(f);
+                }
+            }
+            foreach (var ((a, b), faces) in sides)
+            {
+                if (faces.Count != 2) continue;
+                // As HeightFlips names them: f1 runs p, q, r and f2 runs q, p, s; the flip makes r, p, s and s, q, r.
+                var (f1, f2) = (faces[0], faces[1]);
+                var (t1, t2) = (mesh.Faces[f1].Corners, mesh.Faces[f2].Corners);
+                var i = IndexOf(t1, a);
+                var (p, q) = t1[(i + 1) % 3] == b ? (a, b) : (b, a);
+                i = IndexOf(t1, p);
+                var r = t1[(i + 2) % 3];
+                var s = t2[(IndexOf(t2, p) + 1) % 3];
+                var (u1, u2) = (mesh.Uvs?.Of(f1), mesh.Uvs?.Of(f2));
+                Vector2[]? Uvs(params (IReadOnlyList<Vector2>? Of, IReadOnlyList<int> T, int V)[] at) =>
+                    u1 is null || u2 is null ? null : [.. at.Select(x => x.Of![IndexOf(x.T, x.V)])];
+                jobs.Add((f1, [r, p, s], Uvs((u1, t1, r), (u1, t1, p), (u2, t2, s))));
+                jobs.Add((f1, [s, q, r], Uvs((u2, t2, s), (u1, t1, q), (u1, t1, r))));
+            }
+        }
+        // Read to the tolerance: an answer past it is where a reading to any bound at or under the tolerance stops too.
+        var answers = new double[jobs.Count];
+        Parallel.For(0, jobs.Count, j => answers[j] = Measure(jobs[j].F, jobs[j].C, jobs[j].Uv, tolerance, rise));
+        var known = new Dictionary<(int, int, int), double>();
+        var past = new Dictionary<(int, int, int), double>();
+        for (var j = 0; j < jobs.Count; j++)
+            (answers[j] <= tolerance ? known : past).TryAdd(Sorted(jobs[j].C[0], jobs[j].C[1], jobs[j].C[2]), answers[j]);
+
+        // The triangles the flips make later are read as asked. The edge points of neighbouring triangles are the same
+        // points: the field is read once at each (as HeightFlips reads it).
+        var risen = new Dictionary<(Vector3, Vector2?), double>();
+        double Read(Vector3 at, Vector2? uv) => risen.TryGetValue((at, uv), out var h) ? h : risen[(at, uv)] = rise(at, uv);
+        return (f, c, uvs, bound) =>
+        {
+            var key = Sorted(c[0], c[1], c[2]);
+            if (known.TryGetValue(key, out var answer)) return answer;
+            var stop = Math.Max(bound, tolerance);
+            if (stop == tolerance && past.TryGetValue(key, out var over)) return over;
+            var worst = Measure(f, c, uvs, stop, Read);
             if (worst <= stop) known[key] = worst; // an early stop's answer holds only for bounds below it
             return worst;
         };
