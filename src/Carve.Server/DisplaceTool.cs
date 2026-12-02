@@ -41,9 +41,9 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
         "A graph that reads the mesh (mesh_curvature, mesh_occlusion, mesh_mask, mesh_position, in it or a nested file) is evaluated on the mesh being displaced as it is before any vertex moves, as the normals are: on its UV layout at the graph's size, occlusion cast against every mesh of the model, so a wear output raises or sinks the edges it finds; a second displace reads the moved mesh. "
         + "refine (T-274): the faces are first tessellated at max_edge as tessellate does; then each triangle is sampled at 25 points spread evenly over it (its edge midpoints and centre among them), and where the displaced surface there is more than tolerance from the flat triangle through its displaced corners, its longest edge above min_edge is split at its midpoint, the triangulation kept constrained Delaunay, until none is left. Heights are read as the displacement reads them (noise at the position; a graph at the UV blended from the face's corners), along axis or the face's normal. A point split on the selection's border goes into the neighbour's loop and the neighbour is not otherwise changed; with pin_border such points stay on the neighbour's plane, and the error reads the border where it stays, so the triangles beside it split until the drop to it is within tolerance or min_edge wide. refine.feature_level (T-276, 0 to 1, a graph source only; noise refuses it) traces the graph's contour at that height in UV space over each selected face, maps it onto the face through its own triangles, simplifies it to within tolerance with no segment shorter than min_edge, and inserts it as constraint edges before refinement, so a hard step's outline lies on mesh edges instead of a sawtooth slope; where it meets the selection's border the point goes into the neighbour's loop, as tessellate's do. Then (T-275) each pair of triangles in the selection sharing an interior edge that makes a convex quad takes the diagonal whose two triangles fit the heights better (read at both diagonals' midpoints, the four candidate triangles' centres and the quad's centre), repeated until no flip helps, so a ridge or valley crossing the lattice at an angle follows edges, with no vertex added; border edges of the selection, hard edges, seams and edges between faces of different colour, material or group never flip, and the flips are part of the same edit and undo step. The pieces are displaced with the faces, so every new vertex is in created, not moved. The same budget as tessellate holds: refused before any work when the start at max_edge is predicted over 200,000 new vertices, and refused, nothing changed, when refinement makes more than 200,000 (give a larger tolerance or min_edge). "
         + "Worked example on define_mesh's unit cube, its top (face 3, +y) roughened with dense vertices only where the bumps need them and its sides unmoved: {\"source\":{\"noise\":{\"seed\":7,\"scale\":0.2,\"octaves\":3}},\"amount\":0.1,\"faces\":[3],\"pin_border\":true,\"refine\":{\"tolerance\":0.005,\"max_edge\":0.25,\"min_edge\":0.02}}. "
-        + "Returns JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], created:{vertices:[],faces:[]}, deleted:{vertices:[], faces:[]}, split:[], moved: the vertices moved, {count, first: the first 10 ids, ascending} at the default summary verbosity and the whole ascending id list at full, largest: the largest offset in metres, and with refine over_tolerance: the triangles left over tolerance because min_edge stopped them, with a warning when there are any}; "
+        + "Returns JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], created:{vertices:{first, count}, faces:{first, count}}, deleted:{vertices:[], faces:[]}, split: [] without refine, with it the faces cut as tessellate reports them ({count, first} with the first 10 at summary, the whole list at full), moved: the vertices moved, {count, first: the first 10 ids, ascending} at the default summary verbosity and the whole ascending id list at full, largest: the largest offset in metres, and with refine over_tolerance: the triangles left over tolerance because min_edge stopped them, with a warning when there are any}; "
         + "a kind of warning past 3 is one line, as in every report, and a warning says when the mesh is too coarse for the source to show (fewer than two vertices to a bump). "
-        + "Errors, each a tool error that changes nothing: no source, or both graph and noise; a graph file that is missing (the error lists the .texgraph files in its folder), will not read or has faults; an output the graph has not, or a colour one; a mesh without UVs for a graph; for a graph that reads the mesh, overlapping UVs or a mesh_mask naming a group or material the mesh lacks; amount missing or zero; midlevel outside 0 to 1; a zero axis; octaves outside 1 to 8; scale not above 0; an unknown vertex, face or group; a selection that matches no vertex; a face that would cross itself; refine not an object, a key it does not take, tolerance, max_edge or min_edge missing or not above 0, min_edge above max_edge, refine with vertices or with no faces or group, or over the budget.";
+        + "Errors, each a tool error that changes nothing: no source, or both graph and noise; a graph file that is missing (the error lists the .texgraph files in its folder), will not read or has faults; an output the graph has not, or a colour one; a mesh without UVs for a graph; for a graph that reads the mesh, overlapping UVs or a mesh_mask naming a group or material the mesh lacks; amount missing or zero; midlevel outside 0 to 1; a zero axis; octaves outside 1 to 8; scale not above 0; an unknown vertex, face or group; a selection that matches no vertex; a face that would cross itself; refine not an object, a key it does not take, tolerance, max_edge or min_edge missing or not above 0, min_edge above max_edge, feature_level not a number, outside 0 to 1, or given with a noise source, refine with vertices or with no faces or group, or over the budget; pin_border with vertices or with no selection.";
 
     public static McpServerTool Create() => MeshToolSupport.Create<DisplaceTool>("displace", Text, WithVerbosity(WithMesh(new JsonObject
     {
@@ -99,9 +99,11 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
         if (errors.Count > 0) return Failed(tool, errors);
 
         DisplaceReport? report = null;
+        var before = (Vertices: 0, Faces: 0);
         string? noGroup = null, onMesh = null;
         var snapshot = store.Edit(tool, name, (model, target) =>
             {
+                before = (target.Mesh.Vertices.Count, target.Mesh.Faces.Count);
                 var selected = FacesOrGroup(target.Mesh, f, groupName, ref noGroup);
                 EditResult By(DisplaceSource heights) => Displacement.Displace(target.Mesh, v, heights, by!.Value, mid, direction, out report, selected, pin, refinement);
                 if (from is not MeshReadingGraph g) return By(from!);
@@ -123,9 +125,13 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
         var edited = snapshot.Model.Find(name ?? snapshot.Model.Meshes[0].Name)!;
         var body = Report(edited, level);
         body["warnings"] = WarningLines(MeshReport.Create(edited).Warnings, level).Concat(report!.Warnings).ToArray();
-        body["created"] = new { vertices = result.NewVertices, faces = result.NewFaces };
+        body["created"] = new
+        {
+            vertices = new { first = before.Vertices, count = result.NewVertices.Count },
+            faces = new { first = before.Faces, count = result.NewFaces.Count },
+        };
         body["deleted"] = Deleted(result.Deleted);
-        body["split"] = Split(result.Split);
+        body["split"] = Split(result.Split, level);
         body["moved"] = Moved(result.MovedVertices, level);
         body["largest"] = Math.Round(report.Largest, 6);
         if (report.OverTolerance is { } over) body["over_tolerance"] = over;
@@ -185,8 +191,15 @@ public sealed class DisplaceTool(ModelStore store, ToolFolder toolFolder)
             else errors.Add($"refine.{key}: expected a number of metres, got {(n.ValueKind == JsonValueKind.Number ? n.GetRawText() : Describe(n))}");
             return 0;
         }
+        double? FeatureLevel()
+        {
+            if (!x.TryGetProperty("feature_level", out var n) || n.ValueKind == JsonValueKind.Null) return null;
+            if (n.ValueKind == JsonValueKind.Number && double.IsFinite(n.GetDouble())) return n.GetDouble();
+            errors.Add($"refine.feature_level: expected a number from 0 to 1, got {(n.ValueKind == JsonValueKind.Number ? n.GetRawText() : Describe(n))}");
+            return null;
+        }
         var refine = new Refinement(Metres("tolerance"), Metres("max_edge"), Metres("min_edge"),
-            x.TryGetProperty("feature_level", out var fl) && fl.ValueKind != JsonValueKind.Null ? Metres("feature_level") : null);
+            FeatureLevel());
         return errors.Count == before ? refine : null;
     }
 

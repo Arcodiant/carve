@@ -71,7 +71,8 @@ public sealed class VerbosityToolTests
         { "bake", ["define_mesh " + Cube, """project_uvs {"method":"box"}"""], """{"size":64,"padding":0,"maps":["normal"],"bevel":{"width":0.1}}""", """{"size":64,"maps":["nope"]}""" },
         { "tessellate", ["define_mesh " + Cube], """{"max_edge":0.25,"faces":[1]}""", """{"max_edge":0}""" },
         { "decimate", ["define_mesh " + Cube, """tessellate {"max_edge":0.25}"""], """{"max_faces":40}""", """{"tolerance":0}""" },
-        { "displace", ["define_mesh " + Cube, """subdivide {"levels":2}"""], """{"source":{"noise":{"seed":7,"scale":0.35,"octaves":5}},"amount":0.6}""", """{"amount":"x"}""" },
+        // RV-126: with refine, created and split are ranges and a short list at summary, as tessellate's are.
+        { "displace", ["define_mesh " + Cube, """subdivide {"levels":2}"""], """{"source":{"noise":{"seed":7,"scale":0.35,"octaves":5}},"amount":0.1,"faces":[3],"refine":{"tolerance":0.005,"max_edge":0.25,"min_edge":0.02}}""", """{"amount":"x"}""" },
     };
 
     internal const string Rig = """{"bones":[{"name":"base","parent":null,"position":[0,0,0],"rotation":[0,0,0,1]},{"name":"joint","parent":"base","position":[0,1,0],"rotation":[0,0,0,1]}]}""";
@@ -165,8 +166,8 @@ public sealed class VerbosityToolTests
                 if (tool == "decimate") // the deleted ids are short at summary only here
                     foreach (var kind in new[] { "vertices", "faces" })
                         Short(a.GetProperty("deleted").GetProperty(kind), b.GetProperty("deleted").GetProperty(kind));
-                if (tool != "tessellate" && b.TryGetProperty("split", out var other))
-                    Assert.Equal(other.ToString(), a.GetProperty("split").ToString()); // split short only on tessellate
+                if (tool is not ("tessellate" or "displace") && b.TryGetProperty("split", out var other))
+                    Assert.Equal(other.ToString(), a.GetProperty("split").ToString()); // split short only on tessellate and displace
                 else if (b.TryGetProperty("split", out var split))
                 {
                     // RV-101: split itself is {count, first} at summary, the first 10 faces, each with its pieces short.

@@ -84,15 +84,18 @@ public sealed class DisplaceToolTests() : FileToolTests("carve-displace")
         Assert.Contains(example, carve::Carve.Server.DisplaceTool.Reference);
         var body = Ok(await carve.CallToolAsync("displace", example));
         Assert.True(body.GetProperty("closed").GetBoolean());
-        Assert.True(body.GetProperty("created").GetProperty("vertices").GetArrayLength() > 25);
+        Assert.True(body.GetProperty("created").GetProperty("vertices").GetProperty("count").GetInt32() > 25);
         Assert.Equal(0, body.GetProperty("moved").GetProperty("count").GetInt32()); // every corner of the top is on a side: pinned
         Assert.True(body.GetProperty("over_tolerance").GetInt32() >= 0);
-        Assert.Equal(3, body.GetProperty("split").EnumerateArray().Single().GetProperty("face").GetInt32());
+        Assert.True(body.GetRawText().Length <= DenseMeshBudgetTests.Budget);
+        Assert.Equal(3, body.GetProperty("split").GetProperty("first").EnumerateArray().Single().GetProperty("face").GetInt32());
         Assert.Equal("displace", Ok(await carve.CallToolAsync("undo", "{}")).GetProperty("undone").GetString());
         Assert.Equal(before, Positions(Ok(await carve.CallToolAsync("get_mesh", "{}"))));
 
         Assert.Contains("refine.feature_level", Refused(await carve.CallToolAsync("displace",
             """{"source":{"noise":{}},"amount":0.1,"faces":[3],"refine":{"tolerance":0.01,"max_edge":0.1,"min_edge":0.02,"feature_level":0.5}}""")));
+        Assert.Contains("refine.feature_level: expected a number from 0 to 1", Refused(await carve.CallToolAsync("displace",
+            """{"source":{"noise":{}},"amount":0.1,"faces":[3],"refine":{"tolerance":0.01,"max_edge":0.1,"min_edge":0.02,"feature_level":"x"}}""")));
         Assert.Contains("refine.min_edge", Refused(await carve.CallToolAsync("displace",
             """{"source":{"noise":{}},"amount":0.1,"faces":[3],"refine":{"tolerance":0.01,"max_edge":0.1,"min_edge":0.2}}""")));
         Assert.Contains("refine.max_edge: required", Refused(await carve.CallToolAsync("displace",
