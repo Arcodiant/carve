@@ -89,8 +89,10 @@ internal sealed class EveryToolStage : IReplayStage
         await Ok(d, "subdivide", new { mesh = "fine", levels = 2 });
         await Ok(d, "displace", new { mesh = "fine", source = new { noise = new { seed = 7, scale = 0.35, octaves = 5 } }, amount = 0.2 });
         await DefineCube(d, "tiled");
+        await Ok(d, "define_group", new { mesh = "tiled", name = "dense", faces = new[] { 1 } });
         await Ok(d, "tessellate", new { mesh = "tiled", max_edge = 0.25, faces = new[] { 1 } });
-        await Ok(d, "decimate", new { mesh = "tiled", tolerance = 0.01, faces = new[] { 1 } });
+        // The group follows face 1's pieces, whose inner points are flat and so collapse: a real decimate, not a no-op.
+        await Ok(d, "decimate", new { mesh = "tiled", tolerance = 0.01, group = "dense" });
         await Ok(d, "project_uvs", new { mesh = "tiled", method = "box" });
         await Ok(d, "displace", new { mesh = "tiled", source = new { graph = Path.Combine(inputs, "floor-tiles.texgraph"), output = "height" }, amount = 0.05 });
         await DefineCube(d, "flat");

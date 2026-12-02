@@ -19,7 +19,7 @@ public sealed class DecimateTool(ModelStore store)
         + "Each collapse takes an edge's one end onto the other, so no vertex ever moves, and UVs, weights and morph targets stay as the vertices that remain have them. "
         + "The selection's border stays: a vertex on any face outside the selection, or on an open edge, is never removed, so neighbours stay closed and unchanged. "
         + "A collapse is skipped when it would turn a triangle over, make the mesh non-manifold, or cross a hard edge, a seam, a UV split, or a change of colour, material or group. "
-        + "max_faces counts the selected faces left, so with tolerance too, whichever is reached first stops it. The error is a bound on the distance to the planes of the triangles collapsed together, not a guarantee against the original surface. "
+        + "max_faces counts the selected faces left, so with tolerance too, whichever is reached first stops it; when every collapse left is refused before max_faces, a warning says so. The error is a bound on the distance to the planes of the triangles collapsed together, not a guarantee against the original surface. "
         + "Ties go to the lower vertex id, so a call is repeatable. "
         + "Returns JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], decimated:{faces_before, faces_after, largest_error}, deleted:{vertices:{count, first}, faces:{count, first}}, split:[]}, faces_before and faces_after the selected faces, largest_error the greatest error of a collapse made (metres); the deleted id lists are the whole lists at full. "
         + "Errors, each a tool error that changes nothing: neither tolerance nor max_faces; tolerance not above 0 or not a number; max_faces not a whole number of at least 1; an unknown face or group; both faces and group; an empty faces []; a selected face that is not a triangle, named; an argument decimate does not take. "
@@ -71,7 +71,8 @@ public sealed class DecimateTool(ModelStore store)
         if (!result!.Succeeded) return Failed(tool, result.Errors.Select(e => e.ToString()));
 
         var body = Report(snapshot.Model.Find(name ?? snapshot.Model.Meshes[0].Name)!, level);
-        body["decimated"] = new { faces_before = report!.FacesBefore, faces_after = report.FacesAfter, largest_error = report.LargestError };
+        if (report!.Warning is { } warning) body["warnings"] = ((string[])body["warnings"]!).Append(warning).ToArray();
+        body["decimated"] = new { faces_before = report.FacesBefore, faces_after = report.FacesAfter, largest_error = report.LargestError };
         body["deleted"] = new { vertices = Moved(result.Deleted.Vertices, level), faces = Moved(result.Deleted.Faces, level) };
         body["split"] = Split(result.Split);
         return Quiet(Ok(body), level);

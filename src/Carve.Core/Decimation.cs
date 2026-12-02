@@ -2,8 +2,11 @@ using System.Numerics;
 
 namespace Carve.Core;
 
-/// <summary>What <see cref="Decimation.Decimate"/> did: the selection's faces before and after, and the largest quadric error of any collapse made, in metres.</summary>
-public sealed record DecimateReport(int FacesBefore, int FacesAfter, double LargestError);
+/// <summary>
+/// What <see cref="Decimation.Decimate"/> did: the selection's faces before and after, and the largest quadric error of any
+/// collapse made, in metres; <paramref name="Warning"/> says when max_faces was not reached because every collapse left was refused.
+/// </summary>
+public sealed record DecimateReport(int FacesBefore, int FacesAfter, double LargestError, string? Warning = null);
 
 /// <summary>
 /// <c>decimate</c> (T-277): the selected triangles thinned by Garland-Heckbert quadric error, each collapse a half-edge
@@ -11,9 +14,10 @@ public sealed record DecimateReport(int FacesBefore, int FacesAfter, double Larg
 /// corner UV is the one the surviving vertex already has in the collapsed triangles; no vertex ever moves.
 /// </summary>
 /// <remarks>
-/// <para>A vertex may be removed only when every face on it is a selected triangle forming a closed fan: any vertex on a
-/// face outside the selection, or on an open or non-manifold edge, is the selection's border and stays. A collapse u to v is
-/// refused unless it keeps the mesh manifold (the link condition: u and v share exactly the two apexes), turns no
+/// <para>A vertex may be removed only when every face on it is a selected triangle forming one closed fan: any vertex on a
+/// face outside the selection, on an open or non-manifold edge, or where two fans meet, is the selection's border and stays.
+/// A collapse u to v is refused unless it keeps the mesh manifold (the link condition: u and v share exactly the two
+/// apexes, and no face on u lands on a face v already has, as a tetrahedron's would), turns no
 /// neighbouring triangle's normal over, and crosses nothing: u's faces share one colour, material and groups, no hard edge
 /// or seam touches u, and u's UV is the same in every face it is on (and v's the same in both collapsed triangles).</para>
 /// <para>The error of collapsing u onto v is the sum of the squared distances from v's position to the planes of the
@@ -78,6 +82,21 @@ public static class Decimation
             if (n != 2) pinned[a] = pinned[b] = true;
         // A hard edge or a seam locks both its ends against removal.
         foreach (var (lo, hi) in mesh.HardEdges.Concat(mesh.Seams)) { pinned[lo] = true; pinned[hi] = true; }
+        // So does one whose faces are not one closed fan (a bow-tie): following each face's next corner round it must visit them all.
+        foreach (var (a, fs) in vf)
+        {
+            if (pinned[a]) continue;
+            var next = new Dictionary<int, int>();
+            foreach (var f in fs)
+            {
+                var at = Array.IndexOf(tri[f], a);
+                if (!next.TryAdd(tri[f][(at + 1) % 3], tri[f][(at + 2) % 3])) pinned[a] = true;
+            }
+            var first = next.Keys.First();
+            var (p, steps) = (first, 0);
+            while (steps < fs.Count && next.TryGetValue(p, out var r)) { p = r; steps++; if (p == first) break; }
+            if (p != first || steps != fs.Count) pinned[a] = true;
+        }
 
         var signature = new string[mesh.Faces.Count];
         foreach (var f in selected) signature[f] = FaceStyle.KeyOf(mesh.Style, f);
@@ -127,12 +146,13 @@ public static class Decimation
         var changed = new SortedSet<int>();
         var limit = tolerance is { } tol ? tol * tol : double.PositiveInfinity;
         var budget = maxFaces ?? 0;
+        var overTolerance = false;
         while (live > budget && heap.Count > 0)
         {
             var c = heap.Dequeue();
             var (u, v) = (c.U, c.V);
             if (c.StampU != stamp[u] || c.StampV != stamp[v] || removed.Contains(u) || removed.Contains(v)) continue;
-            if (c.Cost > limit) break;
+            if (c.Cost > limit) { overTolerance = true; break; }
             if (!Legal(u, v, out var shared, out var vUv)) continue;
 
             largest = Math.Max(largest, c.Cost);
@@ -167,11 +187,16 @@ public static class Decimation
             }
             removed.Add(u);
 
-            // Everything around v is priced again.
+            // Every pair with an end on v or its neighbours is priced again, both ways: v's quadric and the faces round v changed.
             var ring = nbr[v].Append(v).Order().ToList();
+            var inRing = ring.ToHashSet();
             foreach (var x in ring) stamp[x]++;
             foreach (var x in ring)
-                foreach (var y in nbr[x].Order()) Push(x, y);
+                foreach (var y in nbr[x].Order())
+                {
+                    Push(x, y);
+                    if (!inRing.Contains(y)) Push(y, x);
+                }
         }
 
         bool Legal(int u, int v, out List<int> shared, out Vector2? vUv)
@@ -197,11 +222,13 @@ public static class Decimation
                 vUv = a;
             }
 
-            // No surviving triangle on u may turn over or collapse to a line.
+            // No surviving triangle on u may turn over, collapse to a line, or land on a face v already has.
+            var twins = shared;
             foreach (var f in vf[u])
             {
                 if (shared.Contains(f)) continue;
                 var moved = tri[f].Select(x => x == u ? v : x).ToArray();
+                if (vf[v].Any(g => !twins.Contains(g) && moved.All(tri[g].Contains))) return false;
                 var (n0, n1) = (Normal(verts, tri[f]), Normal(verts, moved));
                 var (l0, l1) = (n0.Length(), n1.Length());
                 if (l1 <= 1e-12f * Math.Max(l0, 1e-12f) || Vector3.Dot(n0, n1) <= 0) return false;
@@ -209,7 +236,10 @@ public static class Decimation
             return true;
         }
 
-        report = new DecimateReport(before, live, Math.Sqrt(largest));
+        var warning = maxFaces is { } m && live > m && !overTolerance
+            ? MeshEdits.Invariant($"max_faces {m} not reached: {live} faces are left and every further collapse is refused (the border, a hard edge, seam, UV split or change of style, or a triangle that would turn over)")
+            : null;
+        report = new DecimateReport(before, live, Math.Sqrt(largest), warning);
         var reshaped = changed.Select(f => KeyValuePair.Create(f, new Face(tri[f])));
         var gone = new DeletedElements([.. removed], [.. selected.Where(f => !alive[f])]);
         var result = mesh.Edit(reshapedFaces: reshaped, deletedVertices: gone.Vertices, deletedFaces: gone.Faces);

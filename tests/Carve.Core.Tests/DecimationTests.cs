@@ -113,6 +113,119 @@ public class DecimationTests
         Assert.Contains(Decimation.Decimate(Dense, null, 0, Group, out _).Errors, e => e.Element == "max_faces");
     }
 
+    [Fact]
+    public void Decimating_to_the_floor_leaves_no_collapse_a_second_call_could_make()
+    {
+        // Legality does not depend on cost, so once the heap is truly empty nothing legal is left; a re-pricing that drops
+        // still-valid candidates stops early and the second call finds more.
+        var (once, report) = Run(null, 1);
+        Assert.Contains("max_faces 1 not reached", report.Warning);
+        Ok(Decimation.Decimate(once, null, 1, once.Style!.FacesOf(DetailGroup), out var again));
+        Assert.Equal(report.FacesAfter, again!.FacesAfter);
+    }
+
+    [Fact]
+    public void A_closed_selection_with_nothing_pinned_decimated_to_its_floor_stays_manifold_with_no_coincident_faces()
+    {
+        var mesh = Ok(Decimation.Decimate(Ok(Tessellation.Tessellate(Cube(), 0.5)), null, 1, null, out var report));
+        Assert.True(report!.FacesAfter >= 4);
+        Assert.NotNull(report.Warning);
+        var health = MeshReport.Create(mesh);
+        Assert.True(health.Closed);
+        Assert.Empty(health.Warnings);
+        var sets = mesh.LiveFaces.Select(f => string.Join(",", mesh.Faces[f].Corners.Order())).ToList();
+        Assert.Equal(sets.Count, sets.Distinct().Count());
+    }
+
+    [Fact]
+    public void A_vertex_where_two_closed_fans_meet_is_kept()
+    {
+        // Two octahedra touching at vertex 0: every edge is shared by two selected triangles, but 0's faces are two fans.
+        var vertices = new List<Vector3> { Vector3.Zero };
+        var faces = new List<int[]>();
+        Vector3[] axes = [Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ];
+        foreach (var dy in new[] { 1f, -1f })
+        {
+            var centre = new Vector3(0, dy, 0);
+            var id = new int[6];
+            for (var i = 0; i < 6; i++)
+                if (centre + axes[i] == Vector3.Zero) id[i] = 0;
+                else { id[i] = vertices.Count; vertices.Add(centre + axes[i]); }
+            foreach (var sx in new[] { 0, 1 })
+                foreach (var sy in new[] { 2, 3 })
+                    foreach (var sz in new[] { 4, 5 })
+                        faces.Add((sx + sy + sz) % 2 == 0 ? [id[sx], id[sy], id[sz]] : [id[sx], id[sz], id[sy]]);
+        }
+        var mesh = Ok(Decimation.Decimate(Make(vertices, faces), null, 1, null, out var report));
+        Assert.True(report!.FacesAfter < 16, "something collapses");
+        Assert.False(mesh.IsVertexDeleted(0));
+    }
+
+    public static TheoryData<string, int> Refusals => new()
+    {
+        { "plain", 6 }, { "mapped", 6 }, { "colour", 8 }, { "material", 8 }, { "group", 8 },
+        { "uv split at u", 8 }, { "uv split at v", 8 }, { "hard edge", 8 }, { "seam", 8 }, { "flip", 10 },
+    };
+
+    /// <summary>
+    /// Each refusal the description promises, on a flat fan whose one free vertex is its centre (4 on a 3 x 3 grid of
+    /// triangles; 0 on a five-pointed star, where every collapse of the centre turns a triangle over): without its rule the
+    /// centre goes, as it does on the plain and the mapped grid.
+    /// </summary>
+    [Theory, MemberData(nameof(Refusals))]
+    public void Each_promised_refusal_keeps_the_centre_of_a_small_fan(string rule, int facesAfter)
+    {
+        var fan = Fan();
+        Vector2 Plain(int c) => new(fan.Vertices[c].X / 4, fan.Vertices[c].Z / 4);
+        PolygonMesh Mapped(Func<int, int, Vector2> uv) => fan.WithUvs(MeshUvs.None.WithFaces(fan.LiveFaces.Select(f =>
+            KeyValuePair.Create(f, (IReadOnlyList<Vector2>?)fan.Faces[f].Corners.Select(c => uv(f, c)).ToArray()))));
+        var mesh = rule switch
+        {
+            "plain" => fan,
+            "mapped" => Mapped((_, c) => Plain(c)),
+            "colour" => fan.WithStyle(FaceStyle.None.WithColour([0], "#C8503C")),
+            "material" => fan.WithStyle(FaceStyle.None.WithMaterial([0], "oak")),
+            "group" => fan.WithStyle(FaceStyle.None.WithGroup("g", [0])),
+            "uv split at u" => Mapped((f, c) => f == 0 && c == 4 ? Plain(c) + new Vector2(0.1f, 0) : Plain(c)),
+            "uv split at v" => Mapped((f, c) => c == 4 ? Plain(c) : Plain(c) + new Vector2(0.01f * f, 0)),
+            "hard edge" => fan.WithShade(MeshShade.Of(ShadingMode.Smooth, [(0, 4)])),
+            "seam" => fan.WithUvs(MeshUvs.None.WithSeams([(0, 4)], true)),
+            "flip" => Star(),
+            _ => throw new ArgumentOutOfRangeException(nameof(rule)),
+        };
+        Ok(Decimation.Decimate(mesh, 1e-3, null, null, out var report));
+        Assert.Equal(facesAfter, report!.FacesAfter);
+    }
+
+    /// <summary>A flat 3 x 3 grid of vertices (id i + 3j at (i, 0, j)), each square two triangles; face 0 is (0, 4, 1).</summary>
+    private static PolygonMesh Fan()
+    {
+        var vertices = new List<Vector3>();
+        for (var j = 0; j < 3; j++)
+            for (var i = 0; i < 3; i++) vertices.Add(new Vector3(i, 0, j));
+        var faces = new List<int[]>();
+        for (var j = 0; j < 2; j++)
+            for (var i = 0; i < 2; i++)
+            {
+                var a = i + 3 * j;
+                faces.Add([a, a + 4, a + 1]);
+                faces.Add([a, a + 3, a + 4]);
+            }
+        return Make(vertices, faces);
+    }
+
+    /// <summary>A flat five-pointed star fanned from its centre (vertex 0): points 2 out, notches 0.4.</summary>
+    private static PolygonMesh Star()
+    {
+        var vertices = new List<Vector3> { Vector3.Zero };
+        for (var k = 0; k < 10; k++)
+        {
+            var (a, r) = (Math.PI * k / 5, k % 2 == 0 ? 2 : 0.4);
+            vertices.Add(new Vector3((float)(r * Math.Cos(a)), 0, (float)(r * Math.Sin(a))));
+        }
+        return Make(vertices, Enumerable.Range(0, 10).Select(k => new[] { 0, 1 + (k + 1) % 10, 1 + k }));
+    }
+
     /// <summary>The distance from <paramref name="p"/> to triangle abc (Ericson, Real-Time Collision Detection).</summary>
     private static double Distance(Vector3 p, Vector3 a, Vector3 b, Vector3 c)
     {

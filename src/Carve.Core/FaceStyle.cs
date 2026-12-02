@@ -44,7 +44,20 @@ public sealed class FaceStyle
 
     /// <summary>A face's colour, material and groups as one string: faces whose keys differ are never joined (T-275's flips, T-277's collapses).</summary>
     internal static string KeyOf(FaceStyle? style, int face) =>
-        $"{style?.ColourOf(face)}|{style?.MaterialOf(face)}|{string.Join(",", (style?.Groups ?? []).Where(g => g.Faces.Contains(face)).Select(g => g.Name))}";
+        $"{style?.ColourOf(face)}|{style?.MaterialOf(face)}|{style?.GroupKeys.GetValueOrDefault(face)}";
+
+    // Face to its group names joined in definition order, built once per (immutable) style so KeyOf is linear over a selection.
+    private Dictionary<int, string>? _groupKeys;
+    private Dictionary<int, string> GroupKeys => _groupKeys ??= BuildGroupKeys();
+
+    private Dictionary<int, string> BuildGroupKeys()
+    {
+        var keys = new Dictionary<int, string>();
+        foreach (var (name, faces) in _groups)
+            foreach (var f in faces.Distinct())
+                keys[f] = keys.TryGetValue(f, out var before) ? before + "," + name : name;
+        return keys;
+    }
 
     /// <summary>The faces of a group, or null when there is no group of that name.</summary>
     public IReadOnlyList<int>? FacesOf(string group)

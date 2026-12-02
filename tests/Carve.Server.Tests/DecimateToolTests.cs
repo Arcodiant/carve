@@ -55,6 +55,22 @@ public sealed class DecimateToolTests() : TempFolderTests("carve-decimate")
     }
 
     [Fact]
+    public async Task A_budget_below_what_the_refusals_allow_is_warned_of_and_the_cube_stays_closed()
+    {
+        await using var carve = new ToolHarness(workingDirectory: Root);
+        await carve.InitializeAsync();
+        var tools = await carve.ListToolsAsync();
+        Ok(await carve.CallToolAsync("define_mesh", Cube(tools)));
+        Ok(await carve.CallToolAsync("tessellate", """{"max_edge":0.5}"""));
+
+        var body = Ok(await carve.CallToolAsync("decimate", """{"max_faces":1}"""));
+
+        Assert.True(body.GetProperty("decimated").GetProperty("faces_after").GetInt32() >= 4);
+        Assert.True(body.GetProperty("closed").GetBoolean());
+        Assert.Contains(body.GetProperty("warnings").EnumerateArray(), w => w.GetString()!.StartsWith("max_faces 1 not reached", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Each_refusal_names_what_is_wrong_and_changes_nothing()
     {
         await using var carve = new ToolHarness(workingDirectory: Root);
