@@ -33,7 +33,11 @@ public sealed class HelpTool(Carve.Hosting.UpdateCheck? update = null)
         ("unwrap", "what each field of the result means, the stretch and flipped counts and the full list", UnwrapTool.Reference),
         ("displace", "the result fields, graphs that read the mesh, refine's rules (flips, feature_level, the budget) and every error", DisplaceTool.Reference),
         ("wall", "the vertex and face order of the wall and its UV layout in metres", WallTool.Reference),
+<<<<<<< HEAD
         ("prism", "the vertex and face order of the prism and its UV layout in metres", PrismTool.Reference),
+=======
+        ("sweep", "the vertex and face order of the sweep and its UV layout in metres", SweepTool.Reference),
+>>>>>>> d724e5f6 (T-286: the sweep tool)
     ];
 
     /// <summary>

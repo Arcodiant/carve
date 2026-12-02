@@ -29,7 +29,11 @@ public sealed class VerbosityToolTests
         { "define_mesh", [], Cube, """{"vertices":[[0,0,0],[1,0,0]],"faces":[[0,1,9]]}""" },
         { "primitive", [], """{"kind":"box"}""", """{"kind":"torus"}""" },
         { "wall", [], """{"length":4,"height":2,"thickness":0.3}""", """{"length":0,"height":2,"thickness":0.3}""" },
+<<<<<<< HEAD
         { "prism", [], """{"outline":[[0,0],[1,0],[1,1]],"depth":1}""", """{"outline":[[0,0],[1,0],[1,1]],"depth":0}""" },
+=======
+        { "sweep", [], """{"outline":[[0,0],[1,0],[0,1]],"path":[[0,0,0],[1,0,0]]}""", """{"outline":[[0,0],[1,0]],"path":[[0,0,0],[1,0,0]]}""" },
+>>>>>>> d724e5f6 (T-286: the sweep tool)
         { "move", ["define_mesh " + Cube], """{"faces":[3],"by":[0,0.5,0]}""", """{"faces":[99],"by":[0,0.5,0]}""" },
         { "rotate", ["define_mesh " + Cube], """{"faces":[3],"axis":"y","angle":45}""", """{"faces":[99],"axis":"y","angle":45}""" },
         { "scale", ["define_mesh " + Cube], """{"faces":[3],"by":2}""", """{"faces":[99],"by":2}""" },

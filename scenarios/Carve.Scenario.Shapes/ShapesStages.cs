@@ -18,6 +18,10 @@ internal static class ShapesStages
         new MirrorStage(),
         new SamplesStage(),
         new WallStage(),
+<<<<<<< HEAD
         new PrismStage(),
+=======
+        new SweepStage(),
+>>>>>>> d724e5f6 (T-286: the sweep tool)
     ];
 }
