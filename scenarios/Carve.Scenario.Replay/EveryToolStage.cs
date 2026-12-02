@@ -14,11 +14,7 @@ internal sealed class EveryToolStage : IReplayStage
     /// <summary>The tools this stage calls: each must be a statement of the script it exports.</summary>
     public static readonly string[] ModelChanging =
     [
-<<<<<<< HEAD
-        "define_mesh", "primitive", "wall", "prism", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "subdivide", "tessellate", "decimate",
-=======
-        "define_mesh", "primitive", "wall", "sweep", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "subdivide", "tessellate", "decimate",
->>>>>>> d724e5f6 (T-286: the sweep tool)
+        "define_mesh", "primitive", "wall", "prism", "sweep", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "subdivide", "tessellate", "decimate",
         "displace", "unwrap", "project_uvs", "set_uvs", "set_colour", "define_material", "set_material", "set_shading", "mark_edges",
         "define_group", "define_part", "keep_level", "define_skeleton", "set_weights", "weigh", "define_clip", "delete_clip",
         "define_target", "delete_target", "open", "clear", "run_script", "detach", "delete_mesh",
@@ -80,15 +76,12 @@ internal sealed class EveryToolStage : IReplayStage
         // A wall with a window and a door.
         await Ok(d, "wall", new { name = "partition", length = 4, height = 2.5, thickness = 0.3, openings = new[] { new { x = 0.6, y = 1.0, width = 1.0, height = 1.2 }, new { x = 2.6, y = 0.0, width = 0.9, height = 2.1 } } });
 
-<<<<<<< HEAD
         // T-285: a prism, once outward (an L with a hole) and once inward.
         await Ok(d, "prism", Json("""{"name":"beam","outline":[[0,0],[2,0],[2,1],[1,1],[1,2],[0,2]],"holes":[[[0.2,0.2],[0.6,0.2],[0.6,0.6],[0.2,0.6]]],"depth":0.4}"""));
         await Ok(d, "prism", Json("""{"name":"alcove","outline":[[0,0],[0.8,0],[0.8,1],[0,1]],"depth":0.4,"inward":true}"""));
-=======
         // A sweep, closed (an L-section frame, wound inward as an interior mesh) and open (an octagon handle).
         await Ok(d, "sweep", new { name = "frame", outline = new[] { new[] { 0.0, 0 }, new[] { 0.06, 0.0 }, new[] { 0.06, 0.02 }, new[] { 0.02, 0.02 }, new[] { 0.02, 0.06 }, new[] { 0.0, 0.06 } }, path = new[] { new[] { 0.0, 0, 0 }, new[] { 1.2, 0.0, 0 }, new[] { 1.2, 0.8, 0.0 }, new[] { 0.0, 0.8, 0 } }, closed = true, up = new[] { 0, 0, 1 }, inward = true });
         await Ok(d, "sweep", new { name = "handle", outline = new[] { new[] { 0.02, 0.0 }, new[] { 0.0, 0.02 }, new[] { -0.02, 0.0 }, new[] { 0.0, -0.02 } }, path = new[] { new[] { 0.0, 0, 0 }, new[] { 0.25, 0.0, 0 }, new[] { 0.35, 0.0, 0.2 }, new[] { 0.35, 0.0, 0.45 } } });
->>>>>>> d724e5f6 (T-286: the sweep tool)
 
         // One cube each for the cuts that change a mesh's ids.
         await DefineCube(d, "cut");
