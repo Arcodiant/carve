@@ -60,7 +60,9 @@
         {
           "dotnet-closure": "tests/Carve.Core.Tests/Carve.Core.Tests.csproj"
         }
-      ]
+      ],
+      "resources": "cpu",
+      "est-seconds": 60
     },
     {
       "id": "graphs-regression",

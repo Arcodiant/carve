@@ -17,7 +17,7 @@ public sealed record DecimateReport(int FacesBefore, int FacesAfter, double Larg
 /// <para>A vertex may be removed only when every face on it is a selected triangle forming one closed fan: any vertex on a
 /// face outside the selection, on an open or non-manifold edge, or where two fans meet, is the selection's border and stays.
 /// A collapse u to v is refused unless it keeps the mesh manifold (the link condition: u and v share exactly the two
-/// apexes, and no face on u lands on a face v already has, as a tetrahedron's would), turns no
+/// apexes, and no face on u lands on any face v already has, selected or not, as a tetrahedron's would), turns no
 /// neighbouring triangle's normal over, and crosses nothing: u's faces share one colour, material and groups, no hard edge
 /// or seam touches u, and u's UV is the same in every face it is on (and v's the same in both collapsed triangles).</para>
 /// <para>The error of collapsing u onto v is the sum of the squared distances from v's position to the planes of the
@@ -70,7 +70,12 @@ public static class Decimation
         var pinned = new bool[verts.Count];
         var inside = selected.ToHashSet();
         var nbr = new HashSet<int>[verts.Count];
+        var outside = new Dictionary<int, List<int>>();
         foreach (var f in mesh.LiveFaces)
+        {
+            if (!inside.Contains(f))
+                foreach (var c in mesh.Faces[f].Corners.Distinct())
+                    (outside.TryGetValue(c, out var on) ? on : outside[c] = []).Add(f);
             foreach (var loop in mesh.Faces[f].Holes.Prepend(mesh.Faces[f].Loop))
                 for (var i = 0; i < loop.Count; i++)
                 {
@@ -79,6 +84,7 @@ public static class Decimation
                     (nbr[b] ??= []).Add(a);
                     if (!inside.Contains(f)) pinned[a] = pinned[b] = true;
                 }
+        }
         foreach (var ((a, b), n) in edgeCount)
             if (n != 2) pinned[a] = pinned[b] = true;
         // A hard edge or a seam locks both its ends against removal.
@@ -223,13 +229,15 @@ public static class Decimation
                 vUv = a;
             }
 
-            // No surviving triangle on u may turn over, collapse to a line, or land on a face v already has.
+            // No surviving triangle on u may turn over, collapse to a line, or land on any live face v already has, selected or not
+            // (faces outside the selection never change, so their corners are read from the mesh).
             var twins = shared;
             foreach (var f in vf[u])
             {
                 if (shared.Contains(f)) continue;
                 var moved = tri[f].Select(x => x == u ? v : x).ToArray();
                 if (vf[v].Any(g => !twins.Contains(g) && moved.All(tri[g].Contains))) return false;
+                if (outside.TryGetValue(v, out var fixedOnV) && fixedOnV.Any(g => moved.All(mesh.Faces[g].Corners.Contains))) return false;
                 var (n0, n1) = (Normal(verts, tri[f]), Normal(verts, moved));
                 var (l0, l1) = (n0.Length(), n1.Length());
                 if (l1 <= 1e-12f * Math.Max(l0, 1e-12f) || Vector3.Dot(n0, n1) <= 0) return false;

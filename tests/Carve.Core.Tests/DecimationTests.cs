@@ -141,6 +141,19 @@ public class DecimationTests
     }
 
     [Fact]
+    public void A_valence_three_vertex_whose_far_triangle_is_unselected_is_kept()
+    {
+        // Vertex 3's three faces are selected; collapsing it onto 0 would land face 3 on face 0, which is not.
+        var tetra = Make([new(0, 0, 0), new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)], [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]]);
+        var mesh = Ok(Decimation.Decimate(tetra, null, 1, [1, 2, 3], out var report));
+        Assert.Equal(3, report!.FacesAfter);
+        Assert.All(Enumerable.Range(0, 4), v => Assert.False(mesh.IsVertexDeleted(v)));
+        Assert.Equal(tetra.Faces.Select(f => f.Corners), mesh.LiveFaces.Select(f => mesh.Faces[f].Corners));
+        var sets = mesh.LiveFaces.Select(f => string.Join(",", mesh.Faces[f].Corners.Order())).ToList();
+        Assert.Equal(sets.Count, sets.Distinct().Count());
+    }
+
+    [Fact]
     public void A_vertex_where_two_closed_fans_meet_is_kept()
     {
         // Two octahedra touching at vertex 0, the upper one narrow so 0 could go onto its rim without turning the lower
