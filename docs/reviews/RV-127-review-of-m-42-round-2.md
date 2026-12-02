@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-127 — Review of M-42, round 2
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-42
 
@@ -38,7 +38,9 @@ min_edge`. The fix added the two `feature_level` errors and the `pin_border` one
 `Covers` now says "and every error", so `help {"tool":"displace"}` claims a complete list that is missing a refusal the
 Core can return. RV-126's answers to that finding, and to the nit that points at it, say otherwise.
 
-**Outcome:** —
+**Outcome:** fixed
+
+"the selection's edges did not settle (give a larger min_edge)" is in `DisplaceTool.Reference`'s Errors list (`a79d4d37`).
 
 ### over_tolerance and the flip rules are documented as they were before the fixes
 
@@ -57,7 +59,9 @@ Two fixes changed behaviour, and neither the reference nor the guide followed.
   never flip as "border edges of the selection, hard edges, seams and edges between faces of different colour, material
   or group", without feature lines.
 
-**Outcome:** —
+**Outcome:** fixed
+
+The `Reference` and `guide/meshes-colours-and-surfaces.md` say `over_tolerance` leaves out triangles over only because a corner is on a pinned border, and name feature lines among the edges that never flip (`a79d4d37`).
 
 ### The new core-regression suite has no resources or time estimate, and the layout table does not name it
 
@@ -69,7 +73,9 @@ Every other suite in `tests.json` sets `"resources"` and `"est-seconds"` (for ex
 both CPU-heavy, so the runner cannot fit it to a CPU slot. `CLAUDE.md`'s `tests/Carve.Core.Tests` row says nothing of a
 `regression` tier or suite; the `Carve.Graphs.Tests` row does name its.
 
-**Outcome:** —
+**Outcome:** fixed
+
+`core-regression` has `"resources": "cpu"` and `"est-seconds": 60` (it ran in 32 s); `CLAUDE.md`'s `tests/Carve.Core.Tests` row names `core-unit` and `core-regression` (`a79d4d37`).
 
 **Answers checked** (claude-opus-5-5):
 
@@ -112,7 +118,9 @@ true and no check warnings, so `check` does not see it either. Fix: test the mov
 or refuse when u has valence 3 and its far triangle exists in the mesh at all (with two common neighbours, the only
 shape in which a moved face can duplicate one). The "one closed fan" pin (lines 87-100) is correct.
 
-**Outcome:** —
+**Outcome:** fixed
+
+`Decimation.cs` maps each vertex to the live faces outside the selection on it, and `Legal` refuses a collapse whose moved triangle's corners all lie on one of those faces, as well as on a selected face. `A_valence_three_vertex_whose_far_triangle_is_unselected_is_kept` runs the reviewer's tetrahedron, failed before the fix (3 faces expected, 1 got), and passes with the mesh unchanged. Complete because a moved (v,x,y) can only coincide with a live face holding v, x and y, and every live face on v is now checked (`a79d4d37`, claude-opus-5-5).
 
 ### The tool description still says ties go to the lower vertex id
 
@@ -126,7 +134,9 @@ updated; the description an agent reads was not, nor T-277 (Scope line 33, "ties
 push; valence changes only inside the re-stamped ring; it is secondary to cost, so `tolerance`, `largest_error` and
 `max_faces` keep their meaning.
 
-**Outcome:** —
+**Outcome:** fixed
+
+`DecimateTool.cs` says ties go first to the pair with the fewest neighbours between them, then to the lower ids; T-277's Scope and `### As built` say the same (`a79d4d37`).
 
 **Answers checked** (claude-opus-5-5): all seven decimation outcomes hold.
 
@@ -149,3 +159,5 @@ Round 2 of M-42's review: two reviewers on claude-opus-5-5 checked RV-126's answ
 (`git diff f0ac3427..HEAD`), split as round 1's refine and decimation parts, with the docs going to the refine side.
 Five findings: one important (the decimation face guard sees only selected faces, so RV-126's doubled-face finding is
 not fully closed) and four nits on docs and `tests.json`. Every other RV-126 answer was confirmed to hold.
+
+**Answers** (2026-12-02): all five fixed in `a79d4d37` by one fixer on claude-opus-5-5; `core-unit`, `core-regression` and `server-unit` pass on it. A round 3 checks them.
