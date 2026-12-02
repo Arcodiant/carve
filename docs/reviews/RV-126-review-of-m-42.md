@@ -51,7 +51,9 @@ So the documented example always warns, and the advice makes it worse. The tests
 fixes: leave out of `over` the triangles whose excess comes only from pinned corners, or report them separately and
 change the warning.
 
-**Outcome:** fixed: a triangle over only because a corner is pinned is not counted (within tolerance with that corner displaced). Meshes unchanged; the help example asserts `over_tolerance` 0 and no warning, the DetailSlab grid test exactly 84 (the step's edge, `min_edge`-stopped), `RefineStage` 0 (`b901bec6`, Opus 5.5).
+**Outcome:** fixed
+
+A triangle over only because a corner is pinned is not counted (within tolerance with that corner displaced). Meshes unchanged; the help example asserts `over_tolerance` 0 and no warning, the DetailSlab grid test exactly 84 (the step's edge, `min_edge`-stopped), `RefineStage` 0 (`b901bec6`, Opus 5.5).
 
 ### Refine is very slow on a large selection: the budget is reachable, but the time is not
 
@@ -74,7 +76,9 @@ All of this runs inside `store.Edit`, under the model lock. A mesh-reading graph
 dry run on the blank field. The retrospective's "Nothing was measured near the 200,000-vertex budget" understates it:
 a call well inside the budget can take minutes or more.
 
-**Outcome:** fixed: profiled; `HeightFlips.Flip` took most of the time. Flips keep each edge's answer until a triangle beside it changes, an ordered worklist keeps the old pass order, field reads are cached; `Tessellation` keeps its error measure across the cut's redo passes and `RefineWhere` skips unchanged triangles. Release: the 6 x 6 case 297 s to 9.2 s; 158,699 new vertices in about 25 s; meshes byte-identical before and after on four cases; `RefineTimingTests` holds an 8 x 8 case under 60 s (`b901bec6`, Opus 5.5).
+**Outcome:** fixed
+
+Profiled; `HeightFlips.Flip` took most of the time. Flips keep each edge's answer until a triangle beside it changes, an ordered worklist keeps the old pass order, field reads are cached; `Tessellation` keeps its error measure across the cut's redo passes and `RefineWhere` skips unchanged triangles. Release: the 6 x 6 case 297 s to 9.2 s; 158,699 new vertices in about 25 s; meshes byte-identical before and after on four cases; `RefineTimingTests` holds an 8 x 8 case under 60 s (`b901bec6`, Opus 5.5).
 
 ### FeatureLineTests does not check "no new check warnings" or "unsplit"
 
@@ -92,7 +96,9 @@ only one that inserts constraint points off the lattice, and `Tessellation.cs` d
 of a feature segment. Near-degenerate triangles beside a contour are therefore possible, and no test would see the
 warnings they cause.
 
-**Outcome:** fixed: `FeatureLineTests` asserts only face 0 split and the check warnings equal to the slab's; `HeightFlipTests` gained `The_flips_add_no_check_warnings`. Both passed with no code change (`b901bec6`, Opus 5.5).
+**Outcome:** fixed
+
+`FeatureLineTests` asserts only face 0 split and the check warnings equal to the slab's; `HeightFlipTests` gained `The_flips_add_no_check_warnings`. Both passed with no code change (`b901bec6`, Opus 5.5).
 
 ### Refine's error measure moves points along the face normal, the displacement along the vertex normal
 
@@ -121,7 +127,9 @@ is a 0-to-1 level, not metres.
 The `Reference` "Errors" list names every refine refusal except the two `feature_level` ones that `Displace.cs`
 makes: outside 0 to 1, and with a noise source.
 
-**Outcome:** fixed: as the whole-diff finding on the same message and the `Reference` Errors list (95926147).
+**Outcome:** fixed
+
+As the whole-diff finding on the same message and the `Reference` Errors list (95926147).
 
 ### The guide still says displace changes only positions
 
@@ -132,7 +140,9 @@ The `displace` bullet still says "Only positions change." just before the new `r
 faces are cut and flipped. The tool description was corrected to "without refine only positions change"; the guide
 was not.
 
-**Outcome:** fixed: as the whole-diff finding on the same line (95926147).
+**Outcome:** fixed
+
+As the whole-diff finding on the same line (95926147).
 
 ### FeatureStage's last check cannot fail
 
@@ -144,7 +154,9 @@ reads as a comparison but checks nothing. `missWithout` is measured and printed,
 refine is worse. So the stage would pass if `feature_level` did nothing, as long as the plain refine happened to stay
 within 0.02 at the probes.
 
-**Outcome:** fixed: the step is moved off the 0.5 lattice (outline at 73/64 and 183/64), where plain refine no longer follows it, and the stage asserts the share of the outline lying along mesh edges: at least 0.98 with `feature_level` (1.000 measured) and at most 0.9 without (0.812). Making it able to fail exposed a real bug, fixed in `68b1b463`: T-275's flips flipped away T-276's feature edges, leaving 0.910 with `feature_level`; flips now keep them, with a Core test that fails without the fix (Opus 5.5).
+**Outcome:** fixed
+
+The step is moved off the 0.5 lattice (outline at 73/64 and 183/64), where plain refine no longer follows it, and the stage asserts the share of the outline lying along mesh edges: at least 0.98 with `feature_level` (1.000 measured) and at most 0.9 without (0.812). Making it able to fail exposed a real bug, fixed in `68b1b463`: T-275's flips flipped away T-276's feature edges, leaving 0.910 with `feature_level`; flips now keep them, with a Core test that fails without the fix (Opus 5.5).
 
 ## Findings: decimation (claude-opus-5-5)
 
@@ -167,7 +179,9 @@ This has two effects:
 The output is still deterministic, so no test catches this. Two fixes would work: bump only `stamp[v]`, since only
 v's quadric changed and legality is checked again at dequeue; or also push `(y, x)` for every y in `nbr[x]`.
 
-**Outcome:** fixed: after a collapse the pair (y, x) is pushed again for every y outside v's ring, so no valid candidate is lost; a `max_faces` the remaining collapses can't reach sets a warning "max_faces N not reached"; `A_collapse_two_rings_from_the_last_one_is_still_made` fails without the fix (`e00144f2`/`aa179841`, Opus 5.5). Then, by the filter's ruling (Waystone, not the person) that decimate's speed is fixed in M-42 too: profiled, 86% of a 574 s run was legality checks on fans grown to valence 569 by zero-cost ties; ties now break by the smaller valence, then ids. Release near the budget (192,832 vertices, tolerance 0.01): 269.5 s to 9.1 s; the output changed (4,676 to 4,610 faces) with every guarantee test passing; `DecimateTimingTests` holds it under 60 s (`eb94b38e`).
+**Outcome:** fixed
+
+After a collapse the pair (y, x) is pushed again for every y outside v's ring, so no valid candidate is lost; a `max_faces` the remaining collapses can't reach sets a warning "max_faces N not reached"; `A_collapse_two_rings_from_the_last_one_is_still_made` fails without the fix (`e00144f2`/`aa179841`, Opus 5.5). Then, by the filter's ruling (Waystone, not the person) that decimate's speed is fixed in M-42 too: profiled, 86% of a 574 s run was legality checks on fans grown to valence 569 by zero-cost ties; ties now break by the smaller valence, then ids. Release near the budget (192,832 vertices, tolerance 0.01): 269.5 s to 9.1 s; the output changed (4,676 to 4,610 faces) with every guarantee test passing; `DecimateTimingTests` holds it under 60 s (`eb94b38e`).
 
 ### Quadratic style key on a large group selection
 
@@ -184,7 +198,9 @@ tessellated dense, close to 200,000 vertices or about 400,000 triangles in the g
 comparisons before the first collapse. `HeightFlips` (line 39) uses the same helper, so it has the same cost. Build a
 face→groups map once (or binary-search, since group faces are in id order) and read `Groups` once.
 
-**Outcome:** fixed: `FaceStyle.KeyOf` reads a face-to-group-names map built once per style, the key string unchanged; keys for a 389,580-face group take 0.10 s, and `HeightFlips` gains the same (`e00144f2`/`aa179841`, Opus 5.5).
+**Outcome:** fixed
+
+`FaceStyle.KeyOf` reads a face-to-group-names map built once per style, the key string unchanged; keys for a 389,580-face group take 0.10 s, and `HeightFlips` gains the same (`e00144f2`/`aa179841`, Opus 5.5).
 
 ### A closed selection can collapse a tetrahedron into a doubled sheet
 
@@ -204,7 +220,9 @@ The face (u,a,b) becomes (v,a,b) on top of the existing (v,b,a). The result is t
 winding with zero volume, which breaks the "keeps the mesh manifold" promise. The usual guard is to refuse when the
 link of the edge is not exactly the two apexes as faces, or when u has valence 3 and (v,a,b) is already a face.
 
-**Outcome:** fixed: a collapse is refused when a moved face would land on a face v already has (the face part of the link condition); a tessellated cube collapsed to its floor stays closed with no coincident faces, a test that fails without the guard (`e00144f2`/`aa179841`, Opus 5.5).
+**Outcome:** fixed
+
+A collapse is refused when a moved face would land on a face v already has (the face part of the link condition); a tessellated cube collapsed to its floor stays closed with no coincident faces, a test that fails without the guard (`e00144f2`/`aa179841`, Opus 5.5).
 
 ### The "closed fan" condition in the summary is not checked
 
@@ -216,7 +234,9 @@ edges not shared by exactly two selected triangles, hard edges and seams. A bow-
 at one vertex) passes all of these. Collapsing it onto a vertex in one fan rewires the other fan's faces to v. This
 is rare on displaced input, but the doc comment says more than the code checks.
 
-**Outcome:** fixed: a vertex is pinned unless its selected faces form one closed fan, as the summary says; two octahedra touching at a vertex keep it, a test that fails without the check (`e00144f2`/`aa179841`, Opus 5.5).
+**Outcome:** fixed
+
+A vertex is pinned unless its selected faces form one closed fan, as the summary says; two octahedra touching at a vertex keep it, a test that fails without the check (`e00144f2`/`aa179841`, Opus 5.5).
 
 ### The promised refusals have no test
 
@@ -234,7 +254,9 @@ rules could be deleted and every test would still pass:
 The description and the guide both promise these refusals ("skipped when it would … cross a hard edge, a seam, a UV
 split, or a change of colour, material or group"). Each needs a small case on which it must refuse.
 
-**Outcome:** fixed: a theory over colour, material, group, a UV split in u and v, a hard edge, a seam and a fan whose every collapse turns a triangle over, with plain and mapped controls; each rule deleted in turn fails its case (`e00144f2`/`aa179841`, Opus 5.5).
+**Outcome:** fixed
+
+A theory over colour, material, group, a UV split in u and v, a hard edge, a seam and a fan whose every collapse turns a triangle over, with plain and mapped controls; each rule deleted in turn fails its case (`e00144f2`/`aa179841`, Opus 5.5).
 
 ### The replay stage decimates a selection that cannot change
 
@@ -246,7 +268,9 @@ vertex is pinned and nothing collapses. The byte-for-byte replay therefore cover
 that tombstones vertices and faces or rewrites UVs. Selecting the whole tessellated face's triangles would exercise a
 real collapse.
 
-**Outcome:** fixed: `EveryToolStage` groups face 1 as "dense", tessellates it and decimates the group, whose inner points collapse (`e00144f2`/`aa179841`, Opus 5.5).
+**Outcome:** fixed
+
+`EveryToolStage` groups face 1 as "dense", tessellates it and decimates the group, whose inner points collapse (`e00144f2`/`aa179841`, Opus 5.5).
 
 ### As built claims a README change that is not in the diff
 
@@ -257,7 +281,9 @@ The As built says "README: `decimate` in the verbosity list and a bullet". `READ
 `git diff origin/main...HEAD` and contains no "decimate". The verbosity-list entry went into `guide/dense-meshes.md`
 and the bullet into `guide/meshes-colours-and-surfaces.md`. The record should name those files.
 
-**Outcome:** fixed: T-277's `### As built` names `guide/dense-meshes.md` and `guide/meshes-colours-and-surfaces.md` (95926147).
+**Outcome:** fixed
+
+T-277's `### As built` names `guide/dense-meshes.md` and `guide/meshes-colours-and-surfaces.md` (95926147).
 
 ## Findings: the whole diff (claude-opus-5-5)
 
@@ -283,7 +309,9 @@ No test covers this. `VerbosityToolTests` has a `displace` row only without `ref
 tessellate" branch at `VerbosityToolTests.cs:168` would let a refined displace through. The fix reuses tessellate's
 `created` shape and the `Split(..., level)` overload, and adds a refine row to `VerbosityToolTests`.
 
-**Outcome:** fixed: `created` is `{first, count}` ranges and `split` goes through `Split(result.Split, level)`, as `tessellate` does; the `displace` row of `VerbosityToolTests` is now a refine call (it fails without the fix; a second row would clash with `JournalToolTests`' key) and the refine test in `DisplaceToolTests` holds the answer to `DenseMeshBudgetTests.Budget` (95926147, Sonnet 5.5).
+**Outcome:** fixed
+
+`created` is `{first, count}` ranges and `split` goes through `Split(result.Split, level)`, as `tessellate` does; the `displace` row of `VerbosityToolTests` is now a refine call (it fails without the fix; a second row would clash with `JournalToolTests`' key) and the refine test in `DisplaceToolTests` holds the answer to `DenseMeshBudgetTests.Budget` (95926147, Sonnet 5.5).
 
 ### CLAUDE.md's Cuts row leaves out two of the four new stages and `Slab.cs`
 
@@ -301,7 +329,9 @@ The row says it lists every stage in the order of `CutsStages.cs`, and that file
 content. The next agent that adds a Cuts stage, or looks for where the refine or feature frames come from, is
 pointed nowhere.
 
-**Outcome:** fixed: the row names `RefineStage.cs` and `FeatureStage.cs` in `CutsStages.cs` order, and `Slab.cs` beside `CutsChecks.cs` (95926147).
+**Outcome:** fixed
+
+The row names `RefineStage.cs` and `FeatureStage.cs` in `CutsStages.cs` order, and `Slab.cs` beside `CutsChecks.cs` (95926147).
 
 ### The guide still says displace changes only positions, next to `refine`, which adds faces
 
@@ -313,7 +343,9 @@ tessellates and flips in the same edit, so the result has new vertices, new face
 loops. The tool description was corrected to "without refine only positions change" (`DisplaceTool.cs:30`), but the
 rebase's rewrite of the guide did not carry that correction across.
 
-**Outcome:** fixed: `guide/meshes-colours-and-surfaces.md` says "Without `refine` only positions change." (95926147).
+**Outcome:** fixed
+
+`guide/meshes-colours-and-surfaces.md` says "Without `refine` only positions change." (95926147).
 
 ### `help {}` lists displace's reference by its old contents, and that reference's error list is incomplete
 
@@ -330,7 +362,9 @@ The reference's "Errors" list also misses three errors the Core raises:
 - `feature_level` with a noise source (mentioned earlier in the reference, but not in the errors list);
 - `refine: the selection's edges did not settle; give a larger min_edge` (`Tessellation.cs:223`).
 
-**Outcome:** fixed: `HelpTool.cs`'s `Covers` names the result fields, mesh-reading graphs, refine's rules and every error; the `Reference` Errors list gains the `feature_level` and `pin_border` errors (95926147).
+**Outcome:** fixed
+
+`HelpTool.cs`'s `Covers` names the result fields, mesh-reading graphs, refine's rules and every error; the `Reference` Errors list gains the `feature_level` and `pin_border` errors (95926147).
 
 ### Two guide pages were not updated for `decimate` and refine's results
 
@@ -344,7 +378,9 @@ The reference's "Errors" list also misses three errors the Core raises:
   `VerbosityToolTests`). The rebase added `decimate` to the verbosity tool list two lines above, but left this line
   as it was.
 
-**Outcome:** fixed: `guide/README.md` lists `decimate`; `guide/dense-meshes.md`'s `verbosity: "full"` line names `decimate`'s `deleted` and refine's `split` (95926147).
+**Outcome:** fixed
+
+`guide/README.md` lists `decimate`; `guide/dense-meshes.md`'s `verbosity: "full"` line names `decimate`'s `deleted` and refine's `split` (95926147).
 
 ### `refine.feature_level` with a wrong type is reported as "a number of metres"
 
@@ -355,7 +391,9 @@ The reference's "Errors" list also misses three errors the Core raises:
 `"feature_level":"x"` therefore gets "refine.feature_level: expected a number of metres". It is a 0-to-1 height
 level, not metres, so the message misdescribes the argument T-276 added.
 
-**Outcome:** fixed: its own message, "expected a number from 0 to 1", with a test in `DisplaceToolTests` (95926147).
+**Outcome:** fixed
+
+Its own message, "expected a number from 0 to 1", with a test in `DisplaceToolTests` (95926147).
 
 ## Summary
 
