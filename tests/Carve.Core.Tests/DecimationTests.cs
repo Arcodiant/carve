@@ -114,14 +114,17 @@ public class DecimationTests
     }
 
     [Fact]
-    public void Decimating_to_the_floor_leaves_no_collapse_a_second_call_could_make()
+    public void A_collapse_two_rings_from_the_last_one_is_still_made()
     {
-        // Legality does not depend on cost, so once the heap is truly empty nothing legal is left; a re-pricing that drops
-        // still-valid candidates stops early and the second call finds more.
-        var (once, report) = Run(null, 1);
-        Assert.Contains("max_faces 1 not reached", report.Warning);
-        Ok(Decimation.Decimate(once, null, 1, once.Style!.FacesOf(DetailGroup), out var again));
-        Assert.Equal(report.FacesAfter, again!.FacesAfter);
+        // A flat 5 x 3 grid: 6 and 8 are its free vertices (7 is pinned by a hard edge), and a UV split at every other
+        // neighbour of 8 leaves 8 only the collapse onto 7. 6 goes first, onto 0, and that re-prices 0's ring, 7 in it;
+        // 8, outside it and its cost unchanged, must still follow.
+        var grid = Grid(5, 3).WithShade(MeshShade.Of(ShadingMode.Smooth, [(7, 12)]));
+        var mesh = Mapped(grid, (f, c) => new Vector2(grid.Vertices[c].X, grid.Vertices[c].Z) / 4 + (c is 2 or 3 or 9 or 13 or 14 ? new Vector2(0.01f * f, 0) : Vector2.Zero));
+        var after = Ok(Decimation.Decimate(mesh, 1e-3, null, null, out var report));
+        Assert.True(after.IsVertexDeleted(6));
+        Assert.True(after.IsVertexDeleted(8), "8 onto 7 was dropped");
+        Assert.Equal(12, report!.FacesAfter);
     }
 
     [Fact]
@@ -140,25 +143,29 @@ public class DecimationTests
     [Fact]
     public void A_vertex_where_two_closed_fans_meet_is_kept()
     {
-        // Two octahedra touching at vertex 0: every edge is shared by two selected triangles, but 0's faces are two fans.
+        // Two octahedra touching at vertex 0, the upper one narrow so 0 could go onto its rim without turning the lower
+        // one's faces over: every edge is shared by two selected triangles, but 0's faces are two fans.
         var vertices = new List<Vector3> { Vector3.Zero };
         var faces = new List<int[]>();
         Vector3[] axes = [Vector3.UnitX, -Vector3.UnitX, Vector3.UnitY, -Vector3.UnitY, Vector3.UnitZ, -Vector3.UnitZ];
-        foreach (var dy in new[] { 1f, -1f })
+        foreach (var (dy, width) in new[] { (1f, 0.2f), (-1f, 1f) })
         {
             var centre = new Vector3(0, dy, 0);
             var id = new int[6];
             for (var i = 0; i < 6; i++)
                 if (centre + axes[i] == Vector3.Zero) id[i] = 0;
-                else { id[i] = vertices.Count; vertices.Add(centre + axes[i]); }
+                else { id[i] = vertices.Count; vertices.Add(centre + axes[i] * new Vector3(width, 1, width)); }
             foreach (var sx in new[] { 0, 1 })
                 foreach (var sy in new[] { 2, 3 })
                     foreach (var sz in new[] { 4, 5 })
                         faces.Add((sx + sy + sz) % 2 == 0 ? [id[sx], id[sy], id[sz]] : [id[sx], id[sz], id[sy]]);
         }
-        var mesh = Ok(Decimation.Decimate(Make(vertices, faces), null, 1, null, out var report));
-        Assert.True(report!.FacesAfter < 16, "something collapses");
+        // Every edge off 0 is hard, so 0 is the one vertex that could go.
+        var hard = faces.SelectMany(f => new[] { (f[0], f[1]), (f[1], f[2]), (f[2], f[0]) }).Where(e => e.Item1 != 0 && e.Item2 != 0);
+        var octahedra = Make(vertices, faces).WithShade(MeshShade.Of(ShadingMode.Smooth, hard));
+        var mesh = Ok(Decimation.Decimate(octahedra, null, 1, null, out var report));
         Assert.False(mesh.IsVertexDeleted(0));
+        Assert.Equal(16, report!.FacesAfter);
     }
 
     public static TheoryData<string, int> Refusals => new()
@@ -175,19 +182,17 @@ public class DecimationTests
     [Theory, MemberData(nameof(Refusals))]
     public void Each_promised_refusal_keeps_the_centre_of_a_small_fan(string rule, int facesAfter)
     {
-        var fan = Fan();
+        var fan = Grid(3, 3);
         Vector2 Plain(int c) => new(fan.Vertices[c].X / 4, fan.Vertices[c].Z / 4);
-        PolygonMesh Mapped(Func<int, int, Vector2> uv) => fan.WithUvs(MeshUvs.None.WithFaces(fan.LiveFaces.Select(f =>
-            KeyValuePair.Create(f, (IReadOnlyList<Vector2>?)fan.Faces[f].Corners.Select(c => uv(f, c)).ToArray()))));
         var mesh = rule switch
         {
             "plain" => fan,
-            "mapped" => Mapped((_, c) => Plain(c)),
+            "mapped" => Mapped(fan, (_, c) => Plain(c)),
             "colour" => fan.WithStyle(FaceStyle.None.WithColour([0], "#C8503C")),
             "material" => fan.WithStyle(FaceStyle.None.WithMaterial([0], "oak")),
             "group" => fan.WithStyle(FaceStyle.None.WithGroup("g", [0])),
-            "uv split at u" => Mapped((f, c) => f == 0 && c == 4 ? Plain(c) + new Vector2(0.1f, 0) : Plain(c)),
-            "uv split at v" => Mapped((f, c) => c == 4 ? Plain(c) : Plain(c) + new Vector2(0.01f * f, 0)),
+            "uv split at u" => Mapped(fan, (f, c) => f == 0 && c == 4 ? Plain(c) + new Vector2(0.1f, 0) : Plain(c)),
+            "uv split at v" => Mapped(fan, (f, c) => c == 4 ? Plain(c) : Plain(c) + new Vector2(0.01f * f, 0)),
             "hard edge" => fan.WithShade(MeshShade.Of(ShadingMode.Smooth, [(0, 4)])),
             "seam" => fan.WithUvs(MeshUvs.None.WithSeams([(0, 4)], true)),
             "flip" => Star(),
@@ -197,22 +202,26 @@ public class DecimationTests
         Assert.Equal(facesAfter, report!.FacesAfter);
     }
 
-    /// <summary>A flat 3 x 3 grid of vertices (id i + 3j at (i, 0, j)), each square two triangles; face 0 is (0, 4, 1).</summary>
-    private static PolygonMesh Fan()
+    /// <summary>A flat grid of vertices (id i + columns * j at (i, 0, j)), each square two triangles; on 3 x 3 face 0 is (0, 4, 1).</summary>
+    private static PolygonMesh Grid(int columns, int rows)
     {
         var vertices = new List<Vector3>();
-        for (var j = 0; j < 3; j++)
-            for (var i = 0; i < 3; i++) vertices.Add(new Vector3(i, 0, j));
+        for (var j = 0; j < rows; j++)
+            for (var i = 0; i < columns; i++) vertices.Add(new Vector3(i, 0, j));
         var faces = new List<int[]>();
-        for (var j = 0; j < 2; j++)
-            for (var i = 0; i < 2; i++)
+        for (var j = 0; j < rows - 1; j++)
+            for (var i = 0; i < columns - 1; i++)
             {
-                var a = i + 3 * j;
-                faces.Add([a, a + 4, a + 1]);
-                faces.Add([a, a + 3, a + 4]);
+                var a = i + columns * j;
+                faces.Add([a, a + columns + 1, a + 1]);
+                faces.Add([a, a + columns, a + columns + 1]);
             }
         return Make(vertices, faces);
     }
+
+    /// <summary><paramref name="mesh"/> with each face's corner c mapped to uv(face, c).</summary>
+    private static PolygonMesh Mapped(PolygonMesh mesh, Func<int, int, Vector2> uv) => mesh.WithUvs(MeshUvs.None.WithFaces(mesh.LiveFaces.Select(f =>
+        KeyValuePair.Create(f, (IReadOnlyList<Vector2>?)mesh.Faces[f].Corners.Select(c => uv(f, c)).ToArray()))));
 
     /// <summary>A flat five-pointed star fanned from its centre (vertex 0): points 2 out, notches 0.4.</summary>
     private static PolygonMesh Star()
