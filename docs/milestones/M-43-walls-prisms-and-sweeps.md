@@ -54,12 +54,20 @@ and the generators alone can be tried, reached as MCP tools from a plain launch.
   - The three generator tasks only add to the shared registration files (`ShapesStages.cs`, `EveryToolStage.cs`,
     `HelpTool.Entries`, `guide/tools.md`), so a conflict is settled by keeping both sides.
 
+**Ruled by the person, 2026-12-02, mid-milestone.**
+
+- The split from M-36 stands, and UV v runs as -y (-z on a prism's sides), as T-284 found glTF needs.
+- The acceptance plant is confirmed, and the round is pinned to Sonnet 5.5.
+- The UV overlap `check` reports on the generators' metre UVs, which makes `bake` refuse them, is fixed in this
+  milestone: T-298 is pulled in, and T-287 waits on it.
+
 ## Required tasks
 
 - [ ] [T-283](../tasks/T-283-a-mesh-s-interior-flag-in-carve-file-version-12.md) — A mesh may be marked interior, a closed shell wound inward to be seen from inside, which check accepts and Carve file version 12 keeps
 - [ ] [T-284](../tasks/T-284-the-wall-tool.md) — wall builds a wall with rectangular openings at the origin, wound outward, with UVs in metres, as a tool and a script statement
 - [ ] [T-285](../tasks/T-285-the-prism-tool.md) — prism pushes a flat outline with holes out to a depth, wound outward or inward, with UVs in metres, as a tool and a script statement
 - [ ] [T-286](../tasks/T-286-the-sweep-tool.md) — sweep carries an outline along a path, open or closed, wound outward or inward, with UVs in metres, as a tool and a script statement
+- [ ] [T-298](../tasks/T-298-should-check-treat-uv-overlap-differently-on-metre-repeating-uvs.md) — Should check treat UV overlap differently on metre (repeating) UVs
 - [ ] [T-287](../tasks/T-287-generators-acceptance-run.md) — Fresh agents build a doorway, a beam and a niche from a brief with wall, prism and sweep alone, and recover from a planted fault
 
 ## Retrospective

@@ -12,7 +12,7 @@ description: >-
 
 **Batch:** — (standalone)
 
-**Depends on:** T-284, T-285, T-286
+**Depends on:** T-284, T-285, T-286, T-298
 
 **Verify:** server-unit
 
@@ -50,6 +50,7 @@ fault that only a run reveals.
 
 - One round only: "a short acceptance round", Waystone's filter's answer of 2026-12-02. Which model to pin is the
   person's call at dispatch; the planner suggests Sonnet 5.5, the weaker reader of descriptions.
-- **The planted fault is the planner's proposal**, not yet the person's. Confirm it before the round runs.
+- **The planted fault** (the window 0.1 m past the wall's end) was confirmed by the person, 2026-12-02, and the round's
+  model pinned to Sonnet 5.5.
 - A gap in a description found by the round is fixed in this task. A product problem is filed as a bug and put to the
   person.

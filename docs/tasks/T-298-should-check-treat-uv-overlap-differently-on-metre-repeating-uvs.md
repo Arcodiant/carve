@@ -6,9 +6,9 @@ description: >-
 
 **Status:** Open
 
-**Pri:** P2
+**Pri:** P1
 
-**Milestone:** — (off-milestone)
+**Milestone:** [M-43](../milestones/M-43-walls-prisms-and-sweeps.md)
 
 **Batch:** — (standalone)
 
@@ -19,3 +19,5 @@ description: >-
 ## Scope
 
 ## Notes
+
+- Pulled into M-43 by the person, 2026-12-02: the overlap is fixed in this milestone, not left. How is open; a research pass writes the options here and the person chooses.
