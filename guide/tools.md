@@ -19,7 +19,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 
 | Tool | What it does | Key arguments | More |
 |---|---|---|---|
-| `define_mesh` | Defines one mesh from vertex coordinates and faces | `name`, **`vertices`**, **`faces`**, `drop_targets` | [Modelling](modelling.md) |
+| `define_mesh` | Defines one mesh from vertex coordinates and faces | `name`, **`vertices`**, **`faces`**, `drop_targets`, `interior` | [Modelling](modelling.md), `help {"tool":"define_mesh"}` |
 | `primitive` | Makes a box, cylinder, cone or sphere, seamed and unwrapped | **`kind`**, `name`, `size`, `radius`, `height`, `segments`, `rings`, `centre` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md) |
 | `wall` | Makes a wall with window and door openings, closed, UVs in metres | **`length`**, **`height`**, **`thickness`**, `name`, `openings` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md), `help {"tool":"wall"}` |
 | `clear` | Empties the model in one undo step | | [Modelling](modelling.md) |

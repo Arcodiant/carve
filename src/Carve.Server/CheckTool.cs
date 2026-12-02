@@ -14,7 +14,7 @@ public sealed class CheckTool(ModelStore store)
         + "Takes the optional argument mesh (the name of the mesh to check, which may be left out while the model has one mesh), the optional targets and verbosity; any other argument is a tool error. It changes nothing: the mesh, its ids and undo are as they were. With no mesh yet it is a tool error saying to call define_mesh or open. "
         + "Returns JSON {ok, problems:[{check, element, message}], warnings:[\"element: message\"], notes:[], stats:{...}}, the stats as the example shows. "
         + "ok is true when there are no problems and no warnings; notes never make it false. "
-        + """Problems, each with its fix: inside-out (a closed shell wound the wrong way round, so a game culls it and it is invisible: reverse every face loop of that shell and call define_mesh again), coincident-vertices (two vertices at exactly the same position, so they z-fight: call define_mesh again with one vertex), duplicate-face (two faces with the same vertices, which z-fight: call define_mesh again without the extra face). With morph targets it is also checked at weight 1 against the rest mesh: target-flips-face, target-collapses-face, target-opens-mesh. """
+        + """Problems, each with its fix: inside-out (a closed shell wound the wrong way round, so a game culls it and it is invisible: reverse every face loop of that shell and call define_mesh again), interior-outward (on a mesh marked interior, a closed shell wound outward, so from inside a game culls it: reverse every face loop of that shell and call define_mesh again), coincident-vertices (two vertices at exactly the same position, so they z-fight: call define_mesh again with one vertex), duplicate-face (two faces with the same vertices, which z-fight: call define_mesh again without the extra face). With morph targets it is also checked at weight 1 against the rest mesh: target-flips-face, target-collapses-face, target-opens-mesh. """
         + "The optional targets, an object of target name to weight 0 to 1 as render takes, checks the mesh morphed to those weights. "
         + "Warnings are the ones define_mesh and the edits report, plus the UV and material ones, the model's and the graph materials'. "
         + "To remove a vertex or a face, call delete, which keeps every id. "
@@ -31,6 +31,7 @@ public sealed class CheckTool(ModelStore store)
         + "A shell is a set of faces joined by shared edges; shells[k] counts from the shell with the lowest face id. "
         + "Problems, with what each means for a game and the fix. "
         + "inside-out: a closed shell wound the wrong way round, so a game culls its faces and it is invisible. It is reported when the shell's signed volume is below -1e-6 times the cube of its bounds' diagonal, so a flat two-sided sheet, whose volume is rounding noise of either sign, is not. Reverse every face loop of that shell and call define_mesh again. "
+        + "interior-outward: on a mesh marked interior (define_mesh interior: true), a closed shell whose signed volume is above +1e-6 times the cube of its bounds' diagonal: it is wound outward, so from inside a game culls it and sees nothing; reverse every face loop of that shell and call define_mesh again. A shell wound inward is not inside-out on an interior mesh, and its volume stat stays negative; on a mesh that is not interior nothing changes. "
         + "coincident-vertices: two vertices at exactly the same position, compared as floats with no tolerance, so -0 and 0 are the same, as in select; the surfaces look joined but are not, so they z-fight and waste vertices; call define_mesh again with one vertex and every face using it. "
         + "duplicate-face: two faces with the same vertices in any order; they z-fight and waste triangles, and the doubled edges also show among the warnings below; call define_mesh again without the extra face. "
         + "A mesh with morph targets (define_target) is also checked at each target's weight 1 against the rest mesh, one problem for each target and rule that finds anything, naming the target as targets['Pinch'] and the first 10 ids, then a count: "
@@ -84,7 +85,8 @@ public sealed class CheckTool(ModelStore store)
         if (Target(model, "check", name, out var error) is not { } target) return error!;
 
         // The mesh is checked at the weights given; its targets are checked at weight 1 against the mesh at rest either way.
-        var health = MeshHealth.Create(weights is null ? target : target.Morphed(weights.ByName), model.Materials, target);
+        var health = MeshHealth.Create(weights is null ? target : target.Morphed(weights.ByName), model.Materials, target,
+            model.Meshes.Any(n => n.Interior && ReferenceEquals(n.Mesh, target)));
         var stats = health.Stats;
         // In this order; uvs is left out for a mesh with none, so its output is what it always was.
         var shown = new Dictionary<string, object?>

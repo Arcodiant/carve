@@ -87,14 +87,16 @@ public sealed class ModelStore
     /// As <see cref="Define(string, PolygonMesh, string)"/>, unless <paramref name="refuse"/> gives a reason for the current model, checked
     /// under the same lock (define_mesh's refusal to drop morph targets, as open's is): then null, pushing nothing, with that reason.
     /// </summary>
-    public ModelSnapshot? Define(string name, PolygonMesh mesh, string tool, Func<Model, string?> refuse, out string? problem)
+    public ModelSnapshot? Define(string name, PolygonMesh mesh, string tool, Func<Model, string?> refuse, out string? problem, bool? interior = null)
     {
         lock (_write)
         {
             problem = refuse(_current.Model);
             if (problem is not null) return null;
             Placed?.Invoke(name);
-            return PushLocked(_current.Model.With(name, mesh), tool);
+            // define_mesh sets the interior flag as given (T-283); every other replacement keeps the name's.
+            var next = _current.Model.With(name, mesh);
+            return PushLocked(interior is { } flag ? next.WithInterior(name, flag) : next, tool);
         }
     }
 

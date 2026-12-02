@@ -41,7 +41,7 @@ public sealed class MeshHealth
     /// <summary>Ordered by lowest face id; <c>shells[k]</c> in a problem is a position here.</summary>
     public IReadOnlyList<MeshShell> Shells { get; }
 
-    /// <summary><c>inside-out</c>, then <c>coincident-vertices</c>, then <c>duplicate-face</c>.</summary>
+    /// <summary><c>inside-out</c> (<c>interior-outward</c> on an interior mesh), then <c>coincident-vertices</c>, then <c>duplicate-face</c>.</summary>
     public IReadOnlyList<HealthProblem> Problems { get; }
 
     /// <summary><see cref="MeshReport"/>'s warnings, as they are, then a mapped mesh's UV warnings: unmapped, flipped and zero-area faces by id, then each overlapping pair.</summary>
@@ -68,7 +68,13 @@ public sealed class MeshHealth
     /// As <see cref="Create(PolygonMesh, IReadOnlyList{Material})"/> for <paramref name="mesh"/> (which may be the rest mesh
     /// morphed to some weights), with the targets of <paramref name="rest"/> checked at weight 1 against <paramref name="rest"/> (T-103).
     /// </summary>
-    public static MeshHealth Create(PolygonMesh mesh, IReadOnlyList<Material> materials, PolygonMesh rest)
+    public static MeshHealth Create(PolygonMesh mesh, IReadOnlyList<Material> materials, PolygonMesh rest) => Create(mesh, materials, rest, false);
+
+    /// <summary>
+    /// As above, for a mesh marked <paramref name="interior"/> (T-283): a closed shell wound inward is as it should be, and one
+    /// wound outward (signed volume above +1e-6 x (bounds diagonal)^3) is the problem <c>interior-outward</c>.
+    /// </summary>
+    public static MeshHealth Create(PolygonMesh mesh, IReadOnlyList<Material> materials, PolygonMesh rest, bool interior)
     {
         var report = MeshReport.Create(mesh);
         var triangles = Triangulator.Triangulate(mesh);
@@ -77,7 +83,10 @@ public sealed class MeshHealth
         var problems = new List<HealthProblem>();
         for (var k = 0; k < shells.Count; k++)
         {
-            if (IsInsideOut(mesh, shells[k]))
+            if (interior && IsInsideOut(mesh, shells[k], true))
+                problems.Add(new HealthProblem("interior-outward", $"shells[{k}]", MeshEdits.Invariant(
+                    $"closed shell of {shells[k].Faces.Count} faces ({DescribeFaces(shells[k].Faces)}) of an interior mesh is wound outward, so from inside a game culls it and sees nothing: reverse every face loop of that shell and call define_mesh again")));
+            else if (!interior && IsInsideOut(mesh, shells[k], false))
                 problems.Add(new HealthProblem("inside-out", $"shells[{k}]", MeshEdits.Invariant(
                     $"closed shell of {shells[k].Faces.Count} faces ({DescribeFaces(shells[k].Faces)}) is inside-out: its faces are wound clockwise seen from outside, so a game culls them and sees nothing")));
         }
@@ -161,14 +170,15 @@ public sealed class MeshHealth
     /// Inside-out only past rounding noise: the signed volume below <see cref="InsideOutFraction"/> times the cube of the
     /// diagonal of the shell's bounds, so a flat two-sided sheet, whose volume is a tiny number of either sign, is not.
     /// </summary>
-    private static bool IsInsideOut(PolygonMesh mesh, MeshShell shell)
+    private static bool IsInsideOut(PolygonMesh mesh, MeshShell shell, bool outward)
     {
-        if (shell.SignedVolume is not { } volume || volume >= 0) return false;
+        if (shell.SignedVolume is not { } volume || (outward ? volume <= 0 : volume >= 0)) return false;
         var used = shell.Faces.SelectMany(f => mesh.Faces[f].Loop).Select(i => mesh.Vertices[i]).ToList();
         var min = used.Aggregate(Vector3.Min);
         var max = used.Aggregate(Vector3.Max);
         var diagonal = Math.Sqrt(Math.Pow((double)max.X - min.X, 2) + Math.Pow((double)max.Y - min.Y, 2) + Math.Pow((double)max.Z - min.Z, 2));
-        return volume < -InsideOutFraction * diagonal * diagonal * diagonal;
+        var limit = InsideOutFraction * diagonal * diagonal * diagonal;
+        return outward ? volume > limit : volume < -limit;
     }
 
     /// <summary>The person's ruling of 2026-11-07 (T-23): a shell is inside-out below -1e-6 x (its bounds' diagonal)^3.</summary>

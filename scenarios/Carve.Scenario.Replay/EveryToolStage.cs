@@ -136,6 +136,8 @@ internal sealed class EveryToolStage : IReplayStage
         await Ok(d, "detach", new { meshes = new[] { "loose" } });
         // delete_mesh (T-261): a scratch quad made by hand and removed whole.
         await Ok(d, "define_mesh", new { name = "scratch", vertices = new[] { new[] { 0, 0, 5 }, new[] { 1, 0, 5 }, new[] { 1, 0, 6 }, new[] { 0, 0, 6 } }, faces = new[] { new[] { 0, 3, 2, 1 } } });
+        // T-283: a mesh marked interior, a closed box wound inward, so the replay covers the flag.
+        await Ok(d, "define_mesh", Json("""{"name":"niche","interior":true,"vertices":[[0,0,8],[1,0,8],[1,1,8],[0,1,8],[0,0,9],[1,0,9],[1,1,9],[0,1,9]],"faces":[[0,1,2,3],[4,7,6,5],[0,4,5,1],[3,2,6,7],[0,3,7,4],[1,5,6,2]]}"""));
         await Ok(d, "delete_mesh", new { mesh = "scratch" });
 
         // Save A and look at the model from the front, then export, clear and replay.
