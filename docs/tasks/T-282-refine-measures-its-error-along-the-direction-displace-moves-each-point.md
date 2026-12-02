@@ -71,8 +71,10 @@ pinned, so no M-42 test sees it.
   person; 2026-12-02, for the person to confirm or overturn): read the flip check's triangles in parallel, as the bakes
   are, keep the bound and the check, and come back with measured times if that is not enough. `Worst` now reads every
   piece and both triangles of every interior edge's flip up front with `Parallel.For`, to the tolerance (an answer past it
-  is kept as the point a reading to any bound at or under the tolerance stops at too), in a fixed order, so the flips are
-  the same; the rest are read as asked. The suite then passed on an idle queue (both tests 55 s); the refine case alone
+  is kept as the point a reading to any bound at or under the tolerance stops at too), in a fixed order, so no answer
+  depends on the threads; the rest are read as asked. A triangle is read along its own face's normal there, not the
+  pair's first face's (RV-133; it matters only with no axis, at a pinned, shared or stranded corner; nine refines compared
+  byte-identical). The suite then passed on an idle queue (both tests 55 s); the refine case alone
   took 48 s. Under a loaded machine it has gone over; the margin is thin.
 - `Displacement.RefinedCut` is internal: the flat, flipped mesh `displace` then moves, for tests.
 - **Tests** (`RefineAlongDisplaceTests`, core-unit): the unit cube's top refined by noise with no axis and no pin, and
