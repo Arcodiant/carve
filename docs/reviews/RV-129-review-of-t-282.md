@@ -114,7 +114,7 @@ only when its longest edge is already at min_edge, as refine's own rule would le
 
 **Outcome:** fixed
 
-`Worst` reads a triangle over tolerance with an edge longer than min_edge (with a 1e-4 slack for the mesh's floats) as infinitely over, so a flip never makes one; the pinned excusal applies only at min_edge. The rounds' end check uses the same reading.
+`Worst` excuses a pinned corner's cliff only at min_edge (1e-4 slack for the mesh's floats), as refine does, so a flip can no longer widen the drop to the rim into a ramp. A first fix read every wide over-tolerance triangle as infinitely over; that also barred the flips that tidy a hard step's walls (scenario-cuts' feature frames went back to comb walls), so it was narrowed to the pinned excusal. The person chose this (B) over keeping the ramps on 2026-12-02, from scenario-cuts' refine frames at the rim.
 
 ### The UV seam test cannot fail: with an axis the seam mean cancels out of the measure, and the test's field reads alike on both sides
 
