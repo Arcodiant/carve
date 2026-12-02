@@ -120,6 +120,10 @@ PART TREE (each a glTF node in mode: scene)
     ceiling: ceiling_boards, beam_1 .. beam_5
 ```
 
+- **Scry is the game** for T-295 (the person, 2026-12-02), in place of the model viewer.
+  - Its scenes give cameras inside the room. It is a review look, not a gated check.
+  - The scenes restate the export's materials in `SubmeshMaterials`, as the interim for engine need 10. That need was
+    probed through Scry the same day: a scene file draws a model in its first material only.
 - **Order.** M-43 lands first.
   - Wave 1: T-288 (language) beside T-289 (file version 13).
   - Wave 2: T-290 (placement) beside T-292 (scene export).
@@ -138,7 +142,7 @@ PART TREE (each a glTF node in mode: scene)
 - [ ] [T-292](../tasks/T-292-the-scene-export.md) — export mode scene writes every part as a named glTF node, keep gives a part its node in the default export, instances share one mesh and an offset instance gets its own
 - [ ] [T-293](../tasks/T-293-the-stone-room-script.md) — samples/stone-room.carvescript builds the stone room from its part functions, and scenario-room runs it, checks its tree, reruns one function and saves it
 - [ ] [T-294](../tasks/T-294-the-stone-room-in-frames.md) — scenario-room shows the stone room in cutaways, from below and close on its window, door and niche, every pixel worked from the geometry
-- [ ] [T-295](../tasks/T-295-the-stone-room-in-a-game.md) — The stone room exported in scene mode is read back through the engine's loader node by node and shown by the viewer
+- [ ] [T-295](../tasks/T-295-the-stone-room-in-a-game.md) — The stone room exported in scene mode is read back through the engine's loader node by node and drawn in Scry from inside
 - [ ] [T-296](../tasks/T-296-part-functions-acceptance-run.md) — Fresh agents build a room from a brief with part functions, recover from a refused mirror, then change one function and see every instance follow
 
 ## Retrospective
