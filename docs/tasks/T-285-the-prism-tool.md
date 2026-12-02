@@ -4,7 +4,7 @@ description: >-
 ---
 # T-285 — The prism tool
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
