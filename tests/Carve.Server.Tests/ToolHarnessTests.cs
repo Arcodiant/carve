@@ -27,7 +27,7 @@ public sealed class ToolHarnessTests : IDisposable
         var names = tools.EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToList();
         Assert.Contains("define_mesh", names);
         Assert.Contains("render", names);
-        Assert.Equal(55, names.Count); // 38, T-209's primitive, T-211's mirror, T-207's help, T-93's define_part, get_parts, keep_level, T-122's bake, T-223's displace, T-237's tessellate, T-277's decimate, T-231's clear, T-232's save_script, T-233's run_script, T-210's rotate and scale, T-247's detach and T-261's delete_mesh
+        Assert.Equal(56, names.Count); // 38, T-284's wall, T-209's primitive, T-211's mirror, T-207's help, T-93's define_part, get_parts, keep_level, T-122's bake, T-223's displace, T-237's tessellate, T-277's decimate, T-231's clear, T-232's save_script, T-233's run_script, T-210's rotate and scale, T-247's detach and T-261's delete_mesh
         Assert.All(tools.EnumerateArray(), t => Assert.False(t.GetProperty("inputSchema").GetProperty("additionalProperties").GetBoolean()));
     }
 

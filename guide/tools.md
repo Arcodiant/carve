@@ -21,7 +21,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 |---|---|---|---|
 | `define_mesh` | Defines one mesh from vertex coordinates and faces | `name`, **`vertices`**, **`faces`**, `drop_targets` | [Modelling](modelling.md) |
 | `primitive` | Makes a box, cylinder, cone or sphere, seamed and unwrapped | **`kind`**, `name`, `size`, `radius`, `height`, `segments`, `rings`, `centre` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md) |
-| `wall` | Makes a wall with window and door openings, closed, UVs in metres | **`length`**, **`height`**, **`thickness`**, `name`, `openings` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md) |
+| `wall` | Makes a wall with window and door openings, closed, UVs in metres | **`length`**, **`height`**, **`thickness`**, `name`, `openings` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md), `help {"tool":"wall"}` |
 | `clear` | Empties the model in one undo step | | [Modelling](modelling.md) |
 | `undo` | Steps the model back one change (the last 100 are kept) | | [Modelling](modelling.md) |
 | `delete_mesh` | Removes one whole mesh by name | **`mesh`** | [Scripts](scripts.md) |

@@ -20,8 +20,9 @@ public sealed class WallTool(ModelStore store)
         + "UVs are part-local metres, never mirrored seen from outside, every edge a seam. "
         + "Returns what define_mesh returns: JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], deleted:{vertices:[], faces:[]}, split:[]}. "
         + "Errors name the argument (openings[1]: ...) and change nothing: a size not above 0 or not finite, an opening that leaves the wall, touches its ends or reaches its top, two openings that overlap or touch, more than 64 openings. "
-        + """More: help {"tool":"wall"} gives the face and UV layout.""" + "\n"
-        + ExampleMarker + Example;
+        + "One example:\n"
+        + ExampleMarker + Example + "\n"
+        + """More: help {"tool":"wall"} gives the face and UV layout.""";
 
     public const string Reference =
         "wall: ids and UVs.\n"
