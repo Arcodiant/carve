@@ -4,7 +4,7 @@ description: >-
 ---
 # T-283 — A mesh's interior flag, in Carve file version 12
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
