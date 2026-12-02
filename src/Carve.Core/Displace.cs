@@ -260,11 +260,13 @@ public static class Displacement
             var worst = Worst(cut.Mesh!, pieces, pinned, Rise, axis, refine.Tolerance, refine.MinEdge, moves);
             flipped = HeightFlips.Flip(cut.Mesh!, pieces, pinned, Rise, features, (worst, refine.Tolerance)); // T-275: reading the field on the flat mesh gives what displacing then reading would
             if (!flipped.Succeeded) return flipped;
-            var result = flipped.Mesh!;
-            Remeasure(result, pieces, pinned, source, amount, midlevel, axis, moves);
-            var check = Worst(result, pieces, pinned, Rise, axis, refine.Tolerance, refine.MinEdge, moves);
-            var left = pieces.Count(f => result.Faces[f].Corners is { Count: 3 } c
-                && double.IsPositiveInfinity(check(f, [.. c], result.Uvs?.Of(f) is { } u ? [.. u] : null, refine.Tolerance)));
+            Remeasure(flipped.Mesh!, pieces, pinned, source, amount, midlevel, axis, moves);
+            // Refine's own triangles, read with the moves displace will make: one over tolerance and wider than min_edge is
+            // one refine would have split had it known them. The flips then make no pair worse than it was.
+            var made = cut.Mesh!;
+            var check = Worst(made, pieces, pinned, Rise, axis, refine.Tolerance, refine.MinEdge, moves);
+            var left = pieces.Count(f => made.Faces[f].Corners is { Count: 3 } c && Wide(made, c, refine.MinEdge)
+                && check(f, [.. c], made.Uvs?.Of(f) is { } u ? [.. u] : null, refine.Tolerance) > refine.Tolerance);
             // shortcut: what is still over after MaxRounds is displaced as it stands and counted; raise MaxRounds if it is ever seen.
             if (left == 0 || round == MaxRounds)
             {
@@ -279,13 +281,17 @@ public static class Displacement
 
     private const int MaxRounds = 8;
 
+    /// <summary>Whether a triangle has an edge longer than min_edge, with room for the mesh's floats.</summary>
+    private static bool Wide(PolygonMesh mesh, IReadOnlyList<int> c, double minEdge) =>
+        Enumerable.Range(0, 3).Any(k => Vector3.Distance(mesh.Vertices[c[k]], mesh.Vertices[c[(k + 1) % 3]]) > minEdge * (1 + 1e-4));
+
     /// <summary>
     /// T-282: how far a triangle of <paramref name="mesh"/> (the cut; of face f, its corners and UVs) is from the surface at
     /// worst, measured as refine measures: each corner moved as <paramref name="moves"/> say (by flat position; else along the face by
     /// its own height; a pinned corner unmoved, and the samples on the pinned rim skipped), a point between them along their
     /// directions blended, by the field's height there and the blend of how far each corner's height is from the face's own.
-    /// A triangle over tolerance with an edge longer than min_edge is infinitely so, as refine would split it; one at min_edge
-    /// over only because a corner is pinned is let be, as refine lets it be: its worst is the one unpinned.
+    /// A triangle at min_edge over tolerance only because a corner is pinned is let be, as refine lets it be: its worst is the
+    /// one unpinned.
     /// Past the bound it is given the call stops, with an answer past it. Whole answers are kept by the triangle's corners.
     /// </summary>
     private static Func<int, int[], Vector2[]?, double, double> Worst(PolygonMesh mesh, List<int> pieces, IReadOnlySet<int> pinned,
@@ -336,13 +342,13 @@ public static class Displacement
                     }
                 return off;
             }
-            // Refine splits a triangle over tolerance down to min_edge, so one wider and over is never made (RV-129): as a pinned
-            // corner's cliff is let be only at min_edge.
-            var wide = Math.Max(Length(flat[0] - flat[1]), Math.Max(Length(flat[1] - flat[2]), Length(flat[2] - flat[0]))) > minEdge * (1 + 1e-4); // the mesh holds floats: an edge refine left at min_edge reads a little longer
+            // A pinned corner's cliff is let be only at min_edge, as refine lets it be (RV-129): a wider ramp to the rim is
+            // read as it is. The mesh holds floats: an edge refine left at min_edge reads a little longer.
+            var wide = Math.Max(Length(flat[0] - flat[1]), Math.Max(Length(flat[1] - flat[2]), Length(flat[2] - flat[0]))) > minEdge * (1 + 1e-4);
             var worst = Off(true, flat, dirs, corner, plain, extra);
-            if (worst > tolerance && wide) worst = double.PositiveInfinity;
-            else if (worst > tolerance && pinned.Count > 0 && Off(false, flat, dirs, corner, plain, extra) is var unpinned && unpinned <= tolerance) worst = unpinned;
-            if (worst <= stop || double.IsPositiveInfinity(worst)) known[key] = worst; // an early stop's answer holds only for bounds below it
+            if (worst > tolerance && wide) return worst > stop ? worst : known[key] = worst;
+            if (worst > tolerance && pinned.Count > 0 && Off(false, flat, dirs, corner, plain, extra) is var unpinned && unpinned <= tolerance) worst = unpinned;
+            if (worst <= stop) known[key] = worst; // an early stop's answer holds only for bounds below it
             return worst;
         };
     }
