@@ -22,7 +22,8 @@ public sealed record DecimateReport(int FacesBefore, int FacesAfter, double Larg
 /// or seam touches u, and u's UV is the same in every face it is on (and v's the same in both collapsed triangles).</para>
 /// <para>The error of collapsing u onto v is the sum of the squared distances from v's position to the planes of the
 /// original triangles gathered on u and on v, so its square root bounds the distance to each of those planes. Ties are
-/// broken by the lower u, then the lower v.</para>
+/// broken by the fewer neighbours u and v have between them (so on flat ground no vertex takes in a growing fan), then
+/// the lower u, then the lower v.</para>
 /// </remarks>
 public static class Decimation
 {
@@ -129,12 +130,12 @@ public static class Decimation
         }
 
         var stamp = new int[verts.Count];
-        var heap = new PriorityQueue<Candidate, (double, int, int)>();
+        var heap = new PriorityQueue<Candidate, (double, int, int, int)>();
         void Push(int u, int v)
         {
             if (pinned[u] || !vf.ContainsKey(u) || !vf.ContainsKey(v)) return;
             var c = Cost(u, v);
-            heap.Enqueue(new Candidate(c, u, v, stamp[u], stamp[v]), (c, u, v));
+            heap.Enqueue(new Candidate(c, u, v, stamp[u], stamp[v]), (c, nbr[u].Count + nbr[v].Count, u, v));
         }
         foreach (var u in vf.Keys.Order())
             foreach (var v in vf[u].SelectMany(f => tri[f]).Where(v => v != u).Distinct().Order()) Push(u, v);
@@ -187,7 +188,7 @@ public static class Decimation
             }
             removed.Add(u);
 
-            // Every pair with an end on v or its neighbours is priced again, both ways: v's quadric and the faces round v changed.
+            // Every pair with an end on v or its neighbours is priced again, both ways: v's quadric, the faces round v and their neighbour counts changed.
             var ring = nbr[v].Append(v).Order().ToList();
             var inRing = ring.ToHashSet();
             foreach (var x in ring) stamp[x]++;

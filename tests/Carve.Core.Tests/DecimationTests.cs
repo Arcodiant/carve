@@ -257,3 +257,28 @@ public class DecimationTests
         return Vector3.Distance(p, a + ab * s + ac * t);
     }
 }
+
+/// <summary>RV-126: decimate near the 200,000-vertex budget finishes well inside a minute.</summary>
+[Trait("Tier", "regression")]
+public class DecimateTimingTests
+{
+    [Fact]
+    public void A_decimate_near_the_budget_takes_well_under_a_minute()
+    {
+        // M-42's slab top at max_edge 0.01, displaced by the detail field (flat over half the top, where every collapse costs 0),
+        // at tolerance 0.01: 270 s in Release when equal costs went to the lowest id and one vertex took in a growing fan, 9 s after.
+        var slab = Ok(Tessellation.Tessellate(DetailSlab(), 0.01, [0]));
+        var group = slab.Style!.FacesOf(DetailGroup)!.ToArray();
+        var dense = Ok(Displacement.Displace(slab, null, new FieldSource(DetailField(), "detail"), 0.4f, 0.5f, null, out _, group, pinBorder: true));
+        Assert.InRange(dense.LiveVertices.Count(), 150_000, Tessellation.Budget);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var mesh = Ok(Decimation.Decimate(dense, 0.01, null, group, out var report));
+        clock.Stop();
+        Assert.True(report!.FacesAfter < report.FacesBefore / 3, $"{report.FacesBefore} -> {report.FacesAfter}");
+        Assert.True(report.LargestError <= 0.01);
+        Assert.Null(report.Warning);
+        Assert.True(MeshReport.Create(mesh).Closed);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60), $"{report.FacesBefore} -> {report.FacesAfter} faces in {clock.Elapsed.TotalSeconds:F1} s");
+    }
+}
