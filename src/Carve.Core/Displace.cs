@@ -243,28 +243,34 @@ public static class Displacement
         }
         var feature = refine.FeatureLevel is { } level && source is FieldSource fs ? new FeatureSpec(fs.Field, level) : null;
         // T-282: a corner is measured as displace will move it, which only the cut shows (the areas of its pieces weigh its
-        // normal, a seam's corners its height): each round measures with the moves the last round's cut gives, until they hold.
-        // An answer over tolerance is kept from round to round, so the cut only grows and the rounds end. A flip may not put a
-        // pair of triangles over tolerance, measured the same way.
+        // normal, a seam's corners its height): each round measures with the moves the last round's cut gave, until every
+        // triangle of the result is within tolerance under its own moves (or min_edge stopped it). An answer over tolerance is
+        // kept from round to round. A flip may not put a pair of triangles over tolerance, measured the same way.
         var moves = new Dictionary<Vector3, (Vector3 Along, double Rise)>();
-        var used = new Dictionary<Vector3, (Vector3 Along, double Rise)>();
         var measured = new Dictionary<int, Dictionary<((Vector2D, Vector2D, Vector2D) Points, int Flags), bool>>();
         EditResult flipped;
         for (var round = 1; ; round++)
         {
-            used.Clear();
             var refining = new Refining(refine.Tolerance, refine.MinEdge, f => axis ?? mesh.FaceNormal(f), Rise, pinBorder, feature)
-                { Moved = (at, plain) => used[at] = moves.GetValueOrDefault(at, plain), Measured = measured };
+                { Moved = (at, plain) => moves.GetValueOrDefault(at, plain), Measured = measured };
             cut = Tessellation.Refine(mesh, refine.MaxEdge, [.. faces], refining, out over, out var features);
             if (!cut.Succeeded) return cut;
             List<int> pieces = [.. faces.Concat(cut.NewFaces)];
             var pinned = pinBorder ? Border(cut.Mesh!, pieces).ToHashSet() : [];
-            var worst = Worst(cut.Mesh!, pieces, pinned, Rise, axis, refine.Tolerance, moves);
+            var worst = Worst(cut.Mesh!, pieces, pinned, Rise, axis, refine.Tolerance, refine.MinEdge, moves);
             flipped = HeightFlips.Flip(cut.Mesh!, pieces, pinned, Rise, features, (worst, refine.Tolerance)); // T-275: reading the field on the flat mesh gives what displacing then reading would
             if (!flipped.Succeeded) return flipped;
-            var changed = Remeasure(flipped.Mesh!, pieces, source, amount, midlevel, axis, refine.Tolerance, used, moves);
-            // shortcut: a cut still changing after MaxRounds is displaced as it stands; count what is left over if one is ever seen.
-            if (round == MaxRounds || !changed) break;
+            var result = flipped.Mesh!;
+            Remeasure(result, pieces, pinned, source, amount, midlevel, axis, moves);
+            var check = Worst(result, pieces, pinned, Rise, axis, refine.Tolerance, refine.MinEdge, moves);
+            var left = pieces.Count(f => result.Faces[f].Corners is { Count: 3 } c
+                && double.IsPositiveInfinity(check(f, [.. c], result.Uvs?.Of(f) is { } u ? [.. u] : null, refine.Tolerance)));
+            // shortcut: what is still over after MaxRounds is displaced as it stands and counted; raise MaxRounds if it is ever seen.
+            if (left == 0 || round == MaxRounds)
+            {
+                over += left;
+                break;
+            }
             foreach (var answers in measured.Values)
                 foreach (var key in answers.Where(a => !a.Value).Select(a => a.Key).ToList()) answers.Remove(key);
         }
@@ -278,11 +284,12 @@ public static class Displacement
     /// worst, measured as refine measures: each corner moved as <paramref name="moves"/> say (by flat position; else along the face by
     /// its own height; a pinned corner unmoved, and the samples on the pinned rim skipped), a point between them along their
     /// directions blended, by the field's height there and the blend of how far each corner's height is from the face's own.
-    /// A triangle over tolerance only because a corner is pinned is let be, as refine lets it be: its worst is the one unpinned.
+    /// A triangle over tolerance with an edge longer than min_edge is infinitely so, as refine would split it; one at min_edge
+    /// over only because a corner is pinned is let be, as refine lets it be: its worst is the one unpinned.
     /// Past the bound it is given the call stops, with an answer past it. Whole answers are kept by the triangle's corners.
     /// </summary>
     private static Func<int, int[], Vector2[]?, double, double> Worst(PolygonMesh mesh, List<int> pieces, IReadOnlySet<int> pinned,
-        Func<Vector3, Vector2?, double> rise, Vector3? axis, double tolerance, Dictionary<Vector3, (Vector3 Along, double Rise)> moves)
+        Func<Vector3, Vector2?, double> rise, Vector3? axis, double tolerance, double minEdge, Dictionary<Vector3, (Vector3 Along, double Rise)> moves)
     {
         static (int, int) Key(int a, int b) => a < b ? (a, b) : (b, a);
         static (int, int, int) Sorted(int a, int b, int c) => a > b ? Sorted(b, a, c) : b > c ? Sorted(a, c, b) : (a, b, c);
@@ -329,38 +336,37 @@ public static class Displacement
                     }
                 return off;
             }
+            // Refine splits a triangle over tolerance down to min_edge, so one wider and over is never made (RV-129): as a pinned
+            // corner's cliff is let be only at min_edge.
+            var wide = Math.Max(Length(flat[0] - flat[1]), Math.Max(Length(flat[1] - flat[2]), Length(flat[2] - flat[0]))) > minEdge * (1 + 1e-4); // the mesh holds floats: an edge refine left at min_edge reads a little longer
             var worst = Off(true, flat, dirs, corner, plain, extra);
-            if (worst > tolerance && pinned.Count > 0 && Off(false, flat, dirs, corner, plain, extra) is var unpinned && unpinned <= tolerance) worst = unpinned;
-            if (worst <= stop) known[key] = worst; // an early stop's answer holds only for bounds below it
+            if (worst > tolerance && wide) worst = double.PositiveInfinity;
+            else if (worst > tolerance && pinned.Count > 0 && Off(false, flat, dirs, corner, plain, extra) is var unpinned && unpinned <= tolerance) worst = unpinned;
+            if (worst <= stop || double.IsPositiveInfinity(worst)) known[key] = worst; // an early stop's answer holds only for bounds below it
             return worst;
         };
     }
 
     /// <summary>
-    /// T-282: sets <paramref name="moves"/> to how displace will move each corner of <paramref name="pieces"/> on the cut,
-    /// by its flat position, and says whether any moved past a thousandth of the tolerance from what the measure
-    /// <paramref name="used"/>. A mesh displace would refuse changes nothing here: it refuses after.
+    /// T-282: sets <paramref name="moves"/> to how displace will move each vertex it moves on the cut (the corners of
+    /// <paramref name="pieces"/> less <paramref name="pinned"/>), by flat position: a vertex with no normal and no axis stays
+    /// (a zero move). A position two vertices share (an unwelded crease) has no move, so each face reads it as its own.
+    /// A mesh displace would refuse leaves no moves: it refuses after.
     /// </summary>
-    private static bool Remeasure(PolygonMesh mesh, List<int> pieces, DisplaceSource source, float amount, float midlevel, Vector3? axis,
-        double tolerance, Dictionary<Vector3, (Vector3 Along, double Rise)> used, Dictionary<Vector3, (Vector3 Along, double Rise)> moves)
+    private static void Remeasure(PolygonMesh mesh, List<int> pieces, IReadOnlySet<int> pinned, DisplaceSource source, float amount,
+        float midlevel, Vector3? axis, Dictionary<Vector3, (Vector3 Along, double Rise)> moves)
     {
-        var corners = pieces.SelectMany(f => mesh.Faces[f].Corners).ToHashSet();
+        moves.Clear();
+        var corners = pieces.SelectMany(f => mesh.Faces[f].Corners).Where(v => !pinned.Contains(v)).ToHashSet();
+        var shared = corners.GroupBy(v => mesh.Vertices[v]).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
         var errors = new List<MeshError>();
         var heights = Heights(mesh, corners, source, errors);
-        if (errors.Count > 0) return false;
+        if (errors.Count > 0) return;
         var normals = AreaNormals(mesh);
-        var changed = false;
-        moves.Clear();
         foreach (var v in corners)
-        {
-            if (axis is null && normals[v] == Vector3.Zero) continue;
-            var move = (Along: axis ?? Vector3.Normalize(normals[v]), Rise: amount * (heights[v] - midlevel));
-            var at = mesh.Vertices[v];
-            moves[at] = move;
-            if (used.TryGetValue(at, out var was) && (move.Along * (float)move.Rise - was.Along * (float)was.Rise).Length() > tolerance * 1e-3)
-                changed = true;
-        }
-        return changed;
+            if (!shared.Contains(mesh.Vertices[v]))
+                moves[mesh.Vertices[v]] = axis is null && normals[v] == Vector3.Zero ? (Vector3.Zero, 0.0)
+                    : (axis ?? Vector3.Normalize(normals[v]), amount * (heights[v] - midlevel));
     }
 
     private static Dictionary<int, double> Heights(PolygonMesh mesh, IEnumerable<int> selected, DisplaceSource source, List<MeshError> errors)

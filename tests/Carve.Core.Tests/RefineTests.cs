@@ -192,22 +192,26 @@ public class RefineAlongDisplaceTests
     }
 
     [Fact]
-    public void Two_faces_meeting_at_a_uv_seam_are_within_tolerance_where_displace_reads_the_seam_mean()
+    public void A_fold_on_a_uv_seam_is_within_tolerance_where_displace_reads_the_seam_mean()
     {
-        // Grid(2, 1): face 0 maps u 0..0.5 and face 1 u 0.75..1, so the shared edge reads u 0.5 on one side and 0.75 on the other.
-        var grid = Grid(2, 1);
-        var uvs = new[] { 0, 1 }.Select(f => KeyValuePair.Create(f, (IReadOnlyList<Vector2>?)grid.Faces[f].Corners
-            .Select(v => new Vector2(grid.Vertices[v].X / 0.5f + f * 0.25f, grid.Vertices[v].Y / 0.25f)).ToArray()));
-        var mesh = grid.WithUvs(MeshUvs.None.WithFaces(uvs));
-        var field = new HeightField(256, 4, [.. Enumerable.Range(0, 1024).Select(i => (float)(0.5 + 0.4 * Math.Sin(4 * Math.PI * ((i % 256) + 0.5) / 256)))]);
-        var source = new FieldSource(field, "waves");
-        var refine = new Refinement(0.002, 0.1, 0.005);
-        var flat = Ok(Displacement.RefinedCut(mesh, source, 0.2f, 0.5f, Vector3.UnitZ, [0, 1], false, refine, out var cut, out _));
-        var displaced = Ok(Displacement.Displace(mesh, null, source, 0.2f, 0.5f, Vector3.UnitZ, out _, [0, 1], refine: refine));
-        static bool OnSeam(Vector3 p) => Math.Abs(p.X - 0.25f) < 1e-5f;
-        var held = Held(flat, displaced, [0, 1, .. cut.NewFaces], Vector3.UnitZ, 0.2f, (_, uv) => field.Sample(uv!.Value), refine, OnSeam);
-        Assert.True(held.Rim > 10, $"checked {held.Rim} triangles on the seam");
+        // Two quads folded along x = 0.5 (A in y = 0, facing +y; B in x = 0.5, facing +x), no axis, so the fold's corners
+        // move out along the diagonal. A maps u 0..0.5 and B u 0.55..0.8: across the fold the field reads 0.1 on A's side and
+        // about 0.12 on B's, and displace moves each fold vertex by the mean. With a single direction the seam's mean cancels
+        // out of the error (RV-129); along a varying one it does not.
+        var fold = Make([new(0, 0, 0), new(0.5f, 0, 0), new(0.5f, 0, 0.5f), new(0, 0, 0.5f), new(0.5f, 0.5f, 0), new(0.5f, 0.5f, 0.5f)],
+            [[0, 3, 2, 1], [1, 4, 5, 2]]);
+        Vector2 Uv(int f, Vector3 p) => f == 0 ? new(p.X, p.Z * 2) : new(0.52f + p.Y * 0.5f, p.Z * 2);
+        var uvs = new[] { 0, 1 }.Select(f => KeyValuePair.Create(f, (IReadOnlyList<Vector2>?)fold.Faces[f].Corners.Select(v => Uv(f, fold.Vertices[v])).ToArray()));
+        var mesh = fold.WithUvs(MeshUvs.None.WithFaces(uvs));
+        var field = new HeightField(256, 4, [.. Enumerable.Range(0, 1024).Select(i => (float)(0.5 + 0.4 * Math.Sin(2 * Math.PI * (((i % 256) + 0.5) / 256 + 0.125))))]);
+        var source = new FieldSource(field, "wave");
+        var refine = new Refinement(0.004, 0.25, 0.02);
+        var flat = Ok(Displacement.RefinedCut(mesh, source, 0.3f, 0.5f, null, [0, 1], false, refine, out var cut, out _));
+        var displaced = Ok(Displacement.Displace(mesh, null, source, 0.3f, 0.5f, null, out _, [0, 1], refine: refine));
+        static bool OnFold(Vector3 p) => Math.Abs(p.X - 0.5f) < 1e-5f && Math.Abs(p.Y) < 1e-5f;
+        var held = Held(flat, displaced, [0, 1, .. cut.NewFaces], null, 0.3f, (_, uv) => field.Sample(uv!.Value), refine, OnFold);
         Assert.True(held.Missed.Count == 0, $"{held.Missed.Count} of {held.Checked} triangles over tolerance: {string.Join("; ", held.Missed.Take(10))}");
+        Assert.True(held.Rim > 10, $"checked {held.Rim} triangles on the fold");
     }
 
     /// <summary>

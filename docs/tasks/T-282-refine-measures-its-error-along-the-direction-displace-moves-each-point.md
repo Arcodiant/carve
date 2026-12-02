@@ -44,30 +44,37 @@ pinned, so no M-42 test sees it.
   `Refining` now takes `Along` (face to direction) and `Rise` (position and UV to rise) in place of `Offset`, plus two
   optional init members: `Moved` (a corner's move by flat position) and `Measured` (the answer cache, kept by the caller).
 - **Re-measured after the cut** (`Displacement.RefinedCut`): the normals and a seam's mean depend on the cut, so each
-  round cuts and flips, works out every corner's real move on that mesh (`Remeasure`, with the same `AreaNormals` and
-  `Heights` that `Displace` uses), and cuts again with those moves (looked up by the vertex's flat position) when any
-  corner's move differs by more than a thousandth of the tolerance from what the measure used. Answers found over
-  tolerance are kept across rounds, so the cut only grows; there are at most 8 rounds (a `shortcut:` comment marks the cap).
-  With an axis and noise, one round suffices.
+  round cuts and flips, then works out the move `displace` will give each vertex it moves (`Remeasure`, with the same
+  `AreaNormals` and `Heights` that `Displace` uses; pinned vertices left out; a vertex with no normal and no axis stays;
+  a position two moved vertices share, an unwelded crease, gets no move, so each face reads it as its own). The round
+  ends when every triangle of the result is within tolerance under those moves (`Worst`) or `min_edge` stopped it; else
+  the cut is made again with them (looked up by flat position), keeping the answers already over tolerance. What is still
+  over after 8 rounds is added to `over_tolerance` (a `shortcut:` comment marks the cap). With an axis and noise one
+  round suffices; the new tests take two.
 - **Flips held to the tolerance** (the person's choice, 2026-12-02, when the flip pass was found to break the tolerance
   even with an axis: 4 of 794 triangles on the cube top along +y, 18 of 812 without an axis): `HeightFlips.Flip` takes
-  an optional `error` (a triangle's worst error under the same measure, `Displacement.Worst`, pinned-rim rules and
-  RV-126's excusal included, and the tolerance). A flip is made only when its two triangles' worst error is within the
-  larger of the tolerance and the worst of the pair it replaces: a pair within tolerance stays within it, and a pair
-  already over it (a hard step that `min_edge` stops) may still flip to a better one. A first cut that refused every flip
-  leaving a triangle over tolerance broke scenario-cuts' `feature-with` walls into slivers (the frame review caught it),
-  so this rule replaced it. `Worst` reads the field once per point (neighbours' edge points coincide), keeps whole answers
-  by corners, and stops past the bound it is given.
-- **Cost**: `RefineTimingTests` (the 200,000-vertex budget case) takes 43 s against the base's 26 s, measured back to
-  back on a quiet machine, in Debug; its 60 s bound is unchanged.
+  an optional `error` (a triangle's worst error under the same measure, `Displacement.Worst`, and the tolerance). A flip
+  is made only when its two triangles' worst error is within the larger of the tolerance and the worst of the pair it
+  replaces: a pair within tolerance stays within it, and a pair already over it (a hard step `min_edge` stops) may still
+  flip to a better one. `Worst` reads a triangle over tolerance with an edge longer than `min_edge` (1e-4 slack for the
+  mesh's floats) as infinitely over, so a flip never makes one; a pinned corner's cliff is excused only at `min_edge`
+  (RV-129). A first cut that refused every flip leaving a triangle over tolerance broke scenario-cuts' `feature-with`
+  walls into slivers (the frame review caught it), so this rule replaced it. `Worst` reads the field once per point
+  (neighbours' edge points coincide), keeps whole answers by corners, and stops past the bound it is given.
+- **Cost**: `RefineTimingTests` (the 200,000-vertex budget case) takes 41 s against the base's 26 s, each measured
+  alone on a quiet machine, in Debug; its 60 s bound is unchanged. It went over (91.5 s) once, in a fully loaded verify.
 - `Displacement.RefinedCut` is internal: the flat, flipped mesh `displace` then moves, for tests.
-- **Tests** (`RefineAlongDisplaceTests`, core-unit): the unit cube's top refined by noise with no axis and no pin is held
-  per triangle, over the measure's 25 points, to the surface worked in the test from the flat cut (its own area-weighted
-  normals and corner means). It checks that `displace` moved every corner that way, that over 50 border triangles were
-  checked, and that border vertices move sideways. Two faces of a grid meeting at a UV seam (u 0.5 on one side, 0.75 on
-  the other) and a sine field are held the same way. The cube test fails without the flip check (18 triangles over) and passes with flips off; the seam test passes either way.
-- **Docs**: `displace`'s `Reference` (refine's paragraph: how the error is read, and flips kept within tolerance) and
-  `guide/meshes-colours-and-surfaces.md`'s refine sentence. The help's cube-top example is pinned and documents no output
+- **Tests** (`RefineAlongDisplaceTests`, core-unit): the unit cube's top refined by noise with no axis and no pin, and
+  two quads folded 90 degrees with a UV seam on the fold (no axis, a field reading about 0.22 and 0.20 across it), each
+  held per triangle, over the measure's 25 points, to the surface worked in the test from the flat cut (its own
+  area-weighted normals and corner means; the surface between corners is the task's definition). They also check that
+  `displace` moved every corner that way, and that enough border or fold triangles were checked. On the old measure the
+  cube fails (36 of 794 over) and the fold fails (8 of 102, worst 0.025 against 0.004). With a single direction the
+  seam's mean cancels out of the error, so only a seam where directions vary shows it.
+- **Docs**: `displace`'s `Reference` (refine's paragraph: how the error is read, how the rounds end and what is counted,
+  and the flip rule) and `guide/meshes-colours-and-surfaces.md`'s refine sentence (a seam whose sides read very
+  different heights is a step split down to `min_edge`). The help's cube-top example is pinned and documents no output
   numbers, so it has nothing to update; its test's bounds still hold.
-- **Not verified**: flips are held per triangle to the measure's 25 samples, not to the continuous surface; a cut still
-  changing after 8 rounds has not been seen, so the cap is untested.
+- **Not verified**: the error is held at the measure's 25 samples per triangle, not on the continuous surface; the
+  8-round cap was not reached by any test (a large seam jump on a fold does reach it, and is counted); the unwelded-crease
+  fix has no test that tells it apart (a wrong direction there only over-refines).
