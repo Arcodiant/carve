@@ -33,12 +33,11 @@ inside, in Scry, as a game's own scene would draw it.
     - `outside.json`: a camera outside the room, three-quarter view;
   - `render_glb` is compared with `render` from two directions under D-6's frame rule (`ComparisonPng.cs` linked),
     with a control that must fail.
-- **Each scene restates the export's materials** in the `MeshInstance`'s `SubmeshMaterials`, one inline lit colour
-  (`{ "Color": "#RRGGBB", "Lit": true }`) per material, in the order the file has them.
-  - This is the interim for engine need 10 (D-1): a scene file otherwise draws every primitive in the model's first
-    material.
-  - A scene's hex is a *linear* colour, and carve's colours are sRGB, so each is converted.
-  - Read the order and colours from the written `.glb`, not from the export's result line.
+- **Each scene draws the room through `ModelParts`**: `{ "Model": "models/stone-room.glb" }` with
+  `"initialisers": ["ModelParts"]` on the room's entity.
+  - The engine spawns one child entity per glTF node, each primitive in the file's own material, with nothing
+    restated in the scene. Probed on carve's four-colour cube, 2026-12-02 (D-1, row 10).
+  - Never a `MeshInstance` naming the `.glb`: that draws every primitive in the first material.
 - **The Scry look is for review, not a check.** Scry is a user-level MCP server outside this repo, and the queued
   runners cannot reach it.
   - The frame-review agent opens `game/Content` with Scry and renders each scene with `lighting: raster` (repeatable),
@@ -59,8 +58,8 @@ inside, in Scry, as a game's own scene would draw it.
   - no loader warning;
   - `samples/stone-room.carve` compared by content.
 
-  `RunContent.cs` is linked. The tests also hold each scene's `SubmeshMaterials` to the `.glb`'s materials, by
-  count, order and colour.
+  `RunContent.cs` is linked. The tests also hold each scene to the form above: one `ModelParts` entity naming the
+  room's `.glb`, and no `MeshInstance` naming it.
 - The suite `scenario-room` runs the script, as the parts suite does. Add the test project to `Carve.slnx` and its
   row to `CLAUDE.md`'s Layout.
 
@@ -69,8 +68,8 @@ inside, in Scry, as a game's own scene would draw it.
 - `**Verify:**` gets `scenario-room` from T-293, which creates the suite. Planning could not name it, since `cairn lint`
   refuses a suite that `tests.json` does not have yet.
 
-- **Scry as the game** is the person's decision (2026-12-02), replacing the model viewer. Engine need 10 was probed
-  that day through Scry 0.2.4, which runs Empyrean 0.137.3, not Carve's pinned 0.129.0. A difference between the
+- **Scry as the game** is the person's decision (2026-12-02), replacing the model viewer. `ModelParts` was
+  suggested on Empyrean-Issues#94 and probed that day through Scry 0.2.4, which runs Empyrean 0.137.3, not Carve's pinned 0.129.0. A difference between the
   Scry frames and `render_glb` that comes from the engine version goes to the person, not into a workaround.
 - The milestone's item 7: "the exported room read back through the engine's loader, node by node".
 - An engine refusal or warning here that the docs did not predict is an engine need for D-1, recorded and put to the

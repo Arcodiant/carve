@@ -122,8 +122,8 @@ PART TREE (each a glTF node in mode: scene)
 
 - **Scry is the game** for T-295 (the person, 2026-12-02), in place of the model viewer.
   - Its scenes give cameras inside the room. It is a review look, not a gated check.
-  - The scenes restate the export's materials in `SubmeshMaterials`, as the interim for engine need 10. That need was
-    probed through Scry the same day: a scene file draws a model in its first material only.
+  - The scenes draw the room through the engine's `ModelParts` component, which draws each primitive in its own
+    material. A `MeshInstance` would draw the first material only (D-1 row 10, Empyrean-Issues#94).
 - **Order.** M-43 lands first.
   - Wave 1: T-288 (language) beside T-289 (file version 13).
   - Wave 2: T-290 (placement) beside T-292 (scene export).
