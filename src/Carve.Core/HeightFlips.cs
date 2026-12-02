@@ -26,12 +26,14 @@ internal static class HeightFlips
     /// <summary>
     /// Flips among <paramref name="pieces"/> (the selected faces and what refinement cut them into). <paramref name="rise"/>
     /// is the displacement at a position and UV along the shared direction; <paramref name="pinned"/> are the vertices that stay;
-    /// <paramref name="kept"/> the edges (lower id first) that never flip, a feature line's; <paramref name="within"/>, when
-    /// given, whether a triangle a flip would make (of the face the quad's first triangle is, its corners and UVs) is within
-    /// refine's tolerance (T-282): a flip is made only when both are.
+    /// <paramref name="kept"/> the edges (lower id first) that never flip, a feature line's; <paramref name="error"/>, when
+    /// given, refine's measure of a triangle (of the face the quad's first triangle is, its corners, its UVs, and a bound past
+    /// which the answer is only that it is past it) and its tolerance
+    /// (T-282): a flip is made only when its two triangles' worst error is within the larger of the tolerance and the worst of
+    /// the two it replaces, so a pair within tolerance stays within it.
     /// </summary>
     public static EditResult Flip(PolygonMesh mesh, IEnumerable<int> pieces, IReadOnlySet<int> pinned, Func<Vector3, Vector2?, double> rise,
-        IReadOnlySet<(int, int)>? kept = null, Func<int, int[], Vector2[]?, bool>? within = null)
+        IReadOnlySet<(int, int)>? kept = null, (Func<int, int[], Vector2[]?, double, double> Worst, double Tolerance)? error = null)
     {
         var tris = new Dictionary<int, int[]>();
         var uvs = new Dictionary<int, Vector2[]?>();
@@ -85,7 +87,7 @@ internal static class HeightFlips
                     if (last.Ok) Wait(last.Diagonal, edge);
                     continue;
                 }
-                if (!TryFlip(mesh, tris, uvs, uses, pinned, rise, fits, asked, edge, f1, f2, within))
+                if (!TryFlip(mesh, tris, uvs, uses, pinned, rise, fits, asked, edge, f1, f2, error))
                 {
                     if (asked[edge] is { Ok: true } blocked) Wait(blocked.Diagonal, edge);
                     continue;
@@ -126,7 +128,7 @@ internal static class HeightFlips
 
     private static bool TryFlip(PolygonMesh mesh, Dictionary<int, int[]> tris, Dictionary<int, Vector2[]?> uvs, Dictionary<(int, int), List<int>> uses,
         IReadOnlySet<int> pinned, Func<Vector3, Vector2?, double> rise, Dictionary<FitKey, bool> fits, Dictionary<(int, int), Asked> asked,
-        (int, int) edge, int f1, int f2, Func<int, int[], Vector2[]?, bool>? within)
+        (int, int) edge, int f1, int f2, (Func<int, int[], Vector2[]?, double, double> Worst, double Tolerance)? error)
     {
         var t1 = tris[f1]; var t2 = tris[f2];
         var ok = Flippable(mesh, tris, uvs, pinned, rise, fits, edge, f1, f2, out var p, out var q, out var r, out var s);
@@ -135,7 +137,13 @@ internal static class HeightFlips
         Vector2? Uv(int f, int v) => uvs[f] is { } u ? u[Array.IndexOf(tris[f], v)] : null;
         var u1 = !ok || uvs[f1] is null ? null : new[] { Uv(f1, r)!.Value, Uv(f1, p)!.Value, Uv(f2, s)!.Value };
         var u2 = !ok || uvs[f1] is null ? null : new[] { Uv(f2, s)!.Value, Uv(f1, q)!.Value, Uv(f1, r)!.Value };
-        ok &= within is null || within(f1, [r, p, s], u1) && within(f1, [s, q, r], u2);
+        if (ok && !uses.ContainsKey(diagonal) && error is var (worst, tolerance))
+        {
+            // Within tolerance is enough; else no worse than the pair it replaces.
+            bool Within(double bound) => worst(f1, [r, p, s], u1, bound) <= bound && worst(f1, [s, q, r], u2, bound) <= bound;
+            ok = Within(tolerance) || Math.Max(worst(f1, t1, uvs[f1], tolerance), worst(f1, t2, uvs[f2], tolerance)) > tolerance
+                && Within(Math.Max(worst(f1, t1, uvs[f1], double.PositiveInfinity), worst(f1, t2, uvs[f2], double.PositiveInfinity)));
+        }
         asked[edge] = new Asked(f1, f2, t1, t2, diagonal, ok);
         if (!ok || uses.ContainsKey(diagonal)) return false;
 

@@ -244,8 +244,8 @@ public static class Displacement
         var feature = refine.FeatureLevel is { } level && source is FieldSource fs ? new FeatureSpec(fs.Field, level) : null;
         // T-282: a corner is measured as displace will move it, which only the cut shows (the areas of its pieces weigh its
         // normal, a seam's corners its height): each round measures with the moves the last round's cut gives, until they hold.
-        // An answer over tolerance is kept from round to round, so the cut only grows and the rounds end. A flip is made only
-        // when the triangles it makes are within tolerance, measured the same way.
+        // An answer over tolerance is kept from round to round, so the cut only grows and the rounds end. A flip may not put a
+        // pair of triangles over tolerance, measured the same way.
         var moves = new Dictionary<Vector3, (Vector3 Along, double Rise)>();
         var used = new Dictionary<Vector3, (Vector3 Along, double Rise)>();
         var measured = new Dictionary<int, Dictionary<((Vector2D, Vector2D, Vector2D) Points, int Flags), bool>>();
@@ -259,8 +259,8 @@ public static class Displacement
             if (!cut.Succeeded) return cut;
             List<int> pieces = [.. faces.Concat(cut.NewFaces)];
             var pinned = pinBorder ? Border(cut.Mesh!, pieces).ToHashSet() : [];
-            var within = Within(cut.Mesh!, pieces, pinned, Rise, axis, refine.Tolerance, moves);
-            flipped = HeightFlips.Flip(cut.Mesh!, pieces, pinned, Rise, features, within); // T-275: reading the field on the flat mesh gives what displacing then reading would
+            var worst = Worst(cut.Mesh!, pieces, pinned, Rise, axis, refine.Tolerance, moves);
+            flipped = HeightFlips.Flip(cut.Mesh!, pieces, pinned, Rise, features, (worst, refine.Tolerance)); // T-275: reading the field on the flat mesh gives what displacing then reading would
             if (!flipped.Succeeded) return flipped;
             var changed = Remeasure(flipped.Mesh!, pieces, source, amount, midlevel, axis, refine.Tolerance, used, moves);
             // shortcut: a cut still changing after MaxRounds is displaced as it stands; count what is left over if one is ever seen.
@@ -274,47 +274,64 @@ public static class Displacement
     private const int MaxRounds = 8;
 
     /// <summary>
-    /// T-282: whether a triangle of <paramref name="mesh"/> (the cut; of face f, its corners and UVs) is within tolerance,
-    /// measured as refine measures: each corner moved as <paramref name="moves"/> say (by flat position; else along the face by
+    /// T-282: how far a triangle of <paramref name="mesh"/> (the cut; of face f, its corners and UVs) is from the surface at
+    /// worst, measured as refine measures: each corner moved as <paramref name="moves"/> say (by flat position; else along the face by
     /// its own height; a pinned corner unmoved, and the samples on the pinned rim skipped), a point between them along their
     /// directions blended, by the field's height there and the blend of how far each corner's height is from the face's own.
-    /// A triangle over only because a corner is pinned is let be, as refine lets it be.
+    /// A triangle over tolerance only because a corner is pinned is let be, as refine lets it be: its worst is the one unpinned.
+    /// Past the bound it is given the call stops, with an answer past it. Whole answers are kept by the triangle's corners.
     /// </summary>
-    private static Func<int, int[], Vector2[]?, bool> Within(PolygonMesh mesh, List<int> pieces, IReadOnlySet<int> pinned,
+    private static Func<int, int[], Vector2[]?, double, double> Worst(PolygonMesh mesh, List<int> pieces, IReadOnlySet<int> pinned,
         Func<Vector3, Vector2?, double> rise, Vector3? axis, double tolerance, Dictionary<Vector3, (Vector3 Along, double Rise)> moves)
     {
         static (int, int) Key(int a, int b) => a < b ? (a, b) : (b, a);
         var inside = pieces.ToHashSet();
         var rim = mesh.LiveFaces.Where(f => !inside.Contains(f))
             .SelectMany(f => mesh.Faces[f].Loop.Select((v, k) => Key(v, mesh.Faces[f].Loop[(k + 1) % mesh.Faces[f].Loop.Count]))).ToHashSet();
-        return (f, c, uvs) =>
+        var known = new Dictionary<(int, int, int), double>();
+        // The edge points of neighbouring triangles are the same points: the field is read once at each (as HeightFlips reads it).
+        var risen = new Dictionary<(Vector3, Vector2?), double>();
+        double Read(Vector3 at, Vector2? uv) => risen.TryGetValue((at, uv), out var h) ? h : risen[(at, uv)] = rise(at, uv);
+        return (f, c, uvs, bound) =>
         {
+            var key = (Math.Min(c[0], Math.Min(c[1], c[2])), c[0] + c[1] + c[2] - Math.Min(c[0], Math.Min(c[1], c[2])) - Math.Max(c[0], Math.Max(c[1], c[2])), Math.Max(c[0], Math.Max(c[1], c[2])));
+            if (known.TryGetValue(key, out var answer)) return answer;
             var along = axis ?? mesh.FaceNormal(f);
-            var flat = c.Select(v => D(mesh.Vertices[v])).ToArray();
-            var plain = c.Select((v, k) => rise(mesh.Vertices[v], uvs?[k])).ToArray();
-            bool Over(bool pinning)
+            var stop = Math.Max(bound, tolerance);
+            Span<Vector3D> flat = stackalloc Vector3D[3], dirs = stackalloc Vector3D[3], corner = stackalloc Vector3D[3];
+            Span<double> plain = stackalloc double[3], extra = stackalloc double[3];
+            for (var k = 0; k < 3; k++) { flat[k] = D(mesh.Vertices[c[k]]); plain[k] = Read(mesh.Vertices[c[k]], uvs?[k]); }
+            double Off(bool pinning, Span<Vector3D> flat, Span<Vector3D> dirs, Span<Vector3D> corner, Span<double> plain, Span<double> extra)
             {
-                var m = c.Select((v, k) => pinning && pinned.Contains(v) ? (Along: along, Rise: plain[k], Moves: false)
-                    : moves.TryGetValue(mesh.Vertices[v], out var move) ? (move.Along, move.Rise, Moves: true) : (Along: along, Rise: plain[k], Moves: true)).ToArray();
-                var corner = m.Select((x, k) => x.Moves ? flat[k] + D(x.Along * (float)x.Rise) : flat[k]).ToArray();
-                bool Rim(int a, int b) => pinning && rim.Contains(Key(c[a], c[b]));
+                for (var k = 0; k < 3; k++)
+                {
+                    var (dir, height, moving) = pinning && pinned.Contains(c[k]) ? (along, plain[k], false)
+                        : moves.TryGetValue(mesh.Vertices[c[k]], out var move) ? (move.Along, move.Rise, true) : (along, plain[k], true);
+                    dirs[k] = D(dir);
+                    extra[k] = height - plain[k];
+                    corner[k] = moving ? flat[k] + D(dir * (float)height) : flat[k];
+                }
+                var (rab, rbc, rca) = pinning ? (rim.Contains(Key(c[0], c[1])), rim.Contains(Key(c[1], c[2])), rim.Contains(Key(c[2], c[0]))) : (false, false, false);
+                var off = 0.0;
                 for (var i = 0; i <= 6; i++)
                     for (var j = 0; i + j <= 6; j++)
                     {
                         var k = 6 - i - j;
-                        if (i == 6 || j == 6 || k == 6 || (k == 0 && Rim(0, 1)) || (i == 0 && Rim(1, 2)) || (j == 0 && Rim(2, 0))) continue;
-                        double[] w = [i / 6.0, j / 6.0, k / 6.0];
-                        var p = flat[0] * w[0] + flat[1] * w[1] + flat[2] * w[2];
-                        Vector2? uv = uvs is null ? null : uvs[0] * (float)w[0] + uvs[1] * (float)w[1] + uvs[2] * (float)w[2];
-                        var h = rise(new Vector3((float)p.X, (float)p.Y, (float)p.Z), uv);
-                        var dir = new Vector3D(0, 0, 0);
-                        for (var q = 0; q < 3; q++) { dir += D(m[q].Along) * w[q]; h += w[q] * (m[q].Rise - plain[q]); }
-                        var triangle = corner[0] * w[0] + corner[1] * w[1] + corner[2] * w[2];
-                        if (Length(p + dir * h - triangle) > tolerance) return true;
+                        if (i == 6 || j == 6 || k == 6 || (k == 0 && rab) || (i == 0 && rbc) || (j == 0 && rca)) continue;
+                        var (wa, wb, wc) = (i / 6.0, j / 6.0, k / 6.0);
+                        var p = flat[0] * wa + flat[1] * wb + flat[2] * wc;
+                        Vector2? uv = uvs is null ? null : uvs[0] * (float)wa + uvs[1] * (float)wb + uvs[2] * (float)wc;
+                        var h = Read(new Vector3((float)p.X, (float)p.Y, (float)p.Z), uv) + wa * extra[0] + wb * extra[1] + wc * extra[2];
+                        var surface = p + (dirs[0] * wa + dirs[1] * wb + dirs[2] * wc) * h;
+                        off = Math.Max(off, Length(surface - (corner[0] * wa + corner[1] * wb + corner[2] * wc)));
+                        if (off > stop) return off;
                     }
-                return false;
+                return off;
             }
-            return !Over(pinning: true) || pinned.Count > 0 && !Over(pinning: false);
+            var worst = Off(true, flat, dirs, corner, plain, extra);
+            if (worst > tolerance && pinned.Count > 0 && Off(false, flat, dirs, corner, plain, extra) is var unpinned && unpinned <= tolerance) worst = unpinned;
+            if (worst <= stop) known[key] = worst; // an early stop's answer holds only for bounds below it
+            return worst;
         };
     }
 

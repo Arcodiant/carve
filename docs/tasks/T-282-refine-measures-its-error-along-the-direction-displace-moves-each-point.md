@@ -51,8 +51,15 @@ pinned, so no M-42 test sees it.
   With an axis and noise, one round suffices.
 - **Flips held to the tolerance** (the person's choice, 2026-12-02, when the flip pass was found to break the tolerance
   even with an axis: 4 of 794 triangles on the cube top along +y, 18 of 812 without an axis): `HeightFlips.Flip` takes
-  an optional `within` predicate, and a flip is made only when both of its new triangles are within tolerance under the
-  same measure (`Displacement.Within`, pinned-rim rules and RV-126's excusal included).
+  an optional `error` (a triangle's worst error under the same measure, `Displacement.Worst`, pinned-rim rules and
+  RV-126's excusal included, and the tolerance). A flip is made only when its two triangles' worst error is within the
+  larger of the tolerance and the worst of the pair it replaces: a pair within tolerance stays within it, and a pair
+  already over it (a hard step that `min_edge` stops) may still flip to a better one. A first cut that refused every flip
+  leaving a triangle over tolerance broke scenario-cuts' `feature-with` walls into slivers (the frame review caught it),
+  so this rule replaced it. `Worst` reads the field once per point (neighbours' edge points coincide), keeps whole answers
+  by corners, and stops past the bound it is given.
+- **Cost**: `RefineTimingTests` (the 200,000-vertex budget case) takes 43 s against the base's 26 s, measured back to
+  back on a quiet machine, in Debug; its 60 s bound is unchanged.
 - `Displacement.RefinedCut` is internal: the flat, flipped mesh `displace` then moves, for tests.
 - **Tests** (`RefineAlongDisplaceTests`, core-unit): the unit cube's top refined by noise with no axis and no pin is held
   per triangle, over the measure's 25 points, to the surface worked in the test from the flat cut (its own area-weighted
