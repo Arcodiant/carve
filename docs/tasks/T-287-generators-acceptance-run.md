@@ -4,7 +4,7 @@ description: >-
 ---
 # T-287 — Generators acceptance run
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P2
 
