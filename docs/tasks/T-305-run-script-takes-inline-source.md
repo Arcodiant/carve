@@ -4,7 +4,7 @@ description: >-
 ---
 # T-305 — run_script takes inline source
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P2
 
