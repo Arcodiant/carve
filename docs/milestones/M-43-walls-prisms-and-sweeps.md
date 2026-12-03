@@ -85,11 +85,16 @@ Written 2026-12-02, before the person's go. The rebase onto `main`, the refactor
 - **Content**: `WallStage`, `PrismStage` and `SweepStage` in scenario-shapes, among them the inward box seen from
   inside. Each probe is worked from the geometry, and each stage has two breaks that fail it. The members checked
   every corner's metre UV numerically against the description.
-- **The acceptance round** (T-287, one round, the fresh agent pinned to Sonnet 5.5) built the doorway wall, a lintel,
-  a handle (`sweep`) and an inward niche (`prism`). All 10 checks passed on the first run. On the plant, `wall`
-  refused the window naming `openings[1]`; the agent moved it to x = 2.0 and said so. Four negatives each fail
-  exactly the checks they name. Two description gaps were fixed in the task: `wall`'s "leaves the wall" wording, and
-  `define_mesh`'s help, which named a niche.
+- **The acceptance round** (T-287, the fresh agent pinned to Sonnet 5.5) built the doorway wall, a lintel,
+  a handle (`sweep`) and an inward niche (`prism`). Round 1 passed all 10 checks but may have been led: the guard
+  fact (no description or help text names a piece of the round) held backspace characters (0x08) where a word
+  boundary was meant, so it could never fail, and `define_mesh`, `prism` and `sweep` texts did name a niche, a beam
+  and a handle. It did not catch `define_mesh`'s "a room or niche" (that was found by reading). RV-136 found it; the
+  regex was fixed, the texts made neutral, the fact now runs in suite `generators-unit`, and round 2 (Sonnet 5.5,
+  same brief and plant) is the result: all 10 checks passed, `wall` refused the window as `openings[1]` and the agent
+  moved it to x = 2.0 and said so. Four negatives each fail exactly the checks they name. Description gaps fixed in
+  the task: `wall`'s "leaves the wall" wording, and the negative volume stat of an interior mesh (`prism`,
+  `define_mesh`).
 - **The order held** for the planned members: T-283 beside T-284, then T-285 beside T-286. Their conflicts in the
   shared registration files were settled by keeping both sides.
 - **`cairn milestone M-43 verify`** (2026-12-02): every check passes but `review`, which is written after the go.
