@@ -135,6 +135,39 @@ public sealed class SweepTests
         Assert.Empty(Sweep.Problems(Square, [Vector3.Zero, Vector3.UnitX, 2 * Vector3.UnitX], false, Vector3.UnitY));
     }
 
+    /// <summary>A U-bend in the xz plane (heading 0, then turned, then turned again), the middle segment <paramref name="segment"/> long.</summary>
+    private static Vector3[] UBend(float turnDegrees, float segment)
+    {
+        Vector3 Dir(float heading) => new(MathF.Cos(heading * MathF.PI / 180), 0, MathF.Sin(heading * MathF.PI / 180));
+        var p1 = Vector3.UnitX;
+        var p2 = p1 + segment * Dir(turnDegrees);
+        return [Vector3.Zero, p1, p2, p2 + Dir(2 * turnDegrees)];
+    }
+
+    [Theory]
+    [InlineData(135, 0.3f)]
+    [InlineData(90, 0.05f)]
+    public void A_segment_too_short_for_its_mitres_is_refused_naming_its_first_point(float turn, float segment)
+    {
+        var path = UBend(turn, segment);
+        Assert.Contains(Sweep.Problems(Square, path, false, Vector3.UnitY), e => e.StartsWith("path[1]: the segment to path[2] is") && e.Contains("too short for the mitres"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Sweep.Build(Square, path, false, Vector3.UnitY, false));
+    }
+
+    [Theory]
+    [InlineData(135)]
+    [InlineData(90)]
+    public void The_needed_length_is_exact_just_over_it_builds_with_check_silent_and_just_under_is_refused(float turn)
+    {
+        // The square is 0.2 wide, so its inside edge travels 0.1 x tan(half the turn) at each end of the middle segment.
+        var need = 2 * 0.1f * MathF.Tan(turn * MathF.PI / 360);
+        var over = UBend(turn, need * 1.001f);
+        Assert.Empty(Sweep.Problems(Square, over, false, Vector3.UnitY));
+        AssertSound(Sweep.Build(Square, over, false, Vector3.UnitY, false), false);
+        var under = Sweep.Problems(Square, UBend(turn, need * 0.999f), false, Vector3.UnitY);
+        Assert.Contains(under, e => e.StartsWith("path[1]: the segment to path[2] is") && e.Contains($"needs more than {GeneratorSupport.F(need)}"));
+    }
+
     [Fact]
     public void Near_degenerate_input_is_refused_by_Problems_and_never_reaches_Build_to_throw()
     {

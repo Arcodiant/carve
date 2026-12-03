@@ -64,7 +64,39 @@ public static class Sweep
             var turn = MathF.Acos(Math.Clamp(Vector3.Dot(a, b), -1, 1)) * 180 / MathF.PI;
             if (turn > MaxTurnDegrees + 1e-3f) errors.Add($"path[{c}]: the corner turns {F(MathF.Round(turn, 1))} degrees; at most {F(MaxTurnDegrees)}");
         }
+        if (errors.Count > 0) return errors;
+        // A segment too short for its two corners' mitres folds: some outline point's ring at its end lands at or behind that point's ring at
+        // its start. The length needed is the largest, over outline points, of the start's offset along the segment minus the end's.
+        var place = Placer(path, t, u, closed);
+        for (var i = 0; i < t.Length; i++)
+        {
+            var (ra, rb) = (i, (i + 1) % m);
+            var need = outline.Max(p => Vector3.Dot(place(ra, p) - path[ra], t[i]) - Vector3.Dot(place(rb, p) - path[rb], t[i]));
+            var length = Vector3.Distance(path[ra], path[rb]);
+            if (length <= need) errors.Add($"path[{i}]: the segment to path[{rb}] is {F(length)} long, too short for the mitres at its two ends; it needs more than {F(need)}");
+        }
         return errors;
+    }
+
+    /// <summary>
+    /// Ring r's point for outline point p: an end of an open path sits square on its one segment; any other corner is on the bisecting plane,
+    /// where each segment's offset line is slid to the plane (the two meet there on a planar bend) and the two are averaged.
+    /// </summary>
+    private static Func<int, Vector2, Vector3> Placer(IReadOnlyList<Vector3> path, Vector3[] t, Vector3 u, bool closed)
+    {
+        var m = path.Count;
+        var s = t.Select(d => Vector3.Normalize(Vector3.Cross(d, u))).ToArray();
+        var n = t.Select((d, i) => Vector3.Cross(s[i], d)).ToArray();
+        Vector3 Offset(int seg, Vector2 p) => p.X * s[seg] + p.Y * n[seg];
+        return (r, p) =>
+        {
+            if (!closed && r == 0) return path[0] + Offset(0, p);
+            if (!closed && r == m - 1) return path[r] + Offset(m - 2, p);
+            var (a, b) = ((r - 1 + t.Length) % t.Length, r);
+            var plane = Vector3.Normalize(t[a] + t[b]);
+            Vector3 Slid(int seg) { var d = Offset(seg, p); return path[r] + d - t[seg] * (Vector3.Dot(d, plane) / Vector3.Dot(t[seg], plane)); }
+            return (Slid(a) + Slid(b)) / 2;
+        };
     }
 
     /// <summary>The bounding-box diagonal.</summary>
@@ -117,22 +149,7 @@ public static class Sweep
         var (k, m) = (outline.Count, path.Count);
         var t = Tangents(path, closed);
         var u = Vector3.Normalize(up);
-        var s = t.Select(d => Vector3.Normalize(Vector3.Cross(d, u))).ToArray();
-        var n = t.Select((d, i) => Vector3.Cross(s[i], d)).ToArray();
-        Vector3 Offset(int seg, Vector2 p) => p.X * s[seg] + p.Y * n[seg];
-
-        // Ring r's point: an end of an open path sits square on its one segment; any other corner is on the bisecting plane,
-        // where each segment's offset line is slid to the plane (the two meet there on a planar bend) and the two are averaged.
-        Vector3 Place(int r, Vector2 p)
-        {
-            if (!closed && r == 0) return path[0] + Offset(0, p);
-            if (!closed && r == m - 1) return path[r] + Offset(m - 2, p);
-            var (a, b) = ((r - 1 + t.Length) % t.Length, r);
-            var plane = Vector3.Normalize(t[a] + t[b]);
-            Vector3 Slid(int seg) { var d = Offset(seg, p); return path[r] + d - t[seg] * (Vector3.Dot(d, plane) / Vector3.Dot(t[seg], plane)); }
-            return (Slid(a) + Slid(b)) / 2;
-        }
-
+        var Place = Placer(path, t, u, closed);
         var vertices = Enumerable.Range(0, m).SelectMany(r => outline.Select(p => Place(r, p))).ToList();
         var along = new float[k + 1];
         for (var j = 0; j < k; j++) along[j + 1] = along[j] + Vector2.Distance(outline[j], outline[(j + 1) % k]);

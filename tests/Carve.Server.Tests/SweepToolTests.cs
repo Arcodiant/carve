@@ -1,3 +1,4 @@
+extern alias carve;
 using System.Text.Json;
 using static Carve.Server.Tests.CarveProcess;
 using static Carve.Server.Tests.ToolList;
@@ -88,5 +89,15 @@ public sealed class SweepToolTests() : TempFolderTests("carve-sweep")
         Ok(await carve.CallToolAsync("sweep", $$"""{"name":"s",{{Tri}},{{Run}}}"""));
         var again = Ok(await carve.CallToolAsync("sweep", $$"""{"name":"s",{{Tri}},"path":[[0,0,0],[1,0,0],[1,0,1]]}"""));
         Assert.Equal(9, again.GetProperty("vertices").GetInt32());
+    }
+
+    [Fact]
+    public void A_Build_that_throws_on_accepted_input_is_a_refusal_not_an_exception()
+    {
+        // The backstop behind Sweep.Problems: no input is known to reach it now, so it is tested directly.
+        var mesh = carve::Carve.Server.MeshToolSupport.TryBuild("sweep", () => throw new InvalidOperationException("face is self-intersecting"), out var refusal);
+        Assert.Null(mesh);
+        Assert.True(refusal!.IsError);
+        Assert.Contains("face is self-intersecting", TextOf(JsonSerializer.SerializeToElement(refusal)));
     }
 }
