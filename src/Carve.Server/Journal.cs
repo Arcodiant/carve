@@ -18,7 +18,7 @@ public sealed record JournalEntry(string Tool, IReadOnlyList<KeyValuePair<string
 /// <see cref="ModelStore"/> can journal it when it pushes a step and <see cref="ToolPaths.Resolve"/> can say what it read,
 /// with no tool changed.
 /// </summary>
-internal sealed class JournalCall(string tool, IReadOnlyList<KeyValuePair<string, JsonElement>> arguments, IReadOnlyList<string> reads)
+internal sealed class JournalCall(string tool, IReadOnlyList<KeyValuePair<string, JsonElement>> arguments, IReadOnlyList<string> reads, bool fillsMesh = false)
 {
     private static readonly AsyncLocal<JournalCall?> current = new();
     private readonly Dictionary<string, string> _resolved = [];
@@ -39,8 +39,11 @@ internal sealed class JournalCall(string tool, IReadOnlyList<KeyValuePair<string
     /// <summary>
     /// The call as an entry. Throws when it read a file through an argument its tool does not declare, so a new
     /// file-reading argument is declared (in its tool's <c>Create</c>) rather than journalled without its path.
+    /// A call that left out <c>mesh</c> on a tool whose left-out mesh is the model's one mesh gets that mesh's name in
+    /// <paramref name="before"/>, the model the call worked on, first among its arguments (T-300), so the script it is
+    /// written into means the same on a model with more meshes.
     /// </summary>
-    public JournalEntry Entry()
+    public JournalEntry Entry(Carve.Core.Model before)
     {
         var files = new Dictionary<string, string>();
         foreach (var at in reads)
@@ -49,7 +52,10 @@ internal sealed class JournalCall(string tool, IReadOnlyList<KeyValuePair<string
         var undeclared = _resolved.Keys.Except(files.Keys.Select(k => Find(k)!.Value.GetString()!)).ToList();
         if (undeclared.Count > 0)
             throw new InvalidOperationException($"{tool} read {string.Join(", ", undeclared)} through an argument it does not declare as one it reads");
-        return new JournalEntry(tool, arguments, files, Hash);
+        var written = fillsMesh && arguments.All(a => a.Key != "mesh") && before.Meshes is [var only]
+            ? [KeyValuePair.Create("mesh", JsonSerializer.SerializeToElement(only.Name)), .. arguments]
+            : arguments;
+        return new JournalEntry(tool, written, files, Hash);
     }
 
     /// <summary>The argument at <paramref name="at"/>: a name, or <c>name.property</c> for a field of an object argument.</summary>
@@ -68,12 +74,16 @@ public sealed class JournalledTool(McpServerTool inner, IReadOnlyList<string> re
 {
     public IReadOnlyList<string> Reads => reads;
 
+    /// <summary>Whether a left-out <c>mesh</c> means the model's one mesh: every tool taking <c>mesh</c> but open, whose left-out mesh is the whole model (T-300).</summary>
+    private readonly bool fillsMesh = inner.ProtocolTool.Name != "open"
+        && inner.ProtocolTool.InputSchema.TryGetProperty("properties", out var properties) && properties.TryGetProperty("mesh", out _);
+
     public override async ValueTask<CallToolResult> InvokeAsync(RequestContext<CallToolRequestParams> request, CancellationToken cancellationToken = default)
     {
         var arguments = (request.Params?.Arguments ?? new Dictionary<string, JsonElement>())
             .Select(a => KeyValuePair.Create(a.Key, a.Value.Clone())).ToArray();
         // Set inside this async method, so it is seen by the call and gone again when it returns.
-        JournalCall.Current = new JournalCall(ProtocolTool.Name, arguments, reads);
+        JournalCall.Current = new JournalCall(ProtocolTool.Name, arguments, reads, fillsMesh);
         return await base.InvokeAsync(request, cancellationToken);
     }
 }

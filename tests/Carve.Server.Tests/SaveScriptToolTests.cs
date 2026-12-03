@@ -78,7 +78,27 @@ public sealed class SaveScriptToolTests() : TempFolderTests("carve-save-script")
         await using var carve = await Start("define_mesh " + Cube);
         await Say(carve, "move", """{"faces":[3],"by":[0.30000000000000004,-0,1E2]}""");
         await Say(carve, "save_script", """{"path":"n.carvescript"}""");
-        Assert.Contains("move(faces: [3], by: [0.30000000000000004, -0, 1E2])", Read("n.carvescript"));
+        Assert.Contains("move(mesh: \"mesh\", faces: [3], by: [0.30000000000000004, -0, 1E2])", Read("n.carvescript"));
+    }
+
+    [Fact]
+    public async Task A_left_out_mesh_is_written_by_name_so_the_script_edits_the_same_mesh_beside_another()
+    {
+        // T-300: the session leaves mesh out while the model has one mesh; the script names it, and edits it beside a second.
+        await using var carve = await Start("define_mesh " + Cube);
+        await Say(carve, "extrude", """{"faces":[1],"distance":0.5}""");
+        await Say(carve, "set_colour", """{"mesh":"mesh","colour":"#C8503C","faces":[1]}""");
+        await Say(carve, "save_script", """{"path":"one.carvescript"}""");
+        var written = Read("one.carvescript");
+        Assert.Contains("extrude(mesh: \"mesh\", faces: [1], distance: 0.5)\n", written);
+        Assert.Contains("set_colour(mesh: \"mesh\", colour: \"#C8503C\", faces: [1])\n", written);
+
+        await Say(carve, "clear", "{}");
+        await Say(carve, "define_mesh", """{"name":"other",""" + Cube[1..]);
+        await Say(carve, "run_script", """{"path":"one.carvescript"}""");
+        var model = carve.Store.Current.Model;
+        Assert.Equal(6, model.Find("other")!.LiveFaceCount);
+        Assert.Equal(10, model.Find("mesh")!.LiveFaceCount);
     }
 
     [Fact]

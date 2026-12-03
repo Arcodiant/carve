@@ -465,7 +465,7 @@ public sealed class ModelStore
             if (call.Pushed) throw new InvalidOperationException($"{call.Tool} pushed a second undo step in one call; a call makes at most one");
             call.Pushed = true;
         }
-        entries ??= call is null ? [] : [call.Entry()];
+        entries ??= call is null ? [] : [call.Entry(_current.Model)];
         if (restart && _inBatch.Value) { _batchRestarted = true; BatchRestarts++; }
         var journal = (restart ? ImmutableList<JournalEntry>.Empty : _journal).AddRange(entries);
         var start = restart ? model : _base;
