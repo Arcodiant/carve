@@ -88,8 +88,11 @@ public sealed class SaveScriptToolTests() : TempFolderTests("carve-save-script")
         await using var carve = await Start("define_mesh " + Cube);
         await Say(carve, "extrude", """{"faces":[1],"distance":0.5}""");
         await Say(carve, "set_colour", """{"mesh":"mesh","colour":"#C8503C","faces":[1]}""");
+        await Say(carve, "set_colour", """{"faces":[0],"mesh":null,"colour":"#3C50C8"}""");
         await Say(carve, "save_script", """{"path":"one.carvescript"}""");
         var written = Read("one.carvescript");
+        // RV-134: a null mesh is read as left out, so it is written by name too.
+        Assert.Contains("set_colour(mesh: \"mesh\", faces: [0], colour: \"#3C50C8\")\n", written);
         Assert.Contains("extrude(mesh: \"mesh\", faces: [1], distance: 0.5)\n", written);
         Assert.Contains("set_colour(mesh: \"mesh\", colour: \"#C8503C\", faces: [1])\n", written);
 

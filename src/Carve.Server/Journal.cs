@@ -39,7 +39,7 @@ internal sealed class JournalCall(string tool, IReadOnlyList<KeyValuePair<string
     /// <summary>
     /// The call as an entry. Throws when it read a file through an argument its tool does not declare, so a new
     /// file-reading argument is declared (in its tool's <c>Create</c>) rather than journalled without its path.
-    /// A call that left out <c>mesh</c> on a tool whose left-out mesh is the model's one mesh gets that mesh's name in
+    /// A call that left out <c>mesh</c> (or sent it null) on a tool whose left-out mesh is the model's one mesh gets that mesh's name in
     /// <paramref name="before"/>, the model the call worked on, first among its arguments (T-300), so the script it is
     /// written into means the same on a model with more meshes.
     /// </summary>
@@ -52,8 +52,9 @@ internal sealed class JournalCall(string tool, IReadOnlyList<KeyValuePair<string
         var undeclared = _resolved.Keys.Except(files.Keys.Select(k => Find(k)!.Value.GetString()!)).ToList();
         if (undeclared.Count > 0)
             throw new InvalidOperationException($"{tool} read {string.Join(", ", undeclared)} through an argument it does not declare as one it reads");
-        var written = fillsMesh && arguments.All(a => a.Key != "mesh") && before.Meshes is [var only]
-            ? [KeyValuePair.Create("mesh", JsonSerializer.SerializeToElement(only.Name)), .. arguments]
+        // A "mesh": null is left out too (MeshName reads it as absent), so it is dropped and the name written first.
+        var written = fillsMesh && before.Meshes is [var only] && Find("mesh") is null or { ValueKind: JsonValueKind.Null }
+            ? [KeyValuePair.Create("mesh", JsonSerializer.SerializeToElement(only.Name)), .. arguments.Where(a => a.Key != "mesh")]
             : arguments;
         return new JournalEntry(tool, written, files, Hash);
     }
