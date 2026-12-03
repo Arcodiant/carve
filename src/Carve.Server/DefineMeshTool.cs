@@ -40,7 +40,7 @@ public sealed class DefineMeshTool(ModelStore store)
         + "1. define_mesh " + CrateExample + "\n"
         + "2. define_mesh " + LidExample + "\n"
         + "3. move " + LidMove + " (the lid alone moves; leaving mesh out is a tool error listing 'crate', 'lid')\n"
-        + "Optional interior: true marks a closed shell wound inward, to be seen from inside (a room, a vault); check accepts it, with a negative volume stat. "
+        + "Optional interior: true marks a closed shell wound inward, to be seen from inside (a room, a vault); check accepts it. "
         + ExampleMarker + " " + CubeExample + "\n"
         + """More: help {"tool":"define_mesh"} gives the holed-face and interior worked examples and the interior rules.""";
 
