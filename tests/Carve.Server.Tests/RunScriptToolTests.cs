@@ -182,7 +182,7 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
         await Say(carve, "run_script", RunScriptTool.WorkedCall);
         await Say(carve, "move", """{"faces":[0],"by":[0,0,0.25]}""");
         await Say(carve, "save_script", """{"path":"all.carvescript"}""");
-        Assert.Equal("run_script(path: \"slab.carvescript\")\n" + "move(faces: [0], by: [0, 0, 0.25])\n", File.ReadAllText(Path.Combine(Root, "all.carvescript")));
+        Assert.Equal("run_script(path: \"slab.carvescript\")\n" + "move(mesh: \"mesh\", faces: [0], by: [0, 0, 0.25])\n", File.ReadAllText(Path.Combine(Root, "all.carvescript")));
         await Say(carve, "save", """{"path":"a.carve"}""");
         await Say(carve, "clear", "{}");
         await Say(carve, "run_script", """{"path":"all.carvescript"}""");
