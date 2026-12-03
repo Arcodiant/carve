@@ -181,6 +181,9 @@
         {
           "dotnet-closure": "tests/Carve.ShapesAcceptance.Tests/Carve.ShapesAcceptance.Tests.csproj"
         },
+        {
+          "dotnet-closure": "tests/Carve.GeneratorsAcceptance.Tests/Carve.GeneratorsAcceptance.Tests.csproj"
+        },
         "tests/Carve.Server.Tests/Fixtures/*.png",
         "samples/gatehouse.*",
         "samples/stairs.carvescript",

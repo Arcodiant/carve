@@ -90,7 +90,7 @@ public sealed class DefineMeshTool(ModelStore store)
 
     private const string DropTargetsText = "Default false. Replacing a mesh that has morph targets is refused unless this is true, which drops the targets with the old mesh. Has no effect on a new name or a mesh with no targets.";
 
-    private const string InteriorText = "Default false. true marks the mesh interior: a closed shell wound inward, counter-clockwise seen from inside, for a room or niche seen from inside; check then accepts it wound inward and reports it wound outward. Replacing a mesh sets the flag as given.";
+    private const string InteriorText = "Default false. true marks the mesh interior: a closed shell wound inward, counter-clockwise seen from inside, for a room or alcove seen from inside; check then accepts it wound inward and reports it wound outward. Replacing a mesh sets the flag as given.";
 
     private const string VerticesText = "Vertex positions, each exactly three numbers [x, y, z]. In metres (1 unit = 1 m); Y is up.";
     private const string FacesText = "Faces, each a list of at least 3 indices into vertices, counter-clockwise seen from outside; "
