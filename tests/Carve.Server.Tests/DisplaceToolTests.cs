@@ -314,7 +314,7 @@ public sealed class DisplaceToolTests() : FileToolTests("carve-displace")
         static double[][] At(JsonElement mesh) => [.. mesh.GetProperty("vertices").EnumerateArray().Select(p => p.GetProperty("at").EnumerateArray().Select(c => Math.Round(c.GetDouble(), 6)).ToArray())];
     }
 
-    private const string SchemaHash = "9397C762FEF558E769D0BF77DACEC0C5576244DF97444B7A91B3A9B2C78E179D";
+    private const string SchemaHash = "48F44EE21BE5672E7E26930F9D8342D036121C909A4959DED2C99F631112EB5C";
 
     /// <summary>
     /// RV-109, RV-110: the checks run before the bake move nothing. On the L-block subdivided 3 levels, a mesh-reading graph whose

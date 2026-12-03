@@ -335,8 +335,9 @@ internal static class MeshToolSupport
             new McpServerToolCreateOptions { Name = name, Description = description });
         schema ??= new JsonObject { ["type"] = "object", ["properties"] = new JsonObject() };
         schema["additionalProperties"] = false;
+        var queryable = QueryArguments.Widen(schema);
         tool.ProtocolTool.InputSchema = JsonSerializer.SerializeToElement(schema);
-        return new JournalledTool(tool, reads);
+        return new JournalledTool(tool, reads, queryable.Count == 0 ? null : request => QueryArguments.Resolve(name, queryable, request));
     }
 
     /// <summary>The same schema with <c>additionalProperties: false</c>, for a tool whose schema the SDK generated.</summary>

@@ -42,3 +42,34 @@ end", which rules out the main reason to edit one. This works:
 
 - No variables or new syntax are needed: the query grammar exists (T-22).
 - Not requested: variables, loops or other language features for this.
+
+### As built
+
+- `src/Carve.Server/QueryArguments.cs` is the one shared place. `Widen`, called from `MeshToolSupport.Create<T>` on every
+  tool's schema, finds each `faces` / `vertices` argument typed as an array of integers and each `edges` argument typed as an
+  array of arrays, and replaces it in place (same position) with `anyOf: [the id list, {"where": string}]`, its description
+  extended by one sentence. Widened today: move, rotate and scale (vertices, edges, faces), mirror, extrude, tessellate,
+  decimate, merge_faces, plane_cut, define_group, set_colour, set_material, unwrap, project_uvs (faces), displace and delete
+  (vertices, faces), mark_edges (edges), set_weights and get_weights (vertices). define_mesh's and get_mesh's `faces` keep
+  their shapes. A new tool whose argument has one of those shapes gets the query form with no change of its own.
+- `Resolve` runs in `JournalledTool.InvokeAsync` through a new optional `prepare` hook, after the journal has cloned the
+  arguments as sent and before the tool binds them: each query is parsed (select's grammar, `MeshQuery`), matched on the
+  call's target mesh (`mesh` argument or the one mesh, `Model.Target`, on `store.Current`, so inside a `run_script` batch it
+  sees the batch's state) and replaced in the request's arguments by the ids (`[[lo, hi], ...]` for edges). The tool then
+  runs unchanged. `save_script` writes the journal, so a query is written as sent and ids stay ids.
+- Refusals, as tool errors before the tool runs: a query matching nothing is `faces: the query "..." matches no faces of the
+  mesh; ...`; a grammar fault is `faces.where: at character N: ...`; an object that is not exactly `{"where": string}` is
+  `edges: expected an array of [a, b] pairs or a query {"where": "..."} (...), got an object` (the old message for an object,
+  extended; `EditToolTests` updated). These come alone, not beside the tool's own problems with its other arguments.
+- Decision the scope left open: a query matching nothing is refused even where an empty id list would be accepted beside
+  another argument (move with vertices and `faces: []`), so the refusal always names the argument.
+- Docs: `ScriptsTopic`'s *Ids are literal* sentence and save_script's description point at queries (both under the cut);
+  `guide/scripts.md`, `guide/asking-the-mesh.md` and the preamble of `guide/tools.md` say it. `DisplaceToolTests`' schema
+  pin re-pinned for the widened `faces` / `vertices`.
+- Tests: `QueryArgumentTests` (move faces, vertices and edges; extrude; delete; nothing matched; bad queries; save_script
+  writes the query and the ids; a script whose extrude and move by query give the same top after a `loop_cut` is put in
+  before them; which schemas are widened).
+- Not covered: `loop_cut`'s `edge`, `bridge`'s `loops` and render's `highlight` (not named faces/vertices/edges at the top
+  level). A direct (non-script) call resolves its query on `store.Current` just before the edit takes the store's lock, so
+  a concurrent edit from another client between the two could change what it matches; within `run_script` the batch holds
+  the lock throughout.

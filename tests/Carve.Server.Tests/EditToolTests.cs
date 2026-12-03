@@ -118,7 +118,7 @@ public class EditToolTests
     [InlineData("move", """{"faces":3,"by":[0,1,0]}""", "faces: expected an array of integer ids, got 3")]
     [InlineData("move", """{"faces":[3,"x"],"by":[0,1,0]}""", "faces: the 2nd listed entry: expected an integer id, got a string")]
     [InlineData("move", """{"faces":[3.5],"by":[0,1,0]}""", "faces: the 1st listed entry: expected an integer id, got 3.5")]
-    [InlineData("move", """{"edges":{"a":1},"by":[0,1,0]}""", "edges: expected an array of [a, b] pairs, got an object")]
+    [InlineData("move", """{"edges":{"a":1},"by":[0,1,0]}""", "edges: expected an array of [a, b] pairs or a query {\"where\": \"...\"} (a string in select's grammar, and nothing else), got an object")]
     [InlineData("move", """{"edges":[[0]],"by":[0,1,0]}""", "edges: the 1st listed entry: expected a pair")]
     [InlineData("move", """{"edges":[[0,1,2]],"by":[0,1,0]}""", "edges: the 1st listed entry: expected a pair")]
     [InlineData("move", """{"edges":[[0,1],["a",1]],"by":[0,1,0]}""", "edges: the 2nd listed entry: expected a pair")]
