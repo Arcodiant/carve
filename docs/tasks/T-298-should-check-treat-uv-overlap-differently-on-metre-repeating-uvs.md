@@ -4,7 +4,7 @@ description: >-
 ---
 # T-298 — Should check treat UV overlap differently on metre (repeating) UVs
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
