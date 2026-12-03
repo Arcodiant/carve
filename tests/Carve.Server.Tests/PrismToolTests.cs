@@ -29,9 +29,8 @@ public sealed class PrismToolTests() : TempFolderTests("carve-prism")
         }
     }
 
-    // Metre UVs share ranges between caps and sides, so UV overlap is the one thing check says (as T-284 ruled for wall).
-    private static void OnlyOverlap(JsonElement check) =>
-        Assert.All(check.GetProperty("warnings").EnumerateArray().Select(w => w.ToString()), w => Assert.Contains("overlap", w));
+    // Metre UVs share ranges between caps and sides; the prism is marked tiling, so check says nothing (T-298).
+    private static void OnlyOverlap(JsonElement check) => Assert.Empty(check.GetProperty("warnings").EnumerateArray());
 
     [Fact]
     public async Task The_worked_example_runs_as_written_closed_and_check_is_silent_and_inward_is_interior()

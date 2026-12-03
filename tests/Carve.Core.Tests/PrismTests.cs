@@ -22,10 +22,10 @@ public sealed class PrismTests
     {
         var outline = reversedGiven ? L.Reverse().ToArray() : L;
         var mesh = Prism.Build(outline, [Hole], 0.4f, inward);
-        var health = MeshHealth.Create(mesh, [], mesh, inward);
+        var health = MeshHealth.Create(mesh, [], mesh, inward, tiling: true);
         Assert.True(health.Problems.Count == 0, string.Join("|", health.Problems));
-        // Metre UVs repeat a material rather than pack, so caps and sides share metre ranges: UV overlap is the only warning (as T-284 ruled for wall).
-        Assert.All(health.Warnings, w => Assert.Equal(MeshWarningKind.UvOverlap, w.Kind));
+        // Metre UVs repeat a material rather than pack: the prism is marked tiling, so check says nothing of UV overlap (T-298).
+        Assert.Empty(health.Warnings);
         var shell = Assert.Single(health.Shells);
         Assert.True(shell.Closed);
         Assert.Equal((inward ? -1 : 1) * (3 - 0.16) * 0.4, shell.SignedVolume!.Value, 1e-4);

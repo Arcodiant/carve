@@ -19,11 +19,11 @@ public sealed class WallTests
     {
         var openings = Of(shape);
         var mesh = Wall.Build(4, 2.5f, 0.3f, openings);
-        var health = MeshHealth.Create(mesh);
+        var health = MeshHealth.Create(mesh, [], mesh, false, tiling: true);
         Assert.True(health.Problems.Count == 0, string.Join("|", health.Problems));
-        // Metre UVs repeat a material rather than pack, so front and back share texels: UV overlap is the only warning, and it is there (the filter's ruling, T-284).
-        Assert.All(health.Warnings, w => Assert.Equal(MeshWarningKind.UvOverlap, w.Kind));
-        Assert.NotEmpty(health.Warnings);
+        // Metre UVs repeat a material rather than pack, so the wall is marked tiling and check skips UV overlap (T-298); untagged, it warns.
+        Assert.Empty(health.Warnings);
+        Assert.NotEmpty(MeshHealth.Create(mesh).Warnings);
         var shell = Assert.Single(health.Shells);
         Assert.True(shell.Closed);
         Assert.True(shell.ConsistentWinding);

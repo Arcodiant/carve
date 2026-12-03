@@ -64,9 +64,9 @@ internal sealed class PrismStage : IShapesStage
         var solid = await Solid.ReadAsync(driver);
         await VerifyAsync(driver, "Beam", solid, Loops, false);
         var warnings = (await CallJsonAsync(driver, "check", new { mesh = "Beam" })).GetProperty("warnings").EnumerateArray().Select(w => w.ToString()).ToArray();
-        if (warnings.Any(w => !w.Contains("overlap")))
+        if (warnings.Length > 0)
         {
-            Note($"prism: check should warn of nothing but UV overlap, got [{string.Join("; ", warnings)}]");
+            Note($"prism: check should say nothing (the prism is marked tiling), got [{string.Join("; ", warnings)}]");
         }
 
         foreach (var (name, direction) in new[] { ("front", ShapesPlan.Front), ("back-left", ShapesPlan.BackLeft), ("top", ShapesPlan.Top) })

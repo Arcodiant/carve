@@ -76,6 +76,10 @@ internal sealed class EveryToolStage : IReplayStage
         // A wall with a window and a door.
         await Ok(d, "wall", new { name = "partition", length = 4, height = 2.5, thickness = 0.3, openings = new[] { new { x = 0.6, y = 1.0, width = 1.0, height = 1.2 }, new { x = 2.6, y = 0.0, width = 0.9, height = 2.1 } } });
 
+        // T-298: the wall is marked tiling, so check is silent on it, and the flag must survive the replay below.
+        if (JsonDocument.Parse(await Ok(d, "check", new { mesh = "partition" })).RootElement.GetProperty("warnings").GetArrayLength() > 0)
+            Note("tiling: check should say nothing on the wall");
+
         // T-285: a prism, once outward (an L with a hole) and once inward.
         await Ok(d, "prism", Json("""{"name":"beam","outline":[[0,0],[2,0],[2,1],[1,1],[1,2],[0,2]],"holes":[[[0.2,0.2],[0.6,0.2],[0.6,0.6],[0.2,0.6]]],"depth":0.4}"""));
         await Ok(d, "prism", Json("""{"name":"alcove","outline":[[0,0],[0.8,0],[0.8,1],[0,1]],"depth":0.4,"inward":true}"""));

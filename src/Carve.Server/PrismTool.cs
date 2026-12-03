@@ -20,6 +20,7 @@ public sealed class PrismTool(ModelStore store)
         + "inward: true winds every face inward and marks the mesh interior (as define_mesh's interior), to be seen from inside, e.g. a niche; check is silent on it. "
         + "Naming, parts (define_part), the refusal to replace a mesh with morph targets unless drop_targets: true, and one step for undo are define_mesh's; a failed call changes nothing. "
         + "UVs are part-local metres, never mirrored as seen from the side each face winds toward, every edge a seam. "
+        + "It marks the mesh tiling, so check does not warn of UV overlap; unwrap before bake. "
         + "Returns what define_mesh returns: JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], deleted:{vertices:[], faces:[]}, split:[]}. "
         + "Errors name the argument (holes[0]: ...) and change nothing: fewer than 3 points, repeated or collinear points, an outline or hole that crosses itself, a hole not strictly inside the outline, holes that overlap or touch, depth not above 0, more than 1,024 points. "
         + "One example:\n"
@@ -106,7 +107,7 @@ public sealed class PrismTool(ModelStore store)
 
         var mesh = Prism.Build(shape!, list, d!.Value, wound);
         // The refusals are define_mesh's, made under the store's write lock with the push; one push, so one undo step. The flag is set as given.
-        if (store.Define(meshName, mesh, "prism", ReplaceRefusal("prism", meshName, dropTargets), out var refusal, wound) is null)
+        if (store.Define(meshName, mesh, "prism", ReplaceRefusal("prism", meshName, dropTargets), out var refusal, wound, tiling: true) is null)
             return Failed("prism", [refusal!]);
         var body = Report(mesh, level);
         body["deleted"] = Deleted(DeletedElements.None);

@@ -16,7 +16,7 @@ namespace Carve.Scenario.Shapes;
 /// normal and the metre UV of every face are worked here from the tool's description alone (the face order is a public format);
 /// it is seen shaded from the front, the back left and above, in the wireframe, and in the checker look from the front (front face) and the
 /// back left (back face), where the checker cell each pixel shows is the one the UV of that point names. <c>check</c> says
-/// nothing but the metre UVs' overlap (front and back share the metre range). Breaks: <c>wall-winding</c> predicts every
+/// nothing: the wall is marked tiling, so the metre UVs' overlap (front and back share the metre range) is not warned of. Breaks: <c>wall-winding</c> predicts every
 /// face wound inward, <c>wall-uv-mirror</c> predicts the back's u as x (not length - x); each must fail.
 /// </summary>
 internal sealed class WallStage : IShapesStage
@@ -81,11 +81,11 @@ internal sealed class WallStage : IShapesStage
 
         Equal("wall: faces with UVs", 14, mapped);
 
-        // check: front and back share the metre range, so every face overlaps another; nothing else is said.
+        // check: the wall is marked tiling (metre UVs repeat a texture), so it says nothing, UV overlap included (T-298).
         var warnings = (await CallJsonAsync(driver, "check", new { mesh = "Wall" })).GetProperty("warnings").EnumerateArray().Select(w => w.ToString()).ToArray();
-        if (warnings.Length == 0 || warnings.Any(w => !w.Contains("overlap")))
+        if (warnings.Length > 0)
         {
-            Note($"wall: check should warn of UV overlap and of nothing else, got [{string.Join("; ", warnings)}]");
+            Note($"wall: check should say nothing, got [{string.Join("; ", warnings)}]");
         }
 
         foreach (var (name, direction) in new[] { ("front", ShapesPlan.Front), ("back-left", ShapesPlan.BackLeft), ("top", ShapesPlan.Top) })

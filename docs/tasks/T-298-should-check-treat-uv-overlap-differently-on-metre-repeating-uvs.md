@@ -92,3 +92,15 @@ generators lay seams, so `unwrap` cuts the right islands). About two commits (Co
 texts, stages). Not settled here: the flag's name, and whether `define_mesh`/`set_uvs` should take it for
 hand-made metre UVs (left out: no one has asked; the generators are the only source today). Seen in passing,
 not in scope: `bake` on any mesh with UVs outside [0, 1] bakes only the part inside, with no warning.
+
+### As built
+
+Model: Sonnet 5.5 (claude-sonnet-5-5).
+
+- **The flag.** `NamedMesh(Name, Mesh, Interior = false, Tiling = false)`; `Model.With` keeps it, `Model.WithTiling(name, bool)` / `IsTiling(name)` as `WithInterior` / `IsInterior` (an instance answers with its source's); `WithMeshFrom` (so `open mesh=`) carries it. `wall`, `prism` and `sweep` set it (`ModelStore.Define(..., bool? tiling)`); any other `Define` (define_mesh, primitive) of a name clears it, since a hand mesh is not tiling (a small addition to the spec, which said only that generators set it). `unwrap` clears it in the same undo step (`Rework(..., clearTiling: true)`); `set_uvs`, `project_uvs` and every other edit keep it.
+- **check.** `MeshHealth.Create(mesh, materials, rest, interior, tiling)` passes `tiling` to `MeshUvHealth.Create`, which skips only the overlap pairs; unmapped, flipped, zero-area and graph-material warnings are unchanged. The older overloads stay (tiling false).
+- **bake.** A tiling mesh is refused before `BakeLayout.Create` with the spec's sentence.
+- **Carve file version 12 (for M-36's T-289, version 13).** The key is `"tiling": true`, on its own line **directly after `"interior"` when the mesh has it, else directly after `"name"`, before `"vertices"`**; only when true, on the mesh and never on kept levels. Version 12 is written when some mesh is interior or tiling, else as before byte for byte. `MeshKeysV12` gains `tiling` after `interior`; a non-boolean is refused at `meshes[i].tiling`; `MeshHash` includes the key (it is part of the mesh's lines). Version 13 goes on top: add its keys after `tiling`.
+- **Tools and texts.** `get_mesh` reports `tiling` when true. Descriptions of wall, prism, sweep (one clause each), check, bake (error list) and unwrap; `guide/meshes-colours-and-surfaces.md` (wall, sweep bullets) and `guide/uvs.md`. No description grew past 3,686 (`HelpToolTests` passes). `guide/tools.md` unchanged (no `help` pointer changed).
+- **Tests.** `TilingMeshTests` (core: flag kept/cleared, file placement and round trip, version 12 only with a flag, non-boolean, check silent tiling vs warning untagged), `TilingMeshToolTests` (wall silent, bake refusal, save/open, unwrap clears then bake succeeds, define_mesh clears, project_uvs keeps); the `UvOverlap`-only assertions in Wall/Prism/Sweep tests (core and server) now assert no warnings. Scenarios: Wall/Prism/Sweep stages expect `check` silent; `EveryToolStage` checks the wall silent before replay.
+- **Not checked.** Scenario-shapes and scenario-replay (`verify`) are the run; no frames changed by design, so none reviewed.

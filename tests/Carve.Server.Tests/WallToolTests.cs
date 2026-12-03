@@ -30,7 +30,7 @@ public sealed class WallToolTests() : TempFolderTests("carve-wall")
     }
 
     [Fact]
-    public async Task The_worked_example_runs_as_written_closed_and_check_reports_only_UV_overlap()
+    public async Task The_worked_example_runs_as_written_closed_and_check_is_silent()
     {
         var (carve, tools) = await StartAsync();
         using var _ = carve;
@@ -42,10 +42,7 @@ public sealed class WallToolTests() : TempFolderTests("carve-wall")
         Assert.Equal(24, body.GetProperty("vertices").GetInt32());
         var check = Ok(await carve.CallToolAsync("check", """{"mesh":"wall"}"""));
         var warnings = check.GetProperty("warnings").EnumerateArray().Select(w => w.ToString()).ToArray();
-        var only = Assert.Single(warnings);
-        Assert.All(warnings, w => Assert.Contains("faces have UVs that overlap another face", w));
-        
-        Assert.StartsWith("14 faces", only); // every face of the wall
+        Assert.Empty(warnings); // the wall is marked tiling (T-298)
     }
 
     [Theory]

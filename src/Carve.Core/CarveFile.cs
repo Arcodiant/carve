@@ -154,7 +154,8 @@ public static class CarveFile
     // Version 9 (T-132): version 8 with version 7's additions; "levels" after "targets", and a level holds targets as a mesh does.
     private static readonly string[] MeshKeysV9 = [.. MeshKeysV8, LevelsKey];
     private const string InteriorKey = "interior";
-    private static readonly string[] MeshKeysV12 = [.. MeshKeysV9, InteriorKey];
+    private const string TilingKey = "tiling";
+    private static readonly string[] MeshKeysV12 = [.. MeshKeysV9, InteriorKey, TilingKey];
     private static readonly string[] LevelKeysV9 = ["level", .. MeshKeysV8.Skip(1)];
     private static readonly string[] PartRecordKeys = ["name", "parent", "translation", "rotation", "scale", "envelope", "instance_of", "moves"];
     private static readonly string[] EnvelopeKeys = ["min", "max"];
@@ -249,7 +250,7 @@ public static class CarveFile
         var targeted = model.Meshes.Any(m => m.Mesh.Targets is not null) || model.Parts.Any(p => p.Levels.Any(l => l.Mesh.Targets is not null));
         // Version 10 for any model with a graph slot, whatever else it has (T-160); version 11 for any model with a record of generated meshes (T-244).
         // Version 12 for any model with an interior mesh (T-283): version 11's shape, with "generated" written even when empty.
-        var version = model.Meshes.Any(m => m.Interior) ? InteriorVersion
+        var version = model.Meshes.Any(m => m.Interior || m.Tiling) ? InteriorVersion
             : model.Generated.Count > 0 ? GeneratedVersion
             : model.Materials.Any(m => m.HasGraph) ? GraphSlotsVersion
             : HasPartTree(model) ? targeted ? PartsAndTargetsVersion : PartTreeVersion
@@ -341,6 +342,8 @@ public static class CarveFile
         w.Line(3, $"\"name\": {Text(name)},");
         // Version 12 (T-283): "interior", only when true, so the hash of any other mesh is what it was.
         if (named.Interior) w.Line(3, $"\"{InteriorKey}\": true,");
+        // Also version 12 (T-298): "tiling", only when true, after "interior" (or "name").
+        if (named.Tiling) w.Line(3, $"\"{TilingKey}\": true,");
         WriteMeshKeys(w, 3, mesh, skeleton, version, levels.Count > 0 ? "," : "");
         if (levels.Count == 0) return;
         // Version 7 (T-92): "levels", after the mesh's last key, each kept level a whole mesh as version 6 writes one, but its name;
@@ -1137,8 +1140,14 @@ public static class CarveFile
             if (flag.ValueKind is JsonValueKind.True or JsonValueKind.False) interior = flag.GetBoolean();
             else errors.Add(new MeshError($"{at}.{InteriorKey}", $"interior is {Describe(flag)}, not a boolean"));
         }
+        var tiling = false;
+        if (!level && f.TryGetValue(TilingKey, out var tile))
+        {
+            if (tile.ValueKind is JsonValueKind.True or JsonValueKind.False) tiling = tile.GetBoolean();
+            else errors.Add(new MeshError($"{at}.{TilingKey}", $"tiling is {Describe(tile)}, not a boolean"));
+        }
         if (errors.Count > before) return null;
-        return new NamedMesh(name, mesh.WithStyle(style).WithWeights(VertexWeights.Of(weights)).WithShade(shade).WithUvs(uvs).WithTargets(targets), interior);
+        return new NamedMesh(name, mesh.WithStyle(style).WithWeights(VertexWeights.Of(weights)).WithShade(shade).WithUvs(uvs).WithTargets(targets), interior, tiling);
     }
 
     /// <summary>

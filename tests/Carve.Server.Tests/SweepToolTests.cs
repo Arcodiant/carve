@@ -33,7 +33,7 @@ public sealed class SweepToolTests() : TempFolderTests("carve-sweep")
     }
 
     [Fact]
-    public async Task The_worked_example_runs_as_written_closed_and_check_reports_only_UV_overlap()
+    public async Task The_worked_example_runs_as_written_closed_and_check_is_silent()
     {
         var (carve, tools) = await StartAsync();
         using var _ = carve;
@@ -44,7 +44,7 @@ public sealed class SweepToolTests() : TempFolderTests("carve-sweep")
         Assert.Equal(24, body.GetProperty("vertices").GetInt32());
         Assert.Equal(24, body.GetProperty("faces").GetInt32());
         var warnings = Ok(await carve.CallToolAsync("check", """{"mesh":"frame"}""")).GetProperty("warnings").EnumerateArray().Select(w => w.ToString()).ToArray();
-        Assert.All(warnings, w => Assert.Contains("overlap", w));
+        Assert.Empty(warnings); // marked tiling (T-298)
     }
 
     [Fact]

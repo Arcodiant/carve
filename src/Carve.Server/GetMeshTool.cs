@@ -221,6 +221,7 @@ public sealed class GetMeshTool(ModelStore store)
             foreach (var key in body.Keys.Where(k => !included.Contains(k) && !Always.Contains(k)).ToArray()) body.Remove(key);
         // Only when true (T-283), and whatever include asked for.
         if (model.IsInterior(partName)) body["interior"] = true;
+        if (model.IsTiling(partName)) body["tiling"] = true;
         return Ok(body);
     }
 }

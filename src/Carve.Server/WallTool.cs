@@ -18,6 +18,7 @@ public sealed class WallTool(ModelStore store)
         + "openings is up to 64 of {x, y, width, height} in metres, measured from the wall's left end and its floor, each cut through the whole thickness: a window (y above 0) is a hole in the front and back faces, a door (y = 0) a notch in their outline. "
         + "Naming, parts (define_part), the refusal to replace a mesh with morph targets unless drop_targets: true, and one step for undo are define_mesh's; a failed call changes nothing. "
         + "UVs are part-local metres, never mirrored seen from outside, every edge a seam. "
+        + "It marks the mesh tiling, so check does not warn of UV overlap; unwrap before bake. "
         + "Returns what define_mesh returns: JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], deleted:{vertices:[], faces:[]}, split:[]}. "
         + "Errors name the argument (openings[1]: ...) and change nothing: a size not above 0 or not finite, an opening that leaves the wall, touches its ends or reaches its top, two openings that overlap or touch, more than 64 openings. "
         + "One example:\n"
@@ -97,7 +98,7 @@ public sealed class WallTool(ModelStore store)
 
         var mesh = Wall.Build(l!.Value, h!.Value, t!.Value, list);
         // The refusals are define_mesh's, made under the store's write lock with the push; one push, so one undo step.
-        if (store.Define(meshName, mesh, "wall", ReplaceRefusal("wall", meshName, dropTargets), out var refusal) is null)
+        if (store.Define(meshName, mesh, "wall", ReplaceRefusal("wall", meshName, dropTargets), out var refusal, tiling: true) is null)
             return Failed("wall", [refusal!]);
         var body = Report(mesh, level);
         body["deleted"] = Deleted(DeletedElements.None);

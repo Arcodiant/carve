@@ -68,13 +68,16 @@ public sealed class MeshHealth
     /// As <see cref="Create(PolygonMesh, IReadOnlyList{Material})"/> for <paramref name="mesh"/> (which may be the rest mesh
     /// morphed to some weights), with the targets of <paramref name="rest"/> checked at weight 1 against <paramref name="rest"/> (T-103).
     /// </summary>
-    public static MeshHealth Create(PolygonMesh mesh, IReadOnlyList<Material> materials, PolygonMesh rest) => Create(mesh, materials, rest, false);
+    public static MeshHealth Create(PolygonMesh mesh, IReadOnlyList<Material> materials, PolygonMesh rest) => Create(mesh, materials, rest, false, false);
 
     /// <summary>
     /// As above, for a mesh marked <paramref name="interior"/> (T-283): a closed shell wound inward is as it should be, and one
     /// wound outward (signed volume above +1e-6 x (bounds diagonal)^3) is the problem <c>interior-outward</c>.
     /// </summary>
-    public static MeshHealth Create(PolygonMesh mesh, IReadOnlyList<Material> materials, PolygonMesh rest, bool interior)
+    public static MeshHealth Create(PolygonMesh mesh, IReadOnlyList<Material> materials, PolygonMesh rest, bool interior) => Create(mesh, materials, rest, interior, false);
+
+    /// <summary>As above, for a mesh marked <paramref name="tiling"/> (T-298): its UVs are metres that repeat, so overlap is not warned of.</summary>
+    public static MeshHealth Create(PolygonMesh mesh, IReadOnlyList<Material> materials, PolygonMesh rest, bool interior, bool tiling)
     {
         var report = MeshReport.Create(mesh);
         var triangles = Triangulator.Triangulate(mesh);
@@ -113,7 +116,7 @@ public sealed class MeshHealth
                 materialWarnings.Add(new(MeshWarningKind.MaterialNoEffect, $"materials['{name}']",
                     MeshEdits.Invariant($"occlusion is {material.Occlusion:R} but the material has no occlusion_texture, so it has no effect (glTF scales only the map)")));
         }
-        var (uvWarnings, uvStats) = MeshUvHealth.Create(mesh, texturedFaces.Count == 0 ? null : texturedFaces);
+        var (uvWarnings, uvStats) = MeshUvHealth.Create(mesh, texturedFaces.Count == 0 ? null : texturedFaces, tiling);
         uvWarnings.AddRange(materialWarnings);
         if (uvStats is not null) stats = stats with { Uvs = uvStats };
         IReadOnlyList<MeshWarning> warnings = uvWarnings.Count == 0 ? report.Warnings : [.. report.Warnings, .. uvWarnings];

@@ -4,9 +4,10 @@ namespace Carve.Core;
 
 /// <summary>
 /// One mesh of a <see cref="Model"/> and the name it goes by. <paramref name="Interior"/> (T-283) marks a closed shell wound
-/// inward, to be seen from inside; it belongs to the name, so an edit that replaces the mesh keeps it.
+/// inward, to be seen from inside; <paramref name="Tiling"/> (T-298) says the UVs are metres that repeat a tiling texture, so they
+/// lay out no texels of their own. Both belong to the name, so an edit that replaces the mesh keeps them.
 /// </summary>
-public sealed record NamedMesh(string Name, PolygonMesh Mesh, bool Interior = false)
+public sealed record NamedMesh(string Name, PolygonMesh Mesh, bool Interior = false, bool Tiling = false)
 {
     /// <summary>The name and mesh only, for code that does not care about the flag.</summary>
     public void Deconstruct(out string name, out PolygonMesh mesh) => (name, mesh) = (Name, Mesh);
@@ -181,7 +182,7 @@ public sealed class Model
             throw new ArgumentException($"mesh: '{name}' is an instance of '{source}'; edit '{source}', and every instance follows", nameof(name));
         var at = System.Array.FindIndex(_meshes, m => m.Name == name);
         var next = at >= 0 ? (NamedMesh[])_meshes.Clone() : [.. _meshes, null!];
-        next[at >= 0 ? at : next.Length - 1] = new NamedMesh(name, mesh, at >= 0 && _meshes[at].Interior);
+        next[at >= 0 ? at : next.Length - 1] = new NamedMesh(name, mesh, at >= 0 && _meshes[at].Interior, at >= 0 && _meshes[at].Tiling);
         // A mesh with no part record yet is a top-level part at the origin (M-9: every mesh is a part).
         return new Model(next, Skeleton, _clips, _materials, FindPart(name) is null ? [.. _parts, Part.Of(name)] : _parts, _generated);
     }
@@ -195,6 +196,20 @@ public sealed class Model
         next[at] = next[at] with { Interior = interior };
         return new Model(next, Skeleton, _clips, _materials, _parts, _generated);
     }
+
+    /// <summary>The model with the mesh <paramref name="name"/> marked tiling or not (T-298); the same model when it has no such mesh.</summary>
+    public Model WithTiling(string name, bool tiling)
+    {
+        var at = System.Array.FindIndex(_meshes, m => m.Name == name);
+        if (at < 0 || _meshes[at].Tiling == tiling) return this;
+        var next = (NamedMesh[])_meshes.Clone();
+        next[at] = next[at] with { Tiling = tiling };
+        return new Model(next, Skeleton, _clips, _materials, _parts, _generated);
+    }
+
+    /// <summary>Whether the mesh <paramref name="name"/>, or the source of the instance of that name, is marked tiling (T-298).</summary>
+    public bool IsTiling(string name) =>
+        System.Array.Find(_meshes, m => m.Name == (FindPart(name)?.InstanceOf ?? name))?.Tiling ?? false;
 
     /// <summary>Whether the mesh <paramref name="name"/>, or the source of the instance of that name, is marked interior (T-283).</summary>
     public bool IsInterior(string name) =>
@@ -339,7 +354,7 @@ public sealed class Model
                 return null;
             }
         }
-        return target.With(name, mesh).WithInterior(name, source.IsInterior(name));
+        return target.With(name, mesh).WithInterior(name, source.IsInterior(name)).WithTiling(name, source.IsTiling(name));
     }
 
     /// <summary>

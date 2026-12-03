@@ -22,6 +22,7 @@ public sealed class SweepTool(ModelStore store)
         + "inward: true winds it inward and marks the mesh interior (see define_mesh's interior), for seeing it from inside; check accepts it. "
         + "Naming, parts (define_part), the refusal to replace a mesh with morph targets unless drop_targets: true, and one step for undo are define_mesh's; a failed call changes nothing. "
         + "UVs are part-local metres, never mirrored: u is the distance round the outline, v the distance along the path's centreline; every edge is a seam. "
+        + "It marks the mesh tiling, so check does not warn of UV overlap; unwrap before bake. "
         + "Returns what define_mesh returns: JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], deleted:{vertices:[], faces:[]}, split:[]}. "
         + "Errors name the argument (path[2]: ...) and change nothing: an outline that is degenerate, repeats a point or crosses itself; too few path points, a repeated point, a segment parallel to up, a corner turning more than 135 degrees, more than 1,024 points. "
         + "One example (an L-section picture frame round a 1.2 x 0.8 rectangle):\n"
@@ -108,7 +109,7 @@ public sealed class SweepTool(ModelStore store)
 
         var mesh = Sweep.Build(points, route, isClosed, upVector!.Value, isInward);
         // The refusals are define_mesh's, made under the store's write lock with the push; one push, so one undo step. The flag is set as given, as define_mesh's.
-        if (store.Define(meshName, mesh, "sweep", ReplaceRefusal("sweep", meshName, dropTargets), out var refusal, isInward) is null)
+        if (store.Define(meshName, mesh, "sweep", ReplaceRefusal("sweep", meshName, dropTargets), out var refusal, isInward, tiling: true) is null)
             return Failed("sweep", [refusal!]);
         var body = Report(mesh, level);
         body["deleted"] = Deleted(DeletedElements.None);

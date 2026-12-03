@@ -17,7 +17,7 @@ namespace Carve.Scenario.Shapes;
 /// positions (the frame's are the rectangle grown by the outline's offset on each side, mitred at the corners; the handle's are the offset
 /// lines of two segments met), the outward normal of every face (the frame's by sampling a point just in and just out of the L-section ring,
 /// the handle's by pointing away from the centreline), and every corner's metre UV (u round the outline, v along the centreline, never mirrored,
-/// which fixes the way round u runs). <c>check</c> says nothing on the frame and only UV overlap on the capped handle. Both are shaded from the
+/// which fixes the way round u runs). <c>check</c> says nothing on either (both are marked tiling). Both are shaded from the
 /// front, the back left and above, in the wireframe, and in the checker look, where the cell each sampled pixel shows is the one the UV of that
 /// point names. Breaks: <c>sweep-no-mitre</c> predicts the frame's corners butt-jointed and <c>sweep-twist</c> its profile flipped at one corner;
 /// each must fail.
@@ -176,12 +176,12 @@ internal sealed class SweepStage : IShapesStage
 
         Equal($"sweep {name}: faces with UVs", solid.Faces.Length, mapped);
 
-        // check: silent on the closed frame; on the capped handle the caps share the metre range, so UV overlap and nothing else.
+        // check: silent on both (T-298: the sweep is marked tiling, so the caps sharing the metre range is not warned of).
         var checkedMesh = await CallJsonAsync(driver, "check", new { });
         var warnings = checkedMesh.GetProperty("warnings").EnumerateArray().Select(w => w.ToString()).ToArray();
-        if (checkedMesh.GetProperty("problems").GetArrayLength() > 0 || warnings.Any(w => !w.Contains("overlap")) || (layout.Closed && warnings.Length > 0))
+        if (checkedMesh.GetProperty("problems").GetArrayLength() > 0 || warnings.Length > 0)
         {
-            Note($"sweep {name}: check should say {(layout.Closed ? "nothing" : "only UV overlap")}, got [{string.Join("; ", warnings)}] and {checkedMesh.GetProperty("problems")}");
+            Note($"sweep {name}: check should say nothing, got [{string.Join("; ", warnings)}] and {checkedMesh.GetProperty("problems")}");
         }
 
         foreach (var (view, direction) in new[] { ("front", ShapesPlan.Front), ("back-left", ShapesPlan.BackLeft), ("top", ShapesPlan.Top) })

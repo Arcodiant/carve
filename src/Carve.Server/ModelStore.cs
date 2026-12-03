@@ -87,7 +87,7 @@ public sealed class ModelStore
     /// As <see cref="Define(string, PolygonMesh, string)"/>, unless <paramref name="refuse"/> gives a reason for the current model, checked
     /// under the same lock (define_mesh's refusal to drop morph targets, as open's is): then null, pushing nothing, with that reason.
     /// </summary>
-    public ModelSnapshot? Define(string name, PolygonMesh mesh, string tool, Func<Model, string?> refuse, out string? problem, bool? interior = null)
+    public ModelSnapshot? Define(string name, PolygonMesh mesh, string tool, Func<Model, string?> refuse, out string? problem, bool? interior = null, bool? tiling = null)
     {
         lock (_write)
         {
@@ -96,6 +96,8 @@ public sealed class ModelStore
             Placed?.Invoke(name);
             // define_mesh sets the interior flag as given (T-283); every other replacement keeps the name's.
             var next = _current.Model.With(name, mesh);
+            // Tiling (T-298) is set by the generators only: any other definition of the name is a hand mesh, so it clears it.
+            next = next.WithTiling(name, tiling ?? false);
             return PushLocked(interior is { } flag ? next.WithInterior(name, flag) : next, tool);
         }
     }
@@ -239,11 +241,11 @@ public sealed class ModelStore
     /// under the write lock and as one step for undo: for an edit that changes more than one attribute (set_uvs, mark_edges).
     /// </summary>
     public ModelSnapshot? Rework(string tool, string? name, Func<PolygonMesh, (PolygonMesh? Mesh, List<string> Problems)> change,
-        out List<string> refused, out string? problem) =>
-        Change(tool, name, change, (_, mesh) => mesh, out refused, out problem);
+        out List<string> refused, out string? problem, bool clearTiling = false) =>
+        Change(tool, name, change, (_, mesh) => mesh, out refused, out problem, clearTiling);
 
     private ModelSnapshot? Change<T>(string tool, string? name, Func<PolygonMesh, (T? Value, List<string> Problems)> change,
-        Func<PolygonMesh, T, PolygonMesh> apply, out List<string> refused, out string? problem)
+        Func<PolygonMesh, T, PolygonMesh> apply, out List<string> refused, out string? problem, bool clearTiling = false)
         where T : class
     {
         lock (_write)
@@ -255,7 +257,8 @@ public sealed class ModelStore
             var (value, problems) = change(target.Mesh);
             refused = problems;
             if (value is null || problems.Count > 0) return null;
-            return PushLocked(model.With(target.Name, apply(target.Mesh, value)), tool);
+            var next = model.With(target.Name, apply(target.Mesh, value));
+            return PushLocked(clearTiling ? next.WithTiling(target.Name, false) : next, tool);
         }
     }
 

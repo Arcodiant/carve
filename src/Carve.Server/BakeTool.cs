@@ -68,7 +68,7 @@ public sealed class BakeTool(ModelStore store, ToolFolder toolFolder)
         + "path is relative to carve's working folder with '/' separators, the form define_material takes: an absolute folder comes back relative too, with '..' for one outside the working folder (absolute only on another drive). replaced is true when a file of that name was there and was overwritten: bake always overwrites. "
         + "ms is the time the file took to bake and write, in milliseconds; work two files share (the masks, the occlusion the orm reads) is counted in the first of them. "
         + "coverage is the fraction of the image's texels the faces cover, before padding. min, max and mean are over those covered texels, from 0 to 1; for base_colour each is [r, g, b]. "
-        + "Errors, all listed at once, each a tool error that writes nothing: an unknown mesh (the error lists the meshes); a mesh with no UVs; faces that share a texel (the layout overlaps; the error names the faces); a size that is not a power of two from 64 to 4096; padding outside 0 to size/2; an unknown map (the error lists the maps) or an empty maps; a curvature map with no curvature width, or a width that is not above 0; occlusion or orm with no occlusion.reach, a reach not over 0, rays outside 1 to 1024, an unknown or empty occluders (the error lists the meshes); 'normal' without bevel, or a bevel width that is not a number more than 0; a surface entry naming a group or material the mesh does not have (the error lists the names there are), a bad colour, or a roughness or metallic outside 0 to 1; "
+        + "Errors, all listed at once, each a tool error that writes nothing: an unknown mesh (the error lists the meshes); a mesh with no UVs; a mesh with tiling UVs (a wall, prism or sweep: unwrap first); faces that share a texel (the layout overlaps; the error names the faces); a size that is not a power of two from 64 to 4096; padding outside 0 to size/2; an unknown map (the error lists the maps) or an empty maps; a curvature map with no curvature width, or a width that is not above 0; occlusion or orm with no occlusion.reach, a reach not over 0, rays outside 1 to 1024, an unknown or empty occluders (the error lists the meshes); 'normal' without bevel, or a bevel width that is not a number more than 0; a surface entry naming a group or material the mesh does not have (the error lists the names there are), a bad colour, or a roughness or metallic outside 0 to 1; "
         + "a mesh, group or material name that a file name cannot hold; a folder that cannot be a path (said once, as folder). "
         + "A file that cannot be written (held open by another program, a full disk) stops the bake there: the error names the files written before it, which replaced any file of their name, and those not written. ";
 
@@ -225,6 +225,9 @@ public sealed class BakeTool(ModelStore store, ToolFolder toolFolder)
         }
 
         if (errors.Count > 0 && (named is null || side is null)) return Failed("bake", errors);
+
+        if (named is { Tiling: true })
+            return Failed("bake", [$"mesh '{named.Name}' has tiling UVs (metres that repeat a texture), so no texel is one point of it: unwrap its faces first, which replaces those UVs"]);
 
         // The layout is worked even when an argument is wrong, so one call gives every problem, the overlap included.
         var result = BakeLayout.Create(named!.Mesh, side!.Value);

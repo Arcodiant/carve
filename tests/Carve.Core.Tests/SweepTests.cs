@@ -17,10 +17,10 @@ public sealed class SweepTests
 
     private static void AssertSound(PolygonMesh mesh, bool interior, bool outwardSolid = true)
     {
-        var health = MeshHealth.Create(mesh, [], mesh, interior);
+        var health = MeshHealth.Create(mesh, [], mesh, interior, tiling: true);
         Assert.True(health.Problems.Count == 0, string.Join("|", health.Problems));
-        // Metre UVs repeat a material rather than pack: the caps share the outline's metres with the sides (and each other), so UV overlap is the only warning (as wall's).
-        Assert.All(health.Warnings, w => Assert.Equal(MeshWarningKind.UvOverlap, w.Kind));
+        // Metre UVs repeat a material rather than pack: the sweep is marked tiling, so check says nothing of UV overlap (T-298).
+        Assert.Empty(health.Warnings);
         var shell = Assert.Single(health.Shells);
         Assert.True(shell.Closed);
         Assert.True(shell.ConsistentWinding);
