@@ -50,7 +50,7 @@ end", which rules out the main reason to edit one. This works:
   array of arrays, and replaces it in place (same position) with `anyOf: [the id list, {"where": string}]`, its description
   extended by one sentence. Widened today: move, rotate and scale (vertices, edges, faces), mirror, extrude, tessellate,
   decimate, merge_faces, plane_cut, define_group, set_colour, set_material, unwrap, project_uvs (faces), displace and delete
-  (vertices, faces), mark_edges (edges), set_weights and get_weights (vertices). define_mesh's and get_mesh's `faces` keep
+  (vertices, faces), mark_edges (edges), set_weights and get_weights (vertices). get_weights is a read, kept on purpose since the rule is the argument's shape. define_mesh's and get_mesh's `faces` keep
   their shapes. A new tool whose argument has one of those shapes gets the query form with no change of its own.
 - `Resolve` runs in `JournalledTool.InvokeAsync` through a new optional `prepare` hook, after the journal has cloned the
   arguments as sent and before the tool binds them: each query is parsed (select's grammar, `MeshQuery`), matched on the
@@ -58,7 +58,8 @@ end", which rules out the main reason to edit one. This works:
   sees the batch's state) and replaced in the request's arguments by the ids (`[[lo, hi], ...]` for edges). The tool then
   runs unchanged. `save_script` writes the journal, so a query is written as sent and ids stay ids.
 - Refusals, as tool errors before the tool runs: a query matching nothing is `faces: the query "..." matches no faces of the
-  mesh; ...`; a grammar fault is `faces.where: at character N: ...`; an object that is not exactly `{"where": string}` is
+  mesh; the call needs at least one ...`; a target problem (several meshes and no `mesh`, an unknown name) is listed beside them, and a
+  `mesh` that is not a string leaves the arguments as sent for the tool's own refusal (RV-145); a grammar fault is `faces.where: at character N: ...`; an object that is not exactly `{"where": string}` is
   `edges: expected an array of [a, b] pairs or a query {"where": "..."} (...), got an object` (the old message for an object,
   extended; `EditToolTests` updated). These come alone, not beside the tool's own problems with its other arguments.
 - Decision the scope left open: a query matching nothing is refused even where an empty id list would be accepted beside

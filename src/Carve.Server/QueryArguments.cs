@@ -77,14 +77,20 @@ internal static class QueryArguments
 
             if (mesh is null)
             {
-                var meshName = arguments.TryGetValue("mesh", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() : null;
-                mesh = MeshToolSupport.Target(store.Current.Model, tool, meshName, out var error);
-                if (mesh is null) return error;
+                // A mesh that is not a name is the tool's own refusal to make: leave every argument as sent.
+                var given = arguments.TryGetValue("mesh", out var m) ? m : default;
+                if (given.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.String)) return null;
+                mesh = store.Current.Model.Target(given.ValueKind == JsonValueKind.String ? given.GetString() : null, out var problem)?.Mesh;
+                if (mesh is null)
+                {
+                    errors.Add(problem ?? MeshToolSupport.NoMesh);
+                    break;
+                }
             }
             var selection = MeshQuery.Select(mesh, kind, query.Expression!);
             if (selection.Count == 0)
             {
-                errors.Add($"{name}: the query \"{where}\" matches no {name} of the mesh; an edit needs at least one (select with kind {name} shows what a where matches)");
+                errors.Add($"{name}: the query \"{where}\" matches no {name} of the mesh; the call needs at least one (select with kind {name} shows what a where matches)");
                 continue;
             }
             resolved.Add((name, kind == ElementKind.Edges

@@ -77,6 +77,16 @@ public sealed class QueryArgumentTests() : TempFolderTests("carve-query-argument
     }
 
     [Fact]
+    public async Task A_query_is_matched_on_the_named_mesh_and_a_bad_mesh_is_refused_as_without_one()
+    {
+        await using var carve = await Start("define_mesh " + Cube, "define_mesh " + Cube.Replace("{\"vertices\"", "{\"name\":\"b\",\"vertices\""));
+        var moved = await Ok(carve, "move", """{"mesh":"b","faces":{"where":"normal.y > 0.9"},"by":[0,0.5,0]}""");
+        Assert.Equal(1.5f, MaxY(moved));
+        Assert.Contains("mesh: required, since the model has 2 meshes", await Refused(carve, "move", """{"faces":{"where":"all"},"by":[0,1,0]}"""));
+        Assert.Contains("mesh: expected a string", await Refused(carve, "move", """{"mesh":3,"faces":{"where":"all"},"by":[0,1,0]}"""));
+    }
+
+    [Fact]
     public async Task A_bad_query_is_refused_with_its_fault_under_the_argument()
     {
         await using var carve = await Start("define_mesh " + Cube);
