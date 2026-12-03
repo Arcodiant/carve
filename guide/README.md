@@ -12,9 +12,9 @@ carve's `help` tool serves what did not fit in one.
 
 - [From an empty file to a game](modelling.md): define, save, open, export, load in the game.
 - [Scripts](scripts.md): `save_script`, `run_script` and the `.carvescript` language.
-- [Asking the mesh](asking-the-mesh.md): `get_mesh`, `check`, `select`, `render`'s labels and sheets.
+- [Asking the mesh](asking-the-mesh.md): `get_mesh`, `check`, `select`, `section`, `render`'s labels and sheets.
 - [Dense meshes](dense-meshes.md): warning grouping, `verbosity` and the result budget.
-- [Cutting](cutting.md): plane cut, loop cut, knife, merge, delete, bridge, rotate, scale, mirror.
+- [Cutting](cutting.md): plane cut, loop cut, knife, merge, delete, bridge, move, rotate, scale, align, mirror.
 - [Several meshes, colours and smooth surfaces](meshes-colours-and-surfaces.md): `primitive`, groups, colours, shading, subdivide, tessellate, decimate, displace.
 - [Parts and levels](parts.md)
 - [UVs](uvs.md)

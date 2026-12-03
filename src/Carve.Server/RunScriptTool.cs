@@ -27,7 +27,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
     {
         ["undo"] = "a script's steps are taken back together, by undo after run_script",
         ["save"] = Nothing, ["save_script"] = Nothing, ["export"] = Nothing, ["bake"] = Nothing, ["render"] = Nothing,
-        ["render_glb"] = Nothing, ["select"] = Nothing, ["check"] = Nothing, ["help"] = Nothing, ["get_mesh"] = Nothing,
+        ["render_glb"] = Nothing, ["select"] = Nothing, ["section"] = Nothing, ["check"] = Nothing, ["help"] = Nothing, ["get_mesh"] = Nothing,
         ["get_parts"] = Nothing, ["get_skeleton"] = Nothing, ["get_weights"] = Nothing, ["get_clips"] = Nothing,
     };
 
@@ -56,7 +56,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         + "It acts on whatever the model is now, so a script that starts with clear() or open(...) rebuilds the model whole, and one that does not adds to it. "
         + "params (optional) sets the script's params by name; an unknown name, or a value not of its param's type (number, string or bool), is refused before anything runs. "
         + "A relative file argument in a statement (open's path, define_target's file, define_material's textures and graphs, displace's graph, run_script's path) is resolved against the script's folder, not carve's working directory. "
-        + "A statement may be any tool that changes the model, or run_script, nested at most 8 scripts deep, a cycle refused naming the chain; undo, save, save_script, export, bake, render, render_glb, select, check, help and the get_ tools are refused, naming the line, before anything runs. "
+        + "A statement may be any tool that changes the model, or run_script, nested at most 8 scripts deep, a cycle refused naming the chain; undo, save, save_script, export, bake, render, render_glb, select, section, check, help and the get_ tools are refused, naming the line, before anything runs. "
         + "let r = tool(...) binds r to the tool's result at verbosity full. "
         + "The whole run, nested scripts included, has a budget of 1,000,000 steps and 250,000 faces (those of the meshes it created); passing one is a tool error naming it and the line. "
         + "All or nothing: when a statement fails, the result is a tool error naming its line, the tool and the tool's own message, and the model, undo history, the list of calls save_script writes and the model's version are as before the call. "
