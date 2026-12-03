@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 
 namespace Carve.Core;
@@ -16,7 +15,7 @@ public static class Wall
 {
     public const int MaxOpenings = 64;
 
-    private static string F(float x) => x.ToString(CultureInfo.InvariantCulture);
+    private static string F(float x) => GeneratorSupport.F(x);
 
     /// <summary>Every reason the arguments are refused, each naming its argument; empty when the wall can be built.</summary>
     public static List<string> Problems(float length, float height, float thickness, IReadOnlyList<WallOpening> openings)
@@ -123,7 +122,6 @@ public static class Wall
         if (made.Mesh is not { } mesh) throw new InvalidOperationException("the wall could not be built: " + string.Join("; ", made.Errors));
         var uvs = MeshUvs.None.WithFaces(faces.Select((face, k) =>
             KeyValuePair.Create(k, (IReadOnlyList<Vector2>?)face.Corners.Select(c => uvOf[k](vertices[c])).ToArray())));
-        var seams = faces.SelectMany(face => new[] { face.Loop }.Concat(face.Holes).SelectMany(loop => loop.Select((v, k) => (v, loop[(k + 1) % loop.Count]))));
-        return mesh.WithUvs(uvs.WithSeams(seams.Select(e => e.v < e.Item2 ? e : (e.Item2, e.v)).Distinct(), true));
+        return GeneratorSupport.WithSeamedUvs(mesh, uvs, faces.SelectMany(face => new[] { face.Loop }.Concat(face.Holes)));
     }
 }

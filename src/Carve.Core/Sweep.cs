@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 
 namespace Carve.Core;
@@ -16,7 +15,7 @@ public static class Sweep
     public const int MaxPathPoints = 1024;
     public const float MaxTurnDegrees = 135;
 
-    private static string F(float x) => x.ToString(CultureInfo.InvariantCulture);
+    private static string F(float x) => GeneratorSupport.F(x);
 
     private static bool Finite(Vector2 p) => float.IsFinite(p.X) && float.IsFinite(p.Y);
     private static bool Finite(Vector3 p) => float.IsFinite(p.X) && float.IsFinite(p.Y) && float.IsFinite(p.Z);
@@ -174,7 +173,6 @@ public static class Sweep
         var made = PolygonMesh.Create(vertices, faces);
         if (made.Mesh is not { } mesh) throw new InvalidOperationException("the sweep could not be built: " + string.Join("; ", made.Errors));
         var layer = MeshUvs.None.WithFaces(uvs.Select((p, f) => KeyValuePair.Create(f, (IReadOnlyList<Vector2>?)p)));
-        var seams = loops.SelectMany(loop => loop.Select((v, c) => (v, loop[(c + 1) % loop.Length])));
-        return mesh.WithUvs(layer.WithSeams(seams.Select(e => e.v < e.Item2 ? e : (e.Item2, e.v)).Distinct(), true));
+        return GeneratorSupport.WithSeamedUvs(mesh, layer, loops);
     }
 }

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Numerics;
 
 namespace Carve.Core;
@@ -13,7 +12,7 @@ public static class Prism
 {
     public const int MaxPoints = 1024;
 
-    private static string F(float x) => x.ToString(CultureInfo.InvariantCulture);
+    private static string F(float x) => GeneratorSupport.F(x);
 
     /// <summary>Every reason the arguments are refused, each naming its argument; empty when the prism can be built.</summary>
     public static List<string> Problems(IReadOnlyList<Vector2> outline, IReadOnlyList<IReadOnlyList<Vector2>> holes, float depth)
@@ -154,7 +153,6 @@ public static class Prism
         var made = PolygonMesh.Create(vertices, shaped);
         if (made.Mesh is not { } mesh) throw new InvalidOperationException("the prism could not be built: " + string.Join("; ", made.Errors));
         var uv = MeshUvs.None.WithFaces(faces.Select((f, k) => KeyValuePair.Create(k, (IReadOnlyList<Vector2>?)f.Rings.SelectMany(r => r.Select(c => c.Uv)).ToArray())));
-        var seams = shaped.SelectMany(face => new[] { face.Loop }.Concat(face.Holes).SelectMany(loop => loop.Select((v, k) => (v, loop[(k + 1) % loop.Count]))));
-        return mesh.WithUvs(uv.WithSeams(seams.Select(e => e.v < e.Item2 ? e : (e.Item2, e.v)).Distinct(), true));
+        return GeneratorSupport.WithSeamedUvs(mesh, uv, shaped.SelectMany(face => new[] { face.Loop }.Concat(face.Holes)));
     }
 }
