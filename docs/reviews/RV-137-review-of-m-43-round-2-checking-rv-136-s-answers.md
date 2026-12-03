@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-137 — Review of M-43, round 2: checking RV-136's answers
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-43
 
@@ -25,21 +25,27 @@ description: >-
 
 The rule tests, per outline point, only whether ring b lands behind ring a along the segment's tangent. On a planar bend that is the fold. When the corners also pitch, `Placer` averages the two slid offsets, so the rings can also twist across each other with every point still ahead. Throwaway check under `%TEMP%` (20,000 random 3- to 5-point open paths, `up` +y, the 0.2 square and the tests' 0.1 x 0.06 L): no input was refused by this rule that would have built (0 cases), but 3 accepted inputs threw in `Build`. One example: the L outline, path `[0,0,0],[-0.3909818,0.02538343,0.47179565],[-0.3209718,0.01641418,0.52389514],[-0.38803834,-0.058132045,0.474025]`, `up` [0,1,0]. `Problems` returns nothing, and `Build` throws "faces[16]: face is self-intersecting" (a bowtie side quad). The tool turns that into `TryBuild`'s generic refusal, which names no argument. So these claims do not hold for pitched bends: RV-136's answer ("refuses it exactly, naming `path[i]`"), T-286's As built ("The sum is exact", line 74), the help and the guide. The test comment at `tests/Carve.Server.Tests/SweepToolTests.cs:97` ("no input is known to reach it now") is also false. The planar cases and their boundary tests are exact as claimed.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `Problems` now also places each segment's two rings and splits its side quads exactly as `Build` does (a shared `SideCorners` helper) and runs `PolygonMesh.Create` on them; a segment whose faces would be refused is refused as `path[i]: ... its corners pitch so its rings twist across each other, folding a side face`. The review's path and two more are tests; the `SweepToolTests` comment is corrected and the `TryBuild` test kept. A 40,000-path randomized check (uncommitted, `%TEMP%\sweepfold`): no accepted path threw or failed `check`. It also showed the length rule refuses 5,633 pitched paths that would build with `check` silent, most of them folded inside out (4,275 of 4,414 square cases have a side face turned inward), and 0 on 20,000 planar paths. Waystone's filter ruled (2026-12-03, for the person to confirm or overturn): keep the rule, as 'refuse folds, including those check cannot see; refuse nothing on a margin'; the help and guide say so; T-307 (off-milestone) is to refuse only where a side face turns inward. Commits 7aa52790, b5653af9.
 
 ### `Up_decides_the_side...` now asserts something that cannot fail
 **Where:** `tests/Carve.Core.Tests/SweepTests.cs:88` · **Rubric:** tests cover the Scope · **Severity:** nit
 
 `Build` always makes outline count x path count vertices, so `Assert.Equal(a.Vertices.Count, b.Vertices.Count)` holds for any `up`. The old face-count assertion was nearly as weak. The swap leaves the tilted-`up` mesh `b` checked only for not throwing. `AssertSound(b, false)` would check what the split is meant to give for a tilted `up`: closed, `check` silent, no mirrored UVs. The test's real point, the `NotEqual` on `-up`, is unchanged.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* the test checks the end-ring vertex against `Bent[3] + 0.06 * normalize(cross(+z, up))` for `up` +y, -y and tilted, so it fails if `up` is ignored, and runs `AssertSound(b, false)` on the tilted mesh (7aa52790).
 
 ### `TryBuild` was inserted under `DefineGenerated`'s doc comment
 **Where:** `src/Carve.Server/MeshToolSupport.cs:45-49` · **Rubric:** correctness (documentation) · **Severity:** nit
 
 The new method and its `<summary>` sit between `DefineGenerated`'s existing `<summary>` and `DefineGenerated` itself. `TryBuild` now carries two summaries, the first describing `DefineGenerated`, and `DefineGenerated` has none.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `TryBuild` and `DefineGenerated` each have their own summary (69d4a669).
 
 ### T-287's As built holds a carriage return where `\r` was meant
 ` was meant
@@ -48,7 +54,9 @@ The new method and its `<summary>` sit between `DefineGenerated`'s existing `<su
 The path reads `...\T-287` + byte 0x0D + `ound-2`. The backslash and `r` of `\round-2` were turned into a control character, the same failure as the guard's 0x08. The file's only CR byte is at offset 5328.
 ound-2` were turned into a control character, the same failure as the guard's 0x08. The file's only CR byte is at offset 5328.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* the byte is a backslash and `r` again, checked by `repr`; the 16 docs and guide files the milestone touched have no other stray control bytes (69d4a669).
 
 ## Summary
 
