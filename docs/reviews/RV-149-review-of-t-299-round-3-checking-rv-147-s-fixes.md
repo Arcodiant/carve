@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** RV-147
 
-**Diff:** —
+**Diff:** c1e13d56ab2ecfc888c669738b0b19d5f897975c against origin/main
 
 **Reviewer:** claude (one fresh agent)
 
@@ -39,7 +39,9 @@ are none. It also depends on whether any query is well-formed (all malformed: th
 shape problems are listed). Checked by reading; not run. Small, malformed calls only. Fix: one condition,
 `if (noMesh && errors.Count == 0) return MeshToolSupport.Error(...)`; with errors, `Failed` lists them as MoveTool would.
 
-**Outcome:** fixed: the no-mesh answer is given only when no argument has a problem of its own (`noMesh && errors.Count == 0`), as the tools do; `A_query_on_an_empty_model_is_refused_as_an_id_list_is` now also holds that a malformed `vertices` beside a good query on an empty model is listed.
+**Outcome:** fixed
+
+Fix: The no-mesh answer is given only when no argument has a problem of its own (`noMesh && errors.Count == 0`), as the tools do; `A_query_on_an_empty_model_is_refused_as_an_id_list_is` now also holds that a malformed `vertices` beside a good query on an empty model is listed.
 
 ### Nit: the mesh-problem test does not pin "listed once" or "before"
 
@@ -49,7 +51,9 @@ the assertions are `Contains`. Two good queries on the two-mesh model (e.g. `fac
 with a count of `mesh: required` lines would pin "once"; a malformed `faces` with a good `vertices` would pin "before".
 The code does both (the `Lazy` runs once); only the test is weaker than its comment.
 
-**Outcome:** fixed: the test now counts the mesh problem (exactly one, with two good queries beside a malformed one) and runs the malformed argument both after and before the good query.
+**Outcome:** fixed
+
+Fix: The test now counts the mesh problem (exactly one, with two good queries beside a malformed one) and runs the malformed argument both after and before the good query.
 
 ## Summary
 

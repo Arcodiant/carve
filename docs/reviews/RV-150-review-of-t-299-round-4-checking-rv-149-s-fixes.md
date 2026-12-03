@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** RV-149
 
-**Diff:** —
+**Diff:** 902509d29dfb7e5da91f84f72350e69efe0d595b against origin/main
 
 **Reviewer:** claude (one fresh agent)
 
@@ -37,7 +37,9 @@ gets `MoveTool.Run`'s `by:` problem (`MoveTool.cs:85-87`, before `Edit`). That i
 not beside the tool's own problems with its other arguments" rule, so the behaviour is as designed; only the wording
 overclaims. Fix: say "no problem with a query argument" in the As built line.
 
-**Outcome:** fixed: the As built line now says "no problem with a query argument"; the behaviour (other arguments' problems are the tool's, after the queries resolve) is as the task file's refusals paragraph already states.
+**Outcome:** fixed
+
+Fix: The As built line now says "no problem with a query argument"; the behaviour (other arguments' problems are the tool's, after the queries resolve) is as the task file's refusals paragraph already states.
 
 ## Summary
 

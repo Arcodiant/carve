@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** RV-145
 
-**Diff:** —
+**Diff:** 4e5867502024cba3586a58cf6d5c2715b93e27eb against origin/main
 
 **Reviewer:** claude (one fresh agent)
 
@@ -31,7 +31,9 @@ dropped the earlier problems; this drops the later ones. Checked by reading the 
 three names); not run. Fix: on a target problem record it once and keep looping, doing the shape and grammar checks for
 the rest but skipping `MeshQuery.Select` (e.g. a `bool noTarget` checked before the `if (mesh is null)` block).
 
-**Outcome:** fixed: the target is found once, lazily, on the first query that parses; a problem with it is listed once and the loop goes on, checking every later argument's shape and grammar and only skipping the match. Covered by the two-mesh `faces` + malformed `vertices` call in `A_query_is_matched_on_the_named_mesh_and_a_bad_mesh_is_refused_as_without_one`.
+**Outcome:** fixed
+
+Fix: The target is found once, lazily, on the first query that parses; a problem with it is listed once and the loop goes on, checking every later argument's shape and grammar and only skipping the match. Covered by the two-mesh `faces` + malformed `vertices` call in `A_query_is_matched_on_the_named_mesh_and_a_bad_mesh_is_refused_as_without_one`.
 
 ### With no mesh, a query call's refusal now differs from an id call's
 
@@ -44,7 +46,9 @@ the rest but skipping `MeshQuery.Select` (e.g. a `bool noTarget` checked before 
 target is null, return `MeshToolSupport.Error($"{tool}: " + MeshToolSupport.NoMesh)` as before (or leave the arguments
 as sent with `return null` and let the tool say it).
 
-**Outcome:** fixed: with no mesh at all `Resolve` returns `<tool>: there is no mesh yet; ...` as the tools do. `A_query_on_an_empty_model_is_refused_as_an_id_list_is` holds the query call's refusal equal to the id call's.
+**Outcome:** fixed
+
+Fix: With no mesh at all `Resolve` returns `<tool>: there is no mesh yet; ...` as the tools do. `A_query_on_an_empty_model_is_refused_as_an_id_list_is` holds the query call's refusal equal to the id call's.
 
 ### `mesh: 3` beside a query is refused with a contradicting `faces` line too
 
@@ -55,7 +59,9 @@ line is contained, so it does not show this. It is what RV-145 suggested and onl
 Fix: either accept it and say so in As built, or (simplest) add `mesh: expected a string, got ...` to `errors`
 (via `MeshToolSupport.MeshName`) and refuse from `Resolve` like the other target problems.
 
-**Outcome:** fixed: `Resolve` reads `mesh` through `MeshToolSupport.MeshName`, so a non-string mesh is the tools' own `mesh: expected a string, got 3`, refused from `Resolve` with no `faces` line; the test asserts no `faces:` appears.
+**Outcome:** fixed
+
+Fix: `Resolve` reads `mesh` through `MeshToolSupport.MeshName`, so a non-string mesh is the tools' own `mesh: expected a string, got 3`, refused from `Resolve` with no `faces` line; the test asserts no `faces:` appears.
 
 ### The new test cannot tell the named mesh from the first one
 
@@ -65,7 +71,9 @@ the named mesh", which the assertions do not pin. Fix: make `b` differ in a way 
 different shape so `normal.y > 0.9` or a position test matches other ids), and assert on that. The two refusal
 assertions do test what the name says.
 
-**Outcome:** fixed: mesh `b` is moved 5 m up first, and the query `min.y > 5.9` matches only on it: on `b` the top rises to 6.5, and on the first mesh the same query is refused as matching nothing.
+**Outcome:** fixed
+
+Fix: Mesh `b` is moved 5 m up first, and the query `min.y > 5.9` matches only on it: on `b` the top rises to 6.5, and on the first mesh the same query is refused as matching nothing.
 
 ## Summary
 

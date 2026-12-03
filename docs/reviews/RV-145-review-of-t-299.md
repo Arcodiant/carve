@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** —
 
-**Diff:** —
+**Diff:** 003d2300e3c1a959f88caefcdb95be08300b9a84 against origin/main
 
 **Reviewer:** claude (one fresh agent)
 
@@ -38,7 +38,9 @@ dropping any problems already gathered for an earlier argument (a malformed `ver
 and not a string, return null from `Resolve` (leave the arguments as sent) so the tool refuses it as it does today; and
 add the target error to `errors` rather than returning it alone.
 
-**Outcome:** fixed: a `mesh` that is neither a string nor absent leaves every argument as sent, so the tool gives its own `mesh: expected a string` refusal; a target problem (several meshes, unknown name, no mesh) is added to the list beside the other arguments' problems rather than returned alone. `QueryArgumentTests.A_query_is_matched_on_the_named_mesh_and_a_bad_mesh_is_refused_as_without_one` covers the named mesh, the left-out one with two meshes and `mesh: 3`.
+**Outcome:** fixed
+
+Fix: A `mesh` that is neither a string nor absent leaves every argument as sent, so the tool gives its own `mesh: expected a string` refusal; a target problem (several meshes, unknown name, no mesh) is added to the list beside the other arguments' problems rather than returned alone. `QueryArgumentTests.A_query_is_matched_on_the_named_mesh_and_a_bad_mesh_is_refused_as_without_one` covers the named mesh, the left-out one with two meshes and `mesh: 3`.
 
 ### get_weights is widened, and its nothing-matched refusal says "an edit"
 
@@ -49,7 +51,9 @@ Checked from `GetWeightsTool.cs:33-45` (vertices is an integer array, so `TakesI
 get_weights. Harmless otherwise. Fix: word the refusal without "edit" (e.g. "the call needs at least one"), or say in the
 as-built note and guide that get_weights takes it too.
 
-**Outcome:** fixed: the refusal now says "the call needs at least one". get_weights keeping the query form is deliberate (a read of the same id list; the schema rule is one shape, not a list of tools), and the task's As built names it among the widened tools.
+**Outcome:** fixed
+
+Fix: The refusal now says "the call needs at least one". get_weights keeping the query form is deliberate (a read of the same id list; the schema rule is one shape, not a list of tools), and the task's As built names it among the widened tools.
 
 ## Summary
 
