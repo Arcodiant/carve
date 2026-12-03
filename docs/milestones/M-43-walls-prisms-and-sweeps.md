@@ -63,11 +63,108 @@ and the generators alone can be tried, reached as MCP tools from a plain launch.
 
 ## Required tasks
 
-- [ ] [T-283](../tasks/T-283-a-mesh-s-interior-flag-in-carve-file-version-12.md) — A mesh may be marked interior, a closed shell wound inward to be seen from inside, which check accepts and Carve file version 12 keeps
-- [ ] [T-284](../tasks/T-284-the-wall-tool.md) — wall builds a wall with rectangular openings at the origin, wound outward, with UVs in metres, as a tool and a script statement
-- [ ] [T-285](../tasks/T-285-the-prism-tool.md) — prism pushes a flat outline with holes out to a depth, wound outward or inward, with UVs in metres, as a tool and a script statement
-- [ ] [T-286](../tasks/T-286-the-sweep-tool.md) — sweep carries an outline along a path, open or closed, wound outward or inward, with UVs in metres, as a tool and a script statement
-- [ ] [T-298](../tasks/T-298-should-check-treat-uv-overlap-differently-on-metre-repeating-uvs.md) — Should check treat UV overlap differently on metre (repeating) UVs
-- [ ] [T-287](../tasks/T-287-generators-acceptance-run.md) — Fresh agents build a doorway, a beam and a niche from a brief with wall, prism and sweep alone, and recover from a planted fault
+- [x] [T-283](../tasks/T-283-a-mesh-s-interior-flag-in-carve-file-version-12.md) — A mesh may be marked interior, a closed shell wound inward to be seen from inside, which check accepts and Carve file version 12 keeps
+- [x] [T-284](../tasks/T-284-the-wall-tool.md) — wall builds a wall with rectangular openings at the origin, wound outward, with UVs in metres, as a tool and a script statement
+- [x] [T-285](../tasks/T-285-the-prism-tool.md) — prism pushes a flat outline with holes out to a depth, wound outward or inward, with UVs in metres, as a tool and a script statement
+- [x] [T-286](../tasks/T-286-the-sweep-tool.md) — sweep carries an outline along a path, open or closed, wound outward or inward, with UVs in metres, as a tool and a script statement
+- [x] [T-298](../tasks/T-298-should-check-treat-uv-overlap-differently-on-metre-repeating-uvs.md) — Should check treat UV overlap differently on metre (repeating) UVs
+- [x] [T-287](../tasks/T-287-generators-acceptance-run.md) — Fresh agents build a doorway, a beam and a niche from a brief with wall, prism and sweep alone, and recover from a planted fault
 
 ## Retrospective
+
+Written 2026-12-02, before the person's go. The rebase onto `main`, the refactor pass and the review come after it.
+
+**As planned.**
+
+- **The three generators are tools and script statements.** `wall`, `prism` and `sweep` (T-284, T-285, T-286) each
+  build a closed piece in one call, wound outward or (`prism`, `sweep`) inward with the `interior` flag. UVs are in
+  metres, part-local and never mirrored. Each has a `help` entry with a worked example that a test runs as written,
+  a section in `guide/meshes-colours-and-surfaces.md` and a row in `guide/tools.md`. `EveryToolStage` replays them.
+- **`interior` and Carve file version 12** (T-283): on `define_mesh`, kept by every edit, read by `check`
+  (`interior-outward`), and written only when true, so every older file saves byte for byte as before.
+- **Content**: `WallStage`, `PrismStage` and `SweepStage` in scenario-shapes, among them the inward box seen from
+  inside. Each probe is worked from the geometry, and each stage has two breaks that fail it. The members checked
+  every corner's metre UV numerically against the description.
+- **The acceptance round** (T-287, one round, the fresh agent pinned to Sonnet 5.5) built the doorway wall, a lintel,
+  a handle (`sweep`) and an inward niche (`prism`). All 10 checks passed on the first run. On the plant, `wall`
+  refused the window naming `openings[1]`; the agent moved it to x = 2.0 and said so. Four negatives each fail
+  exactly the checks they name. Two description gaps were fixed in the task: `wall`'s "leaves the wall" wording, and
+  `define_mesh`'s help, which named a niche.
+- **The order held** for the planned members: T-283 beside T-284, then T-285 beside T-286. Their conflicts in the
+  shared registration files were settled by keeping both sides.
+- **`cairn milestone M-43 verify`** (2026-12-02): every check passes but `review`, which is written after the go.
+  6 of 6 members are done and merged; 36 suites pass, 30 ran and 6 carried.
+- **A whole-milestone frame check** (Sonnet 5.5, on contact sheets of the 27 wall, prism and sweep frames) found no
+  defect.
+- **Models:**
+
+  | Member | Model | Agents (calls) |
+  |---|---|---|
+  | T-283 | Sonnet 5.5 | 1 (63) |
+  | T-284 | Sonnet 5.5 | 2 (62, 39): one hand-off at the call checkpoint |
+  | T-285 | Sonnet 5.5 | 1 (67) |
+  | T-286 | Sonnet 5.5 | 1 (58) |
+  | T-298 | Opus 5.5 for the options, Sonnet 5.5 to build | 2 (25, 33) |
+  | T-287 | Sonnet 5.5 | 1 (44) |
+
+  Sonnet held on every concrete member, with no rework. Three agents ran a few calls past the 60-call checkpoint
+  without handing off.
+
+**Not as planned.**
+
+- **T-298 was added mid-milestone** (the person, 2026-12-02). Metre UVs share ranges between faces, so `check` warned
+  that every face overlapped another and `bake` refused the pieces. T-284 found this, and Waystone's filter first
+  ruled that overlap alone could count as silent. The person overturned that: fix it in M-43. An Opus pass found that
+  metre UVs can never be a bake layout, since `bake` fills only [0,1] and textures repeat. The person chose a `tiling`
+  flag beside `interior`, set by the generators only. With it, `check` skips the overlap test, `bake` refuses with
+  "unwrap first", and `unwrap` clears it. T-287 then waited on T-298.
+- **The person ruled** at that point: the split from M-36 stands; v runs as -y (-z on a prism's sides), as T-284 found
+  glTF needs, so the spec's "v = y" reads that way; the plant confirmed; the round on Sonnet 5.5.
+- **Rulings from Waystone's filter, not the person, for the person to confirm or overturn:**
+  - an opening touching either end of a wall is refused, stricter than the spec's text.
+- **Choices members made that the spec did not settle**, reported to the person and not yet ruled:
+  - T-298: defining a name again by hand (`define_mesh`, `primitive`) clears `tiling`;
+  - T-285: the L-shape's wireframe is taken head-on, because from the usual front the cap hides the edges on each
+    hole's floor and the shared wireframe rule demands them;
+  - T-286: the picture frame lies flat with its lip outward, because upright it broke the same rule on a hidden
+    crease. That rule, every edge of a front-facing face counted as visible, has now bent two stages.
+- **T-283 moved `define_mesh`'s holed-face example into its `help` entry**, to stay under 3,686 characters, and three
+  tests now read the description's first line for the cube example.
+- **T-286's first rebase resolution committed conflict markers**; a second commit removed them. None are on the
+  milestone branch.
+
+**Never verified.**
+
+- **Export of an interior mesh** through the engine's loader, and of any generator's piece. Only scenario-export and
+  server-regression as they were ran.
+- **`bake` after `unwrap` on a generated piece** is held by one server test (T-298); no bake frame was looked at.
+- **A sweep corner near the 135-degree limit**: the scenario's corners are 90, 63 and 27 degrees. No inward sweep was
+  framed. A corner that turns and pitches gives a slightly non-planar quad, which nothing refuses.
+- **The inward box is shaded only**, with no checker, so its UVs from inside were checked by numbers alone.
+- **Cell size across the three tools** was judged by eye on the frames; each stage checks its own UVs by numbers.
+- **The round's scripts** (`prepare-generators-round.ps1`, `run-generators-negatives.ps1`) are covered by no suite
+  (`verify` warns `uncovered`); they were run by hand once, and the negatives' reference rounds are scripted.
+- **The `NullReferenceException`s in `MeshReport.Create` after `clear`** logged by scenario-shapes were not traced;
+  they appear without the breaks too, and may predate M-43.
+
+**Known and left.**
+
+- [B-22](../bugs/B-22-move-cannot-translate-a-whole-mesh-without-listing-every-vertex.md): `move` cannot place a whole
+  mesh without listing every vertex, so a generated piece cannot be moved simply. For the person: an "all" selection, a
+  mesh-level translate, or leave it.
+- [T-302](../tasks/T-302-runscriptlanguagetests-face-budget-tests-time-out-under-load.md) (P3, off-milestone): two
+  `RunScriptLanguageTests` face-budget tests timed out under load, in T-283's and T-284's `verify`.
+- `bake` on any mesh whose UVs leave [0,1] bakes only the part inside, with no warning (found by T-298's research);
+  not filed, for the person.
+- **Test report** (`cairn test report --since 1d`): `server-unit` 2 flaky (filed as T-302); `core-regression` and
+  `server-regression` each 1 flaky, and nothing in their logs here tied to M-43. `patina-regression` is the costliest
+  suite (1,106 s) and caught nothing in this span, but M-43 did not touch patina; nothing else to file.
+
+**For the next plan.**
+
+- **Check a promise of "check silent" against the UV rule before planning.** Metre UVs and a silent overlap check
+  contradicted each other in the spec; the planner could have caught it, and it cost a member mid-milestone.
+- **The shared wireframe rule** (every edge of a front-facing face visible) twice made a stage change its shape or
+  view. Worth a task to make it occlusion-aware before more stages meet it.
+- **Name the generators' placement in the plan.** The acceptance round found the pieces cannot be moved simply (B-22);
+  M-36, which places them in a room, will meet it first.
