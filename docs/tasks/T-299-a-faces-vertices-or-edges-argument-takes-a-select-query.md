@@ -4,7 +4,7 @@ description: >-
 ---
 # T-299 — A faces, vertices or edges argument takes a select query
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
