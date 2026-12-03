@@ -170,20 +170,9 @@ internal sealed class PrismStage : IShapesStage
             for (var m = 0; m < 16; m += 2)
             {
                 var p = new Vector3((k + 0.5f) / 8, (m + 0.5f) / 8, z);
-                var (x, y) = camera.Pixel(p);
-                if (y < 32 || solid.Seen(camera, frame.Width, x, y) != face)
+                if (CheckerSample(frame, camera, solid, face, p, uvOf))
                 {
-                    continue;
-                }
-
-                samples++;
-                var uv = uvOf(p);
-                var (column, row) = ((int)MathF.Floor(uv.X * 8) & 7, (int)MathF.Floor(uv.Y * 8) & 7);
-                var px = frame.Pixel(x, y);
-                var (ok, expected, nearest) = CheckerColours.Judge(px.R, px.G, px.B, true, column, row);
-                if (!ok)
-                {
-                    Note($"{frame.Name}: face {face} at {p} (pixel {x}, {y}) should show {expected}, shows column {nearest}");
+                    samples++;
                 }
             }
         }

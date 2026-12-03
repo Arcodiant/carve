@@ -284,20 +284,9 @@ internal sealed class SweepStage : IShapesStage
             }
 
             var p = centre + t * delta;
-            var (x, y) = camera.Pixel(p);
-            if (y < 32 || solid.Seen(camera, frame.Width, x, y) != f)
+            if (CheckerSample(frame, camera, solid, f, p, q => CornerUv(layout, solid, f, sides, q, -1)))
             {
-                continue;
-            }
-
-            samples++;
-            var uv = CornerUv(layout, solid, f, sides, p, -1);
-            var (column, row) = ((int)MathF.Floor(uv.X * 8) & 7, (int)MathF.Floor(uv.Y * 8) & 7);
-            var px = frame.Pixel(x, y);
-            var (ok, expected, nearest) = CheckerColours.Judge(px.R, px.G, px.B, true, column, row);
-            if (!ok)
-            {
-                Note($"{frame.Name}: face {f} at {p} (pixel {x}, {y}) should show {expected}, shows column {nearest}");
+                samples++;
             }
         }
 
