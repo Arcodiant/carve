@@ -103,7 +103,7 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
         // The next call builds on the model as it was, at the next version.
         await Say(carve, "move", """{"faces":[3],"by":[0,0.1,0]}""");
         Assert.Equal(version + 1, carve.Store.Current.Version);
-        Assert.Equal([.. journal, "move faces=[3] by=[0,0.1,0]"], Calls(carve));
+        Assert.Equal([.. journal, "move mesh=\"mesh\" faces=[3] by=[0,0.1,0]"], Calls(carve));
         Assert.Contains("\"undone\":\"move\"", await Say(carve, "undo", "{}"));
         Assert.Same(model, carve.Store.Current.Model);
         Assert.Contains("\"undone\":\"extrude\"", await Say(carve, "undo", "{}"));
@@ -182,7 +182,7 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
         await Say(carve, "run_script", RunScriptTool.WorkedCall);
         await Say(carve, "move", """{"faces":[0],"by":[0,0,0.25]}""");
         await Say(carve, "save_script", """{"path":"all.carvescript"}""");
-        Assert.Equal("run_script(path: \"slab.carvescript\")\n" + "move(faces: [0], by: [0, 0, 0.25])\n", File.ReadAllText(Path.Combine(Root, "all.carvescript")));
+        Assert.Equal("run_script(path: \"slab.carvescript\")\n" + "move(mesh: \"mesh\", faces: [0], by: [0, 0, 0.25])\n", File.ReadAllText(Path.Combine(Root, "all.carvescript")));
         await Say(carve, "save", """{"path":"a.carve"}""");
         await Say(carve, "clear", "{}");
         await Say(carve, "run_script", """{"path":"all.carvescript"}""");

@@ -300,6 +300,7 @@ public class ScriptLanguageTests
         Assert.Equal(15, script!.Statements.Count);
         Assert.Equal("detach meshes=[\"mesh\"]", script.Statements[14].Tool + " " + string.Join(";", script.Statements[14].Arguments.Select(a => a.Name + "=" + JsonSerializer.Serialize(a.Value))));
         var text = string.Join("\n", script.Statements.Take(14).Select(x => $"{x.Line} {x.Tool} " + string.Join(";", x.Arguments.Select(a => a.Name + "=" + JsonSerializer.Serialize(a.Value)))));
-        Assert.Equal("14 9F6E94A37CAD428138D32A7BF13477B35BE0BFEA8A7117B12DD94017BBA67572", "14 " + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))));
+        // T-300: re-taken, since save_script now writes mesh: "mesh" first on each edit that left it out; the rest as before.
+        Assert.Equal("14 5A48B940A0C12934FCD631F9886DB2408BC363F4C63BA751C1C02B5635322F96","14 " + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))));
     }
 }

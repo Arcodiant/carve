@@ -45,7 +45,7 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
         "detach(meshes: [\"mesh\"])\n";
 
     public const string Text =
-        "Writes what this session did to the model as a .carvescript file, one statement per call that made an undo step (define_mesh, the edits, open, clear, the looks that change the model; never save, export, bake, check or a query), in order, tool(name: value, ...) with each value the JSON the call sent. "
+        "Writes what this session did to the model as a .carvescript file, one statement per call that made an undo step (define_mesh, the edits, open, clear, the looks that change the model; never save, export, bake, check or a query), in order, tool(name: value, ...) with each value the JSON the call sent, with a left-out mesh filled in: a call that left out mesh while the model had one mesh is written with mesh: \"<name>\", so it means the same on a model with more (not open, whose left-out mesh is the whole model). "
         + "A person or an agent can read and edit it. Takes path (required, ending in .carvescript, resolved and written as save's is) and verbosity. "
         + "It changes nothing in the model and is not itself written. "
         + "File arguments (open's path, define_target's file, define_material's textures and graphs, displace's graph) are written as the path from the script's folder to the file, with / separators; a file with no such path (another drive) refuses the whole save, naming the call, its place in the list and the argument, and writes nothing. "

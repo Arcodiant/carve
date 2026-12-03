@@ -40,8 +40,11 @@ public sealed class JournalToolTests() : TempFolderTests("carve-journal")
         // unwrap's verbosity is tested on its own (UnwrapToolDefinitionTests), so its row is here: one face of the cube, a disc with no seams.
         rows["unwrap"] = ["unwrap", new[] { "define_mesh " + Cube }, """{"faces":[0]}""", """{"margin":"x"}"""];
         var wrong = new List<string>();
-        foreach (var tool in (await list.ListToolsAsync()).EnumerateArray().Select(t => t.GetProperty("name").GetString()!))
+        foreach (var listed in (await list.ListToolsAsync()).EnumerateArray())
         {
+            var tool = listed.GetProperty("name").GetString()!;
+            // T-300: a call that left out mesh while the model had one mesh is journalled with its name first (open's left-out mesh is the whole model).
+            var fills = tool != "open" && listed.GetProperty("inputSchema").GetProperty("properties").TryGetProperty("mesh", out _);
             var folder = Directory.CreateDirectory(Path.Combine(Root, tool)).FullName;
             if (VerbosityToolTests.Readers.Contains(tool))
             {
@@ -59,6 +62,9 @@ public sealed class JournalToolTests() : TempFolderTests("carve-journal")
             var (setup, good, bad) = ((string[])row[1]!, (string)row[2]!, (string)row[3]!);
             await using var carve = await VerbosityToolTests.Start(folder, setup);
             var before = Calls(carve);
+            var sent = fills && !good.Contains("\"mesh\"") && carve.Store.Current.Model.Meshes is [var only]
+                ? "{\"mesh\":" + JsonSerializer.Serialize(only.Name) + (good == "{}" ? "}" : "," + good[1..])
+                : good;
             var result = await carve.CallToolAsync(tool, good);
             if (IsError(result)) { wrong.Add($"{tool}: {Text(result)}"); continue; }
             var after = Calls(carve);
@@ -67,7 +73,7 @@ public sealed class JournalToolTests() : TempFolderTests("carve-journal")
                 _ when NoStep.Contains(tool) => before,
                 "undo" => before[..^1],
                 "open" or "clear" => [$"{tool} {good}"],
-                _ => [.. before, $"{tool} {good}"],
+                _ => [.. before, $"{tool} {sent}"],
             };
             if (!after.SequenceEqual(expected)) wrong.Add($"{tool}: journal [{string.Join(" | ", after)}], expected [{string.Join(" | ", expected)}]");
             var refused = await carve.CallToolAsync(tool, bad);
@@ -150,9 +156,10 @@ public sealed class JournalToolTests() : TempFolderTests("carve-journal")
         const string arguments = """{"by":[0,0.30000000000000004,-0],"verbosity":"silent","faces":[3]}""";
         await Ok(carve, "move", arguments);
         var entry = carve.Store.Journal[^1];
-        Assert.Equal(["by", "verbosity", "faces"], entry.Arguments.Select(a => a.Key));
-        Assert.Equal("[0,0.30000000000000004,-0]", entry.Arguments[0].Value.GetRawText());
-        Assert.Equal("move " + arguments, Call(entry));
+        // T-300: the left-out mesh first, then the arguments as sent.
+        Assert.Equal(["mesh", "by", "verbosity", "faces"], entry.Arguments.Select(a => a.Key));
+        Assert.Equal("[0,0.30000000000000004,-0]", entry.Arguments[1].Value.GetRawText());
+        Assert.Equal("move {\"mesh\":\"mesh\"," + arguments[1..], Call(entry));
         Assert.Empty(entry.Files);
     }
 
