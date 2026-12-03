@@ -94,7 +94,7 @@ public sealed class SweepToolTests() : TempFolderTests("carve-sweep")
     [Fact]
     public void A_Build_that_throws_on_accepted_input_is_a_refusal_not_an_exception()
     {
-        // The backstop behind Sweep.Problems, which tests each segment's side faces as Build places them: no input reached it in RV-137's round-2 randomized check, so it is tested directly.
+        // The backstop behind Sweep.Problems, which tests each segment's side faces as Build places them: no input reached it in the 40,000-path randomized check run after RV-137's fix, so it is tested directly.
         var mesh = carve::Carve.Server.MeshToolSupport.TryBuild("sweep", () => throw new InvalidOperationException("face is self-intersecting"), out var refusal);
         Assert.Null(mesh);
         Assert.True(refusal!.IsError);

@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-138 — Review of M-43, round 3: checking RV-137's answers
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-43
 
@@ -32,14 +32,18 @@ description: >-
 
 After "filed off-milestone as T-307." the line goes on "the 135-degree limit and `TryBuild`'s refusal stay as backstops." The sentence starts in lower case and repeats what the sentence before it already says ("the length rule is kept as built, with the twist rule, the 135-degree limit and `TryBuild`"). It looks like an edit left half done.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* the leftover lower-case sentence is removed; the sentence before it already says the 135-degree limit and `TryBuild` stay.
 
 ### The `TryBuild` test's comment credits the wrong randomized check
 **Where:** `tests/Carve.Server.Tests/SweepToolTests.cs:97` · **Rubric:** correctness (documentation) · **Severity:** nit
 
 The comment says "no input reached it in RV-137's round-2 randomized check". RV-137's own randomized check is the one that did reach it: 3 accepted inputs threw in `Build`. The check that found none was the fixer's 40,000-path run after the fix. The comment should name that run, or just say no known input reaches it now that `Problems` tests the side faces.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* the comment now credits the 40,000-path randomized check run after RV-137's fix, not RV-137's own check.
 
 ## Summary
 
