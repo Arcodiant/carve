@@ -173,3 +173,36 @@ Written 2026-12-02, before the person's go. The rebase onto `main`, the refactor
   view. Worth a task to make it occlusion-aware before more stages meet it.
 - **Name the generators' placement in the plan.** The acceptance round found the pieces cannot be moved simply (B-22);
   M-36, which places them in a room, will meet it first.
+
+**After the go** (2026-12-02 to 2026-12-03).
+
+- **Rebase onto `main`** twice (Sonnet 5.5), both with no conflicts: over T-282 and 0.25.1, then over T-300 and 0.25.2
+  after the review. The second left the review's patch-id unchanged, so RV-139 stayed current.
+- **Refactor pass** (Sonnet 5.5): `MeshToolSupport.NameArgument`/`DefineGenerated` shared by `wall`, `prism`, `sweep`
+  and `primitive`; `GeneratorSupport` (the formatter and `WithSeamedUvs`); `ShapesChecks.CheckerSample` for the three
+  stages. No bug found.
+- **Review**: four rounds, every reviewer Opus 5.5.
+  - RV-136 (three reviewers, by area: the flags and file format, the generators' geometry, the whole diff): 17
+    findings, all fixed. The serious one: T-287's guard against texts naming the round's pieces held backspace bytes
+    where word boundaries were meant, so it could never fail, and `define_mesh`, `prism` and `sweep` did name a niche,
+    a beam and a handle. The guard was fixed and now runs in a new required suite, `generators-unit`; the texts were
+    changed; **round 2** of the acceptance run (Sonnet 5.5, same brief and plant) passed 10 of 10 and replaces round 1,
+    which is kept as possibly led. Other fixes: `wall` and `primitive` clear `interior` on define; `bake` lists every
+    error with the tiling refusal; near-degenerate input refused naming its argument, with `TryBuild` as backstop; the
+    sweep's end cap reads upright; non-planar sweep side quads split into triangles; sweep outline capped at 1,024
+    and 200,000 vertices; seams tested; the 135-degree limit measured; docs gaps.
+  - RV-137 (one reviewer): the short-segment refusal missed folds where a corner also pitches. A twist rule was added
+    (Opus 5.5); its randomized check showed the length rule also refuses pitched paths that would build, most of them
+    folded inside out. Plus three nits.
+  - RV-138: two nits, fixed. RV-139: no findings.
+- **Rulings from Waystone's filter after the go**, not the person, for the person to confirm or overturn: re-run the
+  round once; split non-planar sweep quads into triangles; the sweep outline cap at 1,024 plus 200,000 vertices;
+  `wall`/`primitive` clear `interior`; refuse a too-short segment naming `path[i]`; and "refuse folds, including those
+  `check` cannot see; refuse nothing on a margin" (T-307 to make it exact).
+- **Filed after the go**: [T-307](../tasks/T-307-sweep-refuse-a-pitched-segment-only-where-a-side-face-turns-inward.md)
+  (P3, off-milestone).
+- **`RefineTimingTests.A_refine_near_the_budget_takes_well_under_a_minute`** (core-regression, not M-43's code)
+  timed out under load twice (68.5 s with 36 jobs running) and passed on rerun each time; it belongs with T-302's kind.
+- **Never verified after the go**: the sweep's end cap upright by eye (a numeric test holds it; no frame shows it
+  large); `run-generators-negatives.ps1` after the guard and text changes; round folders are under the worktree's
+  ignored `artifacts/`, as `G:\My Drive` was not present on this machine.
