@@ -86,10 +86,13 @@ public sealed class QueryArgumentTests() : TempFolderTests("carve-query-argument
         Assert.Equal(6.5f, MaxY(moved));
         Assert.Contains("matches no faces", await Refused(carve, "move", """{"mesh":"mesh","faces":{"where":"min.y > 5.9"},"by":[0,0.5,0]}"""));
 
-        // A mesh problem is listed once, beside every query argument's own problems, before or after it.
-        var both = await Refused(carve, "move", """{"faces":{"where":"all"},"vertices":{"bogus":1},"by":[0,1,0]}""");
-        Assert.Contains("mesh: required, since the model has 2 meshes", both);
+        // A mesh problem is listed once, beside every query argument's own problems, whichever comes first.
+        var both = await Refused(carve, "move", """{"faces":{"where":"all"},"vertices":{"bogus":1},"edges":{"where":"all"},"by":[0,1,0]}""");
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(both, "mesh: required, since the model has 2 meshes"));
         Assert.Contains("vertices: expected an array of integer ids or a query", both);
+        var malformedFirst = await Refused(carve, "move", """{"faces":{"bogus":1},"vertices":{"where":"all"},"by":[0,1,0]}""");
+        Assert.Contains("faces: expected an array of integer ids or a query", malformedFirst);
+        Assert.Contains("mesh: required, since the model has 2 meshes", malformedFirst);
         var notName = await Refused(carve, "move", """{"mesh":3,"faces":{"where":"all"},"by":[0,1,0]}""");
         Assert.Contains("mesh: expected a string, got 3", notName);
         Assert.DoesNotContain("faces:", notName);
@@ -101,6 +104,8 @@ public sealed class QueryArgumentTests() : TempFolderTests("carve-query-argument
         await using var carve = await Start();
         var ids = await Refused(carve, "move", """{"faces":[0],"by":[0,1,0]}""");
         Assert.Equal(ids, await Refused(carve, "move", """{"faces":{"where":"all"},"by":[0,1,0]}"""));
+        // A problem with another argument comes first, as the tools list theirs before they look for a mesh.
+        Assert.Contains("vertices: expected an array of integer ids or a query", await Refused(carve, "move", """{"faces":{"where":"all"},"vertices":{"bogus":1},"by":[0,1,0]}"""));
     }
 
     [Fact]

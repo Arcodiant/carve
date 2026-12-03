@@ -98,8 +98,8 @@ internal static class QueryArguments
                 ? JsonSerializer.SerializeToElement(selection.Edges.Select(e => new[] { e.Lo, e.Hi }))
                 : JsonSerializer.SerializeToElement(selection.Ids)));
         }
-        // No mesh at all is answered as every tool answers it, not as a list of problems.
-        if (noMesh) return MeshToolSupport.Error($"{tool}: " + MeshToolSupport.NoMesh);
+        // No mesh at all is answered as the tools answer it: after the arguments' own problems, and only when there are none.
+        if (noMesh && errors.Count == 0) return MeshToolSupport.Error($"{tool}: " + MeshToolSupport.NoMesh);
         if (errors.Count > 0) return MeshToolSupport.Failed(tool, errors);
         foreach (var (name, ids) in resolved) arguments[name] = ids;
         return null;
