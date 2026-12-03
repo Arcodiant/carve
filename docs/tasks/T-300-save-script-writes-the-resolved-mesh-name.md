@@ -4,7 +4,7 @@ description: >-
 ---
 # T-300 — save_script writes the resolved mesh name
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
