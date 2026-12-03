@@ -152,6 +152,19 @@
       "est-seconds": 1240
     },
     {
+      "id": "generators-unit",
+      "tier": "unit",
+      "build": "solution",
+      "run": "dotnet test tests/Carve.GeneratorsAcceptance.Tests/Carve.GeneratorsAcceptance.Tests.csproj -c Debug --no-build --filter Tier!=regression",
+      "inputs": [
+        {
+          "dotnet-closure": "tests/Carve.GeneratorsAcceptance.Tests/Carve.GeneratorsAcceptance.Tests.csproj"
+        }
+      ],
+      "resources": "cpu",
+      "est-seconds": 10
+    },
+    {
       "id": "server-unit",
       "tier": "unit",
       "build": "solution",

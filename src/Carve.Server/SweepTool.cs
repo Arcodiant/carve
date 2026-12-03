@@ -14,7 +14,7 @@ public sealed class SweepTool(ModelStore store)
     public const string Example = """{"name":"frame","outline":[[0,0],[0.06,0],[0.06,0.02],[0.02,0.02],[0.02,0.06],[0,0.06]],"path":[[0,0,0],[1.2,0,0],[1.2,0.8,0],[0,0.8,0]],"closed":true,"up":[0,0,1]}""";
 
     public const string Text =
-        "Defines one mesh of the model: a sweep, sweep(name, outline, path, closed, up, inward, ...), a flat outline carried along a path: a window frame round its opening, a handle, a cornice. Closed, wound outward. "
+        "Defines one mesh of the model: a sweep, sweep(name, outline, path, closed, up, inward, ...), a flat outline carried along a path: a window frame round its opening, a cornice, a pipe. Closed, wound outward. "
         + "outline is at least 3 points [x, y] of a simple polygon in its own plane (any winding). path is 2 to 1,024 points [x, y, z] (3 or more when closed), metres. "
         + "Along the path the outline's x axis is the side vector (tangent x up) and its y axis is side x tangent; up is [x, y, z], default [0, 1, 0], fixed for the whole path (no rotation-minimising frame). "
         + "At each corner the outline is mitred: set on the bisecting plane and stretched across it, so the piece keeps its thickness. "

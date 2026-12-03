@@ -40,7 +40,7 @@ public sealed class DefineMeshTool(ModelStore store)
         + "1. define_mesh " + CrateExample + "\n"
         + "2. define_mesh " + LidExample + "\n"
         + "3. move " + LidMove + " (the lid alone moves; leaving mesh out is a tool error listing 'crate', 'lid')\n"
-        + "Optional interior: true marks a closed shell wound inward, to be seen from inside (a room, a niche); check accepts it. "
+        + "Optional interior: true marks a closed shell wound inward, to be seen from inside (a room, a vault); check accepts it. "
         + ExampleMarker + " " + CubeExample + "\n"
         + """More: help {"tool":"define_mesh"} gives the holed-face and interior worked examples and the interior rules.""";
 
@@ -58,7 +58,7 @@ public sealed class DefineMeshTool(ModelStore store)
     /// <summary>What <c>help {"tool":"define_mesh"}</c> answers (T-283): the interior flag in full.</summary>
     public const string Reference =
         HoleMarker + " a 2 x 2 plate with a 1 x 1 hole in its middle: " + PlateExample + "\n"
-        + "interior (boolean, default false) marks the mesh as a closed shell wound inward, counter-clockwise seen from inside, to be seen from inside: a room, a niche, a vault. "
+        + "interior (boolean, default false) marks the mesh as a closed shell wound inward, counter-clockwise seen from inside, to be seen from inside: a room, a vault, a cellar. "
         + "check accepts it wound inward, with no inside-out problem, and reports a closed shell wound outward as interior-outward (signed volume above +1e-6 times the cube of the bounds' diagonal): reverse every face loop of that shell and call define_mesh again. The volume stat stays negative for an inward shell. "
         + "The flag belongs to the mesh's name: every edit tool keeps it when it replaces the mesh, and define_mesh with a name the model has sets it as given, so leaving interior out clears it. An instance (see the part tree) shows its source's flag. "
         + "get_mesh reports interior only when true; save and open keep it (a file holding an interior mesh is Carve file version 12). export writes the faces as wound; nothing in the .glb marks the mesh. "

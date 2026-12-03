@@ -14,10 +14,10 @@ public sealed class PrismTool(ModelStore store)
     public const string Example = """{"name":"slab","outline":[[0,0],[2,0],[2,1],[0,1]],"holes":[[[0.5,0.25],[1.5,0.25],[1.5,0.75],[0.5,0.75]]],"depth":0.1}""";
 
     public const string Text =
-        "Defines one mesh of the model: a prism, prism(name, outline, holes, depth, inward, ...), a flat outline in the z = 0 plane pushed out to z = depth: a beam, slab, door, pane or frame, closed and wound outward. "
+        "Defines one mesh of the model: a prism, prism(name, outline, holes, depth, inward, ...), a flat outline in the z = 0 plane pushed out to z = depth: a slab, door, pane or frame, closed and wound outward. "
         + "outline is points [x, y] in metres, three to 1,024 in all with the holes, in either winding; holes is optional outlines strictly inside it, apart from each other. "
         + "The caps are single faces with holes, the sides one quad per outline and hole edge. "
-        + "inward: true winds every face inward and marks the mesh interior (as define_mesh's interior), to be seen from inside, e.g. a niche; check is silent on it. "
+        + "inward: true winds every face inward and marks the mesh interior (as define_mesh's interior), to be seen from inside, e.g. a cellar; check is silent on it. "
         + "Naming, parts (define_part), the refusal to replace a mesh with morph targets unless drop_targets: true, and one step for undo are define_mesh's; a failed call changes nothing. "
         + "UVs are part-local metres, never mirrored as seen from the side each face winds toward, every edge a seam. "
         + "It marks the mesh tiling, so check does not warn of UV overlap; unwrap before bake. "

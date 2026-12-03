@@ -53,7 +53,7 @@ public sealed class ReferenceRound
         Edit(Path.Combine(round, "doorway.carve"), variant);
     }
 
-    /// <summary>M-35's lesson: no description, help entry or topic names the round's pieces (the brief's words doorway, lintel, handle, niche).</summary>
+    /// <summary>M-35's lesson: no description, help entry or topic names the round's pieces (the brief's words doorway, lintel, beam, handle, niche).</summary>
     [Fact]
     public async Task No_description_or_help_text_names_a_piece_of_the_round()
     {
@@ -68,7 +68,7 @@ public sealed class ReferenceRound
             texts.Add(($"help tool {t}", Text(await carve.CallToolAsync("help", JsonSerializer.Serialize(new { tool = t })))));
         foreach (Match m in Regex.Matches(index, @"(?m)^topic (\S+?):"))
             texts.Add(($"help topic {m.Groups[1].Value}", Text(await carve.CallToolAsync("help", JsonSerializer.Serialize(new { topic = m.Groups[1].Value })))));
-        var hits = texts.SelectMany(t => Regex.Matches(t.Item2, @"(doorway|lintel|handle|niche)", RegexOptions.IgnoreCase).Select(m => $"{t.Item1}: {m.Value}")).ToList();
+        var hits = texts.SelectMany(t => Regex.Matches(t.Item2, @"\b(doorway|lintel|beam|handle|niche)\b", RegexOptions.IgnoreCase).Select(m => $"{t.Item1}: {m.Value}")).ToList();
         Assert.True(hits.Count == 0, string.Join("; ", hits));
     }
 
