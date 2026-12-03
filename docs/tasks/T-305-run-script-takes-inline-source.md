@@ -58,17 +58,25 @@ An agent that has written a whole script sends it to `run_script` as text and bu
   `line L:` errors (a format error reads `run_script: source: line L, column C: ...`, a failed run
   `...; nothing of the source was kept`). Its folder is carve's working directory (the server's root `ToolFolder`),
   for a call and for a nested `run_script(source: ...)` statement inside a file script alike.
-- **The record (the person's ruling, 2026-12-03): an inline run is not recorded.** Its frame is keyed
-  `inline source <sha256>` inside the run only (`Frame.Inline`), and `Finish` writes no `GeneratedRun` for it, so its
-  meshes are hand-made once it ends. Sending the same or changed text again is refused where it remakes them
+- **The record (the person's ruling, 2026-12-03): a source given in a call is not recorded.** Its frame is keyed
+  `source` inside the run only (`Frame.Inline`; one a run, and a refusal says `made by source`), and `Finish` writes no
+  `GeneratedRun` for it, so its meshes are hand-made once it ends.
+- **A `run_script(source: ...)` statement in a file (Waystone's filter's answer of 2026-12-03 to RV-146 F1, for the
+  person to confirm or overturn)** has no frame of its own: it runs in its calling script's frame (`ScriptRun.Run`'s
+  `caller`), as though its text stood in that file, so its meshes are recorded under the file and a rerun of the file
+  replaces them; two in one run keep both (RV-146 F2). Only a file closes a cycle; a nested source still counts toward
+  the 8-deep limit. Sending the same or changed text again is refused where it remakes them
   (`'mesh' was made by hand`) unless the script starts with `clear()` after its params. The journal entry gets no
   `Hash` for an inline run, so save_script's stale warning and open's `out_of_date` never name one.
 - `save_script` needed no change: it writes the call as made, `run_script(source: "...", params: {...})` with the text
   as one escaped string, and its usual `detach` of hand-made meshes; replaying that file rebuilds the `.carve` byte for
   byte (tested).
-- Texts: `run_script`'s description (re-measured, under 3,686 by `HelpToolTests`), the `scripts` help topic,
+- Relative paths inside a source are kept as written, so a saved script replays them against carve's working
+  directory, not the script's folder (RV-146 F5, documented).
+- Texts: `run_script`'s description, save_script's (the source form), (re-measured, under 3,686 by `HelpToolTests`), the `scripts` help topic,
   [guide/scripts.md](../../guide/scripts.md) (a new paragraph) and the `run_script` row of `guide/tools.md`.
 - Tests: `RunScriptSourceTests` (source equals file, by result and `get_mesh`; no record and the resend refusal; both,
   neither and a non-string refused; the 1,000,000 limit at and over; relative `open` from a source and from a source
-  nested in a `sub/` script; the line of an error; save_script then replay byte for byte).
+  nested in a `sub/` script; the line of an error; save_script then replay byte for byte; a file with two nested sources recorded under the file,
+  rerun with both replaced; a refusal naming `source`).
 - Not verified: a source with CRLF line ends (parsed as given, untested); nothing visible changed, so no frames.

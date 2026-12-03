@@ -61,9 +61,9 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         + "The whole run, nested scripts included, has a budget of 1,000,000 steps and 250,000 faces (those of the meshes it created); passing one is a tool error naming it and the line. "
         + "All or nothing: when a statement fails, the result is a tool error naming its line, the tool and the tool's own message, and the model, undo history, the list of calls save_script writes and the model's version are as before the call. "
         + "A malformed script is a tool error naming its line and column, and nothing runs. "
-        + "A run is one undo step (undo answers undone \"run_script\"), and the list of calls gets this run_script call with its path and params, not the statements, so save_script writes it (a clear() or whole-model open in the script starts the list again). "
-        + "Takes path (ending in .carvescript, absolute or relative to carve's working directory) or source (the script's text, at most 1,000,000 characters; its relative files resolve against carve's working directory), exactly one, then params and verbosity. "
-        + "A source run is not recorded: its meshes are hand-made after it, so sending it again needs clear() first. "
+        + "A run is one undo step (undo answers undone \"run_script\"), and the list of calls gets this run_script call as made, not the statements, so save_script writes it (a clear() or whole-model open in the script starts the list again). "
+        + "Takes path (ending in .carvescript, absolute or relative to carve's working directory) or source (the script's text, at most 1,000,000 characters, its files relative to carve's working directory), exactly one; then params and verbosity. "
+        + "A source call is not recorded: its meshes are hand-made after it, so sending it again needs clear() first; a source statement in a file is recorded under the file. "
         + "Ownership: the model records the meshes each run made, under its script. A statement may change or delete only a mesh this run made or an earlier run of the same script recorded; any other is refused, naming the line and the owner (by hand, or the other script). "
         + "A rerun replaces its script's earlier meshes and removes those it did not make again, leaving the rest of the model alone; a hand edit to one is overwritten, with a warning. detach makes a mesh hand-made. "
         + "Returns statements (the tool calls made, nested ones included) and meshes, each with name, vertices, faces, edges, closed, bounds and warnings, never the geometry ({\"ok\":true} at silent), and on a rerun replaced, removed and warnings (lost hand edits). "
@@ -169,9 +169,12 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
 
     /// <summary>
     /// A script read and parsed, the SHA-256 of its bytes, and the folder its relative file arguments resolve against (null: carve's
-    /// working directory). An inline one (T-305) has no file: its FullPath is only its key among the run's scripts, and no record keeps it.
+    /// working directory). An inline one (T-305) has no file: its FullPath is <see cref="SourceKey"/>.
     /// </summary>
     internal sealed record Script(string FullPath, ScriptProgram Program, string Hash, string? Folder, bool Inline = false);
+
+    /// <summary>A source's key among a run's scripts and its name in a refusal or a chain: only a call's source has a frame, so one a run.</summary>
+    private const string SourceKey = "source";
 
     /// <summary>A source given in the call, parsed, its folder <paramref name="folder"/>: the script, or the tool error.</summary>
     private static (Script? Script, string? Error) Inline(string source, string? folder)
@@ -179,7 +182,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         var (program, formatError) = ScriptReader.Parse(source);
         if (program is null) return (null, $"run_script: source: {formatError}; nothing ran");
         var hash = Sha256(Encoding.UTF8.GetBytes(source));
-        return (new Script("inline source " + hash, program, hash, folder, Inline: true), null);
+        return (new Script(SourceKey, program, hash, folder, Inline: true), null);
     }
 
     /// <summary>Resolves <paramref name="text"/> against <paramref name="folder"/>, reads and parses it; the script, or the tool error.</summary>
@@ -391,7 +394,11 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         /// </summary>
         public IEnumerable<NamedMesh> Created(Model now) => now.Meshes.Where(m => defined.Contains(m.Name) || before.Find(m.Name) is null);
 
-        private string? Run(Script script, IReadOnlyDictionary<string, JsonElement> parameters, IReadOnlyList<string> chain)
+        /// <summary>
+        /// Runs <paramref name="script"/> in its own frame, or for a nested source in <paramref name="caller"/>'s (T-305, the filter's
+        /// answer of 2026-12-03): what it makes is its calling script's, as though its text stood in that script.
+        /// </summary>
+        private string? Run(Script script, IReadOnlyDictionary<string, JsonElement> parameters, IReadOnlyList<string> chain, Frame? caller = null)
         {
             foreach (var call in ToolCalls(script.Program.Statements))
             {
@@ -399,6 +406,8 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                 if (Refused.TryGetValue(call.Tool, out var why)) return $"line {line}: {call.Tool} is not a statement a script can run: {why}";
                 if (!tools.ContainsKey(call.Tool)) return $"line {line}: carve has no tool '{call.Tool}'";
             }
+            if (caller is not null)
+                return ScriptInterpreter.Run(script.Program, parameters, new Host(this, caller, script.Folder, [.. chain, script.FullPath]), steps).Error?.ToString();
             if (!frames.TryGetValue(script.FullPath, out var frame))
             {
                 frames.Add(script.FullPath, frame = new Frame(script.FullPath) { Inline = script.Inline });
@@ -515,13 +524,14 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                 finally { JournalCall.Current = call; }
                 if (loaded.Script is not { } script) return ScriptToolAnswer.Fail(loaded.Error!);
                 var names = string.Join(" > ", chain.Append(script.FullPath).Select(Path.GetFileName));
-                if (chain.Contains(script.FullPath, StringComparer.OrdinalIgnoreCase))
+                // A source cannot hold itself, so only a file closes a cycle.
+                if (!script.Inline && chain.Contains(script.FullPath, StringComparer.OrdinalIgnoreCase))
                     return ScriptToolAnswer.Fail($"run_script: the scripts run in a cycle: {names}");
                 if (chain.Count >= MaxNesting)
                     return ScriptToolAnswer.Fail($"run_script: scripts nest at most {MaxNesting} deep, and this is {chain.Count + 1}: {names}");
                 var made = run.Statements;
-                if (run.Run(script, parameters, chain) is { } problem)
-                    return ScriptToolAnswer.Fail($"run_script: {(script.Inline ? "source" : Path.GetFileName(script.FullPath))}: {problem}");
+                if (run.Run(script, parameters, chain, script.Inline ? frame : null) is { } problem)
+                    return ScriptToolAnswer.Fail($"run_script: {Path.GetFileName(script.FullPath)}: {problem}");
                 return ScriptToolAnswer.Ok(JsonSerializer.SerializeToElement(new Dictionary<string, object>
                 {
                     ["statements"] = run.Statements - made,

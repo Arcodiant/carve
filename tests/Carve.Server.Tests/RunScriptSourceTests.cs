@@ -49,8 +49,35 @@ public sealed class RunScriptSourceTests() : TempFolderTests("carve-run-source")
         await Say(inline, "run_script", Source(Slab.Replace("param d = 0.5\n", "param d = 0.5\nclear()\n")));
     }
 
+    [Fact]
+    public async Task A_source_statement_in_a_file_is_recorded_under_the_file_so_the_file_reruns_and_twice_keeps_both()
+    {
+        // The filter's answer (2026-12-03, RV-146 F1, F2): a nested source runs as though its text stood in the file.
+        const string quad = "param n = \"a\"\ndefine_mesh(name: n, vertices: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], faces: [[0, 1, 2, 3]])\n";
+        var text = JsonSerializer.Serialize(quad);
+        Write("sub/two.carvescript", $"run_script(source: {text}, params: {{\"n\": \"a\"}})\nrun_script(source: {text}, params: {{\"n\": \"b\"}})\n");
+        await using var carve = await Start();
+        await Say(carve, "run_script", """{"path":"sub/two.carvescript"}""");
+        var record = Assert.Single(carve.Store.Current.Model.Generated);
+        Assert.Equal(Path.Combine(Root, "sub", "two.carvescript"), record.Script);
+        Assert.Equal(["a", "b"], record.Meshes.Select(g => g.Name));
+        var rerun = await Say(carve, "run_script", """{"path":"sub/two.carvescript"}""");
+        Assert.Contains("\"replaced\":[\"a\",\"b\"]", rerun);
+        Assert.DoesNotContain("removed", rerun);
+    }
+
+    [Fact]
+    public async Task A_refusal_names_a_source_as_source()
+    {
+        Write("edit.carvescript", "move(mesh: \"m\", vertices: [0], by: [0, 0, 1])\n");
+        await using var carve = await Start();
+        var error = await Say(carve, "run_script", Source(
+            "define_mesh(name: \"m\", vertices: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], faces: [[0, 1, 2, 3]])\nrun_script(path: \"edit.carvescript\")\n"), refused: true);
+        Assert.Contains("line 2: run_script: edit.carvescript: line 1: move: 'm' was made by source, not by this script", error);
+    }
+
     [Theory]
-    [InlineData("""{"path":"slab.carvescript","source":"clear()"}""", "path and source: give one of the two, not both")]
+    [InlineData("""{"path":"slab.carvescript","source":"clear()"}""","path and source: give one of the two, not both")]
     [InlineData("""{"params":{"d":1}}""", "path or source: required, one of the two, but both are missing")]
     [InlineData("""{"source":3}""", "source: expected a string")]
     public async Task Both_or_neither_of_path_and_source_is_refused_naming_the_two(string call, string message)
