@@ -76,6 +76,17 @@ public class AlignSectionTests
         Assert.Equal(1, Assert.Single(r.Loops).Area!.Value, 9);
     }
 
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(1f)]
+    public void A_plane_through_a_face_gives_its_outline(float y)
+    {
+        var r = PlaneCut.Section(TestMeshes.Cube(), new Vector3(0, y, 0), Vector3.UnitY);
+        var loop = Assert.Single(r.Loops);
+        Assert.True(loop.Closed);
+        Assert.Equal(1, loop.Area!.Value, 9);
+    }
+
     [Fact]
     public void A_hollow_box_gives_two_loops_summing_to_the_wall_area()
     {
