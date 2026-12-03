@@ -7,13 +7,18 @@ namespace Carve.Core;
 /// is side x tangent; at a corner the outline is mitred (set on the bisecting plane, stretched across it) so the piece keeps its
 /// thickness. An open path is capped at both ends with single faces, a closed one joins its last point to its first. Outward or inward
 /// (for an interior mesh), closed either way. UVs are part-local metres, never mirrored: u round the outline, v along the path's centreline.
-/// Faces: the sides segment by segment, each outline edge in turn (the quad from ring a to ring b), then, on an open path, the start cap and the end cap.
+/// Faces: the sides segment by segment, each outline edge in turn (the quad from ring a to ring b, or two triangles when a corner that turns and pitches makes it non-planar), then, on an open path, the start cap and the end cap.
 /// Vertices: ring r (the outline's points in order) at path point r, so id = r * outline.Count + j.
 /// </summary>
 public static class Sweep
 {
     public const int MaxPathPoints = 1024;
+    public const int MaxOutlinePoints = 1024;
+    public const int MaxVertices = 200_000;
     public const float MaxTurnDegrees = 135;
+
+    /// <summary>Points, segment lengths and sizes within this fraction of the figure's own size count as equal or zero.</summary>
+    private const float Relative = 1e-6f;
 
     private static string F(float x) => GeneratorSupport.F(x);
 
@@ -31,7 +36,8 @@ public static class Sweep
         if (k < 3) errors.Add($"outline: {k} points; at least 3");
         for (var i = 0; i < k; i++)
             if (!Finite(outline[i])) errors.Add($"outline[{i}]: x and y must be finite");
-        if (k >= 3 && outline.All(Finite)) OutlineShape(outline, errors);
+        if (k > MaxOutlinePoints) errors.Add($"outline: {k} points; at most {MaxOutlinePoints}");
+        else if (k >= 3 && outline.All(Finite)) OutlineShape(outline, errors);
 
         var m = path.Count;
         var least = closed ? 3 : 2;
@@ -40,8 +46,11 @@ public static class Sweep
         var pathOk = m >= least && m <= MaxPathPoints;
         for (var i = 0; pathOk && i < m; i++)
             if (!Finite(path[i])) { errors.Add($"path[{i}]: x, y and z must be finite"); pathOk = false; }
+        var extent = pathOk ? Extent(path) : 0;
         for (var i = 0; pathOk && i < (closed ? m : m - 1); i++)
-            if (path[i] == path[(i + 1) % m]) { errors.Add($"path[{(i + 1) % m}]: repeats path[{i}]"); pathOk = false; }
+            if (Vector3.Distance(path[i], path[(i + 1) % m]) <= Relative * extent) { errors.Add($"path[{(i + 1) % m}]: repeats path[{i}] (to within a millionth of the path's size)"); pathOk = false; }
+        if (pathOk && k >= 3 && k <= MaxOutlinePoints && outline.All(Finite) && Extent(outline) <= Relative * extent) { errors.Add("outline: far smaller than the path (under a millionth of its size)"); pathOk = false; }
+        if (pathOk && (long)k * m > MaxVertices) { errors.Add($"outline and path: {k} outline points x {m} path points is {(long)k * m} vertices; at most {MaxVertices}"); pathOk = false; }
         if (!pathOk || !upOk) return errors;
 
         var t = Tangents(path, closed);
@@ -58,14 +67,20 @@ public static class Sweep
         return errors;
     }
 
+    /// <summary>The bounding-box diagonal.</summary>
+    private static float Extent(IReadOnlyList<Vector3> p) => Vector3.Distance(new(p.Min(v => v.X), p.Min(v => v.Y), p.Min(v => v.Z)), new(p.Max(v => v.X), p.Max(v => v.Y), p.Max(v => v.Z)));
+
+    private static float Extent(IReadOnlyList<Vector2> p) => Vector2.Distance(new(p.Min(v => v.X), p.Min(v => v.Y)), new(p.Max(v => v.X), p.Max(v => v.Y)));
+
     private static Vector3[] Tangents(IReadOnlyList<Vector3> path, bool closed) =>
         [.. Enumerable.Range(0, closed ? path.Count : path.Count - 1).Select(i => Vector3.Normalize(path[(i + 1) % path.Count] - path[i]))];
 
     private static void OutlineShape(IReadOnlyList<Vector2> o, List<string> errors)
     {
         var k = o.Count;
+        var near = Relative * Extent(o);
         for (var i = 0; i < k; i++)
-            if (o[i] == o[(i + 1) % k]) { errors.Add($"outline[{(i + 1) % k}]: repeats outline[{i}]"); return; }
+            if (Vector2.Distance(o[i], o[(i + 1) % k]) <= near) { errors.Add($"outline[{(i + 1) % k}]: repeats outline[{i}]"); return; }
         double Cross(Vector2 a, Vector2 b, Vector2 c) => (double)(b.X - a.X) * (c.Y - a.Y) - (double)(b.Y - a.Y) * (c.X - a.X);
         double area = 0, perimeter = 0;
         for (var i = 0; i < k; i++)
@@ -132,8 +147,13 @@ public static class Sweep
             for (var j = 0; j < k; j++)
             {
                 var j2 = (j + 1) % k;
-                loops.Add([ra * k + j, ra * k + j2, rb * k + j2, rb * k + j]);
-                uvs.Add([new(along[j], centre[i]), new(along[j + 1], centre[i]), new(along[j + 1], centre[i + 1]), new(along[j], centre[i + 1])]);
+                int[] quad = [ra * k + j, ra * k + j2, rb * k + j2, rb * k + j];
+                Vector2[] quadUv = [new(along[j], centre[i]), new(along[j + 1], centre[i]), new(along[j + 1], centre[i + 1]), new(along[j], centre[i + 1])];
+                // A quad that check would call non-planar (a corner that turns and pitches) is two triangles, split from its first corner to its third.
+                var (worst, limit) = PolygonMesh.PlanarDeviation(vertices, quad, quad);
+                if (worst <= limit) { loops.Add(quad); uvs.Add(quadUv); continue; }
+                loops.Add([quad[0], quad[1], quad[2]]); uvs.Add([quadUv[0], quadUv[1], quadUv[2]]);
+                loops.Add([quad[0], quad[2], quad[3]]); uvs.Add([quadUv[0], quadUv[2], quadUv[3]]);
             }
         }
         var sides = loops.Count;
@@ -162,11 +182,12 @@ public static class Sweep
         double Shoelace(IReadOnlyList<Vector2> p) => Enumerable.Range(0, p.Count).Sum(c => (double)p[c].X * p[(c + 1) % p.Count].Y - (double)p[(c + 1) % p.Count].X * p[c].Y);
         if (Shoelace(uvs[0]) > 0)
             for (var f = 0; f < sides; f++) uvs[f] = [.. uvs[f].Select(p => new Vector2(along[k] - p.X, p.Y))];
-        // A cap is laid out in the outline's own metres: (x, -y) where its winding faces back along the path (the start of an outward sweep), (x, y) the other way.
+        // A cap is laid out in the outline's own metres, upright seen from outside: (x, -y) where its winding faces back along the path
+        // (the start of an outward sweep), (-x, -y) the other way (the end), as prism's z = 0 cap; either way the UV area keeps the sign the sides have.
         for (var f = sides; f < loops.Count; f++)
         {
-            var flip = Vector3.Dot(VectorArea(loops[f]), f == sides ? t[0] : t[^1]) < 0 ? -1 : 1;
-            uvs[f] = [.. loops[f].Select(v => new Vector2(outline[v % k].X, flip * outline[v % k].Y))];
+            var back = Vector3.Dot(VectorArea(loops[f]), f == sides ? t[0] : t[^1]) < 0;
+            uvs[f] = [.. loops[f].Select(v => new Vector2(back ? outline[v % k].X : -outline[v % k].X, -outline[v % k].Y))];
         }
 
         var faces = loops.Select(loop => new Face(loop)).ToList();

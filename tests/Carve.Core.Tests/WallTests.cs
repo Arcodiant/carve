@@ -88,4 +88,22 @@ public sealed class WallTests
         Assert.StartsWith("openings:", Assert.Single(Wall.Problems(100, 2.5f, 0.3f, Enumerable.Range(0, 65).Select(i => new WallOpening(1 + i, 1, 0.5f, 1)).ToArray())));
         Assert.Empty(Wall.Problems(100, 2.5f, 0.3f, Enumerable.Range(0, 64).Select(i => new WallOpening(1 + i, 1, 0.5f, 1)).ToArray()));
     }
+
+    [Fact]
+    public void A_side_or_opening_under_a_millionth_of_the_wall_is_refused_naming_it()
+    {
+        Assert.Contains(Wall.Problems(4, 2.5f, 1e-30f, []), e => e.StartsWith("thickness: "));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Wall.Build(4, 2.5f, 1e-30f, []));
+        Assert.Contains(Wall.Problems(4, 2.5f, 0.3f, [new(1, 1, 1e-30f, 1)]), e => e.StartsWith("openings[0]: "));
+    }
+
+    [Fact]
+    public void Every_edge_of_the_wall_is_a_seam_openings_included()
+    {
+        var mesh = Wall.Build(4, 2.5f, 0.3f, [Window, Door]);
+        foreach (var face in mesh.Faces)
+            foreach (var loop in new[] { face.Loop }.Concat(face.Holes))
+                for (var c = 0; c < loop.Count; c++)
+                    Assert.True(mesh.Uvs!.IsSeam(loop[c], loop[(c + 1) % loop.Count]));
+    }
 }

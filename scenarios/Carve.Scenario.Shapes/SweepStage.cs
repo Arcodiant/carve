@@ -236,8 +236,8 @@ internal sealed class SweepStage : IShapesStage
     /// <summary>
     /// The metre UV of point <paramref name="p"/> on face f. A side's v is the distance along the centreline; its u is the distance round the outline, run
     /// the way that is not mirrored (increasing along normal x tangent, so the UV area runs against the winding): from the outline's first point, or from
-    /// the perimeter back down when that way is against the outline's order. A cap's are the outline's own metres seen from outside: u along the side vector,
-    /// v = -(p . (normal x side)) from its path point.
+    /// the perimeter back down when that way is against the outline's order. A cap's are the outline's own metres seen from outside: the start cap's u along the side vector,
+    /// v = -(p . (normal x side)) from its path point; the end cap's the same turned half a turn.
     /// </summary>
     private static Vector2 CornerUv(Layout layout, Solid solid, int f, int sides, Vector3 p, int vertex)
     {
@@ -247,7 +247,9 @@ internal sealed class SweepStage : IShapesStage
             var end = f == sides ? 0 : layout.Path.Length - 1;
             var side = layout.Side(f == sides ? 0 : layout.Segments - 1);
             var local = p - layout.Path[end];
-            return new(Vector3.Dot(local, side), -Vector3.Dot(local, Vector3.Cross(normal, side)));
+            // Upright from outside: the start cap (facing back) is (x, -y), the end cap (facing on) is turned half a turn, (-x, -y), as prism's z = 0 cap.
+            var turn = f == sides ? 1 : -1;
+            return new(turn * Vector3.Dot(local, side), -turn * Vector3.Dot(local, Vector3.Cross(normal, side)));
         }
 
         var (i, j) = (f / layout.K, f % layout.K);

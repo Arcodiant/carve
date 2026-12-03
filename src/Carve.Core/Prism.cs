@@ -12,6 +12,9 @@ public static class Prism
 {
     public const int MaxPoints = 1024;
 
+    /// <summary>Points and sizes within this fraction of the figure's own size count as equal or zero.</summary>
+    private const float Relative = 1e-6f;
+
     private static string F(float x) => GeneratorSupport.F(x);
 
     /// <summary>Every reason the arguments are refused, each naming its argument; empty when the prism can be built.</summary>
@@ -20,19 +23,22 @@ public static class Prism
         var errors = new List<string>();
         if (!(depth > 0) || !float.IsFinite(depth)) errors.Add($"depth: {F(depth)} is not above 0");
         var total = outline.Count + holes.Sum(h => h.Count);
-        if (total > MaxPoints) errors.Add($"outline: {total} points in the outline and holes; at most {MaxPoints}");
+        if (total > MaxPoints) { errors.Add($"outline: {total} points in the outline and holes; at most {MaxPoints}"); return errors; }
         var loops = new List<(string Name, IReadOnlyList<Vector2> Points)> { ("outline", outline) };
         loops.AddRange(holes.Select((h, i) => ($"holes[{i}]", h)));
         foreach (var (name, p) in loops)
         {
             if (p.Count < 3) { errors.Add($"{name}: {p.Count} points; need at least 3"); continue; }
             if (p.Any(v => !float.IsFinite(v.X) || !float.IsFinite(v.Y))) { errors.Add($"{name}: every coordinate must be finite"); continue; }
-            var repeat = Enumerable.Range(0, p.Count).Where(i => p.Take(i).Contains(p[i])).Select(i => (int?)i).FirstOrDefault();
-            if (repeat is { } r) errors.Add($"{name}: point {r} {Show(p[r])} repeats an earlier point");
+            var near = Relative * Vector2.Distance(new(p.Min(v => v.X), p.Min(v => v.Y)), new(p.Max(v => v.X), p.Max(v => v.Y)));
+            var repeat = Enumerable.Range(0, p.Count).Where(i => p.Take(i).Any(q => Vector2.Distance(q, p[i]) <= near)).Select(i => (int?)i).FirstOrDefault();
+            if (repeat is { } r) errors.Add($"{name}: point {r} {Show(p[r])} repeats an earlier point (to within a millionth of the loop's size)");
             else if (p.All(v => Orient(p[0], p[1], v) == 0)) errors.Add($"{name}: the points are all on one line");
             else if (Crossing(p) is var (a, b)) errors.Add($"{name}: crosses itself at edges {a} and {b}");
         }
         if (errors.Count > 0) return errors;
+        var size = Vector2.Distance(new(outline.Min(v => v.X), outline.Min(v => v.Y)), new(outline.Max(v => v.X), outline.Max(v => v.Y)));
+        if (depth <= Relative * size) { errors.Add($"depth: {F(depth)} is under a millionth of the outline's size {F(size)}"); return errors; }
         for (var i = 0; i < holes.Count; i++)
         {
             var h = holes[i];

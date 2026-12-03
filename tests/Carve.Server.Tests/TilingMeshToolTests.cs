@@ -48,4 +48,17 @@ public sealed class TilingMeshToolTests() : TempFolderTests("carve-tiling")
         Json(await carve.CallToolAsync("define_mesh", """{"name":"p","vertices":[[0,0,0],[1,0,0],[0,1,0]],"faces":[[0,1,2]]}"""));
         Assert.False(Json(await carve.CallToolAsync("get_mesh", """{"mesh":"p"}""")).TryGetProperty("tiling", out _));
     }
+
+    [Fact]
+    public async Task Bakes_tiling_refusal_keeps_the_other_argument_errors()
+    {
+        await using var carve = new ToolHarness(workingDirectory: Root);
+        await carve.InitializeAsync();
+        Json(await carve.CallToolAsync("wall", """{"name":"wall","length":2,"height":2,"thickness":0.2}"""));
+        var refused = TextOf(await carve.CallToolAsync("bake", """{"size":256,"padding":-1,"surface":[{"name":"nope"}]}"""));
+        Assert.Contains("has tiling UVs", refused);
+        Assert.Contains("padding", refused);
+        Assert.Contains("surface: expected an object", refused);
+        Assert.Contains("3 problem(s)", refused);
+    }
 }

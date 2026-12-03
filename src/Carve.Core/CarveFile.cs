@@ -81,7 +81,7 @@ public sealed class CarveFileResult
 /// <c>/</c> separators and <c>size</c> always written. It is written for every model with a graph slot, whatever else it has,
 /// and for no other. Reading does not open the graph file (the Core holds no graph content): a missing one is the tools' warning.
 /// Version 12 (T-283) is version 11 with, after a mesh's <c>name</c>, <c>"interior": true</c> on a mesh marked interior (a closed shell
-/// wound inward); written only when true, and the version only when some mesh is interior, so every other file is as before.
+/// wound inward); written only when true, and the version only when some mesh is interior or tiling (T-298's <c>"tiling": true</c> is written the same way), so every other file is as before.
 /// Version 11 (T-244) is version 10 with, after <c>parts</c>, <c>generated</c>: the model's record of the script runs that
 /// made meshes (<see cref="Model.Generated"/>), each script's path relative to the file's folder (absolute when it has none),
 /// written only when the record is not empty, so every other model is written as before, byte for byte.
@@ -124,7 +124,7 @@ public static class CarveFile
     /// <summary>The version that holds a part tree and kept levels beside morph targets (M-9, T-132).</summary>
     public const int PartsAndTargetsVersion = 9;
 
-    /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7, 9, 10 and 11.</summary>
+    /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7, 9, 10, 11 and 12.</summary>
     private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion or InteriorVersion;
 
     private const string VersionKey = "carve";
@@ -249,7 +249,7 @@ public static class CarveFile
         // Version 9 only when the model needs both: a part tree and a morph target, on a mesh or a kept level (T-132).
         var targeted = model.Meshes.Any(m => m.Mesh.Targets is not null) || model.Parts.Any(p => p.Levels.Any(l => l.Mesh.Targets is not null));
         // Version 10 for any model with a graph slot, whatever else it has (T-160); version 11 for any model with a record of generated meshes (T-244).
-        // Version 12 for any model with an interior mesh (T-283): version 11's shape, with "generated" written even when empty.
+        // Version 12 for any model with an interior or tiling mesh (T-283, T-298): version 11's shape, with "generated" written even when empty.
         var version = model.Meshes.Any(m => m.Interior || m.Tiling) ? InteriorVersion
             : model.Generated.Count > 0 ? GeneratedVersion
             : model.Materials.Any(m => m.HasGraph) ? GraphSlotsVersion
@@ -321,7 +321,7 @@ public static class CarveFile
 
     /// <summary>
     /// The content hash of the mesh <paramref name="name"/> (T-244): the SHA-256, as lowercase hex, of the mesh's own text as a
-    /// version 11 file writes it, from its <c>{</c> and name to its last key and kept levels. So it covers its positions, faces,
+    /// version 11 file writes it, from its <c>{</c> and name to its last key and kept levels, and the <c>interior</c> and <c>tiling</c> lines when it has them (<c>WriteMesh</c> writes them whatever version it is given, so toggling a flag changes the hash and <c>run_script</c> counts a generated mesh whose flag changed as edited). So it covers its positions, faces,
     /// holes, tombstones, colours, face materials (by name), groups, weights (by bone name), shading, hard edges, UVs, seams,
     /// targets and levels, and nothing else: two meshes hash equal exactly when the file writes them equal.
     /// </summary>

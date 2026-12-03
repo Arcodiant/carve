@@ -227,7 +227,10 @@ public sealed class BakeTool(ModelStore store, ToolFolder toolFolder)
         if (errors.Count > 0 && (named is null || side is null)) return Failed("bake", errors);
 
         if (named is { Tiling: true })
-            return Failed("bake", [$"mesh '{named.Name}' has tiling UVs (metres that repeat a texture), so no texel is one point of it: unwrap its faces first, which replaces those UVs"]);
+        {
+            errors.Add($"mesh '{named.Name}' has tiling UVs (metres that repeat a texture), so no texel is one point of it: unwrap its faces first, which replaces those UVs");
+            return Failed("bake", errors);
+        }
 
         // The layout is worked even when an argument is wrong, so one call gives every problem, the overlap included.
         var result = BakeLayout.Create(named!.Mesh, side!.Value);

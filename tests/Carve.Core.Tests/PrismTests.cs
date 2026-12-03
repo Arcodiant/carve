@@ -87,4 +87,31 @@ public sealed class PrismTests
         Assert.StartsWith("outline: 1025 points", One(Enumerable.Range(0, 1025).Select(i => new Vector2(MathF.Cos(i * 0.00613f), MathF.Sin(i * 0.00613f))).ToArray()));
         Assert.Empty(Prism.Problems(Sq(0, 0, 4), [Sq(1, 1, 1), Sq(2.5f, 1, 1)], 1));
     }
+
+    [Fact]
+    public void Near_degenerate_input_is_refused_naming_its_argument()
+    {
+        Vector2[] near = [new(0, 0), new(1e-30f, 0), new(1, 0), new(1, 1), new(0, 1)];
+        Assert.Contains(Prism.Problems(near, [], 1), e => e.StartsWith("outline: point 1 [1E-30, 0] repeats an earlier point"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Prism.Build(near, [], 1, false));
+        Assert.Contains(Prism.Problems(Sq(0, 0, 1), [], 1e-30f), e => e.StartsWith("depth: "));
+    }
+
+    [Fact]
+    public void A_prism_over_the_point_cap_is_refused_before_any_scan()
+    {
+        // 30,000 equal points would also be a repeat, a line and so on if the scans ran: only the cap is said.
+        var many = Enumerable.Repeat(new Vector2(1, 1), 30_000).ToArray();
+        Assert.Equal(["outline: 30000 points in the outline and holes; at most 1024"], Prism.Problems(many, [], 1));
+    }
+
+    [Fact]
+    public void Every_edge_of_the_prism_is_a_seam_holes_included()
+    {
+        var mesh = Prism.Build(L, [Hole], 0.4f, false);
+        foreach (var face in mesh.Faces)
+            foreach (var loop in new[] { face.Loop }.Concat(face.Holes))
+                for (var c = 0; c < loop.Count; c++)
+                    Assert.True(mesh.Uvs!.IsSeam(loop[c], loop[(c + 1) % loop.Count]));
+    }
 }

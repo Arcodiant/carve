@@ -46,6 +46,17 @@ internal static class MeshToolSupport
     /// The end of a tool that defines one generated mesh: the refusals are define_mesh's, made under the store's write lock with the push
     /// (one push, so one undo step), then the answer define_mesh gives.
     /// </summary>
+    /// <summary>Runs a generator's Build; if it throws on input its Problems accepted, that is a refusal (null mesh), not an unhandled exception.</summary>
+    public static PolygonMesh? TryBuild(string tool, Func<PolygonMesh> build, out CallToolResult? refusal)
+    {
+        try { refusal = null; return build(); }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+        {
+            refusal = Failed(tool, [$"the arguments cannot be built into a mesh ({e.Message}); the input is degenerate or nearly so"]);
+            return null;
+        }
+    }
+
     public static CallToolResult DefineGenerated(ModelStore store, string tool, string meshName, PolygonMesh mesh, bool dropTargets, Verbosity level, bool? interior = null, bool? tiling = null)
     {
         if (store.Define(meshName, mesh, tool, ReplaceRefusal(tool, meshName, dropTargets), out var refusal, interior, tiling) is null)

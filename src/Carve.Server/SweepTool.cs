@@ -24,7 +24,7 @@ public sealed class SweepTool(ModelStore store)
         + "UVs are part-local metres, never mirrored: u is the distance round the outline, v the distance along the path's centreline; every edge is a seam. "
         + "It marks the mesh tiling, so check does not warn of UV overlap; unwrap before bake. "
         + "Returns what define_mesh returns: JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], deleted:{vertices:[], faces:[]}, split:[]}. "
-        + "Errors name the argument (path[2]: ...) and change nothing: an outline that is degenerate, repeats a point or crosses itself; too few path points, a repeated point, a segment parallel to up, a corner turning more than 135 degrees, more than 1,024 points. "
+        + "Errors name the argument (path[2]: ...) and change nothing: an outline that is degenerate, repeats a point or crosses itself; too few path points, a repeated point, a segment parallel to up, a corner turning more than 135 degrees, more than 1,024 points in the path or the outline, outline points x path points over 200,000, points or segments equal to within a millionth of the path's size. "
         + "One example (an L-section picture frame round a 1.2 x 0.8 rectangle):\n"
         + ExampleMarker + Example + "\n"
         + """More: help {"tool":"sweep"} gives the face, vertex and UV layout.""";
@@ -34,7 +34,8 @@ public sealed class SweepTool(ModelStore store)
         + "Vertices: ring r is the outline's points in order, set at path point r, so a vertex's id is r times the outline's point count plus its index.\n"
         + "Faces: the sides, segment by segment (a closed path's last segment runs from its last point to its first), and within a segment each outline edge in order, the quad from ring a to ring b; then, on an open path, the start cap and the end cap, each one face. Every face is wound outward (inward with inward: true, the same order reversed).\n"
         + "Frame: tangent t of a segment, side s = t x up, the outline's y axis = s x t; the outline point (x, y) is at the path point + x s + y (s x t). A corner's ring lies in the plane bisecting the two tangents; a corner turning more than 135 degrees is refused (the stretch across the mitre is 1 / cos(half the turn), 2.6 at 135).\n"
-        + "UVs in metres, u right and v down seen from outside (glTF's axes), so a face's UV area has the opposite sign to its winding and none is mirrored: a side's u is the distance round the outline (run in the direction that is not mirrored) and v the distance along the path's centreline from its first point; a cap's UVs are the outline's own x and y metres, (x, -y) on a cap facing back along the path and (x, y) on one facing forward. Caps share the metre range with the sides, so check reports UV overlap, as for wall.\n"
+        + "UVs in metres, u right and v down seen from outside (glTF's axes), so a face's UV area has the opposite sign to its winding and none is mirrored: a side's u is the distance round the outline (run in the direction that is not mirrored) and v the distance along the path's centreline from its first point; a cap's UVs are the outline's own metres, upright seen from outside: (x, -y) on a cap facing back along the path (the start) and (-x, -y) on one facing forward (the end, as prism's z = 0 cap). Caps share the metre range with the sides; the mesh is marked tiling, so check does not warn of it.\n"
+        + "Planar sides: a side quad that check would call non-planar (a corner that turns and pitches) is two consecutive triangles, split from the quad's first corner (ring a, point j) to its third (ring b, point j + 1), so the faces after it have higher ids; a planar quad stays one face. Whatever the corner angle, a segment much shorter than the outline is wide can fold the mesh at its two corners; that fails to build and is refused.\n"
         + ExampleMarker + Example;
 
     public static McpServerTool Create() => MeshToolSupport.Create<SweepTool>("sweep", Text, WithVerbosity(new JsonObject
@@ -105,7 +106,7 @@ public sealed class SweepTool(ModelStore store)
         if (parsed && errors.Count == 0) errors.AddRange(Sweep.Problems(points, route, isClosed, upVector!.Value));
         if (errors.Count > 0) return Failed("sweep", errors);
 
-        var mesh = Sweep.Build(points, route, isClosed, upVector!.Value, isInward);
+        if (TryBuild("sweep", () => Sweep.Build(points, route, isClosed, upVector!.Value, isInward), out var refusal) is not { } mesh) return refusal!;
         return DefineGenerated(store, "sweep", meshName, mesh, dropTargets, level, isInward, tiling: true);
     }
 }

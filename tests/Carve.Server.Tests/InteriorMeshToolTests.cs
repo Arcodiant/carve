@@ -68,4 +68,19 @@ public sealed class InteriorMeshToolTests() : TempFolderTests("carve-interior")
         Assert.Contains("interior: expected true or false", Refused(await carve.CallToolAsync("define_mesh",
             """{"interior":"yes","vertices":[[0,0,0],[1,0,0],[0,1,0]],"faces":[[0,1,2]]}""")));
     }
+
+    [Theory]
+    [InlineData("primitive", """{"kind":"box","name":"n","size":[1,1,1]}""")]
+    [InlineData("wall", """{"name":"n","length":2,"height":2,"thickness":0.2}""")]
+    public async Task A_generator_replacing_an_interior_mesh_clears_the_flag_and_check_is_silent(string tool, string call)
+    {
+        await using var carve = await StartAsync();
+        Json(await carve.CallToolAsync("prism", """{"name":"n","outline":[[0,0],[1,0],[1,1],[0,1]],"depth":1,"inward":true}"""));
+        Assert.True(Json(await carve.CallToolAsync("get_mesh", """{"mesh":"n"}""")).GetProperty("interior").GetBoolean());
+        Json(await carve.CallToolAsync(tool, call));
+        Assert.False(Json(await carve.CallToolAsync("get_mesh", """{"mesh":"n"}""")).TryGetProperty("interior", out _));
+        var check = Json(await carve.CallToolAsync("check", """{"mesh":"n"}"""));
+        Assert.Empty(check.GetProperty("problems").EnumerateArray());
+        Assert.Empty(check.GetProperty("warnings").EnumerateArray());
+    }
 }

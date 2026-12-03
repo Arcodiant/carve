@@ -16,7 +16,7 @@ public sealed class WallTool(ModelStore store)
         "Defines one mesh of the model: a wall, wall(name, length, height, thickness, openings, ...), closed and wound outward. "
         + "It runs from x = 0 to length and y = 0 to height, z from -thickness/2 to +thickness/2 (centred on its thickness). "
         + "openings is up to 64 of {x, y, width, height} in metres, measured from the wall's left end and its floor, each cut through the whole thickness: a window (y above 0) is a hole in the front and back faces, a door (y = 0) a notch in their outline. "
-        + "Naming, parts (define_part), the refusal to replace a mesh with morph targets unless drop_targets: true, and one step for undo are define_mesh's; a failed call changes nothing. "
+        + "Naming, parts (define_part), the refusal to replace a mesh with morph targets unless drop_targets: true, and one step for undo are define_mesh's; a failed call changes nothing; replacing a mesh clears its interior flag (a fresh outward mesh). "
         + "UVs are part-local metres, never mirrored seen from outside, every edge a seam. "
         + "It marks the mesh tiling, so check does not warn of UV overlap; unwrap before bake. "
         + "Returns what define_mesh returns: JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], deleted:{vertices:[], faces:[]}, split:[]}. "
@@ -94,7 +94,8 @@ public sealed class WallTool(ModelStore store)
         if (l is { } && h is { } && t is { } && parsed && errors.Count == 0) errors.AddRange(Wall.Problems(l.Value, h.Value, t.Value, list));
         if (errors.Count > 0) return Failed("wall", errors);
 
-        var mesh = Wall.Build(l!.Value, h!.Value, t!.Value, list);
-        return DefineGenerated(store, "wall", meshName, mesh, dropTargets, level, tiling: true);
+        if (TryBuild("wall", () => Wall.Build(l!.Value, h!.Value, t!.Value, list), out var refusal) is not { } mesh) return refusal!;
+        // A wall replacing a mesh is a fresh outward one: the name's interior flag is cleared, as define_mesh's argument sets it.
+        return DefineGenerated(store, "wall", meshName, mesh, dropTargets, level, interior: false, tiling: true);
     }
 }

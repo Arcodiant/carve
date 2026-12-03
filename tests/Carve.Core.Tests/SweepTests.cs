@@ -84,7 +84,8 @@ public sealed class SweepTests
         var a = Sweep.Build(L, Bent, false, Vector3.UnitY, false);
         var b = Sweep.Build(L, Bent, false, Vector3.UnitY + Vector3.UnitX * 0.01f, false);
         Assert.NotEqual(a.Vertices[1], Sweep.Build(L, Bent, false, -Vector3.UnitY, false).Vertices[1]);
-        Assert.Equal(a.Faces.Count, b.Faces.Count);
+        // A tilted up pitches the corners, so some sides are two triangles (a face count of its own); the vertices are the same in number.
+        Assert.Equal(a.Vertices.Count, b.Vertices.Count);
     }
 
     public static TheoryData<string, string> Refusals => new()
@@ -132,5 +133,88 @@ public sealed class SweepTests
         var path = new[] { Vector3.Zero, new Vector3(1, 0, 0), new Vector3(1, 0, 0) + new Vector3(MathF.Cos(angle), 0, MathF.Sin(angle)) };
         Assert.Empty(Sweep.Problems(Square, path, false, Vector3.UnitY));
         Assert.Empty(Sweep.Problems(Square, [Vector3.Zero, Vector3.UnitX, 2 * Vector3.UnitX], false, Vector3.UnitY));
+    }
+
+    [Fact]
+    public void Near_degenerate_input_is_refused_by_Problems_and_never_reaches_Build_to_throw()
+    {
+        // The review's four: a path point 1e-25 from the last, one 1e-20 off a bend, an outline with a point repeated to 1e-30.
+        var nearPath = new[] { Vector3.Zero, new Vector3(1e-25f, 0, 0), Vector3.UnitX };
+        Assert.Contains(Sweep.Problems(Square, nearPath, false, Vector3.UnitY), e => e.StartsWith("path[1]: repeats path[0]"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Sweep.Build(Square, nearPath, false, Vector3.UnitY, false));
+        var nearBend = new[] { Vector3.Zero, new Vector3(1e-20f, 0, 0), new Vector3(1, 0, 1) };
+        Assert.Contains(Sweep.Problems(Square, nearBend, false, Vector3.UnitY), e => e.StartsWith("path[1]: repeats path[0]"));
+        Vector2[] nearOutline = [new(0, 0), new(1e-30f, 0), new(1, 0), new(1, 1), new(0, 1)];
+        Assert.Contains(Sweep.Problems(nearOutline, Rect, true, Z), e => e.StartsWith("outline[1]: repeats outline[0]"));
+        Vector2[] tiny = [new(0, 0), new(1e-20f, 0), new(1e-20f, 1e-20f)];
+        Assert.Contains(Sweep.Problems(tiny, Rect, true, Z), e => e.StartsWith("outline: far smaller than the path"));
+    }
+
+    [Fact]
+    public void The_end_cap_reads_upright_from_outside_as_prisms_z0_cap_and_the_start_cap_does()
+    {
+        var octagon = Enumerable.Range(0, 8).Select(i => new Vector2(0.02f * MathF.Cos(i * MathF.PI / 4), 0.02f * MathF.Sin(i * MathF.PI / 4)) + new Vector2(0.01f, 0)).ToArray();
+        foreach (var inward in new[] { false, true })
+        {
+            var mesh = Sweep.Build(octagon, Bent, false, Vector3.UnitY, inward);
+            AssertSound(mesh, inward, !inward);
+            // The outward start cap (facing back along the path) is (x, -y); the end cap, facing on, is half a turn from (x, y): (-x, -y). Inward swaps them.
+            var (start, end) = (mesh.Faces.Count - 2, mesh.Faces.Count - 1);
+            foreach (var (f, mirroredX) in new[] { (start, inward), (end, !inward) })
+                for (var c = 0; c < 8; c++)
+                {
+                    var v = mesh.Faces[f].Loop[c] % 8;
+                    Assert.Equal(new Vector2((mirroredX ? -1 : 1) * octagon[v].X, -octagon[v].Y), mesh.Uvs!.Of(f)![c]);
+                }
+        }
+    }
+
+    private static readonly Vector2[] BigL = [new(0, 0), new(0.1f, 0), new(0.1f, 0.02f), new(0.02f, 0.02f), new(0.02f, 0.06f), new(0, 0.06f)];
+
+    [Fact]
+    public void A_corner_that_turns_and_pitches_gives_triangles_where_a_side_would_be_non_planar_and_check_is_silent()
+    {
+        Vector3[] path = [new(0, 0, 0), new(1, 0, 0), new(1.5f, 1, 0), new(1.5f, 2, 0.3f)];
+        Assert.Empty(Sweep.Problems(BigL, path, false, Z));
+        var mesh = Sweep.Build(BigL, path, false, Z, false);
+        AssertSound(mesh, false);
+        var sideFaces = mesh.Faces.Take(mesh.Faces.Count - 2).ToArray();
+        Assert.All(sideFaces, f => Assert.InRange(f.Loop.Count, 3, 4));
+        Assert.Contains(sideFaces, f => f.Loop.Count == 3);
+        // Planar quads stay quads: the first segment's six sides have no corner to bend them.
+        Assert.All(mesh.Faces.Take(6), f => Assert.Equal(4, f.Loop.Count));
+        // The two triangles of a split quad are consecutive and split from its first corner to its third.
+        var t = Array.FindIndex(sideFaces, f => f.Loop.Count == 3);
+        var shared = mesh.Faces[t].Loop.Intersect(mesh.Faces[t + 1].Loop).ToArray();
+        Assert.Equal(2, shared.Length);
+        Assert.Equal(BigL.Length + 1, shared.Max() - shared.Min()); // ring a's point j to ring b's point j + 1
+    }
+
+    [Fact]
+    public void A_plain_bent_path_gives_only_quads()
+    {
+        var mesh = Sweep.Build(L, Bent, false, Vector3.UnitY, false);
+        Assert.All(mesh.Faces.Take(mesh.Faces.Count - 2), f => Assert.Equal(4, f.Loop.Count));
+    }
+
+    [Fact]
+    public void The_outline_and_the_vertex_count_are_capped_and_a_huge_outline_is_refused_at_once()
+    {
+        var big = Enumerable.Range(0, 30_000).Select(i => new Vector2(i, 0)).ToArray();
+        // Refused on its count alone: no quadratic scan runs over it.
+        Assert.Equal(["outline: 30000 points; at most 1024"], Sweep.Problems(big, Rect, true, Z));
+        var round = Enumerable.Range(0, 300).Select(i => new Vector2(MathF.Cos(i * MathF.Tau / 300), MathF.Sin(i * MathF.Tau / 300))).ToArray();
+        var path = Enumerable.Range(0, 1000).Select(i => new Vector3(i, 0, 0)).ToArray();
+        Assert.Contains(Sweep.Problems(round, path, false, Vector3.UnitY), e => e.StartsWith("outline and path: 300 outline points x 1000 path points is 300000 vertices; at most 200000"));
+        Assert.Empty(Sweep.Problems(round[..100], path, false, Vector3.UnitY));
+    }
+
+    [Fact]
+    public void Every_edge_of_the_sweep_is_a_seam()
+    {
+        foreach (var mesh in new[] { Sweep.Build(Square, Rect, true, Z, false), Sweep.Build(L, Bent, false, Vector3.UnitY, true) })
+            foreach (var face in mesh.Faces)
+                for (var c = 0; c < face.Loop.Count; c++)
+                    Assert.True(mesh.Uvs!.IsSeam(face.Loop[c], face.Loop[(c + 1) % face.Loop.Count]));
     }
 }

@@ -15,6 +15,8 @@ public static class Wall
 {
     public const int MaxOpenings = 64;
 
+    private const float Relative = 1e-6f;
+
     private static string F(float x) => GeneratorSupport.F(x);
 
     /// <summary>Every reason the arguments are refused, each naming its argument; empty when the wall can be built.</summary>
@@ -24,6 +26,11 @@ public static class Wall
         foreach (var (name, x) in new[] { ("length", length), ("height", height), ("thickness", thickness) })
             if (!(x > 0) || !float.IsFinite(x)) errors.Add($"{name}: {F(x)} is not above 0");
         if (openings.Count > MaxOpenings) errors.Add($"openings: {openings.Count} openings; at most {MaxOpenings}");
+        // A side under a millionth of the longest is zero for the mesh (its faces would have no area).
+        var small = Relative * Math.Max(length, Math.Max(height, thickness));
+        if (errors.Count == 0)
+            foreach (var (name, x) in new[] { ("length", length), ("height", height), ("thickness", thickness) })
+                if (x <= small) errors.Add($"{name}: {F(x)} is under a millionth of the wall's longest side");
         var sized = errors.Count == 0;
         for (var i = 0; i < Math.Min(openings.Count, MaxOpenings); i++)
         {
@@ -34,15 +41,16 @@ public static class Wall
             else if (!float.IsFinite(o.X) || !float.IsFinite(o.Y)) errors.Add($"{at}: x and y must be finite");
             else if (!sized) continue;
             // An opening touching an end of the wall would leave no wall beside it (a zero-width face), so it counts as leaving it.
-            else if (o.X <= 0 || o.Y < 0 || o.X + o.Width >= length) errors.Add($"{at}: leaves the wall; x {F(o.X)} to {F(o.X + o.Width)} must be inside 0 to {F(length)} and y {F(o.Y)} not below 0");
-            else if (o.Y + o.Height >= height) errors.Add($"{at}: reaches the top of the wall; y {F(o.Y)} to {F(o.Y + o.Height)} must be below the height {F(height)}");
+            else if (o.Width <= small || o.Height <= small || o.Y > 0 && o.Y <= small) errors.Add($"{at}: width {F(o.Width)}, height {F(o.Height)} or y {F(o.Y)} is under a millionth of the wall's longest side");
+            else if (o.X <= small || o.Y < 0 || o.X + o.Width >= length - small) errors.Add($"{at}: leaves the wall; x {F(o.X)} to {F(o.X + o.Width)} must be inside 0 to {F(length)} and y {F(o.Y)} not below 0");
+            else if (o.Y + o.Height >= height - small) errors.Add($"{at}: reaches the top of the wall; y {F(o.Y)} to {F(o.Y + o.Height)} must be below the height {F(height)}");
         }
         if (errors.Count > 0) return errors;
         for (var i = 0; i < openings.Count; i++)
             for (var j = 0; j < i; j++)
             {
                 var (a, b) = (openings[j], openings[i]);
-                if (a.X + a.Width >= b.X && b.X + b.Width >= a.X && a.Y + a.Height >= b.Y && b.Y + b.Height >= a.Y)
+                if (a.X + a.Width + small >= b.X && b.X + b.Width + small >= a.X && a.Y + a.Height + small >= b.Y && b.Y + b.Height + small >= a.Y)
                     errors.Add($"openings[{i}]: overlaps or touches openings[{j}]");
             }
         return errors;

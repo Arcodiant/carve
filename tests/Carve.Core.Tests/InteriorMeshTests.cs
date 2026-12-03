@@ -79,4 +79,12 @@ public class InteriorMeshTests
         Assert.Contains("of an interior mesh is wound outward, so from inside a game culls it and sees nothing: reverse every face loop of that shell and call define_mesh again", problem.Message);
         Assert.True(MeshHealth.Create(cube).Ok);
     }
+
+    [Fact]
+    public void An_instance_answers_with_its_sources_flag()
+    {
+        var model = Model.Of("room", Inward()).WithInterior("room", true).WithPart(new Part("copy") { InstanceOf = "room" });
+        Assert.True(model.IsInterior("copy"));
+        Assert.False(Model.Of("room", Cube()).WithPart(new Part("copy") { InstanceOf = "room" }).IsInterior("copy"));
+    }
 }

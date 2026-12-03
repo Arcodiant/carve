@@ -103,7 +103,7 @@ public sealed class PrismTool(ModelStore store)
         if (d is { } && parsed && errors.Count == 0) errors.AddRange(Prism.Problems(shape!, list, d.Value));
         if (errors.Count > 0) return Failed("prism", errors);
 
-        var mesh = Prism.Build(shape!, list, d!.Value, wound);
+        if (TryBuild("prism", () => Prism.Build(shape!, list, d!.Value, wound), out var refusal) is not { } mesh) return refusal!;
         return DefineGenerated(store, "prism", meshName, mesh, dropTargets, level, wound, tiling: true);
     }
 }

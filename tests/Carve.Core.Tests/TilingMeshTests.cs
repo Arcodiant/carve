@@ -51,4 +51,12 @@ public class TilingMeshTests
         Assert.Empty(MeshHealth.Create(mesh, [], mesh, false, true).Warnings);
         Assert.Contains(MeshHealth.Create(mesh, [], mesh, false, false).Warnings, w => w.Kind == MeshWarningKind.UvOverlap);
     }
+
+    [Fact]
+    public void An_instance_answers_with_its_sources_flag()
+    {
+        var model = Model.Of("wall", Wall()).WithTiling("wall", true).WithPart(new Part("copy") { InstanceOf = "wall" });
+        Assert.True(model.IsTiling("copy"));
+        Assert.False(Model.Of("wall", Wall()).WithPart(new Part("copy") { InstanceOf = "wall" }).IsTiling("copy"));
+    }
 }
