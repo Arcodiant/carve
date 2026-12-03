@@ -184,7 +184,7 @@ public class EditToolDefinitionTests
         var by = Tool(tools, "move").GetProperty("inputSchema").GetProperty("properties").GetProperty("by");
         Assert.Equal(3, by.GetProperty("minItems").GetInt32());
         Assert.Equal(3, by.GetProperty("maxItems").GetInt32());
-        var pair = Tool(tools, "move").GetProperty("inputSchema").GetProperty("properties").GetProperty("edges").GetProperty("items");
+        var pair = Tool(tools, "move").GetProperty("inputSchema").GetProperty("properties").GetProperty("edges").GetProperty("anyOf")[0].GetProperty("items");
         Assert.Equal(2, pair.GetProperty("minItems").GetInt32());
         Assert.Equal(2, pair.GetProperty("maxItems").GetInt32());
         Assert.Equal(["by"], Tool(tools, "move").GetProperty("inputSchema").GetProperty("required").EnumerateArray().Select(x => x.GetString()));

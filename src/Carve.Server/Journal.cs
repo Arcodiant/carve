@@ -71,7 +71,10 @@ internal sealed class JournalCall(string tool, IReadOnlyList<KeyValuePair<string
 }
 
 /// <summary>A tool that sets <see cref="JournalCall.Current"/> for each call; <see cref="Reads"/> are the arguments naming a file it reads.</summary>
-public sealed class JournalledTool(McpServerTool inner, IReadOnlyList<string> reads) : DelegatingMcpServerTool(inner)
+/// <paramref name="prepare"/> runs after the journal has kept the call's arguments and before the tool reads them: it may rewrite them
+/// (T-299: a select query to its ids, so the journal keeps the query) or refuse the call with a result.
+public sealed class JournalledTool(McpServerTool inner, IReadOnlyList<string> reads, Func<RequestContext<CallToolRequestParams>, CallToolResult?>? prepare = null)
+    : DelegatingMcpServerTool(inner)
 {
     public IReadOnlyList<string> Reads => reads;
 
@@ -85,6 +88,7 @@ public sealed class JournalledTool(McpServerTool inner, IReadOnlyList<string> re
             .Select(a => KeyValuePair.Create(a.Key, a.Value.Clone())).ToArray();
         // Set inside this async method, so it is seen by the call and gone again when it returns.
         JournalCall.Current = new JournalCall(ProtocolTool.Name, arguments, reads, fillsMesh);
+        if (prepare?.Invoke(request) is { } refused) return refused;
         return await base.InvokeAsync(request, cancellationToken);
     }
 }

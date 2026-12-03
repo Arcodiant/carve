@@ -13,7 +13,9 @@ missing from its tables, or a table names one it does not serve.
 
 Most tools that change the model also take `mesh` (which mesh, once there is
 more than one) and `verbosity` (`silent`, `summary` or `full`; see
-[Dense meshes](dense-meshes.md)). They are left out below.
+[Dense meshes](dense-meshes.md)). They are left out below. A `vertices`,
+`edges` or `faces` argument of ids also takes a `select` query,
+`{"where": "..."}`, matched when the call runs ([Scripts](scripts.md)).
 
 ### Making meshes
 
