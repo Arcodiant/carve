@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** —
 
-**Diff:** `b057ea39eaa1528d106e554f84c6f266149a1b45` against origin/main
+**Diff:** b057ea39eaa1528d106e554f84c6f266149a1b45 against origin/main
 
 **Reviewer:** claude-opus-5-5 (one fresh agent)
 
@@ -43,7 +43,9 @@ nested in a recorded file is not settled in the spec, the docs or the tests, so 
 (Working rules, "Ask, don't land"). The other choice is to give a nested source's meshes to the nearest recorded caller.
 No test covers a nested source inside a file. Confidence: high on the behaviour; that it is unwanted is a judgement.
 
-**Outcome:** fixed: the filter's answer (2026-12-03, for the person to confirm): a nested source runs in its calling script's frame (`ScriptRun.Run`'s `caller`), as though its text stood in that file, so its meshes are recorded under the file and a rerun replaces them; only a source given in a call stays unrecorded. Test `A_source_statement_in_a_file_is_recorded_under_the_file_so_the_file_reruns_and_twice_keeps_both`; scripts topic and guide/scripts.md say so.
+**Outcome:** fixed
+
+the filter's answer (2026-12-03, for the person to confirm): a nested source runs in its calling script's frame (`ScriptRun.Run`'s `caller`), as though its text stood in that file, so its meshes are recorded under the file and a rerun replaces them; only a source given in a call stays unrecorded. Test `A_source_statement_in_a_file_is_recorded_under_the_file_so_the_file_reruns_and_twice_keeps_both`; scripts topic and guide/scripts.md say so.
 
 ### F2: The same source run twice in one run removes what the first made
 
@@ -60,7 +62,9 @@ of the trailing `detach(meshes: [...])` it writes, and a hand-written script doe
 inline run its own frame (for example a counter in the key), or skip the W1 drop for `Inline` frames. No test covers it.
 Confidence: high.
 
-**Outcome:** fixed: a nested source no longer has a frame of its own, so two in one run are one pass of the calling frame and both meshes are kept (same test as F1). Only a call's source has a frame, one per run.
+**Outcome:** fixed
+
+a nested source no longer has a frame of its own, so two in one run are one pass of the calling frame and both meshes are kept (same test as F1). Only a call's source has a frame, one per run.
 
 ### F3: Refusals name an inline frame by its internal key, a 64-character hash
 
@@ -70,7 +74,9 @@ edits `a`, and the refusal reads `'a' was made by inline source 3f9c...(64 hex),
 deep under a source names `inline source <hash> > x.carvescript > ...`. The failure line at 524 already special-cases
 `source`, and these two places should do the same. Confidence: high from reading the code; not run.
 
-**Outcome:** fixed: the key is now `source` (`SourceKey`), so a refusal reads `made by source` and a chain names `source`; test `A_refusal_names_a_source_as_source`.
+**Outcome:** fixed
+
+the key is now `source` (`SourceKey`), so a refusal reads `made by source` and a chain names `source`; test `A_refusal_names_a_source_as_source`.
 
 ### F4: save_script's description and run_script's still say a run_script call is written with its path
 
@@ -81,7 +87,9 @@ ScriptsTopic.cs:44 says the same as SaveScriptTool.cs:53, and only the new sente
 save_script's description is told the wrong form. The rule "the user docs are kept current" applies.
 Confidence: high.
 
-**Outcome:** fixed: save_script's description, run_script's ("this run_script call as made"), the scripts topic and guide/scripts.md's first paragraph now name the source form.
+**Outcome:** fixed
+
+save_script's description, run_script's ("this run_script call as made"), the scripts topic and guide/scripts.md's first paragraph now name the source form.
 
 ### F5: A saved `run_script(source: ...)` depends on carve's working directory, unlike every other file argument
 
@@ -94,7 +102,9 @@ started in another folder runs that file. The `open` misses, while a plain `open
 resolve. This follows the spec's "carve's working directory", so it is a nit to record in the docs or settle with the
 person, not a bug. Confidence: high on the behaviour.
 
-**Outcome:** fixed: documented, as the spec has it, in the scripts topic and guide/scripts.md: relative paths inside a source are kept as written and a replay resolves them against carve's working directory.
+**Outcome:** fixed
+
+documented, as the spec has it, in the scripts topic and guide/scripts.md: relative paths inside a source are kept as written and a replay resolves them against carve's working directory.
 
 ## Summary
 
