@@ -4,7 +4,7 @@ description: >-
 ---
 # T-285 — The prism tool
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -57,3 +57,16 @@ outward, or inward with an `interior` mesh where asked, and its UVs are in metre
 - Shared files with T-284 and T-286 are add-only, so a conflict is settled by keeping both sides.
 - Defaults open to loosening: either winding of the outline is accepted, and the 1,024-point cap. Anything the spec
   does not settle goes back to the person.
+
+### As built
+
+Built by Claude Sonnet 5.5 (claude-sonnet-5-5), one agent.
+
+- `src/Carve.Core/Prism.cs` (`Prism.Problems`, `Prism.Build(outline, holes, depth, inward)`), `src/Carve.Server/PrismTool.cs` (registered after `wall`; description with a worked example `PrismToolTests` runs; `help` entry with the vertex, face and UV layout), `PrismTests`, `PrismToolTests`, a row in `VerbosityToolTests`, the tool count in `ToolHarnessTests` (56 to 57; T-286 adds its own, so the sum on merge).
+- Layout (public format, in the `help` entry): outline normalised counter-clockwise from +z, holes clockwise; vertices: each loop's points at z = 0 then z = depth; faces: z = depth cap, z = 0 cap, then one side per edge (outline, then each hole), wound a0, b0, b1, a1. `inward` reverses every loop and the tool sets the mesh's `interior` flag as given (a replace with `inward` false clears it).
+- UVs: v = -y and v = -z (glTF v down, T-284's convention; the spec's "v = y" is read as that convention), z = depth cap (x, -y), z = 0 cap (-x, -y), sides (distance along the loop, -z); inward mirrors u (caps negate, a side's u is loop length minus the outward u). Every face's UV area has one sign. This is the cap UV layout T-286's sweep copies.
+- Docs: `HelpTool.Entries` row, `guide/tools.md` row, a bullet in `guide/meshes-colours-and-surfaces.md`; `EveryToolStage` calls `prism` outward (L with a hole) and inward.
+- Scenario `PrismStage.cs` (one line in `ShapesStages.cs`): counts, normals and every corner's metre UV (including hole corners) worked from the description; L shaded front/back-left/top, wireframe, checker (z = depth cap from the front, z = 0 cap from the back left, cell hues read against UV); inward box shaded front/back-left, `check` with no problems. Breaks `prism-cap-mirror` and `prism-inward-unflagged` each fail the scenario (checked locally; the second reports `inside-out`). A subagent reviewed the eight frames: no defects.
+- Decisions to confirm: (1) "check is silent": `check` reports UV overlap on a prism (caps and sides share metre ranges), as T-284 ruled for the wall (T-298 is the follow-up); no problem and no winding/flip/mirror warning. (2) The wireframe is taken head-on (0, 0, 1), not from the front used elsewhere: with the usual front direction the shapes' wireframe rule (every edge of a facing face is drawn) demands the right-hand edge of each hole's floor, which the cap in front genuinely hides, so those stretches failed. The rule was not changed. (3) A touching loop is refused as crossing (collinear spikes included).
+- Not checked: `export` or bake of a prism; the 1,024-point limit only as a refusal.
+- RV-136 round 1 (Sonnet 5.5): `Prism.Problems` returns as soon as the points (outline plus holes) are over 1,024, before the quadratic scans (a 30,000-point outline took 3.2 s); a point within a millionth of the loop's size of an earlier one counts as repeated and a depth under a millionth of the outline's size is refused, naming the argument. A seams test was added (`PrismTests`).

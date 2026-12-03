@@ -14,7 +14,7 @@ internal static class MeshUvHealth
     private readonly record struct Tri(double Ax, double Ay, double Bx, double By, double Cx, double Cy);
 
     /// <summary>Unmapped, flipped and zero-area faces by face id, then each overlapping pair once, the lower id first, except a pair whose faces both have a material and the materials differ.</summary>
-    internal static (List<MeshWarning> Warnings, UvStats? Stats) Create(PolygonMesh mesh, IReadOnlyDictionary<int, string>? textured = null)
+    internal static (List<MeshWarning> Warnings, UvStats? Stats) Create(PolygonMesh mesh, IReadOnlyDictionary<int, string>? textured = null, bool tiling = false)
     {
         var uvs = mesh.Uvs;
         if (uvs is null || uvs.MappedFaces.Count == 0)
@@ -51,7 +51,8 @@ internal static class MeshUvHealth
             triangles[f] = TrianglesOf(mesh, f, uv);
         }
 
-        var ids = boxes.Keys.Order().ToArray();
+        // A tiling mesh's UVs are metres that repeat, so faces sharing a range is the point, not a defect (T-298).
+        var ids = tiling ? [] : boxes.Keys.Order().ToArray();
         for (var i = 0; i < ids.Length; i++)
         {
             var a = boxes[ids[i]];

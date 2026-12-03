@@ -15,11 +15,11 @@ internal static class TurnMirrorChecks
     private const int Size = 512;
 
     /// <summary>A shaded frame: the shared probe look (<see cref="CutsChecks.Look"/>) and, when <paramref name="seesColour"/>, a coloured face the eye must meet.</summary>
-    public static void Shaded(ScenarioFrame frame, Vector3 direction, Solid solid, Dictionary<int, string> coloured, bool seesColour, string what)
+    public static void Shaded(ScenarioFrame frame, Vector3 direction, Solid solid, Dictionary<int, string> coloured, bool seesColour, string what, Func<Solid, (string Name, Vector3 At)[]>? probesOf = null)
     {
         CaptionHas(frame, Counts(solid));
         var camera = ShapesPlan.CameraOf(solid, ShapesPlan.Expected(direction), Size);
-        var probes = Agreed(frame, solid, camera, TurnMirrorPlan.Probes(solid));
+        var probes = Agreed(frame, solid, camera, (probesOf ?? TurnMirrorPlan.Probes)(solid));
         Look(frame, camera, solid, probes, ColourOf(coloured, solid, camera, Shades(frame, camera, solid, probes)), [], what);
         if (Coloured(frame, camera, Size, solid, probes, coloured) == 0 && seesColour)
         {
@@ -28,7 +28,7 @@ internal static class TurnMirrorChecks
     }
 
     /// <summary>A wireframe frame: faces in <paramref name="orange"/> are the highlighted fill, the rest <see cref="Fill"/>; the shared line rule on the long facing edges (a stretch near a label is left out when <paramref name="labelled"/>).</summary>
-    public static Camera Wireframe(ScenarioFrame frame, Vector3 direction, Solid solid, HashSet<int> orange, bool labelled, string what)
+    public static Camera Wireframe(ScenarioFrame frame, Vector3 direction, Solid solid, HashSet<int> orange, bool labelled, string what, Func<Solid, (string Name, Vector3 At)[]>? probesOf = null)
     {
         CaptionHas(frame, Counts(solid));
         CaptionHas(frame, "wireframe");
@@ -37,7 +37,7 @@ internal static class TurnMirrorChecks
         var labels = labelled ? solid.Faces.SelectMany(f => f.Loop).Distinct().Select(v => camera.Project(solid.Vertices[v])).ToArray() : [];
         bool Clear(Vector2 p) => labels.All(l => Vector2.Distance(l, p) > 24);
         var lines = solid.Edges().Select(e => (camera.Project(solid.Vertices[e.Lo]), camera.Project(solid.Vertices[e.Hi]))).ToArray();
-        Look(frame, camera, solid, Agreed(frame, solid, camera, TurnMirrorPlan.Probes(solid)).Where(p => Clear(camera.Project(p.At))).ToArray(), f => orange.Contains(f) ? Orange : Fill, lines, what);
+        Look(frame, camera, solid, Agreed(frame, solid, camera, (probesOf ?? TurnMirrorPlan.Probes)(solid)).Where(p => Clear(camera.Project(p.At))).ToArray(), f => orange.Contains(f) ? Orange : Fill, lines, what);
         var used = solid.Faces.SelectMany(f => f.Loop).Distinct().Select(v => solid.Vertices[v]).ToArray();
         var toEye = camera.Eye - used.Aggregate(Vector3.Zero, (s, v) => s + v) / used.Length;
         foreach (var (lo, hi) in solid.FacingEdges(toEye))

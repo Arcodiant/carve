@@ -20,7 +20,7 @@ public class DefineMeshTests
         {
             await carve.InitializeAsync();
             var description = (await ToolAsync(carve)).GetProperty("description").GetString()!;
-            return (carve, description[(description.IndexOf(Marker, StringComparison.Ordinal) + Marker.Length)..]);
+            return (carve, description[(description.IndexOf(Marker, StringComparison.Ordinal) + Marker.Length)..].Split('\n')[0]);
         }
         catch
         {
@@ -168,7 +168,7 @@ public class DefineMeshRenderTests
         await carve.InitializeAsync();
         var tool = (await carve.ListToolsAsync()).EnumerateArray().Single(t => t.GetProperty("name").GetString() == "define_mesh");
         var description = tool.GetProperty("description").GetString()!;
-        return (carve, description[(description.IndexOf(Marker, StringComparison.Ordinal) + Marker.Length)..]);
+        return (carve, description[(description.IndexOf(Marker, StringComparison.Ordinal) + Marker.Length)..].Split('\n')[0]);
     }
 
     [Fact]

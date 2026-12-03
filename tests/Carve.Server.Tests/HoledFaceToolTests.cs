@@ -10,9 +10,9 @@ public sealed class HoledFaceToolTests() : FileToolTests("carve-holes")
 
     private static string Example(JsonElement tools)
     {
-        var text = ToolList.Description(tools, "define_mesh");
+        var text = HelpToolTests.WithReference(ToolList.Description(tools, "define_mesh"), "define_mesh");
         var at = text.IndexOf(HoleMarker, StringComparison.Ordinal);
-        Assert.True(at >= 0, "the description has no holed-face worked example");
+        Assert.True(at >= 0, "neither the description nor its help entry has the holed-face worked example");
         var line = text[(at + HoleMarker.Length)..];
         line = line[..line.IndexOf('\n')];
         return line[line.IndexOf('{')..];

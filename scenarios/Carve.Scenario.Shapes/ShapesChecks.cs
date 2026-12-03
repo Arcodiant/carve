@@ -1,5 +1,6 @@
 using System.Numerics;
 using Carve.Debug;
+using Carve.Scenario.Crate;
 using Carve.Scenario.Cuts;
 using Carve.Scenario.Shed;
 using static Carve.Scenario.Cuts.CutsChecks;
@@ -210,4 +211,28 @@ internal static class ShapesChecks
     }
 
     public static double[] Arr(Vector3 v) => [v.X, v.Y, v.Z];
+
+    /// <summary>
+    /// One sample of a checker face: at <paramref name="p"/> on <paramref name="face"/>, where the ray test surely shows it, the pixel is the hue of the
+    /// cell (an eighth of a metre in these UVs) <paramref name="uvOf"/> names there. False when the point is off screen or shows another face; a wrong hue is noted.
+    /// </summary>
+    public static bool CheckerSample(ScenarioFrame frame, Camera camera, Solid solid, int face, Vector3 p, Func<Vector3, Vector2> uvOf)
+    {
+        var (x, y) = camera.Pixel(p);
+        if (y < 32 || solid.Seen(camera, frame.Width, x, y) != face)
+        {
+            return false;
+        }
+
+        var uv = uvOf(p);
+        var (column, row) = ((int)MathF.Floor(uv.X * 8) & 7, (int)MathF.Floor(uv.Y * 8) & 7);
+        var px = frame.Pixel(x, y);
+        var (ok, expected, nearest) = CheckerColours.Judge(px.R, px.G, px.B, true, column, row);
+        if (!ok)
+        {
+            Note($"{frame.Name}: face {face} at {p} (pixel {x}, {y}) should show {expected}, shows column {nearest}");
+        }
+
+        return true;
+    }
 }

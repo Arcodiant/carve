@@ -14,7 +14,7 @@ internal sealed class EveryToolStage : IReplayStage
     /// <summary>The tools this stage calls: each must be a statement of the script it exports.</summary>
     public static readonly string[] ModelChanging =
     [
-        "define_mesh", "primitive", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "subdivide", "tessellate", "decimate",
+        "define_mesh", "primitive", "wall", "prism", "sweep", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "subdivide", "tessellate", "decimate",
         "displace", "unwrap", "project_uvs", "set_uvs", "set_colour", "define_material", "set_material", "set_shading", "mark_edges",
         "define_group", "define_part", "keep_level", "define_skeleton", "set_weights", "weigh", "define_clip", "delete_clip",
         "define_target", "delete_target", "open", "clear", "run_script", "detach", "delete_mesh",
@@ -72,6 +72,20 @@ internal sealed class EveryToolStage : IReplayStage
 
         // A generated shape: a cylinder post, its seams and UVs made by the tool.
         await Ok(d, "primitive", new { kind = "cylinder", name = "post", radius = 0.2, height = 2, segments = 8, rings = 2, centre = new[] { 6, 1, 0 } });
+
+        // A wall with a window and a door.
+        await Ok(d, "wall", new { name = "partition", length = 4, height = 2.5, thickness = 0.3, openings = new[] { new { x = 0.6, y = 1.0, width = 1.0, height = 1.2 }, new { x = 2.6, y = 0.0, width = 0.9, height = 2.1 } } });
+
+        // T-298: the wall is marked tiling, so check is silent on it, and the flag must survive the replay below.
+        if (JsonDocument.Parse(await Ok(d, "check", new { mesh = "partition" })).RootElement.GetProperty("warnings").GetArrayLength() > 0)
+            Note("tiling: check should say nothing on the wall");
+
+        // T-285: a prism, once outward (an L with a hole) and once inward.
+        await Ok(d, "prism", Json("""{"name":"beam","outline":[[0,0],[2,0],[2,1],[1,1],[1,2],[0,2]],"holes":[[[0.2,0.2],[0.6,0.2],[0.6,0.6],[0.2,0.6]]],"depth":0.4}"""));
+        await Ok(d, "prism", Json("""{"name":"alcove","outline":[[0,0],[0.8,0],[0.8,1],[0,1]],"depth":0.4,"inward":true}"""));
+        // A sweep, closed (an L-section frame, wound inward as an interior mesh) and open (an octagon handle).
+        await Ok(d, "sweep", new { name = "frame", outline = new[] { new[] { 0.0, 0 }, new[] { 0.06, 0.0 }, new[] { 0.06, 0.02 }, new[] { 0.02, 0.02 }, new[] { 0.02, 0.06 }, new[] { 0.0, 0.06 } }, path = new[] { new[] { 0.0, 0, 0 }, new[] { 1.2, 0.0, 0 }, new[] { 1.2, 0.8, 0.0 }, new[] { 0.0, 0.8, 0 } }, closed = true, up = new[] { 0, 0, 1 }, inward = true });
+        await Ok(d, "sweep", new { name = "handle", outline = new[] { new[] { 0.02, 0.0 }, new[] { 0.0, 0.02 }, new[] { -0.02, 0.0 }, new[] { 0.0, -0.02 } }, path = new[] { new[] { 0.0, 0, 0 }, new[] { 0.25, 0.0, 0 }, new[] { 0.35, 0.0, 0.2 }, new[] { 0.35, 0.0, 0.45 } } });
 
         // One cube each for the cuts that change a mesh's ids.
         await DefineCube(d, "cut");
@@ -133,6 +147,8 @@ internal sealed class EveryToolStage : IReplayStage
         await Ok(d, "detach", new { meshes = new[] { "loose" } });
         // delete_mesh (T-261): a scratch quad made by hand and removed whole.
         await Ok(d, "define_mesh", new { name = "scratch", vertices = new[] { new[] { 0, 0, 5 }, new[] { 1, 0, 5 }, new[] { 1, 0, 6 }, new[] { 0, 0, 6 } }, faces = new[] { new[] { 0, 3, 2, 1 } } });
+        // T-283: a mesh marked interior, a closed box wound inward, so the replay covers the flag.
+        await Ok(d, "define_mesh", Json("""{"name":"niche","interior":true,"vertices":[[0,0,8],[1,0,8],[1,1,8],[0,1,8],[0,0,9],[1,0,9],[1,1,9],[0,1,9]],"faces":[[0,1,2,3],[4,7,6,5],[0,4,5,1],[3,2,6,7],[0,3,7,4],[1,5,6,2]]}"""));
         await Ok(d, "delete_mesh", new { mesh = "scratch" });
 
         // Save A and look at the model from the front, then export, clear and replay.

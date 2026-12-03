@@ -40,8 +40,33 @@ public sealed class DefineMeshTool(ModelStore store)
         + "1. define_mesh " + CrateExample + "\n"
         + "2. define_mesh " + LidExample + "\n"
         + "3. move " + LidMove + " (the lid alone moves; leaving mesh out is a tool error listing 'crate', 'lid')\n"
-        + HoleMarker + " a 2 x 2 plate with a 1 x 1 hole in its middle: " + PlateExample + "\n"
-        + ExampleMarker + " " + CubeExample;
+        + "Optional interior: true marks a closed shell wound inward, to be seen from inside (a room, a vault); check accepts it. "
+        + ExampleMarker + " " + CubeExample + "\n"
+        + """More: help {"tool":"define_mesh"} gives the holed-face and interior worked examples and the interior rules.""";
+
+    /// <summary>Opens the interior worked example in <see cref="Reference"/>; a test runs both calls after it as written.</summary>
+    public const string InteriorMarker = "Worked example (a 1 m box seen from inside):";
+
+    /// <summary>The unit cube with every face loop reversed, so it is wound inward, marked interior.</summary>
+    public const string InteriorBoxExample =
+        """{"name":"room","interior":true,"vertices":[[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]],"faces":[[0,1,2,3],[4,7,6,5],[0,4,5,1],[3,2,6,7],[0,3,7,4],[1,5,6,2]]}""";
+
+    /// <summary>The same box with no flag: check reports it inside-out.</summary>
+    public const string InwardBoxExample =
+        """{"name":"room","vertices":[[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]],"faces":[[0,1,2,3],[4,7,6,5],[0,4,5,1],[3,2,6,7],[0,3,7,4],[1,5,6,2]]}""";
+
+    /// <summary>What <c>help {"tool":"define_mesh"}</c> answers (T-283): the interior flag in full.</summary>
+    public const string Reference =
+        HoleMarker + " a 2 x 2 plate with a 1 x 1 hole in its middle: " + PlateExample + "\n"
+        + "interior (boolean, default false) marks the mesh as a closed shell wound inward, counter-clockwise seen from inside, to be seen from inside: a room, a vault, a cellar. "
+        + "check accepts it wound inward, with no inside-out problem, and reports a closed shell wound outward as interior-outward (signed volume above +1e-6 times the cube of the bounds' diagonal): reverse every face loop of that shell and call define_mesh again. The volume stat stays negative for an inward shell. "
+        + "The flag belongs to the mesh's name: every edit tool keeps it when it replaces the mesh, and define_mesh with a name the model has sets it as given, so leaving interior out clears it. An instance (see the part tree) shows its source's flag. "
+        + "get_mesh reports interior only when true; save and open keep it (a file holding an interior mesh is Carve file version 12). export writes the faces as wound; nothing in the .glb marks the mesh. "
+        + InteriorMarker + " a 1 m box wound inward and marked interior, which check passes with no problem; the same box without the flag, which check reports as inside-out; each line is a call:\n"
+        + "1. define_mesh " + InteriorBoxExample + "\n"
+        + "2. check {}\n"
+        + "3. define_mesh " + InwardBoxExample + "\n"
+        + "4. check {}";
 
     /// <summary>Opens the holed-face worked example; a test parses the call after it, up to the end of its line.</summary>
     public const string HoleMarker = "Worked example (a face with a hole):";
@@ -64,6 +89,8 @@ public sealed class DefineMeshTool(ModelStore store)
         "The name of the mesh, non-empty and without a colon (a skinned export names materials mesh:group, so such a name is refused); left out, it is mesh. An existing name replaces that mesh in its place; a new one adds a mesh after the others.";
 
     private const string DropTargetsText = "Default false. Replacing a mesh that has morph targets is refused unless this is true, which drops the targets with the old mesh. Has no effect on a new name or a mesh with no targets.";
+
+    private const string InteriorText = "Default false. true marks the mesh interior: a closed shell wound inward, counter-clockwise seen from inside, for a room or alcove seen from inside; check then accepts it wound inward and reports it wound outward. Replacing a mesh sets the flag as given.";
 
     private const string VerticesText = "Vertex positions, each exactly three numbers [x, y, z]. In metres (1 unit = 1 m); Y is up.";
     private const string FacesText = "Faces, each a list of at least 3 indices into vertices, counter-clockwise seen from outside; "
@@ -132,15 +159,21 @@ public sealed class DefineMeshTool(ModelStore store)
                 ["description"] = DropTargetsText,
                 ["type"] = "boolean",
             },
+            ["interior"] = new JsonObject
+            {
+                ["description"] = InteriorText,
+                ["type"] = "boolean",
+            },
         },
         ["required"] = new JsonArray("vertices", "faces"),
     };
 
-    public CallToolResult Run(RequestContext<CallToolRequestParams> context, JsonElement? vertices = null, JsonElement? faces = null, JsonElement? name = null, JsonElement? drop_targets = null, JsonElement? verbosity = null)
+    public CallToolResult Run(RequestContext<CallToolRequestParams> context, JsonElement? vertices = null, JsonElement? faces = null, JsonElement? name = null, JsonElement? drop_targets = null, JsonElement? interior = null, JsonElement? verbosity = null)
     {
-        var errors = UnknownArguments("define_mesh", context, "name", "vertices", "faces", "drop_targets", "verbosity");
+        var errors = UnknownArguments("define_mesh", context, "name", "vertices", "faces", "drop_targets", "interior", "verbosity");
         var level = ReadVerbosity(verbosity, errors);
         var dropTargets = OptionalBool("drop_targets", drop_targets, errors);
+        var isInterior = OptionalBool("interior", interior, errors);
         var meshName = DefinedName(name, errors);
         var shapeBad = new HashSet<string>();
         var points = new List<Vector3>();
@@ -182,7 +215,7 @@ public sealed class DefineMeshTool(ModelStore store)
         // The refusal is made under the store's write lock, with the push, so a define_target landing between them is not dropped unasked.
         if (store.Define(meshName!, mesh, "define_mesh",
                 ReplaceRefusal("define_mesh", meshName!, dropTargets),
-                out var refusal) is null)
+                out var refusal, isInterior) is null)
             return Failed("define_mesh", [refusal!]);
         var body = Report(mesh, level);
         body["deleted"] = Deleted(DeletedElements.None);

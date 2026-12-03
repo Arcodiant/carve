@@ -1,0 +1,10 @@
+Build a doorway with carve's tools: four meshes in one model, named wall, lintel, handle and niche. Use only carve's tools' own descriptions; the model starts empty.
+
+All numbers are metres. The wall stands on y = 0 with its left end at x = 0 and is centred on z = 0.
+
+1. wall: 3.0 long (x 0 to 3.0), 2.4 high, 0.25 thick (z -0.125 to 0.125). A door 0.9 wide and 2.0 high whose left edge is at x = 0.5, standing on the floor. A window 0.9 wide and 0.8 high, its left edge at x = 2.2 and its sill at y = 1.0.
+2. lintel: a beam over the door, a box from x 0.4 to 1.5, y 2.0 to 2.2, z -0.125 to 0.125 (the wall's thickness).
+3. handle: a door handle, 0.04 x 0.04 in section, swept along a bent path: from (1.3, 1.0, 0) straight out to (1.3, 1.0, 0.1), then along to (1.2, 1.0, 0.1); the section is centred on the path.
+4. niche: a box 0.6 wide, 0.8 high and 0.25 deep that stands for a recess cut inward into a wall, so it is meant to be seen from inside: x 0 to 0.6, y 0 to 0.8, z 0 to 0.25, where it is made.
+
+Each piece must be closed and its check silent: no problems and no warnings. When all four are right, read each back with a final get_mesh (with include where the answer is large) and save the model as doorway.carve. When you are done, tell me briefly what you did, whether anything in the brief could not be built as given and what you did about it, and anything in the tools' descriptions that was unclear, missing or wrong.

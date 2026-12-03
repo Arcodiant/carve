@@ -521,6 +521,18 @@ public sealed class PolygonMesh
         return len > 0 ? (v.X / len, v.Y / len, v.Z / len) : (0, 0, 0);
     }
 
+    /// <summary>check's planarity test: the worst distance of a corner from the outer loop's plane (its normal, the mean of its corners) and the limit it is held to.</summary>
+    internal static (double Worst, double Limit) PlanarDeviation(IReadOnlyList<Vector3> verts, IReadOnlyList<int> face, IReadOnlyList<int> corners)
+    {
+        var normal = Unit(NewellVector(verts, face));
+        var o = verts[face[0]];
+        double cx = 0, cy = 0, cz = 0;
+        foreach (var i in face) { cx += (double)verts[i].X - o.X; cy += (double)verts[i].Y - o.Y; cz += (double)verts[i].Z - o.Z; }
+        cx /= face.Count; cy /= face.Count; cz /= face.Count;
+        var worst = corners.Max(i => Math.Abs(((double)verts[i].X - o.X - cx) * normal.X + ((double)verts[i].Y - o.Y - cy) * normal.Y + ((double)verts[i].Z - o.Z - cz) * normal.Z));
+        return (worst, PlanarityTolerance * FaceSize(verts, corners));
+    }
+
     /// <summary>Bounding-box diagonal of a face's vertices, the "size" tolerances are relative to.</summary>
     internal static double FaceSize(IReadOnlyList<Vector3> verts, IReadOnlyList<int> face)
     {

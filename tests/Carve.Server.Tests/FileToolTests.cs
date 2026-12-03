@@ -15,7 +15,7 @@ internal static class ToolList
     {
         const string marker = "Worked example (a unit cube): ";
         var text = Description(tools, "define_mesh");
-        return text[(text.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..];
+        return text[(text.IndexOf(marker, StringComparison.Ordinal) + marker.Length)..].Split('\n')[0];
     }
 
     /// <summary>The example calls in a description, in order: the rest of each line that starts with "Example: ".</summary>

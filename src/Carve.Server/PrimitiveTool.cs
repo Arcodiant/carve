@@ -21,7 +21,7 @@ public sealed class PrimitiveTool(ModelStore store)
 
     public const string Text =
         "Defines one mesh of the model from a generator instead of typed coordinates: primitive(kind, name, ...), kind box, cylinder, cone or sphere. "
-        + "Axis +Y, centred on centre (default the origin). Naming, parts (define_part), the refusal to replace a mesh with morph targets unless drop_targets: true, and one step for undo are define_mesh's; a failed call changes nothing. "
+        + "Axis +Y, centred on centre (default the origin). Naming, parts (define_part), the refusal to replace a mesh with morph targets unless drop_targets: true, and one step for undo are define_mesh's; a failed call changes nothing; replacing a mesh clears its interior flag (a fresh outward mesh). "
         + "box takes size [x, y, z] (default [1, 1, 1]); cylinder and cone take radius (0.5), height (1), segments (16, 3 to 256) and rings (bands along the height, 1, 1 to 256); sphere takes radius (0.5), segments (16, 3 to 256) and rings (latitude bands, 8, 2 to 256). An argument the kind does not take is refused. "
         + "Ids, a public order: box is define_mesh's unit cube (vertices 0 to 3 the z = 0 side, 4 to 7 the z = 1 side, each at (x, y) (0,0), (1,0), (1,1), (0,1); faces -Z, +Z, -Y, +Y, -X, +X). "
         + "cylinder: ring i from the bottom up, vertex k of a ring at angle 2 pi k / segments, (r cos a, y, -r sin a); the side quads ring by ring, then the bottom cap, then the top cap, each cap one n-gon. "
@@ -67,9 +67,7 @@ public sealed class PrimitiveTool(ModelStore store)
         var errors = UnknownArguments("primitive", context, "kind", "name", "size", "radius", "height", "segments", "rings", "centre", "drop_targets", "verbosity");
         var level = ReadVerbosity(verbosity, errors);
         var dropTargets = OptionalBool("drop_targets", drop_targets, errors);
-        var meshName = OptionalString("name", name, errors);
-        if (meshName is not null && Model.NameProblem(meshName) is { } nameProblem) errors.Add($"name: {nameProblem}");
-        meshName ??= Model.DefaultName;
+        var meshName = NameArgument(name, errors);
 
         var shape = OptionalString("kind", kind, errors);
         if (Absent(kind)) errors.Add("kind: required but missing; one of " + string.Join(", ", Kinds));
@@ -107,15 +105,7 @@ public sealed class PrimitiveTool(ModelStore store)
         var (mesh, built) = Primitives.Build(generated);
         if (mesh is null) return Failed("primitive", built.Select(e => e.ToString()));
 
-        // The refusals are define_mesh's, made under the store's write lock with the push; one push, so one undo step.
-        if (store.Define(meshName, mesh, "primitive",
-                ReplaceRefusal("primitive", meshName, dropTargets),
-                out var refusal) is null)
-            return Failed("primitive", [refusal!]);
-        var body = Report(mesh, level);
-        body["deleted"] = Deleted(DeletedElements.None);
-        body["split"] = Split([]);
-        return Quiet(Ok(body), level);
+        return DefineGenerated(store, "primitive", meshName, mesh, dropTargets, level, interior: false);
     }
 
     private static float? Positive(string name, JsonElement? value, List<string> errors)

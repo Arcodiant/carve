@@ -24,7 +24,7 @@ public sealed class CarveFileResult
     /// <summary>The model the file holds, every mesh, vertex, face, bone and clip in its place, or null when the file was refused.</summary>
     public Model? Model { get; }
 
-    /// <summary>The version the file was read as, 1 to 11, or 0 when the file was refused.</summary>
+    /// <summary>The version the file was read as, 1 to 12, or 0 when the file was refused.</summary>
     public int Version { get; }
 
     /// <summary>The model's only mesh, or null when the file was refused or holds several.</summary>
@@ -80,6 +80,8 @@ public sealed class CarveFileResult
 /// <c>{"graph": "graphs/iron.texgraph", "output": "base_colour", "size": 1024}</c>, the path relative to the file's folder with
 /// <c>/</c> separators and <c>size</c> always written. It is written for every model with a graph slot, whatever else it has,
 /// and for no other. Reading does not open the graph file (the Core holds no graph content): a missing one is the tools' warning.
+/// Version 12 (T-283) is version 11 with, after a mesh's <c>name</c>, <c>"interior": true</c> on a mesh marked interior (a closed shell
+/// wound inward); written only when true, and the version only when some mesh is interior or tiling (T-298's <c>"tiling": true</c> is written the same way), so every other file is as before.
 /// Version 11 (T-244) is version 10 with, after <c>parts</c>, <c>generated</c>: the model's record of the script runs that
 /// made meshes (<see cref="Model.Generated"/>), each script's path relative to the file's folder (absolute when it has none),
 /// written only when the record is not empty, so every other model is written as before, byte for byte.
@@ -105,7 +107,7 @@ public static class CarveFile
     public const int Version = 8;
 
     /// <summary>The versions <see cref="Read(string)"/> reads.</summary>
-    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
     /// <summary>The version that holds graph slots: version 9 with a slot naming a <c>.texgraph</c> output (M-29, T-160).</summary>
     public const int GraphSlotsVersion = 10;
@@ -113,14 +115,17 @@ public static class CarveFile
     /// <summary>The version that holds the record of generated meshes: version 10 with a top-level <c>generated</c> (M-35, T-244).</summary>
     public const int GeneratedVersion = 11;
 
+    /// <summary>The version that holds a mesh's interior flag: version 11 with <c>"interior": true</c> after a mesh's <c>name</c> (M-43, T-283).</summary>
+    public const int InteriorVersion = 12;
+
     /// <summary>The version that holds a part tree and kept levels (M-9, T-92).</summary>
     public const int PartTreeVersion = 7;
 
     /// <summary>The version that holds a part tree and kept levels beside morph targets (M-9, T-132).</summary>
     public const int PartsAndTargetsVersion = 9;
 
-    /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7, 9, 10 and 11.</summary>
-    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion;
+    /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7, 9, 10, 11 and 12.</summary>
+    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion or InteriorVersion;
 
     private const string VersionKey = "carve";
     private const string VerticesKey = "vertices";
@@ -148,6 +153,9 @@ public static class CarveFile
     private static readonly string[] LevelKeys = ["level", .. MeshKeysV6.Skip(1)];
     // Version 9 (T-132): version 8 with version 7's additions; "levels" after "targets", and a level holds targets as a mesh does.
     private static readonly string[] MeshKeysV9 = [.. MeshKeysV8, LevelsKey];
+    private const string InteriorKey = "interior";
+    private const string TilingKey = "tiling";
+    private static readonly string[] MeshKeysV12 = [.. MeshKeysV9, InteriorKey, TilingKey];
     private static readonly string[] LevelKeysV9 = ["level", .. MeshKeysV8.Skip(1)];
     private static readonly string[] PartRecordKeys = ["name", "parent", "translation", "rotation", "scale", "envelope", "instance_of", "moves"];
     private static readonly string[] EnvelopeKeys = ["min", "max"];
@@ -241,7 +249,9 @@ public static class CarveFile
         // Version 9 only when the model needs both: a part tree and a morph target, on a mesh or a kept level (T-132).
         var targeted = model.Meshes.Any(m => m.Mesh.Targets is not null) || model.Parts.Any(p => p.Levels.Any(l => l.Mesh.Targets is not null));
         // Version 10 for any model with a graph slot, whatever else it has (T-160); version 11 for any model with a record of generated meshes (T-244).
-        var version = model.Generated.Count > 0 ? GeneratedVersion
+        // Version 12 for any model with an interior or tiling mesh (T-283, T-298): version 11's shape, with "generated" written even when empty.
+        var version = model.Meshes.Any(m => m.Interior || m.Tiling) ? InteriorVersion
+            : model.Generated.Count > 0 ? GeneratedVersion
             : model.Materials.Any(m => m.HasGraph) ? GraphSlotsVersion
             : HasPartTree(model) ? targeted ? PartsAndTargetsVersion : PartTreeVersion
             : targeted ? Version
@@ -262,7 +272,7 @@ public static class CarveFile
         // Version 7 (T-92) and 9 (T-132): every part's record, one per line in pre-order, so the tree and its order come back as they were.
         if (HoldsParts(version)) w.List(1, PartsKey, model.Parts.Count, i => PartText(model.Parts[i]), ",");
         // Version 11 (T-244): the record of generated meshes, a run per object, a mesh per line.
-        if (version == GeneratedVersion)
+        if (version >= GeneratedVersion)
         {
             w.Line(1, $"\"{GeneratedKey}\": [");
             for (var i = 0; i < model.Generated.Count; i++)
@@ -311,7 +321,7 @@ public static class CarveFile
 
     /// <summary>
     /// The content hash of the mesh <paramref name="name"/> (T-244): the SHA-256, as lowercase hex, of the mesh's own text as a
-    /// version 11 file writes it, from its <c>{</c> and name to its last key and kept levels. So it covers its positions, faces,
+    /// version 11 file writes it, from its <c>{</c> and name to its last key and kept levels, and the <c>interior</c> and <c>tiling</c> lines when it has them (<c>WriteMesh</c> writes them whatever version it is given, so toggling a flag changes the hash and <c>run_script</c> counts a generated mesh whose flag changed as edited). So it covers its positions, faces,
     /// holes, tombstones, colours, face materials (by name), groups, weights (by bone name), shading, hard edges, UVs, seams,
     /// targets and levels, and nothing else: two meshes hash equal exactly when the file writes them equal.
     /// </summary>
@@ -330,6 +340,10 @@ public static class CarveFile
         var (name, mesh) = named;
         w.Line(2, "{");
         w.Line(3, $"\"name\": {Text(name)},");
+        // Version 12 (T-283): "interior", only when true, so the hash of any other mesh is what it was.
+        if (named.Interior) w.Line(3, $"\"{InteriorKey}\": true,");
+        // Also version 12 (T-298): "tiling", only when true, after "interior" (or "name").
+        if (named.Tiling) w.Line(3, $"\"{TilingKey}\": true,");
         WriteMeshKeys(w, 3, mesh, skeleton, version, levels.Count > 0 ? "," : "");
         if (levels.Count == 0) return;
         // Version 7 (T-92): "levels", after the mesh's last key, each kept level a whole mesh as version 6 writes one, but its name;
@@ -574,7 +588,7 @@ public static class CarveFile
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
                 return Refused(new MeshError("file", $"the file is a JSON {Kind(root)}; a Carve file is a JSON object"));
-            return VersionOf(root) is (2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10 or 11) and { } version ? ReadVersion2(root, version, folder, mesh) : ReadVersion1(root);
+            return VersionOf(root) is (2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12) and { } version ? ReadVersion2(root, version, folder, mesh) : ReadVersion1(root);
         }
     }
 
@@ -664,7 +678,7 @@ public static class CarveFile
     private static CarveFileResult ReadVersion2(JsonElement root, int version, string? folder, string? only)
     {
         var errors = new List<MeshError>();
-        var fields = Fields(root, "", Invariant($"a version {version} Carve file"), version == GeneratedVersion ? FileKeysV11 : HoldsParts(version) ? FileKeysV7 : version >= 6 ? FileKeysV6 : FileKeys, errors)!;
+        var fields = Fields(root, "", Invariant($"a version {version} Carve file"), version >= GeneratedVersion ? FileKeysV11 : HoldsParts(version) ? FileKeysV7 : version >= 6 ? FileKeysV6 : FileKeys, errors)!;
         var used = only is null || version < 6 ? null : MaterialsUsedBy(fields, only);
 
         // The materials first, since faces name them (T-74); a name is known even when the rest of its material is not.
@@ -745,7 +759,7 @@ public static class CarveFile
 
         // Version 11 (T-244): the record of generated meshes; a run naming a mesh the file does not hold is kept.
         var generated = new List<GeneratedRun>();
-        if (version == GeneratedVersion && Required(fields, "", GeneratedKey, "a version 11 Carve file", errors) is { } gs && List(gs, GeneratedKey, errors) is { } runList)
+        if (version >= GeneratedVersion && Required(fields, "", GeneratedKey, Invariant($"a version {version} Carve file"), errors) is { } gs && List(gs, GeneratedKey, errors) is { } runList)
         {
             var i = 0;
             foreach (var item in runList.EnumerateArray())
@@ -986,7 +1000,7 @@ public static class CarveFile
     {
         var before = errors.Count;
         if (Fields(item, at, level ? "a level" : "a mesh", level ? version >= PartsAndTargetsVersion ? LevelKeysV9 : LevelKeys
-            : version >= PartsAndTargetsVersion ? MeshKeysV9 : version == PartTreeVersion ? MeshKeysV7 : version >= 8 ? MeshKeysV8 : version >= 6 ? MeshKeysV6 : version >= 5 ? MeshKeysV5 : version >= 3 ? MeshKeysV3 : MeshKeys, errors) is not { } f) return null;
+            : version >= InteriorVersion ? MeshKeysV12 : version >= PartsAndTargetsVersion ? MeshKeysV9 : version == PartTreeVersion ? MeshKeysV7 : version >= 8 ? MeshKeysV8 : version >= 6 ? MeshKeysV6 : version >= 5 ? MeshKeysV5 : version >= 3 ? MeshKeysV3 : MeshKeys, errors) is not { } f) return null;
         var name = level ? "" : Required(f, at, "name", "a mesh", errors) is { } n ? Str(n, $"{at}.name", errors) : null;
         f.TryGetValue(VerticesKey, out var vs);
         f.TryGetValue(FacesKey, out var fs);
@@ -1120,7 +1134,20 @@ public static class CarveFile
 
         if (errors.Count > before || name is null) return null;
         if (kept is not null && levels is not null) levels.TryAdd(name, kept);
-        return new NamedMesh(name, mesh.WithStyle(style).WithWeights(VertexWeights.Of(weights)).WithShade(shade).WithUvs(uvs).WithTargets(targets));
+        var interior = false;
+        if (!level && f.TryGetValue(InteriorKey, out var flag))
+        {
+            if (flag.ValueKind is JsonValueKind.True or JsonValueKind.False) interior = flag.GetBoolean();
+            else errors.Add(new MeshError($"{at}.{InteriorKey}", $"interior is {Describe(flag)}, not a boolean"));
+        }
+        var tiling = false;
+        if (!level && f.TryGetValue(TilingKey, out var tile))
+        {
+            if (tile.ValueKind is JsonValueKind.True or JsonValueKind.False) tiling = tile.GetBoolean();
+            else errors.Add(new MeshError($"{at}.{TilingKey}", $"tiling is {Describe(tile)}, not a boolean"));
+        }
+        if (errors.Count > before) return null;
+        return new NamedMesh(name, mesh.WithStyle(style).WithWeights(VertexWeights.Of(weights)).WithShade(shade).WithUvs(uvs).WithTargets(targets), interior, tiling);
     }
 
     /// <summary>

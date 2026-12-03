@@ -16,7 +16,7 @@ public sealed class UnwrapTool(ModelStore store)
         + "Each island must be a disc, one piece with one boundary loop, as a sheet of paper is: a seam must cut every closed loop of faces until each island lies flat without tearing. A closed box needs seams round enough edges to unfold it; a cylinder needs one seam down its side, so it unrolls into a strip, and seams round both rims to cut the caps free. A face's own holes are allowed as extra loops. An island that is not a disc is refused, naming its lowest face. "
         + "Each island keeps its real size, so texel density is even across islands; each is turned so its tightest bounding rectangle is level and wider than tall, never mirrored (every face comes out with its corners counterclockwise on screen, v down), shelf-packed tallest first with margin between islands and to the edge, then scaled to fit into. "
         + "UVs run as in glTF: (0, 0) is the texture's top-left, u runs right and v runs down. faces defaults to every face; faces outside it keep their UVs, and seams are left as they are. into is [u0, v0, u1, v1], default [0, 0, 1, 1]; margin defaults to 1/64 of into's shorter side (four texels of a 256 texture)."
-        + "One call is one step for undo, and a call that fails changes nothing. "
+        + "It clears a tiling mark (wall, prism, sweep), so bake accepts the mesh. One call is one step for undo, and a call that fails changes nothing. "
         + PartTargetText
         + "Returns JSON {mesh, islands (the count), single_face_islands, fill, scale, stretch: {worst, lowest_face}, flipped, largest: the five largest islands as {faces, lowest_face, rect: [u0, v0, u1, v1], stretch, flipped}}; verbosity full adds all, every island. get_mesh reads the UVs back as uvs. "
         + "Errors, each a tool error that changes nothing and names the element: no mesh yet; a face that is not a face of the mesh, is deleted or is listed twice, or an empty faces list; an island that is not a disc (faces[lowest]: its face count and its boundary loops; mark a seam across it with mark_edges); an island with too few seams to lay flat (faces[lowest]: its face count; mark more seams with mark_edges, e.g. a path round it), told apart from an island with no extent (its corners on one point or one line); a flattening that did not converge; into not four finite numbers or with no area; a margin below 0 or of half into's shorter side or more, or one the islands cannot fit with; an unknown argument. "
@@ -77,7 +77,7 @@ public sealed class UnwrapTool(ModelStore store)
             var (result, problems) = Unwrap.Run(m, ids, box, gap);
             made = result;
             return (result?.Mesh, problems.Select(e => $"{e.Element}: {e.Message}").ToList());
-        }, out var refused, out var problem);
+        }, out var refused, out var problem, clearTiling: true);
         if (problem is not null) return Failed("unwrap", [problem]);
         if (refused.Count > 0) return Failed("unwrap", refused);
         if (snapshot is null || made is null) return Error("unwrap: " + NoMesh);

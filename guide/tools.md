@@ -19,8 +19,11 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 
 | Tool | What it does | Key arguments | More |
 |---|---|---|---|
-| `define_mesh` | Defines one mesh from vertex coordinates and faces | `name`, **`vertices`**, **`faces`**, `drop_targets` | [Modelling](modelling.md) |
+| `define_mesh` | Defines one mesh from vertex coordinates and faces | `name`, **`vertices`**, **`faces`**, `drop_targets`, `interior` | [Modelling](modelling.md), `help {"tool":"define_mesh"}` |
 | `primitive` | Makes a box, cylinder, cone or sphere, seamed and unwrapped | **`kind`**, `name`, `size`, `radius`, `height`, `segments`, `rings`, `centre` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md) |
+| `wall` | Makes a wall with window and door openings, closed, UVs in metres | **`length`**, **`height`**, **`thickness`**, `name`, `openings` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md), `help {"tool":"wall"}` |
+| `prism` | Pushes a flat outline with holes out to a depth, closed, wound outward or inward, UVs in metres | **`outline`**, **`depth`**, `name`, `holes`, `inward` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md), `help {"tool":"prism"}` |
+| `sweep` | Carries a flat outline along a path, open or closed, outward or inward, UVs in metres | **`outline`**, **`path`**, `name`, `closed`, `up`, `inward` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md), `help {"tool":"sweep"}` |
 | `clear` | Empties the model in one undo step | | [Modelling](modelling.md) |
 | `undo` | Steps the model back one change (the last 100 are kept) | | [Modelling](modelling.md) |
 | `delete_mesh` | Removes one whole mesh by name | **`mesh`** | [Scripts](scripts.md) |
