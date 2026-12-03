@@ -38,3 +38,24 @@ docs and the output disagree for the common case.
 ## Notes
 
 - Pins that move: `save_script`'s description, the `scripts` help topic. Name each one re-taken.
+
+### As built
+
+- `JournalCall.Entry(Model before)` (`src/Carve.Server/Journal.cs`): when the tool takes `mesh`, the call left it out and
+  the model the call worked on (`ModelStore.PushLocked` passes `_current.Model`, before the step is set) has exactly one
+  mesh, the entry gets `mesh: "<that name>"` as its first argument. Which tools fill is read once from the tool's schema
+  (`JournalledTool`: every tool whose schema has a `mesh` property, except `open`, whose left-out mesh is the whole model).
+  A tool added later that takes `mesh` with the usual "the one mesh" meaning gets this with no change; one whose left-out
+  mesh means something else must be added to that exception.
+- Decision the Scope left open: the filled `mesh` goes first, so the written statement matches the worked example
+  (`extrude(mesh: "mesh", ...)`); calls that named a mesh are written as sent. The journal itself holds the filled name,
+  so undo, run_script folding and `save_script` need nothing of their own.
+- Pins re-taken: `save_script`'s description ("each value the JSON the call sent, with a left-out mesh filled in"), the
+  `scripts` help topic (the same, and `open` as sent), `guide/scripts.md` (the sentence, and the gatehouse script's 66
+  lines, was 43), `samples/gatehouse.carvescript` (every edit now names `mesh: "mesh"`; three statements now wrap),
+  `JournalToolTests` (every tool's expected entry, the argument-order test), `RunScriptToolTests` (two pins),
+  `SaveScriptToolTests.Awkward_numbers_are_written_as_sent`.
+- New test: `SaveScriptToolTests.A_left_out_mesh_is_written_by_name_so_the_script_edits_the_same_mesh_beside_another`.
+- Docs: `guide/scripts.md` changed; `guide/tools.md` and `README.md` needed nothing.
+- Not verified: no frames (nothing visible changes). A call that resolves its mesh outside the store's lock and races a
+  concurrent call adding a mesh would journal no name (the pre-step model then has two meshes); not tested.
