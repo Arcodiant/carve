@@ -93,8 +93,8 @@ Written 2026-12-02, before the person's go. The rebase onto `main`, the refactor
   regex was fixed, the texts made neutral, the fact now runs in suite `generators-unit`, and round 2 (Sonnet 5.5,
   same brief and plant) is the result: all 10 checks passed, `wall` refused the window as `openings[1]` and the agent
   moved it to x = 2.0 and said so. Four negatives each fail exactly the checks they name. Description gaps fixed in
-  the task: `wall`'s "leaves the wall" wording, and the negative volume stat of an interior mesh (`prism`,
-  `define_mesh`).
+  the task: `wall`'s "leaves the wall" wording, and the negative volume stat of an interior mesh (`prism` only;
+  `define_mesh` is at its description cap).
 - **The order held** for the planned members: T-283 beside T-284, then T-285 beside T-286. Their conflicts in the
   shared registration files were settled by keeping both sides.
 - **`cairn milestone M-43 verify`** (2026-12-02): every check passes but `review`, which is written after the go.
