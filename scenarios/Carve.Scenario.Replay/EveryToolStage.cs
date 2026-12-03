@@ -14,7 +14,7 @@ internal sealed class EveryToolStage : IReplayStage
     /// <summary>The tools this stage calls: each must be a statement of the script it exports.</summary>
     public static readonly string[] ModelChanging =
     [
-        "define_mesh", "primitive", "wall", "prism", "sweep", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "subdivide", "tessellate", "decimate",
+        "define_mesh", "primitive", "wall", "prism", "sweep", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "align", "subdivide", "tessellate", "decimate",
         "displace", "unwrap", "project_uvs", "set_uvs", "set_colour", "define_material", "set_material", "set_shading", "mark_edges",
         "define_group", "define_part", "keep_level", "define_skeleton", "set_weights", "weigh", "define_clip", "delete_clip",
         "define_target", "delete_target", "open", "clear", "run_script", "detach", "delete_mesh",
@@ -23,7 +23,7 @@ internal sealed class EveryToolStage : IReplayStage
     /// <summary>The tools that change nothing in the model, or that a script refuses (undo), so are no statement.</summary>
     public static readonly string[] NotModelChanging =
     [
-        "undo", "save", "save_script", "export", "bake", "check", "select", "render", "render_glb", "help",
+        "undo", "save", "save_script", "export", "bake", "check", "select", "section", "render", "render_glb", "help",
         "get_mesh", "get_parts", "get_skeleton", "get_weights", "get_clips",
     ];
 
@@ -72,6 +72,8 @@ internal sealed class EveryToolStage : IReplayStage
 
         // A generated shape: a cylinder post, its seams and UVs made by the tool.
         await Ok(d, "primitive", new { kind = "cylinder", name = "post", radius = 0.2, height = 2, segments = 8, rings = 2, centre = new[] { 6, 1, 0 } });
+        // align (T-306): the post rests on the plate's top, a little apart.
+        await Ok(d, "align", new { mesh = "post", axis = "y", side = "min", to = new { mesh = "plate", side = "max" }, gap = 0.05 });
 
         // A wall with a window and a door.
         await Ok(d, "wall", new { name = "partition", length = 4, height = 2.5, thickness = 0.3, openings = new[] { new { x = 0.6, y = 1.0, width = 1.0, height = 1.2 }, new { x = 2.6, y = 0.0, width = 0.9, height = 2.1 } } });

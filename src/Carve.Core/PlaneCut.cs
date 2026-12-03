@@ -20,6 +20,23 @@ public enum PlaneKeep
 /// </summary>
 public sealed record PlaneCutResult(EditResult Edit, IReadOnlyList<string> Warnings, IReadOnlyList<(int Lo, int Hi)> CutEdges);
 
+/// <summary>One loop of a <see cref="PlaneCut.Section"/>: its point count, its length, whether it closes, and when it does
+/// its signed area in the plane (positive counter-clockwise about the normal, a hole negative).</summary>
+public sealed record SectionLoop(int Points, double Length, bool Closed, double? Area);
+
+/// <summary>
+/// What <see cref="PlaneCut.Section"/> found: the refusal's errors, or the loops; the plane's own axes <see cref="U"/> and
+/// <see cref="V"/> (unit, <c>U x V</c> the normal); and the bounds of the cut along them, measured from the point given,
+/// null when the plane touches nothing.
+/// </summary>
+public sealed record SectionResult(IReadOnlyList<MeshError> Errors, IReadOnlyList<SectionLoop> Loops,
+    (double X, double Y, double Z) U, (double X, double Y, double Z) V,
+    ((double U, double V) Min, (double U, double V) Max)? Bounds)
+{
+    public double Area => Loops.Sum(l => l.Area ?? 0);
+    public double Length => Loops.Sum(l => l.Length);
+}
+
 /// <summary>
 /// <c>plane_cut</c> (T-65): splits faces along a plane on <see cref="FaceSplit"/>, keeping both sides, or one side with
 /// every face wholly on the other deleted (T-64's <see cref="MeshDelete.Closure"/>) and the cut capped.
@@ -134,6 +151,61 @@ public static class PlaneCut
         return new PlaneCutResult(EditResult.Made(final, [], newVertices, newFaces, deleted, split.Split), warnings, cutEdges);
     }
 
+    /// <summary>
+    /// <c>section</c> (T-306): where the plane through <paramref name="point"/> with <paramref name="normal"/> crosses
+    /// <paramref name="mesh"/>, measured and nothing changed. The mesh is split as <see cref="Cut"/> splits it; an edge on
+    /// the plane is in the section when the faces on its two sides are not on the same side (below, above, in the plane, or
+    /// none), each wound as the cap of the side below would be, so a loop around solid is counter-clockwise about the
+    /// normal and a loop around a hole clockwise. Faces lying in the plane give no loop of their own. A plane that touches
+    /// no face is an empty section, not a refusal.
+    /// </summary>
+    public static SectionResult Section(PolygonMesh mesh, Vector3 point, Vector3 normal)
+    {
+        var cut = Cut(mesh, point, normal);
+        if (!cut.Edit.Succeeded)
+            return cut.Edit.Errors is [{ Message: TouchesNoFaceMessage }]
+                ? new SectionResult([], [], default, default, null)
+                : new SectionResult(cut.Edit.Errors, [], default, default, null);
+
+        var split = cut.Edit.Mesh!;
+        var nd = D(normal);
+        var n = nd * (1 / Math.Sqrt(Dot(nd, nd)));
+        var origin = D(point);
+        var tol = Tolerance(mesh);
+        double Dist(int v) => Dot(D(split.Vertices[v]) - origin, n);
+        bool On(int v) => Math.Abs(Dist(v)) <= tol;
+
+        // Each face's side: 0 in the plane, 1 above, -1 below; an edge with no face across it has side 2.
+        var side = new Dictionary<int, int>();
+        var faceOf = new Dictionary<(int, int), int>();
+        foreach (var f in split.LiveFaces)
+        {
+            side[f] = split.Faces[f].Corners.All(On) ? 0 : IsAbove(split, f, Dist, n, tol) ? 1 : -1;
+            foreach (var e in Edges(split.Faces[f])) faceOf.TryAdd(e, f);
+        }
+        var section = new List<(int A, int B)>();
+        foreach (var ((a, b), f) in faceOf)
+        {
+            if (!On(a) || !On(b)) continue;
+            var across = faceOf.TryGetValue((b, a), out var g) ? side[g] : 2;
+            if (side[f] == across) continue;
+            if (side[f] == -1) section.Add((b, a));
+            else if (side[f] == 1 && across != -1) section.Add((a, b));
+        }
+
+        var (u, v) = Basis((n.X, n.Y, n.Z));
+        Vector2D Flat(int c) { var x = D(split.Vertices[c]) - origin; return new(Dot(x, u), Dot(x, v)); }
+        double Span(int p, int q) => Length(D(split.Vertices[q]) - D(split.Vertices[p]));
+        var (closed, open) = Chains(section);
+        var loops = closed.Select(l => new SectionLoop(l.Count, l.Select((c, i) => Span(c, l[(i + 1) % l.Count])).Sum(), true, SignedArea(l, Flat)))
+            .Concat(open.Select(l => new SectionLoop(l.Count, l.Skip(1).Select((c, i) => Span(l[i], c)).Sum(), false, null)))
+            .ToList();
+        var points = closed.Concat(open).SelectMany(l => l).Select(Flat).ToList();
+        (double, double)? min = points.Count == 0 ? null : (points.Min(p => p.X), points.Min(p => p.Y));
+        (double, double)? max = points.Count == 0 ? null : (points.Max(p => p.X), points.Max(p => p.Y));
+        return new SectionResult([], loops, (u.X, u.Y, u.Z), (v.X, v.Y, v.Z), min is null ? null : (min.Value, max!.Value));
+    }
+
     private static PlaneCutResult Refused(IReadOnlyList<MeshError> errors) => new(EditResult.Refused(errors), [], []);
 
     private static IEnumerable<(int A, int B)> Edges(Face face)
@@ -204,11 +276,13 @@ public static class PlaneCut
 
     /// <summary>The caps of the closed loops <paramref name="border"/> chains into, wound about <paramref name="outward"/>;
     /// each open chain is a warning.</summary>
-    private static List<Face> Caps(PolygonMesh mesh, List<(int A, int B)> border, Vector3D outward, List<string> warnings)
+    /// <summary>The directed edges chained head to tail: the closed loops (of 3 or more), and the chains that do not
+    /// close, traced first from each vertex with more edges out than in, in the order found.</summary>
+    private static (List<List<int>> Closed, List<List<int>> Open) Chains(IEnumerable<(int A, int B)> edges)
     {
         var next = new SortedDictionary<int, List<int>>();
         var incoming = new Dictionary<int, int>();
-        foreach (var (a, b) in border.Distinct().Order())
+        foreach (var (a, b) in edges.Distinct().Order())
         {
             if (!next.TryGetValue(a, out var list)) next[a] = list = [];
             list.Add(b);
@@ -231,14 +305,14 @@ public static class PlaneCut
         }
 
         var closed = new List<List<int>>();
-        // Open chains first, from each vertex with more edges out than in.
+        var open = new List<List<int>>();
         foreach (var start in next.Keys.ToArray())
             while (next[start].Count > incoming.GetValueOrDefault(start))
             {
                 var chain = Trace(start);
                 if (chain[^1] != -1) { closed.Add(chain); continue; }
                 chain.RemoveAt(chain.Count - 1);
-                warnings.Add(OpenMessage(chain));
+                open.Add(chain);
                 foreach (var w in chain.Skip(1)) incoming[w]--;
             }
         foreach (var start in next.Keys.ToArray())
@@ -248,10 +322,17 @@ public static class PlaneCut
                 if (chain[^1] == -1)
                 {
                     chain.RemoveAt(chain.Count - 1);
-                    warnings.Add(OpenMessage(chain));
+                    open.Add(chain);
                 }
                 else if (chain.Count >= 3) closed.Add(chain);
             }
+        return (closed, open);
+    }
+
+    private static List<Face> Caps(PolygonMesh mesh, List<(int A, int B)> border, Vector3D outward, List<string> warnings)
+    {
+        var (closed, open) = Chains(border);
+        warnings.AddRange(open.Select(OpenMessage));
 
         var (u, v) = Basis((outward.X, outward.Y, outward.Z));
         Vector2D Flat(int c) { var x = D(mesh.Vertices[c]); return new(Dot(x, u), Dot(x, v)); }

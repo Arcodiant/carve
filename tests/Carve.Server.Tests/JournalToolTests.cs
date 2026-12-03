@@ -53,7 +53,7 @@ public sealed class JournalToolTests() : TempFolderTests("carve-journal")
                 var skeleton = tool is "get_skeleton" or "get_weights";
                 await using var reader = await VerbosityToolTests.Start(folder, skeleton ? ["define_mesh " + Cube, "define_skeleton " + VerbosityToolTests.Rig] : ["define_mesh " + Cube]);
                 var entries = reader.Store.Journal.Count;
-                var read = await reader.CallToolAsync(tool, tool == "select" ? """{"kind":"faces","where":"normal.y > 0.9"}""" : "{}");
+                var read = await reader.CallToolAsync(tool, tool == "select" ? """{"kind":"faces","where":"normal.y > 0.9"}""" : tool == "section" ? """{"point":[0,0.5,0],"normal":[0,1,0]}""" : "{}");
                 if (IsError(read) && tool is not ("render" or "render_glb")) { wrong.Add($"{tool}: a reader, but its call was refused: {Text(read).ReplaceLineEndings(" ")}"); continue; }
                 if (reader.Store.Journal.Count != entries) wrong.Add($"{tool}: a reader, but the journal went from {entries} to {reader.Store.Journal.Count} entries");
                 continue;

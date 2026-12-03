@@ -300,6 +300,11 @@ internal static class MeshToolSupport
     /// plus <c>created</c> and whatever <paramref name="addIds"/> adds.
     /// </summary>
     public static CallToolResult Edit(ModelStore store, string tool, string? mesh, Func<PolygonMesh, EditResult> edit,
+        Action<Dictionary<string, object>, EditResult> addIds, Verbosity level = Verbosity.Summary) =>
+        Edit(store, tool, mesh, (_, target) => edit(target.Mesh), addIds, level);
+
+    /// <summary>As <see cref="Edit(ModelStore, string, string?, Func{PolygonMesh, EditResult}, Action{Dictionary{string, object}, EditResult}, Verbosity)"/>, for an edit that reads the model beside the mesh (align, T-306).</summary>
+    public static CallToolResult Edit(ModelStore store, string tool, string? mesh, Func<Model, NamedMesh, EditResult> edit,
         Action<Dictionary<string, object>, EditResult> addIds, Verbosity level = Verbosity.Summary)
     {
         var snapshot = store.Edit(tool, mesh, edit, out var result, out var problem);

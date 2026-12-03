@@ -21,7 +21,7 @@ public sealed class VerbosityToolTests
 
     /// <summary>The tools with no <c>verbosity</c>, whose whole result is what was asked for (ruling 3).</summary>
     internal static readonly string[] Readers =
-        ["get_mesh", "get_parts", "get_skeleton", "get_weights", "get_clips", "select", "render", "render_glb", "help"];
+        ["get_mesh", "get_parts", "get_skeleton", "get_weights", "get_clips", "select", "section", "render", "render_glb", "help"];
 
     /// <summary>Each tool here: the calls that set it up, a call that succeeds, and a call that is a tool error.</summary>
     public static TheoryData<string, string[], string, string> Tools => new()
@@ -31,6 +31,7 @@ public sealed class VerbosityToolTests
         { "wall", [], """{"length":4,"height":2,"thickness":0.3}""", """{"length":0,"height":2,"thickness":0.3}""" },
         { "prism", [], """{"outline":[[0,0],[1,0],[1,1]],"depth":1}""", """{"outline":[[0,0],[1,0],[1,1]],"depth":0}""" },
         { "sweep", [], """{"outline":[[0,0],[1,0],[0,1]],"path":[[0,0,0],[1,0,0]]}""", """{"outline":[[0,0],[1,0]],"path":[[0,0,0],[1,0,0]]}""" },
+        { "align", ["define_mesh " + Cube], """{"axis":"y","side":"min","to":1}""", """{"axis":"q","side":"min","to":1}""" },
         { "move", ["define_mesh " + Cube], """{"faces":[3],"by":[0,0.5,0]}""", """{"faces":[99],"by":[0,0.5,0]}""" },
         { "rotate", ["define_mesh " + Cube], """{"faces":[3],"axis":"y","angle":45}""", """{"faces":[99],"axis":"y","angle":45}""" },
         { "scale", ["define_mesh " + Cube], """{"faces":[3],"by":2}""", """{"faces":[99],"by":2}""" },

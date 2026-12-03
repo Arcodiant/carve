@@ -57,3 +57,38 @@ numbers rather than by eye.
 - It takes a tool per measure for `section`, one of D-3's open questions ("one measuring tool with a kind, or a tool
   per measure"). That choice goes back to the person before building if D-3 has settled it otherwise by then.
 - Left out: placing parts (their `translation` is `define_part`'s), and Forma's `clearance` (D-3's own measures).
+
+### As built
+
+- **`align`** (`src/Carve.Server/AlignTool.cs`, Core `Align` in `src/Carve.Core/Align.cs`): `align {axis, side, to, gap?, mesh?,
+  verbosity?}`. `Align.Bound(mesh, axis, side)` is a mesh's min, centre or max on an axis (over the vertices its faces use,
+  as the report's bounds); `Align.Place(mesh, axis, side, target, out offset)` and `Align.PlaceAgainst(model, moving, axis,
+  side, toMesh, toSide, gap, out offset)` are the edit, `MeshEdits.Move` of every live vertex, so ids, layers and morph
+  target deltas are kept as `move` keeps them. The result is the edit report plus `offset`. `MeshToolSupport.Edit` gained an
+  overload taking `Func<Model, NamedMesh, EditResult>` for an edit that reads the model; the old one delegates to it.
+- **`section`** (`src/Carve.Server/SectionTool.cs`, Core `PlaneCut.Section`, records `SectionLoop` and `SectionResult` in
+  `src/Carve.Core/PlaneCut.cs`): `section {point, normal, mesh?}` returns `{loops:[{points, length, closed, area?}], area,
+  length, axes:{u, v}, bounds:{min:[u,v], max:[u,v]}|null}`. It runs `PlaneCut.Cut` with keep both (the same split, not a
+  second intersection) and chains the plane's edges with `PlaneCut.Chains`, the chain tracing split out of `Caps`, which
+  now uses it too (its warnings unchanged). Refused as a script statement (`RunScriptTool.Refused`), a reader in the tests'
+  lists.
+- **Decisions the Scope left open:**
+  - Which plane edges make the section: an edge on the plane whose two faces are not on the same side (below, above, in
+    the plane, or no face), wound as the cap of the side below would be. So a loop around solid is counter-clockwise about
+    the normal (positive area) and a hole's clockwise, whichever way the normal points; faces lying in the plane give no
+    loop of their own (a cube cut through its top face gives the top's outline, from the side faces' edges).
+  - A plane that touches nothing is a success with no loops and `bounds: null`, not `plane_cut`'s refusal.
+  - The plane's axes are `PlaneGeometry.Basis(normal)` (`u x v` = the normal), reported, and bounds are measured from `point`.
+  - `to` naming an instance (no geometry of its own) is refused as an unknown mesh.
+  - Already in place is a success with offset 0 and the mesh unchanged (still one undo step), so a script that aligns twice
+    does not fail; `move` refuses a zero move. The offset is nudged by up to four float steps either way when that brings
+    the bound strictly closer, so a min or max lands on its target to the float.
+  - Bounds are each mesh's own coordinates (a part's own space), not the placed ones; placing parts stays `define_part`'s.
+  - `gap` is added to the target along the axis whatever the side (negative to come under or inside).
+- **Docs**: rows for both in `guide/tools.md`; `section` in `guide/asking-the-mesh.md`; `align` in `guide/cutting.md` beside
+  `move`, `rotate` and `scale` (not `parts.md`, since it places meshes, not parts).
+- **Tests**: `AlignSectionTests` (core-unit) and `AlignSectionToolTests` (server-unit), as the Scope lists; `EveryToolStage`
+  rests the `post` on the `plate` with a gap. Tool count 57.
+- **Not verified:** the empty-mesh refusal is unreachable (a mesh always keeps one face, `PolygonMesh.Create`), so it is
+  guarded and untested; `section` on non-manifold meshes (an edge with more than two faces takes the first face each way)
+  is untested.
