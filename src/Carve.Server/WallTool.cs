@@ -20,7 +20,7 @@ public sealed class WallTool(ModelStore store)
         + "UVs are part-local metres, never mirrored seen from outside, every edge a seam. "
         + "It marks the mesh tiling, so check does not warn of UV overlap; unwrap before bake. "
         + "Returns what define_mesh returns: JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], deleted:{vertices:[], faces:[]}, split:[]}. "
-        + "Errors name the argument (openings[1]: ...) and change nothing: a size not above 0 or not finite, an opening that leaves the wall, touches its ends or reaches its top, two openings that overlap or touch, more than 64 openings. "
+        + "Errors name the argument (openings[1]: ...) and change nothing: a size not above 0 or not finite, an opening that leaves the wall (past either end, or below the floor), touches its ends or reaches its top, two openings that overlap or touch, more than 64 openings. "
         + "One example:\n"
         + ExampleMarker + Example + "\n"
         + """More: help {"tool":"wall"} gives the face and UV layout.""";
