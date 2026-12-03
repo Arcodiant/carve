@@ -62,7 +62,19 @@ internal static class QueryArguments
         if (request.Params?.Arguments is not { } arguments || request.Services?.GetService(typeof(ModelStore)) is not ModelStore store) return null;
         var errors = new List<string>();
         var resolved = new List<(string, JsonElement)>();
-        PolygonMesh? mesh = null;
+        // The target, found once and only if some argument is a query: a problem with it is listed once, beside every argument's own.
+        var meshName = arguments.TryGetValue("mesh", out var m) ? (JsonElement?)m : null;
+        var noMesh = false;
+        var target = new Lazy<PolygonMesh?>(() =>
+        {
+            var before = errors.Count;
+            var name = MeshToolSupport.MeshName(meshName, errors);
+            if (errors.Count > before) return null;
+            var found = store.Current.Model.Target(name, out var problem)?.Mesh;
+            if (problem is not null) errors.Add(problem);
+            noMesh = found is null && problem is null;
+            return found;
+        });
         foreach (var (name, kind) in queryable)
         {
             if (!arguments.TryGetValue(name, out var value) || value.ValueKind != JsonValueKind.Object) continue;
@@ -75,18 +87,7 @@ internal static class QueryArguments
             var problems = query.ErrorsFor(kind);
             if (problems.Count > 0) { errors.AddRange(problems.Select(e => $"{name}.{e}")); continue; }
 
-            if (mesh is null)
-            {
-                // A mesh that is not a name is the tool's own refusal to make: leave every argument as sent.
-                var given = arguments.TryGetValue("mesh", out var m) ? m : default;
-                if (given.ValueKind is not (JsonValueKind.Undefined or JsonValueKind.Null or JsonValueKind.String)) return null;
-                mesh = store.Current.Model.Target(given.ValueKind == JsonValueKind.String ? given.GetString() : null, out var problem)?.Mesh;
-                if (mesh is null)
-                {
-                    errors.Add(problem ?? MeshToolSupport.NoMesh);
-                    break;
-                }
-            }
+            if (target.Value is not { } mesh) continue;
             var selection = MeshQuery.Select(mesh, kind, query.Expression!);
             if (selection.Count == 0)
             {
@@ -97,6 +98,8 @@ internal static class QueryArguments
                 ? JsonSerializer.SerializeToElement(selection.Edges.Select(e => new[] { e.Lo, e.Hi }))
                 : JsonSerializer.SerializeToElement(selection.Ids)));
         }
+        // No mesh at all is answered as every tool answers it, not as a list of problems.
+        if (noMesh) return MeshToolSupport.Error($"{tool}: " + MeshToolSupport.NoMesh);
         if (errors.Count > 0) return MeshToolSupport.Failed(tool, errors);
         foreach (var (name, ids) in resolved) arguments[name] = ids;
         return null;

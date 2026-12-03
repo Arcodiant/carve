@@ -79,11 +79,28 @@ public sealed class QueryArgumentTests() : TempFolderTests("carve-query-argument
     [Fact]
     public async Task A_query_is_matched_on_the_named_mesh_and_a_bad_mesh_is_refused_as_without_one()
     {
-        await using var carve = await Start("define_mesh " + Cube, "define_mesh " + Cube.Replace("{\"vertices\"", "{\"name\":\"b\",\"vertices\""));
-        var moved = await Ok(carve, "move", """{"mesh":"b","faces":{"where":"normal.y > 0.9"},"by":[0,0.5,0]}""");
-        Assert.Equal(1.5f, MaxY(moved));
-        Assert.Contains("mesh: required, since the model has 2 meshes", await Refused(carve, "move", """{"faces":{"where":"all"},"by":[0,1,0]}"""));
-        Assert.Contains("mesh: expected a string", await Refused(carve, "move", """{"mesh":3,"faces":{"where":"all"},"by":[0,1,0]}"""));
+        // Mesh b sits 5 m up, so only it has a face whose lowest corner is above y = 5.9: on the first mesh the query matches nothing.
+        await using var carve = await Start("define_mesh " + Cube, "define_mesh " + Cube.Replace("{\"vertices\"", "{\"name\":\"b\",\"vertices\""),
+            """move {"mesh":"b","faces":[0,1,2,3,4,5],"by":[0,5,0]}""");
+        var moved = await Ok(carve, "move", """{"mesh":"b","faces":{"where":"min.y > 5.9"},"by":[0,0.5,0]}""");
+        Assert.Equal(6.5f, MaxY(moved));
+        Assert.Contains("matches no faces", await Refused(carve, "move", """{"mesh":"mesh","faces":{"where":"min.y > 5.9"},"by":[0,0.5,0]}"""));
+
+        // A mesh problem is listed once, beside every query argument's own problems, before or after it.
+        var both = await Refused(carve, "move", """{"faces":{"where":"all"},"vertices":{"bogus":1},"by":[0,1,0]}""");
+        Assert.Contains("mesh: required, since the model has 2 meshes", both);
+        Assert.Contains("vertices: expected an array of integer ids or a query", both);
+        var notName = await Refused(carve, "move", """{"mesh":3,"faces":{"where":"all"},"by":[0,1,0]}""");
+        Assert.Contains("mesh: expected a string, got 3", notName);
+        Assert.DoesNotContain("faces:", notName);
+    }
+
+    [Fact]
+    public async Task A_query_on_an_empty_model_is_refused_as_an_id_list_is()
+    {
+        await using var carve = await Start();
+        var ids = await Refused(carve, "move", """{"faces":[0],"by":[0,1,0]}""");
+        Assert.Equal(ids, await Refused(carve, "move", """{"faces":{"where":"all"},"by":[0,1,0]}"""));
     }
 
     [Fact]
