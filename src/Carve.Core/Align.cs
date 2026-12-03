@@ -12,9 +12,9 @@ public enum AlignSide
 
 /// <summary>
 /// <c>align</c> (T-306): moves a whole mesh along one axis by the one offset that puts a bound of its own (min, centre or
-/// max of the vertices its faces use, as the report's bounds) on a target value. The move is <see cref="MeshEdits.Move"/>
-/// of every live vertex, so ids, layers and morph target deltas are kept as move keeps them. The offset is nudged by a
-/// few float steps when that brings the bound closer to the target, so a min or max lands on it to the float.
+/// max of the vertices its faces use, as the report's bounds) on a target value. Every live vertex moves as
+/// <see cref="MeshEdits.Move"/> moves it, so ids, layers and morph target deltas are kept; the offset is worked in double
+/// and each position rounded once (RV-140), so a min or max lands on its target to the float however far the mesh moves.
 /// </summary>
 public static class Align
 {
@@ -37,24 +37,16 @@ public static class Align
         if (min > max) return EditResult.Refused([new MeshError("mesh", EmptyMessage)]);
         if (!double.IsFinite(target)) return EditResult.Refused([new MeshError("to", "the target is not finite")]);
 
-        double After(float o) => side switch
+        // The offset is worked in double and each position rounded once, so a min or max lands on its target to the float.
+        var d = target - Bound(mesh, axis, side)!.Value;
+        Vector3 Placed(Vector3 p)
         {
-            AlignSide.Min => min + o,
-            AlignSide.Max => max + o,
-            _ => ((double)(min + o) + (max + o)) / 2,
-        };
-        // No move unless one lands strictly closer: an offset too small to change the bound would move nothing.
-        var best = 0f;
-        var step = (float)(target - Bound(mesh, axis, side)!.Value);
-        for (var i = 0; i < 4; i++) step = MathF.BitDecrement(step);
-        for (var i = 0; i < 9; i++, step = MathF.BitIncrement(step))
-            if (Math.Abs(After(step) - target) < Math.Abs(After(best) - target)) best = step;
-
-        if (best == 0) return EditResult.Made(mesh, [], [], []);
-        var by = Vector3.Zero;
-        by[axis] = best;
-        offset = by;
-        return MeshEdits.Move(mesh, mesh.LiveVertices, null, null, by);
+            p[axis] = (float)(p[axis] + d);
+            return p;
+        }
+        if (mesh.LiveVertices.All(v => Placed(mesh.Vertices[v]) == mesh.Vertices[v])) return EditResult.Made(mesh, [], [], []);
+        offset[axis] = (float)d;
+        return MeshEdits.MoveAll(mesh, Placed);
     }
 
     /// <summary>

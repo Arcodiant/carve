@@ -17,7 +17,7 @@ public sealed class SectionTool(ModelStore store)
         + "so on a closed mesh with outward normals a loop around solid is positive and a hole's loop negative, and area (their sum) is the cut's solid area. "
         + "An open mesh may give open polylines: closed false and no area. length is the loops' total length. "
         + "axes are the plane's own unit axes (u x v is the normal) and bounds the cut's extent along them, measured from point; bounds is null when the plane touches nothing, which is a success with no loops. "
-        + "Faces lying in the plane give no loop of their own. "
+        + "A face lying in the plane counts on the side its normal faces, so a plane through a face or a ledge gives the solid's outline there, whichever way the normal points. "
         + "Bad input (a zero or non-finite normal, a non-finite point, an argument section does not take) is a tool error. "
         + "Needs a mesh, from define_mesh or open, first; when the model has several meshes, mesh names the one to cut. "
         + PartSpaceText

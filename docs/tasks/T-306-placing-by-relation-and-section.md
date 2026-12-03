@@ -73,16 +73,18 @@ numbers rather than by eye.
   now uses it too (its warnings unchanged). Refused as a script statement (`RunScriptTool.Refused`), a reader in the tests'
   lists.
 - **Decisions the Scope left open:**
-  - Which plane edges make the section: an edge on the plane whose two faces are not on the same side (below, above, in
-    the plane, or no face), wound as the cap of the side below would be. So a loop around solid is counter-clockwise about
-    the normal (positive area) and a hole's clockwise, whichever way the normal points; faces lying in the plane give no
-    loop of their own (a cube cut through its top face gives the top's outline, from the side faces' edges).
+  - Which plane edges make the section: an edge on the plane whose two faces are not on the same side (below, above, or
+    no face), wound as the cap of the side below would be. So a loop around solid is counter-clockwise about the normal
+    (positive area) and a hole's clockwise, whichever way the normal points. A face lying in the plane counts on the side
+    its normal faces (RV-140), so a plane through a cube's top or bottom, or through an L-block's ledge, gives the solid's
+    outline there with either normal.
   - A plane that touches nothing is a success with no loops and `bounds: null`, not `plane_cut`'s refusal.
   - The plane's axes are `PlaneGeometry.Basis(normal)` (`u x v` = the normal), reported, and bounds are measured from `point`.
   - `to` naming an instance (no geometry of its own) is refused as an unknown mesh.
   - Already in place is a success with offset 0 and the mesh unchanged (still one undo step), so a script that aligns twice
-    does not fail; `move` refuses a zero move. The offset is nudged by up to four float steps either way when that brings
-    the bound strictly closer, so a min or max lands on its target to the float.
+    does not fail; `move` refuses a zero move. The offset is worked in double and each position rounded once
+    (`MeshEdits.MoveAll`, internal: Reposition of every live vertex, kept as move keeps it), so a min or max lands on its
+    target to the float however far the mesh moves (RV-140); the reported `offset` is that double rounded to float.
   - Bounds are each mesh's own coordinates (a part's own space), not the placed ones; placing parts stays `define_part`'s.
   - `gap` is added to the target along the axis whatever the side (negative to come under or inside).
 - **Docs**: rows for both in `guide/tools.md`; `section` in `guide/asking-the-mesh.md`; `align` in `guide/cutting.md` beside

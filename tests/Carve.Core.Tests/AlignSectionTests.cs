@@ -26,7 +26,18 @@ public class AlignSectionTests
         Assert.Equal((float)top, Extent(moved, 1).Min);
         Assert.Equal(0, offset.X);
         Assert.Equal(0, offset.Z);
-        Assert.All(moved.LiveVertices, v => Assert.Equal(lamp.Vertices[v] + offset, moved.Vertices[v]));
+        Assert.All(moved.LiveVertices, v => Assert.Equal(lamp.Vertices[v].Y + offset.Y, moved.Vertices[v].Y, 5));
+    }
+
+    [Fact]
+    public void A_far_move_still_lands_to_the_float()
+    {
+        // RV-140: a float offset nudged by a few steps could not reach 0.7 from y = 100.
+        var box = Box(new Vector3(0, 100, 0), Vector3.One);
+        var moved = TestMeshes.Ok(Align.Place(box, 1, AlignSide.Min, 0.7f, out _));
+        Assert.Equal(0.7f, Extent(moved, 1).Min);
+        var up = TestMeshes.Ok(Align.Place(Box(Vector3.Zero, Vector3.One), 1, AlignSide.Max, 12345.678f, out _));
+        Assert.Equal(12345.678f, Extent(up, 1).Max);
     }
 
     [Fact]
@@ -74,6 +85,18 @@ public class AlignSectionTests
     {
         var r = PlaneCut.Section(TestMeshes.Cube(), new Vector3(0, 0.5f, 0), -Vector3.UnitY);
         Assert.Equal(1, Assert.Single(r.Loops).Area!.Value, 9);
+    }
+
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(-1f)]
+    public void A_plane_through_a_ledge_gives_the_solids_outline_either_way_round(float sign)
+    {
+        // RV-140: the L-block cut at its step (y = 1), where a face lies in the plane with walls below and above it.
+        var r = PlaneCut.Section(TestMeshes.LBlock(), new Vector3(0, 1, 0), Vector3.UnitY * sign);
+        var loop = Assert.Single(r.Loops);
+        Assert.True(loop.Closed);
+        Assert.Equal(2, loop.Area!.Value, 9);
     }
 
     [Theory]

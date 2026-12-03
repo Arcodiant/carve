@@ -154,10 +154,11 @@ public static class PlaneCut
     /// <summary>
     /// <c>section</c> (T-306): where the plane through <paramref name="point"/> with <paramref name="normal"/> crosses
     /// <paramref name="mesh"/>, measured and nothing changed. The mesh is split as <see cref="Cut"/> splits it; an edge on
-    /// the plane is in the section when the faces on its two sides are not on the same side (below, above, in the plane, or
-    /// none), each wound as the cap of the side below would be, so a loop around solid is counter-clockwise about the
-    /// normal and a loop around a hole clockwise. Faces lying in the plane give no loop of their own. A plane that touches
-    /// no face is an empty section, not a refusal.
+    /// the plane is in the section when the faces on its two sides are not on the same side (below, above, or no face), each
+    /// wound as the cap of the side below would be, so a loop around solid is counter-clockwise about the normal and a loop
+    /// around a hole clockwise. A face lying in the plane counts on the side its normal faces (RV-140), so a plane through a
+    /// face or a ledge gives the solid's outline there, the same whichever way the normal points. A plane that touches no
+    /// face is an empty section, not a refusal.
     /// </summary>
     public static SectionResult Section(PolygonMesh mesh, Vector3 point, Vector3 normal)
     {
@@ -175,12 +176,13 @@ public static class PlaneCut
         double Dist(int v) => Dot(D(split.Vertices[v]) - origin, n);
         bool On(int v) => Math.Abs(Dist(v)) <= tol;
 
-        // Each face's side: 0 in the plane, 1 above, -1 below; an edge with no face across it has side 2.
+        // Each face's side: 1 above, -1 below; an edge with no face across it has side 2. A face in the plane counts on the
+        // side its normal faces, the open side, so a ledge or a face in the plane gives the solid's outline either way round.
         var side = new Dictionary<int, int>();
         var faceOf = new Dictionary<(int, int), int>();
         foreach (var f in split.LiveFaces)
         {
-            side[f] = split.Faces[f].Corners.All(On) ? 0 : IsAbove(split, f, Dist, n, tol) ? 1 : -1;
+            side[f] = split.Faces[f].Corners.All(On) ? (Dot(D(split.FaceNormal(f)), n) >= 0 ? 1 : -1) : IsAbove(split, f, Dist, n, tol) ? 1 : -1;
             foreach (var e in Edges(split.Faces[f])) faceOf.TryAdd(e, f);
         }
         var section = new List<(int A, int B)>();
@@ -190,7 +192,7 @@ public static class PlaneCut
             var across = faceOf.TryGetValue((b, a), out var g) ? side[g] : 2;
             if (side[f] == across) continue;
             if (side[f] == -1) section.Add((b, a));
-            else if (side[f] == 1 && across != -1) section.Add((a, b));
+            else if (across != -1) section.Add((a, b));
         }
 
         var (u, v) = Basis((n.X, n.Y, n.Z));

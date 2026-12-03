@@ -25,6 +25,12 @@ public static class MeshEdits
                 errors.Add(new MeshError("by", "the move is zero: nothing would change"));
         }, ["by"], new MeshError("by", "the move is zero: nothing would change"), _ => p => p + by, null, symmetric);
 
+    /// <summary>Moves every live vertex to <paramref name="place"/> of it, keeping ids, layers and morph target deltas as
+    /// <see cref="Move"/> does (align, T-306, which works its offset in double).</summary>
+    internal static EditResult MoveAll(PolygonMesh mesh, Func<Vector3, Vector3> place) =>
+        Reposition(mesh, mesh.LiveVertices, null, null, "move", _ => { }, [], new MeshError("to", "the move changes no vertex: nothing would change"),
+            _ => place, null);
+
     /// <summary>
     /// Turns the union of <paramref name="vertices"/>, <paramref name="edges"/> and <paramref name="faces"/>, each vertex
     /// once, as <see cref="Move"/> takes them, by <paramref name="angle"/> degrees about <paramref name="axis"/> (normalised;
