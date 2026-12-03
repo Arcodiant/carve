@@ -84,8 +84,15 @@ public sealed class SweepTests
         var a = Sweep.Build(L, Bent, false, Vector3.UnitY, false);
         var b = Sweep.Build(L, Bent, false, Vector3.UnitY + Vector3.UnitX * 0.01f, false);
         Assert.NotEqual(a.Vertices[1], Sweep.Build(L, Bent, false, -Vector3.UnitY, false).Vertices[1]);
-        // A tilted up pitches the corners, so some sides are two triangles (a face count of its own); the vertices are the same in number.
-        Assert.Equal(a.Vertices.Count, b.Vertices.Count);
+        // The end ring sits square on the last segment (along +z), so outline point (0.06, 0) is 0.06 along that segment's tangent x up.
+        foreach (var up in new[] { Vector3.UnitY, -Vector3.UnitY, Vector3.UnitY + Vector3.UnitX * 0.01f })
+        {
+            var end = Sweep.Build(L, Bent, false, up, false).Vertices[3 * L.Length + 1];
+            var side = Vector3.Normalize(Vector3.Cross(Vector3.UnitZ, Vector3.Normalize(up)));
+            Assert.True(Vector3.Distance(Bent[3] + 0.06f * side, end) < 1e-5f, $"up {up}: {end}");
+        }
+        // A tilted up pitches the corners; the split must still give a closed, sound mesh.
+        AssertSound(b, false);
     }
 
     public static TheoryData<string, string> Refusals => new()
@@ -221,6 +228,35 @@ public sealed class SweepTests
         var shared = mesh.Faces[t].Loop.Intersect(mesh.Faces[t + 1].Loop).ToArray();
         Assert.Equal(2, shared.Length);
         Assert.Equal(BigL.Length + 1, shared.Max() - shared.Min()); // ring a's point j to ring b's point j + 1
+    }
+
+    [Fact]
+    public void Corners_that_pitch_so_the_rings_twist_across_each_other_are_refused_naming_the_segment_RV_137()
+    {
+        // RV-137's path: every ring point is still ahead along each segment, so the length rule passes, but a side quad of the
+        // segment from path[1] would be a bowtie, and Build threw "face is self-intersecting".
+        Vector3[] path = [new(0, 0, 0), new(-0.3909818f, 0.02538343f, 0.47179565f), new(-0.3209718f, 0.01641418f, 0.52389514f), new(-0.38803834f, -0.058132045f, 0.474025f)];
+        var problems = Sweep.Problems(L, path, false, Vector3.UnitY);
+        Assert.All(problems, p => Assert.Contains("twist across each other", p));
+        Assert.Equal(["path[1]: the segment to path[2]", "path[2]: the segment to path[3]"], problems.Select(p => p[..31]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Sweep.Build(L, path, false, Vector3.UnitY, false));
+    }
+
+    [Fact]
+    public void A_long_segment_between_pitched_corners_can_twist_too_and_is_refused_naming_its_first_point()
+    {
+        // Two of the randomized check's paths, each refused only for the twist; the length rule alone accepted both.
+        foreach (var path in new Vector3[][]
+        {
+            [new(0f, 0f, 0f), new(0.0066907075f, -0.20401879f, -0.1558027f), new(0.0049840445f, -0.59807336f, 0.1568374f), new(-0.03248848f, -0.81300545f, -0.019633919f)],
+            [new(0f, 0f, 0f), new(0.074227795f, -0.11452218f, 0.031963963f), new(-0.23236607f, -0.075555466f, -0.10957876f), new(-0.18640573f, 0.3156153f, -0.103442594f)],
+        })
+        {
+            var problem = Assert.Single(Sweep.Problems(L, path, false, Vector3.UnitY));
+            Assert.StartsWith("path[1]: the segment to path[2] is", problem);
+            Assert.Contains("twist across each other", problem);
+            Assert.Throws<ArgumentOutOfRangeException>(() => Sweep.Build(L, path, false, Vector3.UnitY, false));
+        }
     }
 
     [Fact]

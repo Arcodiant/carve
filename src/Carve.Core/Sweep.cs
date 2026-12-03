@@ -67,13 +67,20 @@ public static class Sweep
         if (errors.Count > 0) return errors;
         // A segment too short for its two corners' mitres folds: some outline point's ring at its end lands at or behind that point's ring at
         // its start. The length needed is the largest, over outline points, of the start's offset along the segment minus the end's.
+        // That is exact on a planar bend; the side-face test after it catches the rest.
         var place = Placer(path, t, u, closed);
         for (var i = 0; i < t.Length; i++)
         {
             var (ra, rb) = (i, (i + 1) % m);
             var need = outline.Max(p => Vector3.Dot(place(ra, p) - path[ra], t[i]) - Vector3.Dot(place(rb, p) - path[rb], t[i]));
             var length = Vector3.Distance(path[ra], path[rb]);
-            if (length <= need) errors.Add($"path[{i}]: the segment to path[{rb}] is {F(length)} long, too short for the mitres at its two ends; it needs more than {F(need)}");
+            if (length <= need) { errors.Add($"path[{i}]: the segment to path[{rb}] is {F(length)} long, too short for the mitres at its two ends; it needs more than {F(need)}"); continue; }
+            // Where the corners also pitch, the two rings can twist across each other with every point still ahead: test the segment's
+            // side faces exactly as Build places and splits them, so this refuses only what Build would.
+            var rings = outline.Select(p => place(ra, p)).Concat(outline.Select(p => place(rb, p))).ToList();
+            var faces = Enumerable.Range(0, k).SelectMany(j => SideLoops(rings, [j, (j + 1) % k, k + (j + 1) % k, k + j])).Select(l => new Face(l));
+            if (PolygonMesh.Create(rings, faces).Mesh is null)
+                errors.Add($"path[{i}]: the segment to path[{rb}] is {F(length)} long, and its corners pitch so its rings twist across each other, folding a side face; it needs a longer segment or gentler corners");
         }
         return errors;
     }
@@ -98,6 +105,18 @@ public static class Sweep
             return (Slid(a) + Slid(b)) / 2;
         };
     }
+
+    /// <summary>
+    /// A side quad's faces as corner positions: the quad itself, or, when check would call it non-planar (a corner that turns and pitches),
+    /// two triangles split from its first corner to its third.
+    /// </summary>
+    private static int[][] SideCorners(IReadOnlyList<Vector3> vertices, int[] quad)
+    {
+        var (worst, limit) = PolygonMesh.PlanarDeviation(vertices, quad, quad);
+        return worst <= limit ? [[0, 1, 2, 3]] : [[0, 1, 2], [0, 2, 3]];
+    }
+
+    private static IEnumerable<int[]> SideLoops(IReadOnlyList<Vector3> vertices, int[] quad) => SideCorners(vertices, quad).Select(c => c.Select(x => quad[x]).ToArray());
 
     /// <summary>The bounding-box diagonal.</summary>
     private static float Extent(IReadOnlyList<Vector3> p) => Vector3.Distance(new(p.Min(v => v.X), p.Min(v => v.Y), p.Min(v => v.Z)), new(p.Max(v => v.X), p.Max(v => v.Y), p.Max(v => v.Z)));
@@ -166,11 +185,7 @@ public static class Sweep
                 var j2 = (j + 1) % k;
                 int[] quad = [ra * k + j, ra * k + j2, rb * k + j2, rb * k + j];
                 Vector2[] quadUv = [new(along[j], centre[i]), new(along[j + 1], centre[i]), new(along[j + 1], centre[i + 1]), new(along[j], centre[i + 1])];
-                // A quad that check would call non-planar (a corner that turns and pitches) is two triangles, split from its first corner to its third.
-                var (worst, limit) = PolygonMesh.PlanarDeviation(vertices, quad, quad);
-                if (worst <= limit) { loops.Add(quad); uvs.Add(quadUv); continue; }
-                loops.Add([quad[0], quad[1], quad[2]]); uvs.Add([quadUv[0], quadUv[1], quadUv[2]]);
-                loops.Add([quad[0], quad[2], quad[3]]); uvs.Add([quadUv[0], quadUv[2], quadUv[3]]);
+                foreach (var c in SideCorners(vertices, quad)) { loops.Add([.. c.Select(x => quad[x])]); uvs.Add([.. c.Select(x => quadUv[x])]); }
             }
         }
         var sides = loops.Count;
