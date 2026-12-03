@@ -83,9 +83,7 @@ public sealed class PrismTool(ModelStore store)
         var level = ReadVerbosity(verbosity, errors);
         var dropTargets = OptionalBool("drop_targets", drop_targets, errors);
         var wound = OptionalBool("inward", inward, errors);
-        var meshName = OptionalString("name", name, errors);
-        if (meshName is not null && Model.NameProblem(meshName) is { } nameProblem) errors.Add($"name: {nameProblem}");
-        meshName ??= Model.DefaultName;
+        var meshName = NameArgument(name, errors);
 
         var d = Number("depth", depth, errors);
         List<Vector2>? shape = null;
@@ -106,12 +104,6 @@ public sealed class PrismTool(ModelStore store)
         if (errors.Count > 0) return Failed("prism", errors);
 
         var mesh = Prism.Build(shape!, list, d!.Value, wound);
-        // The refusals are define_mesh's, made under the store's write lock with the push; one push, so one undo step. The flag is set as given.
-        if (store.Define(meshName, mesh, "prism", ReplaceRefusal("prism", meshName, dropTargets), out var refusal, wound, tiling: true) is null)
-            return Failed("prism", [refusal!]);
-        var body = Report(mesh, level);
-        body["deleted"] = Deleted(DeletedElements.None);
-        body["split"] = Split([]);
-        return Quiet(Ok(body), level);
+        return DefineGenerated(store, "prism", meshName, mesh, dropTargets, level, wound, tiling: true);
     }
 }

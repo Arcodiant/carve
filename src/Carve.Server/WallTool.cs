@@ -68,9 +68,7 @@ public sealed class WallTool(ModelStore store)
         var errors = UnknownArguments("wall", context, "name", "length", "height", "thickness", "openings", "drop_targets", "verbosity");
         var level = ReadVerbosity(verbosity, errors);
         var dropTargets = OptionalBool("drop_targets", drop_targets, errors);
-        var meshName = OptionalString("name", name, errors);
-        if (meshName is not null && Model.NameProblem(meshName) is { } nameProblem) errors.Add($"name: {nameProblem}");
-        meshName ??= Model.DefaultName;
+        var meshName = NameArgument(name, errors);
 
         var l = Number("length", length, errors);
         var h = Number("height", height, errors);
@@ -97,12 +95,6 @@ public sealed class WallTool(ModelStore store)
         if (errors.Count > 0) return Failed("wall", errors);
 
         var mesh = Wall.Build(l!.Value, h!.Value, t!.Value, list);
-        // The refusals are define_mesh's, made under the store's write lock with the push; one push, so one undo step.
-        if (store.Define(meshName, mesh, "wall", ReplaceRefusal("wall", meshName, dropTargets), out var refusal, tiling: true) is null)
-            return Failed("wall", [refusal!]);
-        var body = Report(mesh, level);
-        body["deleted"] = Deleted(DeletedElements.None);
-        body["split"] = Split([]);
-        return Quiet(Ok(body), level);
+        return DefineGenerated(store, "wall", meshName, mesh, dropTargets, level, tiling: true);
     }
 }

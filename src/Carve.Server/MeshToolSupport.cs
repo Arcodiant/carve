@@ -34,6 +34,28 @@ internal static class MeshToolSupport
             ? $"name: the mesh '{meshName}' has the morph targets {targets.ListNames()}, which replacing it would drop; give drop_targets: true to replace it anyway, or a new name to add a mesh"
             : null;
 
+    /// <summary>The <c>name</c> argument of a tool that defines one mesh: its problems go to <paramref name="errors"/>; absent, the default name.</summary>
+    public static string NameArgument(JsonElement? name, List<string> errors)
+    {
+        var meshName = OptionalString("name", name, errors);
+        if (meshName is not null && Model.NameProblem(meshName) is { } nameProblem) errors.Add($"name: {nameProblem}");
+        return meshName ?? Model.DefaultName;
+    }
+
+    /// <summary>
+    /// The end of a tool that defines one generated mesh: the refusals are define_mesh's, made under the store's write lock with the push
+    /// (one push, so one undo step), then the answer define_mesh gives.
+    /// </summary>
+    public static CallToolResult DefineGenerated(ModelStore store, string tool, string meshName, PolygonMesh mesh, bool dropTargets, Verbosity level, bool? interior = null, bool? tiling = null)
+    {
+        if (store.Define(meshName, mesh, tool, ReplaceRefusal(tool, meshName, dropTargets), out var refusal, interior, tiling) is null)
+            return Failed(tool, [refusal!]);
+        var body = Report(mesh, level);
+        body["deleted"] = Deleted(DeletedElements.None);
+        body["split"] = Split([]);
+        return Quiet(Ok(body), level);
+    }
+
     /// <summary>A result that is one block of plain text.</summary>
     public static CallToolResult Line(string text) =>
         new() { Content = [new TextContentBlock { Text = text }] };

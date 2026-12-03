@@ -67,9 +67,7 @@ public sealed class PrimitiveTool(ModelStore store)
         var errors = UnknownArguments("primitive", context, "kind", "name", "size", "radius", "height", "segments", "rings", "centre", "drop_targets", "verbosity");
         var level = ReadVerbosity(verbosity, errors);
         var dropTargets = OptionalBool("drop_targets", drop_targets, errors);
-        var meshName = OptionalString("name", name, errors);
-        if (meshName is not null && Model.NameProblem(meshName) is { } nameProblem) errors.Add($"name: {nameProblem}");
-        meshName ??= Model.DefaultName;
+        var meshName = NameArgument(name, errors);
 
         var shape = OptionalString("kind", kind, errors);
         if (Absent(kind)) errors.Add("kind: required but missing; one of " + string.Join(", ", Kinds));
@@ -107,15 +105,7 @@ public sealed class PrimitiveTool(ModelStore store)
         var (mesh, built) = Primitives.Build(generated);
         if (mesh is null) return Failed("primitive", built.Select(e => e.ToString()));
 
-        // The refusals are define_mesh's, made under the store's write lock with the push; one push, so one undo step.
-        if (store.Define(meshName, mesh, "primitive",
-                ReplaceRefusal("primitive", meshName, dropTargets),
-                out var refusal) is null)
-            return Failed("primitive", [refusal!]);
-        var body = Report(mesh, level);
-        body["deleted"] = Deleted(DeletedElements.None);
-        body["split"] = Split([]);
-        return Quiet(Ok(body), level);
+        return DefineGenerated(store, "primitive", meshName, mesh, dropTargets, level);
     }
 
     private static float? Positive(string name, JsonElement? value, List<string> errors)

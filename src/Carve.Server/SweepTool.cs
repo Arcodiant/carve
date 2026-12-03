@@ -74,9 +74,7 @@ public sealed class SweepTool(ModelStore store)
         var dropTargets = OptionalBool("drop_targets", drop_targets, errors);
         var isClosed = OptionalBool("closed", closed, errors);
         var isInward = OptionalBool("inward", inward, errors);
-        var meshName = OptionalString("name", name, errors);
-        if (meshName is not null && Model.NameProblem(meshName) is { } nameProblem) errors.Add($"name: {nameProblem}");
-        meshName ??= Model.DefaultName;
+        var meshName = NameArgument(name, errors);
 
         var points = new List<Vector2>();
         var parsed = true;
@@ -108,12 +106,6 @@ public sealed class SweepTool(ModelStore store)
         if (errors.Count > 0) return Failed("sweep", errors);
 
         var mesh = Sweep.Build(points, route, isClosed, upVector!.Value, isInward);
-        // The refusals are define_mesh's, made under the store's write lock with the push; one push, so one undo step. The flag is set as given, as define_mesh's.
-        if (store.Define(meshName, mesh, "sweep", ReplaceRefusal("sweep", meshName, dropTargets), out var refusal, isInward, tiling: true) is null)
-            return Failed("sweep", [refusal!]);
-        var body = Report(mesh, level);
-        body["deleted"] = Deleted(DeletedElements.None);
-        body["split"] = Split([]);
-        return Quiet(Ok(body), level);
+        return DefineGenerated(store, "sweep", meshName, mesh, dropTargets, level, isInward, tiling: true);
     }
 }
