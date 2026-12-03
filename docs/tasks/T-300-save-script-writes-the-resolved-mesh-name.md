@@ -42,7 +42,8 @@ docs and the output disagree for the common case.
 ### As built
 
 - `JournalCall.Entry(Model before)` (`src/Carve.Server/Journal.cs`): when the tool takes `mesh`, the call left it out and
-  the model the call worked on (`ModelStore.PushLocked` passes `_current.Model`, before the step is set) has exactly one
+  the model the call worked on (a `"mesh": null`, which every tool reads as left out, is dropped and filled the same;
+  `ModelStore.PushLocked` passes `_current.Model`, before the step is set) has exactly one
   mesh, the entry gets `mesh: "<that name>"` as its first argument. Which tools fill is read once from the tool's schema
   (`JournalledTool`: every tool whose schema has a `mesh` property, except `open`, whose left-out mesh is the whole model).
   A tool added later that takes `mesh` with the usual "the one mesh" meaning gets this with no change; one whose left-out
@@ -54,7 +55,9 @@ docs and the output disagree for the common case.
   `scripts` help topic (the same, and `open` as sent), `guide/scripts.md` (the sentence, and the gatehouse script's 66
   lines, was 43), `samples/gatehouse.carvescript` (every edit now names `mesh: "mesh"`; three statements now wrap),
   `JournalToolTests` (every tool's expected entry, the argument-order test), `RunScriptToolTests` (two pins),
-  `SaveScriptToolTests.Awkward_numbers_are_written_as_sent`.
+  `SaveScriptToolTests.Awkward_numbers_are_written_as_sent`, `ScriptLanguageTests`' gatehouse digest (Core). `tests.json`:
+  `core-unit` now lists `samples/*.carvescript` among its inputs, since that digest reads the sample and a pass had been
+  carried past the sample's change (RV-134).
 - New test: `SaveScriptToolTests.A_left_out_mesh_is_written_by_name_so_the_script_edits_the_same_mesh_beside_another`.
 - Docs: `guide/scripts.md` changed; `guide/tools.md` and `README.md` needed nothing.
 - Not verified: no frames (nothing visible changes). A call that resolves its mesh outside the store's lock and races a
