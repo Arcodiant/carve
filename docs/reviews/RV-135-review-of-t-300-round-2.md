@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** RV-134
 
-**Diff:** —
+**Diff:** `7c4bb9ed89940da06197c58056a585491cfa1bad against origin/main`
 
 **Reviewer:** claude-opus-5-5
 
