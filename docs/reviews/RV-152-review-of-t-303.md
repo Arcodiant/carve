@@ -37,7 +37,9 @@ Reference text in `src/Carve.Server/SelectTool.cs` ("0 when they are flat") read
 Found by reading the code, not run. Low severity: either say in the Reference that angle follows the faces' winding (a
 flipped edge reads near 180), or leave it; `check` already names flipped edges and degenerate faces.
 
-**Outcome:** fixed: select's help reference now says two faces wound against each other read 180 and a face of no area reads 90 at its edges, both sharp, and that check names them; behaviour kept as the Scope words it.
+**Outcome:** fixed
+
+Select's help reference now says two faces wound against each other read 180 and a face of no area reads 90 at its edges, both sharp, and that check names them; behaviour kept as the Scope words it.
 
 ### An edge of no length is horizontal (Nit)
 
@@ -47,7 +49,9 @@ of no length", leaving the agent to work out that `horizontal` picks such edges.
 tie rule ("the first of equal ones"). Low severity; a clause in the Reference ("so it counts as horizontal") and one
 assertion would close it.
 
-**Outcome:** fixed: the help reference says an edge of no length is horizontal. Not tested: `PolygonMesh.Create` refuses a mesh with one (zero area or degenerate outline), so no test mesh can carry it; the tie rule gained `A_tie_goes_to_the_first_axis`.
+**Outcome:** fixed
+
+The help reference says an edge of no length is horizontal. Not tested: `PolygonMesh.Create` refuses a mesh with one (zero area or degenerate outline), so no test mesh can carry it; the tie rule gained `A_tie_goes_to_the_first_axis`.
 
 ### The edge flag-equals-comparison test cannot tell the thresholds apart (Nit)
 
@@ -56,7 +60,9 @@ where every `dir.y` is exactly 0 or 1 and every angle is 22.5 or 90, so a flag c
 `angle > 25` would pass it too. The face version uses a sphere, which has more spread. Low severity, since the code is
 plainly the comparison; a sphere or cone (sloped edges, varied angles) would make the test check what its name says.
 
-**Outcome:** fixed: `An_edge_flag_is_its_comparison` now runs on the cylinder and a 16 x 9 sphere (sloped edges, varied angles), and checks each flag is not every edge.
+**Outcome:** fixed
+
+`An_edge_flag_is_its_comparison` now runs on the cylinder and a 16 x 9 sphere (sloped edges, varied angles), and checks each flag is not every edge. RV-153 found this still cannot tell the thresholds apart; filed as T-308.
 
 ## Summary
 
