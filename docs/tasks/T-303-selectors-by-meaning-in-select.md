@@ -75,5 +75,8 @@ in one `select` query, without working out normals or angles itself. With T-299,
 - Tests: `MeshQueryTests` (box, cylinder, cone, sphere, direction sign, open and non-manifold angle, wrong-kind and
   misuse errors) and `SelectToolTests` (each count through the tool on primitives, the refusal, the extrude); updated
   the name lists pinned in `SelectToolTests` and `SelectToolDefinitionTests`.
+- From RV-152: two faces wound against each other read 180 and a zero-area face's edges 90 (both `sharp`), as the
+  Scope's wording gives; the help reference says so and that `check` names them. A zero-length edge (horizontal) cannot
+  be made through `PolygonMesh.Create`, so it is stated in help but untested.
 - Not verified: nothing visible changed, so no frames. Flat-face edges inside a tessellated surface read an angle near
   but not exactly 0 from float normals; nothing depends on it being exactly 0.

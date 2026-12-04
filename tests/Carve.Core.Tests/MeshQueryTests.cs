@@ -585,8 +585,20 @@ public class MeshQueryTests
     [InlineData("sharp", "angle > 30")]
     public void An_edge_flag_is_its_comparison(string flag, string comparison)
     {
-        var mesh = Cylinder16();
-        Assert.Equal(Pairs(mesh, comparison), Pairs(mesh, flag));
+        // The sphere's edges slope and its angles vary, so a flag with another threshold would differ there.
+        foreach (var mesh in new[] { Cylinder16(), From(Primitives.Sphere(0.5f, 16, 9, Vector3.Zero)) })
+        {
+            Assert.Equal(Pairs(mesh, comparison), Pairs(mesh, flag));
+            Assert.NotEqual(Pairs(mesh, "all"), Pairs(mesh, flag));
+        }
+    }
+
+    [Fact]
+    public void A_tie_goes_to_the_first_axis()
+    {
+        // 0 -> 1 is (-1, 1, 0): x and y tie, x is made positive, so dir.y is negative.
+        var mesh = TestMeshes.Make([new(1, 0, 0), new(0, 1, 0), new(0, 0, 0)], [[0, 1, 2]]);
+        Assert.Equal([(0, 1)], Pairs(mesh, "dir.x > 0.7 and dir.y < -0.7"));
     }
 
     [Fact]
