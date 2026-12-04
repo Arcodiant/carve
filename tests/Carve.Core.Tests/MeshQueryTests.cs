@@ -9,8 +9,8 @@ namespace Carve.Core.Tests;
 public class MeshQueryTests
 {
     private const string VertexNames = "id, x, y, z, min, max, faces, edges, unattached, boundary";
-    private const string EdgeNames = "x, y, z, min, max, a, b, length, faces, open, manifold, nonmanifold";
-    private const string FaceNames = "id, x, y, z, min, max, normal, vertices, area, non_planar, open";
+    private const string EdgeNames = "x, y, z, min, max, a, b, length, faces, dir, angle, open, manifold, nonmanifold, vertical, horizontal, sharp";
+    private const string FaceNames = "id, x, y, z, min, max, normal, vertices, area, non_planar, open, up, down, sides";
     private const string Operators = "<, <=, ==, !=, >= or >";
 
     private static Selection Run(PolygonMesh mesh, ElementKind kind, string where)
@@ -546,6 +546,124 @@ public class MeshQueryTests
         Assert.Equal([$"where: at character {4 * depth + 1}: {message}"], Errors(Faces, string.Concat(Enumerable.Repeat("not ", depth + 1)) + "all"));
         Assert.Equal([$"where: at character {depth + 1}: {message}"], Errors(Faces, new string('(', 1_000_000)));
     }
+
+    // ---- Selectors by meaning (T-303) ----
+
+    private static PolygonMesh From(PrimitiveShape shape) => TestMeshes.Make(shape.Vertices, shape.Faces);
+
+    private static PolygonMesh Box() => From(Primitives.Box(new Vector3(1, 2, 3), Vector3.Zero));
+
+    private static PolygonMesh Cylinder16() => From(Primitives.Cylinder(0.5f, 1, 16, 1, Vector3.Zero));
+
+    [Theory]
+    [InlineData("up", 1)]
+    [InlineData("down", 1)]
+    [InlineData("sides", 4)]
+    public void The_face_flags_on_a_box(string flag, int count) => Assert.Equal(count, Run(Box(), Faces, flag).Count);
+
+    [Theory]
+    [InlineData("vertical", 4)]
+    [InlineData("horizontal", 8)]
+    [InlineData("sharp", 12)]
+    [InlineData("angle > 89.9 and angle < 90.1", 12)]
+    public void The_edge_flags_on_a_box(string flag, int count) => Assert.Equal(count, Run(Box(), Edges, flag).Count);
+
+    [Theory]
+    [InlineData("up", "normal.y > 0.9")]
+    [InlineData("down", "normal.y < -0.9")]
+    [InlineData("sides", "normal.y > -0.1 and normal.y < 0.1")]
+    public void A_face_flag_is_its_comparison(string flag, string comparison)
+    {
+        var mesh = From(Primitives.Sphere(0.5f, 16, 9, Vector3.Zero));
+        Assert.Equal(Ids(mesh, Faces, comparison), Ids(mesh, Faces, flag));
+        Assert.NotEmpty(Ids(mesh, Faces, flag));
+    }
+
+    [Theory]
+    [InlineData("vertical", "dir.y > 0.99")]
+    [InlineData("horizontal", "dir.y > -0.01 and dir.y < 0.01")]
+    [InlineData("sharp", "angle > 30")]
+    public void An_edge_flag_is_its_comparison(string flag, string comparison)
+    {
+        // The sphere's edges slope and its angles vary, so a flag with another threshold would differ there.
+        foreach (var mesh in new[] { Cylinder16(), From(Primitives.Sphere(0.5f, 16, 9, Vector3.Zero)) })
+        {
+            Assert.Equal(Pairs(mesh, comparison), Pairs(mesh, flag));
+            Assert.NotEqual(Pairs(mesh, "all"), Pairs(mesh, flag));
+        }
+    }
+
+    [Fact]
+    public void A_tie_goes_to_the_first_axis()
+    {
+        // 0 -> 1 is (-1, 1, 0): x and y tie, x is made positive, so dir.y is negative.
+        var mesh = TestMeshes.Make([new(1, 0, 0), new(0, 1, 0), new(0, 0, 0)], [[0, 1, 2]]);
+        Assert.Equal([(0, 1)], Pairs(mesh, "dir.x > 0.7 and dir.y < -0.7"));
+    }
+
+    [Fact]
+    public void On_a_cylinder_sharp_is_the_rims_and_vertical_the_sides()
+    {
+        var mesh = Cylinder16();
+        // Rings: vertices 0..15 at the bottom, 16..31 at the top; a side edge joins k and k + 16.
+        var sides = Enumerable.Range(0, 16).Select(k => (k, k + 16)).ToArray();
+        var sharp = Pairs(mesh, "sharp");
+        Assert.Equal(32, sharp.Length);
+        Assert.Empty(sharp.Intersect(sides));
+        Assert.Equal(sides, Pairs(mesh, "vertical"));
+        Assert.Equal(sharp, Pairs(mesh, "horizontal"));
+        Assert.Equal(sides, Pairs(mesh, "angle > 22.4 and angle < 22.6"));
+    }
+
+    [Fact]
+    public void A_cones_sloped_side_is_neither_vertical_nor_horizontal()
+    {
+        var mesh = From(Primitives.Cone(0.5f, 1, 8, 1, Vector3.Zero));
+        // The apex is vertex 8; every edge to it slopes.
+        var slopes = Enumerable.Range(0, 8).Select(k => (k, 8)).ToArray();
+        Assert.Equal(slopes, Pairs(mesh, "not vertical and not horizontal"));
+        Assert.Empty(Pairs(mesh, "vertical"));
+    }
+
+    [Fact]
+    public void The_direction_is_unit_and_signed_by_its_largest_component()
+    {
+        // 0 -> 1 runs along -x and down a little: x, the largest component, is made positive, so y reads positive too.
+        var mesh = TestMeshes.Make([new(1, 0, 0), new(-1, -0.5f, 0), new(0, 1, 0)], [[0, 1, 2]]);
+        var lo = Pairs(mesh, "dir.x > 0.97 and dir.x < 0.971 and dir.y > 0.242 and dir.y < 0.243 and dir.z == 0");
+        Assert.Equal([(0, 1)], lo);
+    }
+
+    [Fact]
+    public void An_edge_without_two_faces_has_no_angle()
+    {
+        var mesh = OpenBox(); // its four rim edges are open
+        foreach (var op in new[] { "<", "<=", "==", "!=", ">=", ">" })
+            Assert.Empty(Pairs(mesh, $"open and angle {op} 45"));
+        Assert.Equal(4, Pairs(mesh, "open and not sharp").Length);
+        Assert.Empty(Pairs(Fin(), "nonmanifold and angle >= 0"));
+        Assert.Equal(8, Pairs(mesh, "sharp").Length);
+    }
+
+    [Theory]
+    [InlineData(Edges, "up", "edges", EdgeNames)]
+    [InlineData(Edges, "sides", "edges", EdgeNames)]
+    [InlineData(Faces, "sharp", "faces", FaceNames)]
+    [InlineData(Faces, "vertical", "faces", FaceNames)]
+    [InlineData(Vertices, "up", "vertices", VertexNames)]
+    [InlineData(Faces, "dir.y > 0", "faces", FaceNames)]
+    public void A_flag_on_the_wrong_kind_is_refused(ElementKind kind, string where, string plural, string names)
+    {
+        var typed = where.Split(' ')[0];
+        Assert.Equal([$"where: at character 1: '{typed}' is not a property of {plural}; {plural} have {names}"], Errors(kind, where));
+    }
+
+    [Theory]
+    [InlineData("sharp > 1", "at character 1: a flag cannot be compared with a number")]
+    [InlineData("angle", "at character 1: 'angle' is a number; compare it with " + Operators)]
+    [InlineData("dir > 0", "at character 1: 'dir' needs an axis; use .x, .y or .z")]
+    public void The_edge_names_are_checked_as_the_others_are(string where, string error) =>
+        Assert.Equal(["where: " + error], Errors(Edges, where));
 
     /// <summary>Three triangles on the edge 0-1, a fin: the shared edge non-manifold, the other six open.</summary>
     private static PolygonMesh Fin() => TestMeshes.Make(

@@ -214,7 +214,8 @@ public static class MeshQuery
                 return i => everyParts.All(p => p(i));
             case PropertyUse { Compared: true } comparison:
                 var number = table.Numbers[comparison.Key];
-                return i => Compare(number(facts, i), comparison.Op, comparison.Number);
+                // NaN is a value the element does not have (an edge's angle without two faces): every comparison on it is false, != too.
+                return i => number(facts, i) is var value && !float.IsNaN(value) && Compare(value, comparison.Op, comparison.Number);
             case PropertyUse use:
                 var flag = table.Flags[use.Key];
                 return i => flag(facts, i);
@@ -275,6 +276,28 @@ public static class MeshQuery
             return _boundary[vertex];
         }
 
+        /// <summary>
+        /// The edge's unit direction, worked in double and signed so its largest-magnitude component is positive (the first
+        /// of equal ones), so it reads the same whichever way the pair runs; zero for an edge of no length.
+        /// </summary>
+        public Vector3 Direction(int i)
+        {
+            Vector3 a = Mesh.Vertices[Edge(i).Lo], b = Mesh.Vertices[Edge(i).Hi];
+            var (x, y, z) = PolygonMesh.Unit(((double)b.X - a.X, (double)b.Y - a.Y, (double)b.Z - a.Z));
+            var largest = Math.Abs(x) >= Math.Abs(y) && Math.Abs(x) >= Math.Abs(z) ? x : Math.Abs(y) >= Math.Abs(z) ? y : z;
+            var sign = largest < 0 ? -1 : 1;
+            return new Vector3((float)(sign * x), (float)(sign * y), (float)(sign * z));
+        }
+
+        /// <summary>Degrees between the normals of the edge's two faces, 0 when flat; NaN (no angle) unless it has exactly two.</summary>
+        public float Angle(int i)
+        {
+            var faces = Edge(i).Faces;
+            if (faces.Count != 2) return float.NaN;
+            var cos = Math.Clamp(Vector3.Dot(Mesh.FaceNormal(faces[0].Face), Mesh.FaceNormal(faces[1].Face)), -1f, 1f);
+            return (float)(Math.Acos(cos) * 180 / Math.PI);
+        }
+
         /// <summary>The rule is MeshReport's and is asked of it, so a face is non-planar here exactly when the report measures it so (smooth or flat).</summary>
         public bool NonPlanar(int face)
         {
@@ -304,7 +327,7 @@ public static class MeshQuery
                 ["boundary"] = (f, i) => f.OnOpenEdge(i),
             }),
 
-        [ElementKind.Edges] = new Table("edges", "x, y, z, min, max, a, b, length, faces, open, manifold, nonmanifold", m => m.Topology.Edges.Count,
+        [ElementKind.Edges] = new Table("edges", "x, y, z, min, max, a, b, length, faces, dir, angle, open, manifold, nonmanifold, vertical, horizontal, sharp", m => m.Topology.Edges.Count,
             Numbers(
                 (f, i) => Midpoint(f.Mesh.Vertices[f.Edge(i).Lo], f.Mesh.Vertices[f.Edge(i).Hi]),
                 (f, i) => Vector3.Min(f.Mesh.Vertices[f.Edge(i).Lo], f.Mesh.Vertices[f.Edge(i).Hi]),
@@ -315,15 +338,23 @@ public static class MeshQuery
                     ["b"] = (f, i) => f.Edge(i).Hi,
                     ["length"] = (f, i) => Length(f.Mesh.Vertices[f.Edge(i).Lo], f.Mesh.Vertices[f.Edge(i).Hi]),
                     ["faces"] = (f, i) => f.Edge(i).Faces.Count,
+                    ["dir.x"] = (f, i) => f.Direction(i).X,
+                    ["dir.y"] = (f, i) => f.Direction(i).Y,
+                    ["dir.z"] = (f, i) => f.Direction(i).Z,
+                    ["angle"] = (f, i) => f.Angle(i),
                 }),
             new()
             {
                 ["open"] = (f, i) => f.Edge(i).Faces.Count == 1,
                 ["manifold"] = (f, i) => f.Edge(i).IsManifold,
                 ["nonmanifold"] = (f, i) => f.Edge(i).Faces.Count > 2,
+                // Each named flag is exactly the comparison the select texts give for it.
+                ["vertical"] = (f, i) => f.Direction(i).Y > 0.99f,
+                ["horizontal"] = (f, i) => f.Direction(i).Y is > -0.01f and < 0.01f,
+                ["sharp"] = (f, i) => f.Angle(i) > 30f,
             }),
 
-        [ElementKind.Faces] = new Table("faces", "id, x, y, z, min, max, normal, vertices, area, non_planar, open", m => m.Faces.Count,
+        [ElementKind.Faces] = new Table("faces", "id, x, y, z, min, max, normal, vertices, area, non_planar, open, up, down, sides", m => m.Faces.Count,
             Numbers(
                 (f, i) => f.Mesh.FaceCentre(i),
                 (f, i) => f.Corners(i).Aggregate(Vector3.Min),
@@ -341,6 +372,9 @@ public static class MeshQuery
             {
                 ["non_planar"] = (f, i) => f.NonPlanar(i),
                 ["open"] = (f, i) => f.Mesh.Topology.FaceEdges(i).Any(e => e.Faces.Count == 1),
+                ["up"] = (f, i) => f.Mesh.FaceNormal(i).Y > 0.9f,
+                ["down"] = (f, i) => f.Mesh.FaceNormal(i).Y < -0.9f,
+                ["sides"] = (f, i) => f.Mesh.FaceNormal(i).Y is > -0.1f and < 0.1f,
             }),
     };
 
