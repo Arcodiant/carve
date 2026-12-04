@@ -4,7 +4,7 @@ description: >-
 ---
 # T-303 — Selectors by meaning in select
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P2
 
