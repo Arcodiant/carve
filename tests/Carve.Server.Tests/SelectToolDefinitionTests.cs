@@ -111,10 +111,15 @@ public class SelectToolDefinitionTests
             "move takes vertices, edges and faces, and extrude takes faces",
             "Ids never change (delete leaves a gap), so a selection names the same elements after an edit",
             "the server keeps no selection",
+            // T-303: each named flag is exactly its comparison.
+            "up is normal.y > 0.9; down is normal.y < -0.9; sides is normal.y > -0.1 and normal.y < 0.1",
+            "vertical is dir.y > 0.99; horizontal is dir.y > -0.01 and dir.y < 0.01",
+            "sharp is angle > 30",
+            "every comparison on angle, != too, is false for it",
             // Every error, in the words the tool uses.
             "where is empty",
             "'>>' is not an operator; use <, <=, ==, !=, >= or >",
-            "at character 1: 'centre' is not a property of faces; faces have id, x, y, z, min, max, normal, vertices, area, non_planar, open",
+            "at character 1: 'centre' is not a property of faces; faces have id, x, y, z, min, max, normal, vertices, area, non_planar, open, up, down, sides",
             "at character 8: 'normal.w' is not an axis; use .x, .y or .z",
             "'min' needs an axis; use .x, .y or .z",
             "a flag cannot be compared with a number",

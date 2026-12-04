@@ -50,3 +50,30 @@ in one `select` query, without working out normals or angles itself. With T-299,
 - Decided by the person: the thresholds are fixed. To use another, write the comparison (`normal.y > 0.7`).
 - Left out: Forma's `rim` (on most shapes it is `sharp and horizontal`), and any flag taking a parameter.
 - Depends on T-299 for the words to reach the editing tools; the `select` half can be built before it lands.
+
+### As built
+
+- `MeshQuery` (`src/Carve.Core/MeshQuery.cs`): edges gain the numbers `dir.x`, `dir.y`, `dir.z` and `angle`, and the flags
+  `vertical`, `horizontal`, `sharp`; faces gain the flags `up`, `down`, `sides`. Each flag is coded as exactly the
+  comparison the Scope gives (float literals, so it matches the written comparison element for element; a test holds
+  each flag equal to its comparison). The names appear in each kind's list, so a flag on the wrong kind is refused with
+  the existing "'up' is not a property of edges; edges have ..." message.
+- `Facts.Direction`: worked in double from Lo to Hi, normalised, then the sign flipped so the largest-magnitude
+  component is positive; on a tie the first of x, y, z wins. An edge of no length has direction (0, 0, 0) (the existing
+  `PolygonMesh.Unit` rule), so it is horizontal and not vertical.
+- `Facts.Angle`: `acos` of the clamped dot of the two faces' `FaceNormal`s, in degrees; NaN for an edge without exactly
+  two faces. The comparison compiler now treats a NaN value as false for every operator, `!=` included. No existing
+  number can be NaN (`Unit` gives zero, not NaN), so only `angle` is affected.
+- Later tasks: nothing new to call. The words work in every query argument T-299 widened, since it parses with the same
+  `MeshQuery` (`A_flag_works_in_an_editing_tools_query_argument` runs the Goal's `extrude`).
+- Texts: select's description lists the new names (measured under the 3,686 cut by `HelpToolTests`); to make room, the
+  sentence "The lists are exactly what the edit tools take ..." moved to the `Reference`, and "An edge has no id of its
+  own: it is named by its two vertices" became "An edge is named by its two vertices". The worked example "The top
+  face" now uses `up`. `help {"tool":"select"}` gives each flag's comparison, `dir` and `angle`, and the NaN rule.
+- Docs: `guide/asking-the-mesh.md` gains a bullet with the flags, the cylinder example and the extrude-by-query example.
+  `guide/tools.md` needed nothing (its select row's pointers are unchanged).
+- Tests: `MeshQueryTests` (box, cylinder, cone, sphere, direction sign, open and non-manifold angle, wrong-kind and
+  misuse errors) and `SelectToolTests` (each count through the tool on primitives, the refusal, the extrude); updated
+  the name lists pinned in `SelectToolTests` and `SelectToolDefinitionTests`.
+- Not verified: nothing visible changed, so no frames. Flat-face edges inside a tessellated surface read an angle near
+  but not exactly 0 from float normals; nothing depends on it being exactly 0.

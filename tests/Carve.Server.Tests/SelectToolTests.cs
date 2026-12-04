@@ -122,8 +122,8 @@ public class SelectToolTests
     [InlineData("""{"kind":"faces","where":""}""", "where: where is empty")]
     [InlineData("""{"kind":"faces","where":"  "}""", "where: where is empty")]
     [InlineData("""{"kind":"faces","where":"y>1 and z >> 2"}""", "where: at character 11: '>>' is not an operator; use <, <=, ==, !=, >= or >")]
-    [InlineData("""{"kind":"faces","where":"centre > 1"}""", "where: at character 1: 'centre' is not a property of faces; faces have id, x, y, z, min, max, normal, vertices, area, non_planar, open")]
-    [InlineData("""{"kind":"edges","where":"id == 1"}""", "where: at character 1: 'id' is not a property of edges; edges have x, y, z, min, max, a, b, length, faces, open, manifold, nonmanifold")]
+    [InlineData("""{"kind":"faces","where":"centre > 1"}""", "where: at character 1: 'centre' is not a property of faces; faces have id, x, y, z, min, max, normal, vertices, area, non_planar, open, up, down, sides")]
+    [InlineData("""{"kind":"edges","where":"id == 1"}""", "where: at character 1: 'id' is not a property of edges; edges have x, y, z, min, max, a, b, length, faces, dir, angle, open, manifold, nonmanifold, vertical, horizontal, sharp")]
     [InlineData("""{"kind":"vertices","where":"area > 1"}""", "where: at character 1: 'area' is not a property of vertices; vertices have id, x, y, z, min, max, faces, edges, unattached, boundary")]
     [InlineData("""{"kind":"faces","where":"normal.w > 0"}""", "where: at character 8: 'normal.w' is not an axis; use .x, .y or .z")]
     [InlineData("""{"kind":"faces","where":"min > 0"}""", "where: at character 1: 'min' needs an axis; use .x, .y or .z")]
@@ -161,7 +161,7 @@ public class SelectToolTests
 
         Assert.Equal(
             "select failed with 2 problem(s); the current mesh is unchanged:\n"
-            + "where: at character 1: 'centre' is not a property of faces; faces have id, x, y, z, min, max, normal, vertices, area, non_planar, open\n"
+            + "where: at character 1: 'centre' is not a property of faces; faces have id, x, y, z, min, max, normal, vertices, area, non_planar, open, up, down, sides\n"
             + "where: at character 19: expected a number",
             await RefusedAsync(carve, Select("faces", "centre > 1 or y > x")));
     }
@@ -176,6 +176,48 @@ public class SelectToolTests
 
         Assert.Contains("where: at character 201: nested too deeply; 'not' and '(' go 200 levels deep at most", text);
         Assert.Equal("""{"kind":"faces","faces":[3],"count":1,"of":6}""", await OkAsync(carve, "select", Select("faces", "normal.y > 0.9")));
+    }
+
+    /// <summary>T-303: the named flags through the tool, on a primitive box and a 16-segment cylinder.</summary>
+    [Theory]
+    [InlineData("box", "faces", "up", 1)]
+    [InlineData("box", "faces", "down", 1)]
+    [InlineData("box", "faces", "sides", 4)]
+    [InlineData("box", "edges", "vertical", 4)]
+    [InlineData("box", "edges", "horizontal", 8)]
+    [InlineData("box", "edges", "sharp", 12)]
+    [InlineData("cylinder", "edges", "sharp", 32)]
+    [InlineData("cylinder", "edges", "vertical", 16)]
+    [InlineData("cylinder", "edges", "sharp and vertical", 0)]
+    [InlineData("cone", "edges", "vertical or horizontal", 16)]
+    public async Task The_named_flags_pick_by_meaning(string shape, string kind, string where, int count)
+    {
+        var (carve, _) = await StartAsync(define: false);
+        using var _carve = carve;
+        await OkAsync(carve, "primitive", shape == "box" ? """{"kind":"box","name":"m"}""" : $$"""{"kind":"{{shape}}","name":"m","segments":16}""");
+        Assert.Equal(count, JsonDocument.Parse(await OkAsync(carve, "select", Select(kind, where))).RootElement.GetProperty("count").GetInt32());
+    }
+
+    /// <summary>The Goal's call: a flag reaches an editing tool's query argument (T-299) and picks what select picks.</summary>
+    [Fact]
+    public async Task A_flag_works_in_an_editing_tools_query_argument()
+    {
+        var (carve, _) = await StartAsync();
+        using var _carve = carve;
+        await OkAsync(carve, "extrude", """{"faces":{"where":"up"},"distance":0.2}""");
+        var top = JsonDocument.Parse(await OkAsync(carve, "select", Select("faces", "up and y > 1.19"))).RootElement;
+        Assert.Equal(1, top.GetProperty("count").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_face_flag_in_an_edges_query_is_refused()
+    {
+        var (carve, _) = await StartAsync();
+        using var _carve = carve;
+        Assert.Equal(
+            "select failed with 1 problem(s); the current mesh is unchanged:\n"
+            + "where: at character 1: 'up' is not a property of edges; edges have x, y, z, min, max, a, b, length, faces, dir, angle, open, manifold, nonmanifold, vertical, horizontal, sharp",
+            await RefusedAsync(carve, Select("edges", "up")));
     }
 
     [Fact]
