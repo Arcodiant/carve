@@ -7,3 +7,4 @@
 - T-291: A rerun rebuilds only the parts whose function or arguments changed, and keeps the rest as they were
 - T-293: samples/stone-room.carvescript builds the stone room from its part functions, and scenario-room runs it, checks its tree, reruns one function and saves it
 - T-295: The stone room exported in scene mode is read back through the engine's loader node by node and drawn in Scry from inside
+- T-296: Fresh agents build a room from a brief with part functions, recover from a refused mirror, then change one function and see every instance follow

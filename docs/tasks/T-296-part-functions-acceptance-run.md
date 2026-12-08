@@ -4,7 +4,7 @@ description: >-
 ---
 # T-296 — Part functions acceptance run
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
