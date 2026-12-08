@@ -108,36 +108,42 @@ internal sealed class Camera
     private const float FieldOfViewY = 0.6f;
     private const float Margin = 0.08f;
 
-    private readonly Vector3 _centre, _unit;
+    private readonly Vector3 _centre, _unit, _look;
     private readonly float _radius, _distance, _height;
     private readonly bool _orthographic;
     private readonly int _size;
     private readonly Matrix4x4 _rotation, _camera;
+    private readonly float _tangent = MathF.Tan(FieldOfViewY / 2);
 
     /// <param name="up">The view's up; <see cref="Vector3.UnitY"/> unless given. <c>render</c> takes -Z for a view along Y
     /// (the gatehouse's +y and -y tiles), where Y cannot be up.</param>
-    public Camera(Vector3 min, Vector3 max, Vector3 direction, int size, bool orthographic = false, Vector3? up = null)
+    /// <param name="zoom">render's <c>zoom</c> (perspective only): the field of view narrowed about <paramref name="target"/>, the eye where it was.</param>
+    public Camera(Vector3 min, Vector3 max, Vector3 direction, int size, bool orthographic = false, Vector3? up = null, float zoom = 1, Vector3? target = null)
     {
         (_size, _orthographic) = (size, orthographic);
         _centre = (min + max) / 2;
         _radius = (max - min).Length() / 2;
         _unit = Vector3.Normalize(direction);
-        _rotation = Matrix4x4.CreateLookAt(_unit, Vector3.Zero, up ?? Vector3.UnitY) with { M41 = 0, M42 = 0, M43 = 0 };
+        var framing = Matrix4x4.CreateLookAt(_unit, Vector3.Zero, up ?? Vector3.UnitY) with { M41 = 0, M42 = 0, M43 = 0 };
+        var look = target is { } t ? Drawn(t) : Vector3.Zero;
         var tangent = MathF.Tan(FieldOfViewY / 2) * (1 - 2 * Margin);
         var (distance, reach) = (1.2f, 0f);
         foreach (var x in new[] { min.X, max.X })
         foreach (var y in new[] { min.Y, max.Y })
         foreach (var z in new[] { min.Z, max.Z })
         {
-            var seen = Vector3.Transform(Drawn(new Vector3(x, y, z)), _rotation);
+            var seen = Vector3.Transform(Drawn(new Vector3(x, y, z)) - look, framing);
             distance = Math.Max(distance, Math.Max(Math.Abs(seen.X), Math.Abs(seen.Y)) / tangent + seen.Z);
             reach = Math.Max(reach, Math.Max(Math.Abs(seen.X), Math.Abs(seen.Y)));
         }
 
-        _distance = distance;
+        _distance = distance + look.Length();
+        _look = look;
         _height = reach / (1 - 2 * Margin);
-        var view = Matrix4x4.CreateLookAt(_unit * distance, Vector3.Zero, up ?? Vector3.UnitY);
-        _camera = view * Matrix4x4.CreatePerspectiveFieldOfView(FieldOfViewY, 1, 0.01f, 100f);
+        var view = Matrix4x4.CreateLookAt(look + _unit * _distance, look, up ?? Vector3.UnitY);
+        _rotation = view with { M41 = 0, M42 = 0, M43 = 0 };
+        _tangent = MathF.Tan(FieldOfViewY / 2) / zoom;
+        _camera = view * Matrix4x4.CreatePerspectiveFieldOfView(2 * MathF.Atan(_tangent), 1, 0.01f, 100f);
     }
 
     private Vector3 Drawn(Vector3 p) => (p - _centre) / _radius;
@@ -145,7 +151,7 @@ internal sealed class Camera
     /// <summary>The unit direction from the framed box towards the eye, as <c>render</c> takes <c>direction</c>.</summary>
     public Vector3 Direction => _unit;
 
-    public Vector3 Eye => _centre + _unit * _distance * _radius;
+    public Vector3 Eye => _centre + (_look + _unit * _distance) * _radius;
 
     public Vector2 Project(Vector3 p)
     {
@@ -176,7 +182,7 @@ internal sealed class Camera
             return (onPlane + _unit * 100, -_unit);
         }
 
-        var local = new Vector3(nx * MathF.Tan(FieldOfViewY / 2), ny * MathF.Tan(FieldOfViewY / 2), -1);
+        var local = new Vector3(nx * _tangent, ny * _tangent, -1);
         return (Eye, Vector3.Normalize(Vector3.Transform(local, back)));
     }
 

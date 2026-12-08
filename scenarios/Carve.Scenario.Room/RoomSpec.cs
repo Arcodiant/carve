@@ -93,4 +93,32 @@ internal static class RoomSpec
 
         return ([.. Enumerable.Range(0, 3).Select(k => corners.Min(c => c[k]))], [.. Enumerable.Range(0, 3).Select(k => corners.Max(c => c[k]))]);
     }
+
+    /// <summary>True when <c>CARVE_ROOM_BREAK</c> names <paramref name="name"/>.</summary>
+    public static bool Is(string name) => Break == name;
+
+    /// <summary>The parts of <paramref name="root"/> and under it that have geometry (an owner or an instance), in the tree's order.</summary>
+    public static IEnumerable<SpecPart> Drawn(string root) => Parts.Where(p => p.Vertices > 0 && Under(p, root));
+
+    private static bool Under(SpecPart part, string root)
+    {
+        for (var at = part; at is not null; at = at.Parent is { } p ? Parts.Single(s => s.Name == p) : null)
+        {
+            if (at.Name == root) return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>A point of <paramref name="part"/>'s mesh in the room: turned and moved by each part from it up.</summary>
+    public static System.Numerics.Vector3 ToWorld(SpecPart part, System.Numerics.Vector3 p)
+    {
+        for (var at = part; at is not null; at = at.Parent is { } q ? Parts.Single(s => s.Name == q) : null)
+        {
+            if (at.Turned) p = new(-p.Z, p.Y, p.X);
+            p += new System.Numerics.Vector3((float)at.Translation[0], (float)at.Translation[1], (float)at.Translation[2]);
+        }
+
+        return p;
+    }
 }

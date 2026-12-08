@@ -50,12 +50,14 @@ part door(width, height) {
 part niche(width, height, depth) {
   prism(name: "niche", outline: rect(-width / 2, width / 2, 0, height), depth: depth, inward: true)
   set_colour(mesh: "niche", faces: {"where": "all"}, colour: "#8A8D91")
+  # Face 1 is the back wall (the cap at z = 0), plastered.
+  set_colour(mesh: "niche", faces: [1], colour: "#B9B4A6")
 }
 
 # A ceiling beam 0.20 wide and 0.25 deep, from z = 0 to length, its top at y = 0.25.
 part beam(length) {
   prism(name: "beam", outline: rect(-0.1, 0.1, 0, 0.25), depth: length)
-  set_colour(mesh: "beam", faces: {"where": "all"}, colour: "#7A5230")
+  set_colour(mesh: "beam", faces: {"where": "all"}, colour: "#4E3320")
 }
 
 # A floor tile, size square and 0.03 thick.

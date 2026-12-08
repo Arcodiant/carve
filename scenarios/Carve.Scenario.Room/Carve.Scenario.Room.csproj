@@ -23,6 +23,9 @@
     <Compile Include="../Carve.Scenario.Orcward/ComparisonPng.cs" Link="ComparisonPng.cs" />
     <Compile Include="../Carve.Scenario.Crate/CrateBuild.cs" Link="CrateBuild.cs" />
     <Compile Include="../Carve.Scenario.Crate/CameraPixels.cs" Link="CameraPixels.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CheckerColours.cs" Link="CheckerColours.cs" />
+    <Compile Include="../Carve.Scenario.Shapes/ShapesChecks.cs" Link="ShapesChecks.cs" />
+    <Compile Include="../Carve.Scenario.Shapes/ShapesPlan.cs" Link="ShapesPlan.cs" />
   </ItemGroup>
 
 </Project>
