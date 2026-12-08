@@ -4,7 +4,7 @@ description: >-
 ---
 # M-36 — Parts written once
 
-**Status:** Planned
+**Status:** Active
 
 **Depends on:** M-43, M-35, M-10
 
