@@ -4,7 +4,7 @@ description: >-
 ---
 # T-294 — The stone room in frames
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
