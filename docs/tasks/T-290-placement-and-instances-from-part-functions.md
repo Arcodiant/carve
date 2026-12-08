@@ -4,7 +4,7 @@ description: >-
 ---
 # T-290 — Placement and instances from part functions
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
