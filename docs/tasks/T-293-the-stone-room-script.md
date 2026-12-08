@@ -4,7 +4,7 @@ description: >-
 ---
 # T-293 — The stone room script
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
