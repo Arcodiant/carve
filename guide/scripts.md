@@ -42,6 +42,33 @@ A script is also a small language (`help {"topic":"scripts"}` is its reference):
 
 Every run records in the model (and in a saved `.carve`) its script's path and SHA-256, its params and the meshes it made, so running a script again replaces only what it made: running `stairs.carvescript` at 12 steps on a model that holds its 8 steps and a hand-made `landing` gives twelve steps and leaves the landing as it was, and at 4 steps removes `step5` to `step12`. A statement that changes or deletes a mesh the script did not make is refused, naming the line and the owner (`line 12: define_mesh: 'post_3' was made by hand, not by this script`). A step edited by hand since the run is still replaced, and the result warns that the edits were lost; `undo` takes the whole rerun back. `detach` `{"meshes":["step3"]}` cuts a mesh loose from its script, so it is hand-made from then on and a rerun that would make it again is refused. `delete_mesh` `{"mesh":"post_3"}` removes one whole mesh, one undo step and a statement a script may run: an agent clears a hand-made old attempt out of a script's way with it before the run; it refuses an unknown mesh and one a part uses (naming the part), inside a run one the script may not change, and drops a generated mesh from its run's record. A whole-model `open` adds `out_of_date` naming each recorded script that is missing or has changed since its run, with its meshes; it reruns nothing.
 
+## Part functions
+
+A script can declare a part once and place it many times. `part joist(length) { ... }` declares a part function: its body is tool statements that build the part at the origin. `place(part: joist(4), name: "joist_1", translation: [1, 2.875, 2])` places it, with `define_part`'s `parent`, `translation`, `rotation`, `scale`, `uv_offset`, `keep` and `moves`; `place` is the one statement that is not a tool.
+
+```
+part joist(length) {
+  primitive(kind: "box", name: "joist", size: [0.2, 0.25, length])
+}
+part pane(w, h) {
+  primitive(kind: "box", name: "pane", size: [w, h, 0.01])
+}
+part window(w, h) {
+  primitive(kind: "box", name: "sill", size: [w + 0.2, 0.05, 0.2], centre: [0, -h / 2, 0])
+  primitive(kind: "box", name: "head", size: [w + 0.2, 0.1, 0.2], centre: [0, h / 2, 0])
+  place(part: pane(w, h), name: "glass")
+}
+for i in 1..4 {
+  place(part: joist(4), name: "joist_" + str(i), translation: [i, 2.875, 2])
+}
+place(part: window(1.2, 1.4), name: "window_north", translation: [2, 1.7, 0])
+```
+
+- **Built once.** The first `place` of a call runs its body on a model of its own, and every mesh the body makes is joined, in the order made, into one mesh under the placement's name (`window_north` holds the sill and the head). A later call with equal arguments, equal by value (`1.20` is `1.2`), builds nothing: it is an `instance_of` the first placement, so `joist_2` and `joist_3` show `joist_1`'s mesh, and the face budget counts it once. A body that makes no mesh places an empty part, a group or a pivot.
+- **Children.** A body may place children, named `placement/child` under the placement (`window_north/glass`). A repeat call's children are instances of the first call's children, and its empty children are copied.
+- **Refused**, naming the line: in a body, `open`, `clear`, `run_script`, `define_part`, `delete_mesh`, `detach`, `keep_level` and the skeleton, weight, clip and target tools, before anything runs; a placement name holding `/`, or one placed twice; a `parent` that is not a placement made earlier by the same script outside any body (or, in a body, earlier in that body); a scale below 0 (a mirrored part is a second part function, or `mirror` inside the body); a material a body defines under the name of one the model has, defined differently; interior and outward meshes in one body.
+- **Recorded.** The run's record keeps each placement (name, function, arguments, call key and `instance_of`), and placed parts are the run's own as its meshes are: a placement replaces only a part its own script placed, and a rerun removes the placements it does not make again. The result adds `parts` `{"built":3,"owners":3,"instances":2,"empties":0}` for the script above; each owner's mesh is reported under `meshes`.
+
 An agent that has written a whole script need not write a file first: `run_script` `{"source":"clear()\ndefine_mesh(...)"}` runs the text given (at most 1,000,000 characters) as a file's would run, with the same budgets, nesting limit and `line L:` errors, and with carve's working directory as its folder for relative file arguments. A call gives exactly one of `path` and `source`, either with `params`. A source run is not recorded (the person's ruling, 2026-12-03): its meshes are hand-made once it ends, so sending it again, changed or not, is refused where it remakes them, unless it starts with `clear()`. A `run_script(source: "...")` statement inside a script file runs as though its text stood in that file: what it makes is recorded under the file, so rerunning the file replaces it (the filter's answer, 2026-12-03). `save_script` writes a source call as `run_script(source: "...", params: {...})`, the text as one string; relative paths inside the text are kept as written, so a replay resolves them against carve's working directory, not the saved script's folder.
 
 The loop this is for: explore with calls and renders, `save_script` to keep the steps, edit the script (anywhere, where its statements name elements by query; from the end where they name ids), then `clear` and `run_script` it to rebuild the model in one step.

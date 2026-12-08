@@ -17,7 +17,7 @@ namespace Carve.Server;
 /// model, all or nothing, as one undo step. Each tool call is the served <see cref="McpServerTool"/> itself, invoked in-process
 /// by <see cref="ScriptRun"/>, the interpreter's host; a run_script statement runs its script inside the same run.
 /// </summary>
-public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
+public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolder)
 {
     /// <summary>
     /// The tools a statement may not be, each with why: everything that pushes no step (T-231's journalling rule), and
@@ -55,18 +55,19 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         "Runs a .carvescript file on the current model: tool calls as save_script writes them, plus # comments, param, let, for, if and fn (help {\"topic\":\"scripts\"} gives the language). Each tool call is a call of its tool, in order, with the same argument checks and refusals as a call made directly. "
         + "It acts on whatever the model is now, so a script that starts with clear() or open(...) rebuilds the model whole, and one that does not adds to it. "
         + "params (optional) sets the script's params by name; an unknown name, or a value not of its param's type (number, string or bool), is refused before anything runs. "
-        + "A relative file argument in a statement (open's path, define_target's file, define_material's textures and graphs, displace's graph, run_script's path) is resolved against the script's folder, not carve's working directory. "
+        + "A relative file argument in a statement resolves against the script's folder, not carve's working directory. "
         + "A statement may be any tool that changes the model, or run_script, nested at most 8 scripts deep, a cycle refused naming the chain; undo, save, save_script, export, bake, render, render_glb, select, section, check, help and the get_ tools are refused, naming the line, before anything runs. "
         + "let r = tool(...) binds r to the tool's result at verbosity full. "
+        + "place(part: f(...), name: ...) builds a part function once per call at the origin and places it; a repeat call is an instance_of the first; children are named placement/child. "
         + "The whole run, nested scripts included, has a budget of 1,000,000 steps and 250,000 faces (those of the meshes it created); passing one is a tool error naming it and the line. "
-        + "All or nothing: when a statement fails, the result is a tool error naming its line, the tool and the tool's own message, and the model, undo history, the list of calls save_script writes and the model's version are as before the call. "
+        + "All or nothing: when a statement fails, the result is a tool error naming its line, the tool and the tool's own message, and the model, undo history, save_script's list and the model's version are as before the call. "
         + "A malformed script is a tool error naming its line and column, and nothing runs. "
         + "A run is one undo step (undo answers undone \"run_script\"), and the list of calls gets this run_script call as made, not the statements, so save_script writes it (a clear() or whole-model open in the script starts the list again). "
-        + "Takes path (ending in .carvescript, absolute or relative to carve's working directory) or source (the script's text, at most 1,000,000 characters, its files relative to carve's working directory), exactly one; then params and verbosity. "
+        + "Takes path (a .carvescript) or source (the script's text, at most 1,000,000 characters), exactly one; then params and verbosity. "
         + "A source call is not recorded: its meshes are hand-made after it, so sending it again needs clear() first; a source statement in a file is recorded under the file. "
         + "Ownership: the model records the meshes each run made, under its script. A statement may change or delete only a mesh this run made or an earlier run of the same script recorded; any other is refused, naming the line and the owner (by hand, or the other script). "
         + "A rerun replaces its script's earlier meshes and removes those it did not make again, leaving the rest of the model alone; a hand edit to one is overwritten, with a warning. detach makes a mesh hand-made. "
-        + "Returns statements (the tool calls made, nested ones included) and meshes, each with name, vertices, faces, edges, closed, bounds and warnings, never the geometry ({\"ok\":true} at silent), and on a rerun replaced, removed and warnings (lost hand edits). "
+        + "Returns statements (the tool calls made, nested ones included) and meshes, each with name, vertices, faces, edges, closed, bounds and warnings, never the geometry ({\"ok\":true} at silent), parts {built, owners, instances, empties} when it placed any, and on a rerun replaced, removed and warnings (lost hand edits). "
         + "Worked example, on an empty model, with slab.carvescript holding:\n"
         + WorkedFile
         + "it returns " + WorkedResult + "\n"
@@ -115,6 +116,8 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         if (run.Replaced.Count > 0) body["replaced"] = run.Replaced;
         if (run.Removed.Count > 0) body["removed"] = run.Removed;
         if (run.Lost.Count > 0) body["warnings"] = LostLines(run.Lost, level == Verbosity.Full);
+        // T-290: what the place statements did, as counts; each owner's geometry is reported under meshes.
+        if (run.Builds > 0) body["parts"] = new { built = run.Builds, owners = run.Owners, instances = run.Instances, empties = run.Empties };
         return Quiet(Ok(body), level);
     }
 
@@ -214,26 +217,31 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    /// <summary>Every tool call a script's statements hold, in order, inside loops and ifs (a fn may not call a tool).</summary>
-    private static IEnumerable<ToolCall> ToolCalls(IEnumerable<SyntaxStatement> statements)
+    /// <summary>Every tool call a script's statements hold, in order, inside loops, ifs and part bodies (a fn may not call a tool), and whether in a body.</summary>
+    private static IEnumerable<(ToolCall Call, bool InBody)> ToolCalls(IEnumerable<SyntaxStatement> statements, bool inBody = false)
     {
         foreach (var s in statements)
             switch (s)
             {
                 case ToolStatement t:
-                    yield return t.Call;
+                    yield return (t.Call, inBody);
                     break;
                 case LetStatement { Value: ToolCall c }:
-                    yield return c;
+                    yield return (c, inBody);
                     break;
                 case ForStatement f:
-                    foreach (var c in ToolCalls(f.Body))
+                    foreach (var c in ToolCalls(f.Body, inBody))
+                        yield return c;
+                    break;
+                // T-290: a part function's body, wherever it is placed from.
+                case PartStatement p:
+                    foreach (var c in ToolCalls(p.Body, true))
                         yield return c;
                     break;
                 case IfStatement i:
                     // An else-if chain is walked in a loop, as the interpreter runs it, so its length never reaches the stack.
                     for (var arm = i; arm is not null; arm = arm.Else is [IfStatement next] ? next : null)
-                        foreach (var c in ToolCalls(arm.Else is [IfStatement] ? arm.Then : arm.Then.Concat(arm.Else)))
+                        foreach (var c in ToolCalls(arm.Else is [IfStatement] ? arm.Then : arm.Then.Concat(arm.Else), inBody))
                             yield return c;
                     break;
             }
@@ -244,7 +252,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
     /// runs: the served tools, one step counter, the meshes the run created and the tool calls made. Must run inside
     /// <see cref="ModelStore.Batch"/>, which makes it all or nothing.
     /// </summary>
-    internal sealed class ScriptRun(ModelStore store, IServiceProvider services, McpServer server, JsonRpcRequest request)
+    internal sealed partial class ScriptRun(ModelStore store, IServiceProvider services, McpServer server, JsonRpcRequest request)
     {
         private readonly Dictionary<string, McpServerTool> tools = services.GetServices<McpServerTool>().ToDictionary(t => t.ProtocolTool.Name);
         private readonly ModelStore Store = store;
@@ -277,6 +285,10 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
             public HashSet<string> Callers { get; } = new(StringComparer.OrdinalIgnoreCase);
             /// <summary>Each made mesh's hash as this script left it, the hash its record keeps.</summary>
             public Dictionary<string, string> Hashes { get; } = new(StringComparer.Ordinal);
+            /// <summary>T-290: its latest pass's placements, as its record keeps them; the names it placed in any pass; its latest pass's top-level ones.</summary>
+            public List<GeneratedPlacement> Placements { get; } = [];
+            public HashSet<string> Parts { get; } = new(StringComparer.Ordinal);
+            public HashSet<string> TopLevel { get; } = new(StringComparer.Ordinal);
         }
 
         /// <summary>The meshes a detach statement of this run cut loose (T-247): the run may change them, and detach them again, unrecorded.</summary>
@@ -339,8 +351,8 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
 
         private string Owner(Model model, string name) =>
             loose.TryGetValue(name, out var cut) ? cut.Owner
-            : frames.Values.FirstOrDefault(f => f.Made.Contains(name)) is { } f ? Path.GetFileName(f.Path)
-            : model.Generated.FirstOrDefault(r => r.Meshes.Any(g => g.Name == name)) is { } r ? Path.GetFileName(r.Script)
+            : frames.Values.FirstOrDefault(f => f.Made.Contains(name) || f.Parts.Contains(name)) is { } f ? Path.GetFileName(f.Path)
+            : model.Generated.FirstOrDefault(r => r.Meshes.Any(g => g.Name == name) || r.Placements.Any(g => g.Name == name)) is { } r ? Path.GetFileName(r.Script)
             : "hand";
 
         /// <summary>
@@ -364,10 +376,15 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                     if (frame.Edited.Contains(g.Name)) Lost.Add(g.Name);
                 }
                 Removed.AddRange(dropped.Where(n => model.Find(n) is not null && !Removed.Contains(n)));
+                // T-290: a placed part with no mesh of its own (an instance or an empty) that this script placed before, in an
+                // earlier run or pass, and not again, goes as its meshes do.
+                var placedBefore = (earlier ?? begun)?.Placements.Select(p => p.Name).Concat(frame.Parts) ?? frame.Parts;
+                Removed.AddRange(placedBefore.Distinct().Where(n => model.Find(n) is null && model.FindPart(n) is not null
+                    && frame.Placements.All(p => p.Name != n) && !Removed.Contains(n)).ToList());
             }
             // The person's ruling (2026-11-29): a part still pointing at a mesh the rerun would remove refuses the rerun.
             foreach (var name in Removed)
-                if (model.PartUsing(name) is { } part)
+                if (model.Parts.FirstOrDefault(p => (p.InstanceOf == name || p.Parent == name) && !Removed.Contains(p.Name)) is { } part)
                     return $"the rerun would remove '{name}', which it did not make again, but the part '{part.Name}' points at it; detach '{name}' to keep it, or change the part, and run again";
             model = model.WithoutMeshes(Removed);
             var claimed = frames.Values.SelectMany(f => f.Made).Where(n => model.Find(n) is not null).ToHashSet(StringComparer.Ordinal);
@@ -375,7 +392,8 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
             {
                 var made = model.Meshes.Where(m => frame.Made.Contains(m.Name)).Select(m => new GeneratedMesh(m.Name, frame.Hashes[m.Name])).ToList();
                 // T-305, the person's ruling (2026-12-03): an inline run is not recorded, so its meshes are hand-made once it ends.
-                return made.Count == 0 || frame.Inline ? null : new GeneratedRun(frame.Path, frame.Hash, frame.Params, made);
+                return made.Count == 0 && frame.Placements.Count == 0 || frame.Inline ? null
+                    : new GeneratedRun(frame.Path, frame.Hash, frame.Params, made, frame.Placements.Count > 0 ? [.. frame.Placements] : null);
             }
             var runs = model.Generated.Select(r => frames.TryGetValue(r.Script, out var f) ? Entry(f)
                     : r.Without(claimed.Contains))
@@ -400,10 +418,11 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         /// </summary>
         private string? Run(Script script, IReadOnlyDictionary<string, JsonElement> parameters, IReadOnlyList<string> chain, Frame? caller = null)
         {
-            foreach (var call in ToolCalls(script.Program.Statements))
+            foreach (var (call, inBody) in ToolCalls(script.Program.Statements))
             {
                 var line = call.Line.ToString(CultureInfo.InvariantCulture);
                 if (Refused.TryGetValue(call.Tool, out var why)) return $"line {line}: {call.Tool} is not a statement a script can run: {why}";
+                if (inBody && RefusedInBody.TryGetValue(call.Tool, out why)) return $"line {line}: {call.Tool} is not a statement a part's body can run: {why}";
                 if (!tools.ContainsKey(call.Tool)) return $"line {line}: carve has no tool '{call.Tool}'";
             }
             if (caller is not null)
@@ -416,7 +435,11 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                     if (model.Find(g.Name) is not null && CarveFile.MeshHash(model, g.Name) != g.Hash) frame.Edited.Add(g.Name);
             }
             else
+            {
                 frame.Pass.Clear();
+                frame.Placements.Clear();
+                frame.TopLevel.Clear();
+            }
             frame.Callers.UnionWith(chain);
             var host = new Host(this, frame, script.Folder, [.. chain, script.FullPath]);
             var error = ScriptInterpreter.Run(script.Program, parameters, host, steps).Error?.ToString();
@@ -430,9 +453,16 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
         private static readonly JsonElement Full = JsonSerializer.SerializeToElement("full");
         private static readonly string Faces = FaceBudget.ToString("N0", CultureInfo.InvariantCulture);
 
-        private sealed class Host(ScriptRun run, Frame frame, string? folder, IReadOnlyList<string> chain) : IScriptHost
+        private sealed class Host(ScriptRun run, Frame frame, string? folder, IReadOnlyList<string> chain, Body? body = null) : IScriptHost
         {
             private readonly FolderServices scoped = new(run.Services, new ToolFolder(folder));
+            public Frame Frame => frame;
+            public string? Folder => folder;
+            public IReadOnlyList<string> Chain => chain;
+            /// <summary>The part body this host builds, or null for a script's own statements.</summary>
+            public Body? Body => body;
+
+            public string? Place(ScriptPlacement placement) => run.Place(this, placement);
 
             public ScriptToolAnswer Call(ScriptStatement s)
             {
@@ -445,17 +475,18 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                 var now = run.Store.Current.Model;
                 // A nested run_script's statements are checked in its own frame. A clear or whole-model open replaces everything:
                 // the script is a whole-model one from then on, and records what it makes after that point (T-247).
-                if (s.Tool != "run_script")
+                // A body's calls change only its scratch model, all its own (T-290); clear, open, run_script and detach are refused in it.
+                if (body is null && s.Tool != "run_script")
                 {
                     if (run.Store.BatchRestarts != restarts)
                     {
-                        foreach (var f in run.frames.Values) { f.Made.Clear(); f.Pass.Clear(); }
+                        foreach (var f in run.frames.Values) { f.Made.Clear(); f.Pass.Clear(); f.Placements.Clear(); f.Parts.Clear(); f.TopLevel.Clear(); }
                         frame.WholeModel = true;
                     }
                     else if (run.Own(frame, s.Tool, model, now) is { } refusal) return ScriptToolAnswer.Fail(refusal);
                 }
                 // A detached mesh this run made is hand-made from here on: no frame records it (detach drops it from earlier runs).
-                if (s.Tool == "detach")
+                if (body is null && s.Tool == "detach")
                     foreach (var name in arguments["meshes"].EnumerateArray().Select(e => e.GetString()!))
                     {
                         // RV-114 F2: a mesh another script owns is cut loose but not freed, so the detaching script changing it after is still
@@ -466,7 +497,7 @@ public sealed class RunScriptTool(ModelStore store, ToolFolder toolFolder)
                         if (mine) run.freed.Add(name);
                     }
                 // Counted: a mesh the run placed by name (ModelStore.Placed) or new to the model; an edit of a mesh the run did not make, as after an open, is not creating it (D-8).
-                return run.Created(now).Sum(m => (long)m.Mesh.LiveFaceCount) > FaceBudget
+                return run.CountedFaces() > FaceBudget
                     ? ScriptToolAnswer.Fail($"the script passed its budget of {Faces} faces")
                     : answer;
             }

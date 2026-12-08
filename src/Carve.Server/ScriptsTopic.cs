@@ -25,6 +25,28 @@ public static class ScriptsTopic
         + "  define_mesh(name: \"step\" + str(i + 1), vertices: corners(i * going, (i + 1) * going, (i + 1) * rise, width), faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]])\n"
         + "}\n";
 
+    /// <summary>T-290: the part functions example, LF line ends; a test runs it as written on an empty model.</summary>
+    public const string Parts =
+        "# A joist placed three times (one mesh, two instances) and a window with a glass child.\n"
+        + "part joist(length) {\n"
+        + "  primitive(kind: \"box\", name: \"joist\", size: [0.2, 0.25, length])\n"
+        + "}\n"
+        + "part pane(w, h) {\n"
+        + "  primitive(kind: \"box\", name: \"pane\", size: [w, h, 0.01])\n"
+        + "}\n"
+        + "part window(w, h) {\n"
+        + "  primitive(kind: \"box\", name: \"sill\", size: [w + 0.2, 0.05, 0.2], centre: [0, -h / 2, 0])\n"
+        + "  primitive(kind: \"box\", name: \"head\", size: [w + 0.2, 0.1, 0.2], centre: [0, h / 2, 0])\n"
+        + "  place(part: pane(w, h), name: \"glass\")\n"
+        + "}\n"
+        + "for i in 1..4 {\n"
+        + "  place(part: joist(4), name: \"joist_\" + str(i), translation: [i, 2.875, 2])\n"
+        + "}\n"
+        + "place(part: window(1.2, 1.4), name: \"window_north\", translation: [2, 1.7, 0])\n";
+
+    /// <summary>What the part functions example's run answers in parts, as a test checks it.</summary>
+    public const string PartsCounts = """{"built":3,"owners":3,"instances":2,"empties":0}""";
+
     /// <summary>The topic's calls of the staircase, each run as written by a test.</summary>
     public const string StairsDefault = """{"path":"stairs.carvescript"}""";
 
@@ -63,6 +85,17 @@ public static class ScriptsTopic
         + "To clear a hand-made mesh out of a script's way, call delete_mesh {\"mesh\":\"post_3\"} before the run (or as a statement before the script makes that name); it refuses a mesh a part uses. "
         + "save_script ends with detach(meshes: [...]) naming every mesh no run recorded, in the model's order, so a replay records what the session recorded and no more; a hand-made one its whole-model open brought in and no later call changed is left out, as the open brings it in again. "
         + "A whole-model open names in out_of_date each recorded script that is missing or has changed, with its meshes, and reruns nothing.\n"
+        + "Part functions: part name(a, b = 1) { tool statements } declares a part whose body builds its geometry at the origin, and place(part: name(...), name: \"joist_1\", parent: ..., translation: ..., rotation: ..., scale: ..., uv_offset: ..., keep: ..., moves: ...) places it, the one statement that is not a tool; "
+        + "its arguments are define_part's, name required, and parent names a part placed earlier by the same script outside any body, or, in a body, one placed earlier in that body. "
+        + "The first place of a call builds it: every mesh its body makes is joined, in the order made, into one mesh under the placement's name, at the placement's translation, rotation and scale. "
+        + "Each later call with equal arguments, equal by value (1.20 is 1.2), is an instance_of that first placement and builds nothing, so the geometry is kept once and the face budget counts it once; a body that makes no mesh places an empty part. "
+        + "A body may place children, named placement/child (window_north/glass) under the placement; a repeat call's children are instances of the first call's, its empties copied. "
+        + "Refused, naming the line: in a body, open, clear, run_script, define_part, delete_mesh, detach, keep_level and the skeleton, weight, clip and target tools (before anything runs); a placement name holding /, or placed twice; a scale component below 0 (a mirrored part is a second part function, or mirror inside the body); "
+        + "a material a body defines under a model material's name, defined differently (one it defines new joins the model's); interior and outward meshes in one body, naming both. "
+        + "Placed parts are recorded with the run (name, function, args, call key, instance_of) and are the run's own, as its meshes are: a placement may replace a part only its own script placed, and a rerun removes those it does not place again. "
+        + "run_script's result adds parts {built, owners, instances, empties}, the call keys built and the placements by kind; each owner's mesh is reported under meshes. Example, on an empty model:\n"
+        + Parts
+        + "builds the meshes joist_1, window_north (sill and head joined) and window_north/glass; joist_2 and joist_3 are instances of joist_1, and the result's parts is " + PartsCounts + ".\n"
         + "Example, the sample staircase (samples/stairs.carvescript):\n"
         + Stairs
         + "run_script " + StairsDefault + " builds step1 to step8, each a closed box of 6 faces, step8 from [1.96, 0, 0] to [2.24, 1.44, 1]; "

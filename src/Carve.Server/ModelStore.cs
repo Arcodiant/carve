@@ -435,6 +435,16 @@ public sealed class ModelStore
         }
     }
 
+    /// <summary>
+    /// Inside a batch only: makes <paramref name="model"/> the current one with no step of its own (T-290: a part function's
+    /// body builds on a scratch model, and the run puts the real one back), so the batch folds it like any other change.
+    /// </summary>
+    internal void Swap(Model model)
+    {
+        if (!_inBatch.Value) throw new InvalidOperationException("a model is swapped only inside a batch");
+        _current = new ModelSnapshot(model, _current.Version + 1);
+    }
+
     /// <summary>Empties the model (<see cref="Model.Empty"/>) as one step, an empty model included, and starts a new journal with the call (<c>clear</c>).</summary>
     public ModelSnapshot Clear(string tool)
     {
