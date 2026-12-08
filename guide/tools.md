@@ -97,7 +97,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 
 | Tool | What it does | Key arguments | More |
 |---|---|---|---|
-| `define_part` | Places a part, or makes an empty part or an instance | **`part`**, `parent`, `translation`, `rotation`, `scale`, `instance_of`, `moves`, `envelope` | [Parts and levels](parts.md) |
+| `define_part` | Places a part, or makes an empty part or an instance | **`part`**, `parent`, `translation`, `rotation`, `scale`, `instance_of`, `moves`, `keep`, `uv_offset`, `envelope` | [Parts and levels](parts.md) |
 | `get_parts` | Reads the part tree back | | [Parts and levels](parts.md) |
 | `keep_level` | Keeps the parts' geometry as a numbered level | **`level`**, `parts` | [Parts and levels](parts.md) |
 

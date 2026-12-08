@@ -500,6 +500,8 @@ public sealed class Model
                 yield return ("instance_of", $"'{source}' is itself an instance of '{further}'; name '{further}', the part that owns the geometry");
             else if (!owns(source)) yield return ("instance_of", $"'{source}' has no geometry");
         }
+        if (part.UvOffset != default && part.InstanceOf is null && !owns(part.Name))
+            yield return ("uv_offset", $"'{part.Name}' is an empty part with no geometry, so it has no UVs to shift");
         if (part.Levels.Count > 0)
         {
             if (part.InstanceOf is { } shows)
@@ -734,7 +736,7 @@ public sealed class Model
     private static PolygonMesh? Joined(Occurrence[] occurrences, ref PolygonMesh? cache) => occurrences switch
     {
         [] => null,
-        [var only] when only.World.IsIdentity => only.Mesh,
+        [var only] when only.World.IsIdentity && only.Part.UvOffset == default => only.Mesh,
         _ => LazyInitializer.EnsureInitialized(ref cache, () => Combine(occurrences)),
     };
 
@@ -757,8 +759,9 @@ public sealed class Model
         // A smooth mesh moved by a transform gives its own corner normals (the inverse transpose), so they are carried as a posed copy's.
         var posed = occurrences.Any(o => o.Mesh.PosedCorners is not null || (!o.World.IsIdentity && o.Mesh.ShadingMode == ShadingMode.Smooth));
         var smooth = occurrences.Any(o => o.Mesh.ShadingMode == ShadingMode.Smooth);
-        foreach (var (_, mesh, world) in occurrences)
+        foreach (var (part, mesh, world) in occurrences)
         {
+            var shift = part.UvOffset;
             var moved = !world.IsIdentity;
             var normals = Matrix4x4.Identity;
             if (moved && Matrix4x4.Invert(world, out var inverse)) normals = Matrix4x4.Transpose(inverse);
@@ -773,7 +776,7 @@ public sealed class Model
             {
                 // Each mesh's UVs and seams offset as its faces and vertices are, so a mapped face stays mapped.
                 var faceOffset = faces.Count;
-                uvFaces.AddRange(uvs.MappedFaces.Select(f => KeyValuePair.Create(f + faceOffset, uvs.Of(f))));
+                uvFaces.AddRange(uvs.MappedFaces.Select(f => KeyValuePair.Create(f + faceOffset, shift == default ? uvs.Of(f) : (IReadOnlyList<System.Numerics.Vector2>?)uvs.Of(f)!.Select(c => c + shift).ToArray())));
                 seams.AddRange(uvs.Seams.Select(e => (e.Lo + offset, e.Hi + offset)));
             }
             foreach (var target in mesh.Targets?.All ?? [])

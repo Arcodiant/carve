@@ -141,7 +141,7 @@ public class PartToolsTests
         await using var carve = await StartAsync();
         foreach (var p in RoverSpec.Tree.Where(p => p.InstanceOf is null)) Ok(await carve.CallToolAsync("define_part", PartArguments(p)));
         foreach (var (name, shape) in RoverSpec.Blockout) Ok(await carve.CallToolAsync("define_mesh", MeshArguments(name, shape)));
-        Assert.EndsWith("Example: " + DefinePartTool.Example, DefinePartTool.Text);
+        Assert.Contains("Example: " + DefinePartTool.Example + "\n", DefinePartTool.Text);
         var body = Ok(await carve.CallToolAsync("define_part", DefinePartTool.Example));
         Assert.True(body.GetProperty("created").GetBoolean());
         var part = body.GetProperty("part");
@@ -386,7 +386,7 @@ public class PartToolsTests
             Assert.Equal(required, schema.TryGetProperty("required", out var r) ? r.EnumerateArray().Select(x => x.GetString()!) : []);
             Assert.False(schema.GetProperty("additionalProperties").GetBoolean());
         }
-        Schema("define_part", ["part", "parent", "translation", "rotation", "scale", "envelope", "instance_of", "moves", "verbosity"], ["part"]);
+        Schema("define_part", ["part", "parent", "translation", "rotation", "scale", "envelope", "instance_of", "moves", "keep", "uv_offset", "verbosity"], ["part"]);
         Schema("get_parts", [], []);
         Schema("keep_level", ["level", "parts", "verbosity"], ["level"]);
         Assert.Equal(DefinePartTool.Text, tools["define_part"].GetProperty("description").GetString());

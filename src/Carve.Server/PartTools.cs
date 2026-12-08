@@ -85,6 +85,8 @@ internal static class PartToolSupport
             envelope = part.Envelope is { } e ? new { min = Array(e.Min), max = Array(e.Max) } : null,
             instance_of = part.InstanceOf,
             moves = part.Moves,
+            keep = part.Keep,
+            uv_offset = Array2(part.UvOffset),
             geometry = model.Find(part.Name) is not null,
             vertices = report?.VertexCount ?? 0,
             faces = report?.FaceCount ?? 0,
@@ -126,13 +128,35 @@ public sealed class DefinePartTool(ModelStore store)
         + "scale [x, y, z] is per axis, each > 0: a mirroring scale is refused, because the game's split load refuses a mirrored node. They apply scale first, then rotation, then translation. "
         + "envelope {min: [x, y, z], max: [x, y, z]} is the box the part and its whole subtree are meant to stay inside, in the part's own space, or null to clear it; leaving it is a warning in get_parts and check, never a refusal. "
         + "moves true marks a part that moves in a game, so the export keeps it as its own node; moves false merges it into its nearest moving ancestor. "
+        + "keep true gives the part its own node in the default export without implying motion; uv_offset [u, v] shifts the UVs the part shows, so instances share one mesh and lay their texture on end to end. "
         + "Edits (move, extrude and the rest) take mesh=<part> and work in the part's own space, so placement never changes vertex or face ids. "
         + "Refused, as a tool error naming the argument, with the model unchanged: a parent that is not a part or would make the part its own ancestor, a rotation that is not a unit quaternion, a scale component not > 0, an envelope whose min is above its max, "
         + "instance_of on a part that owns geometry, naming a part with none or an instance, or changing an existing part's instance_of, and an argument define_part does not take. "
         + "There is no removing or renaming a part; undo removes a part just made. One step for undo. "
         + "Returns JSON {created, part}, created true for a new part and part its entry as get_parts gives it. "
         + "Worked example on the rover, the front right wheel as an instance of the front left one, turned half a turn so its hub faces outward:\n"
-        + ExampleMarker + Example;
+        + ExampleMarker + Example + "\n"
+        + """More: help {"tool":"define_part"} gives keep and uv_offset in full, with a worked example of two tiles.""";
+
+    /// <summary>Opens the two-tile worked example in <see cref="Reference"/>; a test runs each call after it as written.</summary>
+    public const string TilesMarker = "Worked example (two 1 m tiles, the second shifted one metre along u):";
+
+    public const string TileMesh = """{"name":"tile","vertices":[[0,0,0],[1,0,0],[1,1,0],[0,1,0]],"faces":[[0,1,2,3]]}""";
+    public const string TileUvs = """{"mesh":"tile","faces":[{"face":0,"uv":[[0,0],[1,0],[1,1],[0,1]]}]}""";
+    public const string TileSecond = """{"part":"tile_b","instance_of":"tile","translation":[1,0,0],"uv_offset":[1,0]}""";
+    public const string TileRender = """{"mode":"checker","view":"front"}""";
+
+    /// <summary>What <c>help {"tool":"define_part"}</c> answers (M-36, T-289): keep and uv_offset in full.</summary>
+    public const string Reference =
+        "keep (boolean, default false): in the default export a part with keep true gets its own node, as moves does, but says nothing about motion; export mode scene gives every part a node. Left out on an existing part, it keeps its value. "
+        + "uv_offset [u, v] (default [0, 0]) is added to the UV of every corner of the geometry the part shows, in metres, as the part is drawn (render's checker and uvs looks, check); the stored mesh is not changed, so instances share one mesh and its UVs. "
+        + "UVs are part-local, in metres, never mirrored. It is allowed on an owner and on an instance (an instance shows its source's UVs, shifted by its own offset) and refused on an empty part, which has no UVs. get_parts reports both, as keep and uv_offset. "
+        + "An offset of whole units lays the same texture cell again but runs the UVs on across the pair; a fractional offset shifts the texture. A file holding either is Carve file version 13. "
+        + TilesMarker + " each line is a call; the checker then runs on across the pair, the second tile showing u from 1 to 2:\n"
+        + "1. define_mesh " + TileMesh + "\n"
+        + "2. set_uvs " + TileUvs + "\n"
+        + "3. define_part " + TileSecond + "\n"
+        + "4. render " + TileRender;
 
     public static McpServerTool Create() => MeshToolSupport.Create<DefinePartTool>("define_part", Text, WithVerbosity(Schema()));
 
@@ -169,6 +193,8 @@ public sealed class DefinePartTool(ModelStore store)
             },
             ["instance_of"] = new JsonObject { ["description"] = "For a new part only: the part with geometry whose geometry and kept levels this one shows.", ["type"] = "string" },
             ["moves"] = new JsonObject { ["description"] = "Whether the part moves in a game, so the export keeps its own node. Default false.", ["type"] = "boolean" },
+            ["keep"] = new JsonObject { ["description"] = "Whether the export keeps the part as its own node without implying motion. Default false.", ["type"] = "boolean" },
+            ["uv_offset"] = Vec("[u, v] added to the UVs this part shows, in metres; the shared mesh is unchanged. Not on an empty. Default [0, 0].", 2),
         },
         ["required"] = new JsonArray("part"),
     };
@@ -176,7 +202,7 @@ public sealed class DefinePartTool(ModelStore store)
     public CallToolResult Run(RequestContext<CallToolRequestParams> context, JsonElement? verbosity = null)
     {
         const string tool = "define_part";
-        var errors = UnknownArguments(tool, context, "part", "parent", "translation", "rotation", "scale", "envelope", "instance_of", "moves", "verbosity");
+        var errors = UnknownArguments(tool, context, "part", "parent", "translation", "rotation", "scale", "envelope", "instance_of", "moves", "keep", "uv_offset", "verbosity");
         var level = ReadVerbosity(verbosity, errors);
         var given = PartToolSupport.Arguments(context);
         string? name = null;
@@ -220,6 +246,14 @@ public sealed class DefinePartTool(ModelStore store)
             if (m.ValueKind is JsonValueKind.True or JsonValueKind.False) moves = m.GetBoolean();
             else errors.Add($"moves: expected true or false, got {Describe(m)}");
         }
+        bool? keep = null;
+        if (given.TryGetValue("keep", out var kp))
+        {
+            if (kp.ValueKind is JsonValueKind.True or JsonValueKind.False) keep = kp.GetBoolean();
+            else errors.Add($"keep: expected true or false, got {Describe(kp)}");
+        }
+        Vector2? uvOffset = null;
+        if (given.TryGetValue("uv_offset", out var uo) && PartToolSupport.Numbers("uv_offset", uo, 2, "[u, v]", errors) is { } uv) uvOffset = new Vector2(uv[0], uv[1]);
         if (errors.Count > 0) return Failed(tool, errors);
 
         var created = false;
@@ -238,6 +272,8 @@ public sealed class DefinePartTool(ModelStore store)
                 Scale = scale ?? part.Scale,
                 Envelope = setEnvelope ? envelope : part.Envelope,
                 Moves = moves ?? part.Moves,
+                Keep = keep ?? part.Keep,
+                UvOffset = uvOffset ?? part.UvOffset,
             };
             if (model.PartProblems(part) is [var (field, problem), ..])
                 return (null, $"{PartToolSupport.Argument(field)}: {problem}"
@@ -260,12 +296,12 @@ public sealed class GetPartsTool(ModelStore store)
 {
     /// <summary>One entry of get_parts on the rover, as the worked example gives it; a test finds it in the real result.</summary>
     public const string ExampleEntry =
-        """{"name":"Wheel_FR","parent":"Axle_F","translation":[0,0,-0.72],"rotation":[0,1,0,0],"scale":[1,1,1],"envelope":null,"instance_of":"Wheel_FL","moves":true,"geometry":false,"vertices":16,"faces":10,"levels":[0],"local_bounds":{"min":[-0.4,-0.4,-0.1],"max":[0.4,0.4,0.1]},"world_bounds":{"min":[0.29999998,0,-0.82000005],"max":[1.1,0.8,-0.62]},"warnings":[]}""";
+        """{"name":"Wheel_FR","parent":"Axle_F","translation":[0,0,-0.72],"rotation":[0,1,0,0],"scale":[1,1,1],"envelope":null,"instance_of":"Wheel_FL","moves":true,"keep":false,"uv_offset":[0,0],"geometry":false,"vertices":16,"faces":10,"levels":[0],"local_bounds":{"min":[-0.4,-0.4,-0.1],"max":[0.4,0.4,0.1]},"world_bounds":{"min":[0.29999998,0,-0.82000005],"max":[1.1,0.8,-0.62]},"warnings":[]}""";
 
     public const string Text =
         "Reads the model's part tree; changes nothing. Takes no arguments. "
         + "Returns JSON {parts:[...]}, every part in pre-order (each top-level part in the order made, each followed by its children, and theirs), and an empty list for an empty model. Each part is "
-        + "{name, parent, translation, rotation, scale, envelope, instance_of, moves, geometry, vertices, faces, levels, local_bounds, world_bounds, warnings}: "
+        + "{name, parent, translation, rotation, scale, envelope, instance_of, moves, keep, uv_offset, geometry, vertices, faces, levels, local_bounds, world_bounds, warnings}: "
         + "parent null for a top-level part; translation, rotation [x, y, z, w] and scale as define_part takes them; envelope {min, max} in the part's own space, or null; instance_of the part whose geometry it shows, or null; "
         + "geometry true when the part owns geometry (an instance and an empty part do not); vertices and faces the counts of the geometry it shows (an instance's source's, 0 for an empty part); "
         + "levels the kept level numbers it shows, ascending (keep_level; an instance shows its source's); local_bounds {min, max} of that geometry's vertices in the part's own space, the space mesh=<part> edits work in, "

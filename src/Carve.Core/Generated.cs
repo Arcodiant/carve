@@ -26,6 +26,26 @@ public sealed record GeneratedParam
 public sealed record GeneratedMesh(string Name, string Hash);
 
 /// <summary>
+/// One placement a run made (M-36, T-289): the placement's name (<c>window_north</c>, or <c>window_north/glass</c> for a child),
+/// the part function it called, that call's arguments as JSON text kept as given, the call key (64 lowercase hex digits, opaque
+/// here: the script language computes it), and the owner part it is an instance of, or null when it owns the geometry.
+/// </summary>
+public sealed record GeneratedPlacement(string Name, string Function, string Args, string CallKey, string? InstanceOf = null)
+{
+    /// <summary>What is wrong with the placement, or null.</summary>
+    internal string? Problem()
+    {
+        if (string.IsNullOrEmpty(Name)) return "a placement's name is empty";
+        if (string.IsNullOrEmpty(Function)) return $"the placement '{Name}' names no part function";
+        if (InstanceOf is { Length: 0 }) return $"the placement '{Name}' is an instance of an empty name";
+        if (!GeneratedRun.IsSha256(CallKey)) return $"the call key of '{Name}' is not a SHA-256: 64 lowercase hex digits";
+        try { System.Text.Json.JsonDocument.Parse(Args ?? "").Dispose(); }
+        catch (System.Text.Json.JsonException) { return $"the arguments of '{Name}' are not JSON"; }
+        return null;
+    }
+}
+
+/// <summary>
 /// One run of a script that made meshes (M-35, T-244): the script's absolute path, the SHA-256 of its bytes as lowercase
 /// hex, its parameters in order, and the meshes it made. A run naming a mesh the model does not hold is kept: the mesh may
 /// have been deleted by hand. Equal by value, its lists element by element.
@@ -33,15 +53,17 @@ public sealed record GeneratedMesh(string Name, string Hash);
 public sealed class GeneratedRun : IEquatable<GeneratedRun>
 {
     /// <exception cref="ArgumentException">The path is not absolute, the hash is not 64 lowercase hex digits, or a name is empty or given twice.</exception>
-    public GeneratedRun(string script, string sha256, IReadOnlyList<GeneratedParam> parameters, IReadOnlyList<GeneratedMesh> meshes)
+    public GeneratedRun(string script, string sha256, IReadOnlyList<GeneratedParam> parameters, IReadOnlyList<GeneratedMesh> meshes, IReadOnlyList<GeneratedPlacement>? placements = null)
     {
         ArgumentNullException.ThrowIfNull(parameters);
         ArgumentNullException.ThrowIfNull(meshes);
-        if (Problem(script, sha256, parameters, meshes) is { } problem) throw new ArgumentException(problem.Problem, problem.Field);
+        placements ??= [];
+        if (Problem(script, sha256, parameters, meshes, placements) is { } problem) throw new ArgumentException(problem.Problem, problem.Field);
         Script = Path.GetFullPath(script);
         Sha256 = sha256;
         Params = [.. parameters];
         Meshes = [.. meshes];
+        Placements = [.. placements];
     }
 
     /// <summary>The script's absolute path.</summary>
@@ -54,14 +76,17 @@ public sealed class GeneratedRun : IEquatable<GeneratedRun>
 
     public IReadOnlyList<GeneratedMesh> Meshes { get; }
 
+    /// <summary>The placements the run made (M-36), in order; empty for a run of no part functions. Written to the file only when present.</summary>
+    public IReadOnlyList<GeneratedPlacement> Placements { get; }
+
     /// <summary>The run without the meshes <paramref name="drop"/> picks: itself when it picks none, null when it picks them all.</summary>
     public GeneratedRun? Without(Func<string, bool> drop) =>
         !Meshes.Any(g => drop(g.Name)) ? this
         : Meshes.All(g => drop(g.Name)) ? null
-        : new GeneratedRun(Script, Sha256, Params, [.. Meshes.Where(g => !drop(g.Name))]);
+        : new GeneratedRun(Script, Sha256, Params, [.. Meshes.Where(g => !drop(g.Name))], Placements);
 
     /// <summary>The first problem with a run's fields, named by field (<c>script</c>, <c>sha256</c>, <c>params</c>, <c>meshes</c>), or null.</summary>
-    internal static (string Field, string Problem)? Problem(string? script, string? sha256, IReadOnlyList<GeneratedParam> parameters, IReadOnlyList<GeneratedMesh> meshes)
+    internal static (string Field, string Problem)? Problem(string? script, string? sha256, IReadOnlyList<GeneratedParam> parameters, IReadOnlyList<GeneratedMesh> meshes, IReadOnlyList<GeneratedPlacement> placements)
     {
         if (string.IsNullOrEmpty(script) || !Path.IsPathFullyQualified(script)) return ("script", $"the script path '{script}' is not absolute");
         if (!IsSha256(sha256))
@@ -73,6 +98,11 @@ public sealed class GeneratedRun : IEquatable<GeneratedRun>
             return ("meshes", bad is null ? "a mesh is null" : Model.NameProblem(bad.Name) ?? $"the hash of '{bad.Name}' is not a SHA-256");
         if (meshes.GroupBy(m => m.Name, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } again)
             return ("meshes", $"the mesh '{again.Key}' is given twice");
+        foreach (var p in placements)
+            if (p is null) return ("placements", "a placement is null");
+            else if (p.Problem() is { } why) return ("placements", why);
+        if (placements.GroupBy(p => p.Name, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } placedTwice)
+            return ("placements", $"the placement '{placedTwice.Key}' is given twice");
         return null;
     }
 
@@ -80,7 +110,7 @@ public sealed class GeneratedRun : IEquatable<GeneratedRun>
     internal static bool IsSha256(string? hex) => hex is { Length: 64 } && hex.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
 
     public bool Equals(GeneratedRun? other) => other is not null && Script == other.Script && Sha256 == other.Sha256
-        && Params.SequenceEqual(other.Params) && Meshes.SequenceEqual(other.Meshes);
+        && Params.SequenceEqual(other.Params) && Meshes.SequenceEqual(other.Meshes) && Placements.SequenceEqual(other.Placements);
 
     public override bool Equals(object? obj) => Equals(obj as GeneratedRun);
 

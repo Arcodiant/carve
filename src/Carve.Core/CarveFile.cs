@@ -80,6 +80,10 @@ public sealed class CarveFileResult
 /// <c>{"graph": "graphs/iron.texgraph", "output": "base_colour", "size": 1024}</c>, the path relative to the file's folder with
 /// <c>/</c> separators and <c>size</c> always written. It is written for every model with a graph slot, whatever else it has,
 /// and for no other. Reading does not open the graph file (the Core holds no graph content): a missing one is the tools' warning.
+/// Version 13 (T-289) is version 12 with, at the end of a part's record, <c>"keep": true</c> and <c>"uv_offset": [u, v]</c> (each only when set),
+/// and in a run of <c>generated</c>, after <c>meshes</c>, <c>placements</c> (only when the run has any): one line each,
+/// <c>{"name", "function", "args" (the arguments' JSON as a string), "call_key" (64 hex), "instance_of" (when an instance)}</c>.
+/// It is written only when a part has either or a run has placements, and always writes <c>generated</c>.
 /// Version 12 (T-283) is version 11 with, after a mesh's <c>name</c>, <c>"interior": true</c> on a mesh marked interior (a closed shell
 /// wound inward); written only when true, and the version only when some mesh is interior or tiling (T-298's <c>"tiling": true</c> is written the same way), so every other file is as before.
 /// Version 11 (T-244) is version 10 with, after <c>parts</c>, <c>generated</c>: the model's record of the script runs that
@@ -107,7 +111,7 @@ public static class CarveFile
     public const int Version = 8;
 
     /// <summary>The versions <see cref="Read(string)"/> reads.</summary>
-    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
 
     /// <summary>The version that holds graph slots: version 9 with a slot naming a <c>.texgraph</c> output (M-29, T-160).</summary>
     public const int GraphSlotsVersion = 10;
@@ -118,6 +122,9 @@ public static class CarveFile
     /// <summary>The version that holds a mesh's interior flag: version 11 with <c>"interior": true</c> after a mesh's <c>name</c> (M-43, T-283).</summary>
     public const int InteriorVersion = 12;
 
+    /// <summary>The version that holds <c>keep</c> and <c>uv_offset</c> on a part and <c>placements</c> in a run (M-36, T-289): version 12's shape.</summary>
+    public const int PlacementsVersion = 13;
+
     /// <summary>The version that holds a part tree and kept levels (M-9, T-92).</summary>
     public const int PartTreeVersion = 7;
 
@@ -125,7 +132,7 @@ public static class CarveFile
     public const int PartsAndTargetsVersion = 9;
 
     /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7, 9, 10, 11 and 12.</summary>
-    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion or InteriorVersion;
+    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion or InteriorVersion or PlacementsVersion;
 
     private const string VersionKey = "carve";
     private const string VerticesKey = "vertices";
@@ -148,6 +155,8 @@ public static class CarveFile
     // Version 11 (T-244): version 10 with "generated" after "parts".
     private static readonly string[] FileKeysV11 = [VersionKey, MaterialsKey, "meshes", PartsKey, GeneratedKey, "skeleton", "clips"];
     private static readonly string[] RunKeys = ["script", "sha256", "params", "meshes"];
+    private static readonly string[] RunKeysV13 = [.. RunKeys, "placements"];
+    private static readonly string[] PlacementKeys = ["name", "function", "args", "call_key", "instance_of"];
     private static readonly string[] RunMeshKeys = ["name", "hash"];
     private static readonly string[] MeshKeysV7 = [.. MeshKeysV6, LevelsKey];
     private static readonly string[] LevelKeys = ["level", .. MeshKeysV6.Skip(1)];
@@ -158,6 +167,7 @@ public static class CarveFile
     private static readonly string[] MeshKeysV12 = [.. MeshKeysV9, InteriorKey, TilingKey];
     private static readonly string[] LevelKeysV9 = ["level", .. MeshKeysV8.Skip(1)];
     private static readonly string[] PartRecordKeys = ["name", "parent", "translation", "rotation", "scale", "envelope", "instance_of", "moves"];
+    private static readonly string[] PartRecordKeysV13 = [.. PartRecordKeys, "keep", "uv_offset"];
     private static readonly string[] EnvelopeKeys = ["min", "max"];
     private static readonly string[] TargetKeys = ["name", "deltas"];
     private static readonly string[] GraphSlotKeys = ["graph", "output", "size"];
@@ -250,7 +260,9 @@ public static class CarveFile
         var targeted = model.Meshes.Any(m => m.Mesh.Targets is not null) || model.Parts.Any(p => p.Levels.Any(l => l.Mesh.Targets is not null));
         // Version 10 for any model with a graph slot, whatever else it has (T-160); version 11 for any model with a record of generated meshes (T-244).
         // Version 12 for any model with an interior or tiling mesh (T-283, T-298): version 11's shape, with "generated" written even when empty.
-        var version = model.Meshes.Any(m => m.Interior || m.Tiling) ? InteriorVersion
+        // Version 13 for any part with keep or uv_offset, or run with placements (M-36, T-289): version 12's shape.
+        var version = model.Parts.Any(p => p.Keep || p.UvOffset != default) || model.Generated.Any(r => r.Placements.Count > 0) ? PlacementsVersion
+            : model.Meshes.Any(m => m.Interior || m.Tiling) ? InteriorVersion
             : model.Generated.Count > 0 ? GeneratedVersion
             : model.Materials.Any(m => m.HasGraph) ? GraphSlotsVersion
             : HasPartTree(model) ? targeted ? PartsAndTargetsVersion : PartTreeVersion
@@ -282,7 +294,8 @@ public static class CarveFile
                 w.Line(3, $"\"script\": {Text(RelativePath(folder!, run.Script) ?? run.Script)},");
                 w.Line(3, $"\"sha256\": {Text(run.Sha256)},");
                 w.Line(3, $"\"params\": {{{string.Join(", ", run.Params.Select(p => $"{Text(p.Name)}: {ParamText(p.Value)}"))}}},");
-                w.List(3, "meshes", run.Meshes.Count, j => $"{{\"name\": {Text(run.Meshes[j].Name)}, \"hash\": {Text(run.Meshes[j].Hash)}}}", "");
+                w.List(3, "meshes", run.Meshes.Count, j => $"{{\"name\": {Text(run.Meshes[j].Name)}, \"hash\": {Text(run.Meshes[j].Hash)}}}", run.Placements.Count > 0 ? "," : "");
+                if (run.Placements.Count > 0) w.List(3, "placements", run.Placements.Count, j => PlacementText(run.Placements[j]), "");
                 w.Line(2, i < model.Generated.Count - 1 ? "}," : "}");
             }
             w.Line(1, "],");
@@ -421,6 +434,9 @@ public static class CarveFile
         return model.Parts.Any(p => !p.IsPlain) || !model.Parts.Select(p => p.Name).SequenceEqual(model.Names);
     }
 
+    private static string PlacementText(GeneratedPlacement p) =>
+        $"{{\"name\": {Text(p.Name)}, \"function\": {Text(p.Function)}, \"args\": {Text(p.Args)}, \"call_key\": {Text(p.CallKey)}" + (p.InstanceOf is { } o ? $", \"instance_of\": {Text(o)}" : "") + "}";
+
     /// <summary>A part's record on one line: name, parent, translation, rotation, scale, then envelope, instance_of and moves when it has them.</summary>
     private static string PartText(Part p)
     {
@@ -428,6 +444,8 @@ public static class CarveFile
         if (p.Envelope is { } e) text += $", \"envelope\": {{\"min\": {Vector(e.Min)}, \"max\": {Vector(e.Max)}}}";
         if (p.InstanceOf is { } source) text += $", \"instance_of\": {Text(source)}";
         if (p.Moves) text += ", \"moves\": true";
+        if (p.Keep) text += ", \"keep\": true";
+        if (p.UvOffset != default) text += $", \"uv_offset\": {Uv(p.UvOffset)}";
         return text + "}";
     }
 
@@ -588,7 +606,7 @@ public static class CarveFile
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
                 return Refused(new MeshError("file", $"the file is a JSON {Kind(root)}; a Carve file is a JSON object"));
-            return VersionOf(root) is (2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12) and { } version ? ReadVersion2(root, version, folder, mesh) : ReadVersion1(root);
+            return VersionOf(root) is (2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13) and { } version ? ReadVersion2(root, version, folder, mesh) : ReadVersion1(root);
         }
     }
 
@@ -754,7 +772,7 @@ public static class CarveFile
         {
             var i = 0;
             foreach (var item in partList.EnumerateArray())
-                if (ReadPart(item, Invariant($"{PartsKey}[{i++}]"), errors) is { } part) parts.Add(part);
+                if (ReadPart(item, Invariant($"{PartsKey}[{i++}]"), version, errors) is { } part) parts.Add(part);
         }
 
         // Version 11 (T-244): the record of generated meshes; a run naming a mesh the file does not hold is kept.
@@ -763,7 +781,7 @@ public static class CarveFile
         {
             var i = 0;
             foreach (var item in runList.EnumerateArray())
-                if (ReadRun(item, Invariant($"{GeneratedKey}[{i++}]"), folder, errors) is { } run) generated.Add(run);
+                if (ReadRun(item, Invariant($"{GeneratedKey}[{i++}]"), version, folder, errors) is { } run) generated.Add(run);
         }
 
         if (errors.Count > 0) return Refused(errors);
@@ -892,10 +910,10 @@ public static class CarveFile
     }
 
     /// <summary>Version 11's run (T-244): <c>{"script", "sha256", "params": {name: number, string or bool}, "meshes": [{"name", "hash"}]}</c>, all required.</summary>
-    private static GeneratedRun? ReadRun(JsonElement item, string at, string? folder, List<MeshError> errors)
+    private static GeneratedRun? ReadRun(JsonElement item, string at, int version, string? folder, List<MeshError> errors)
     {
         var before = errors.Count;
-        if (Fields(item, at, "a generated run", RunKeys, errors) is not { } f) return null;
+        if (Fields(item, at, "a generated run", version >= PlacementsVersion ? RunKeysV13 : RunKeys, errors) is not { } f) return null;
         var given = Required(f, at, "script", "a generated run", errors) is { } s ? Str(s, $"{at}.script", errors) : null;
         var sha = Required(f, at, "sha256", "a generated run", errors) is { } h ? Str(h, $"{at}.sha256", errors) : null;
         if (sha is not null && !GeneratedRun.IsSha256(sha)) errors.Add(new MeshError($"{at}.sha256", $"'{sha}' is not a SHA-256: 64 lowercase hex digits"));
@@ -938,6 +956,24 @@ public static class CarveFile
                 if (name is not null && hash is not null) meshes.Add(new GeneratedMesh(name, hash));
             }
         }
+        var placements = new List<GeneratedPlacement>();
+        if (f.TryGetValue("placements", out var pl) && List(pl, $"{at}.placements", errors) is { } placed)
+        {
+            var i = 0;
+            foreach (var m in placed.EnumerateArray())
+            {
+                var where = Invariant($"{at}.placements[{i++}]");
+                if (Fields(m, where, "a placement", PlacementKeys, errors) is not { } pf) continue;
+                string? Get(string key) => Required(pf, where, key, "a placement", errors) is { } e ? Str(e, $"{where}.{key}", errors) : null;
+                var (pn, fn, args, key) = (Get("name"), Get("function"), Get("args"), Get("call_key"));
+                var io = pf.TryGetValue("instance_of", out var ie) ? Str(ie, $"{where}.instance_of", errors) : null;
+                if (pn is null || fn is null || args is null || key is null) continue;
+                var made = new GeneratedPlacement(pn, fn, args, key, io);
+                if (made.Problem() is { } bad) errors.Add(new MeshError(where, bad));
+                else if (placements.Any(x => x.Name == pn)) errors.Add(new MeshError($"{where}.name", $"the placement '{pn}' is named earlier in this run"));
+                else placements.Add(made);
+            }
+        }
         if (errors.Count > before) return null;
         if (folder is null)
         {
@@ -947,7 +983,7 @@ public static class CarveFile
         try
         {
             var full = given!.Length == 0 ? throw new ArgumentException("the path is empty") : Path.GetFullPath(Path.Combine(folder, given));
-            return new GeneratedRun(full, sha!, parameters, meshes);
+            return new GeneratedRun(full, sha!, parameters, meshes, placements);
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
         {
@@ -1189,10 +1225,10 @@ public static class CarveFile
     /// <c>[x, y, z, w]</c> and <c>scale</c>, and the optional <c>envelope</c> (<c>{"min": [...], "max": [...]}</c>),
     /// <c>instance_of</c> and <c>moves</c>. Its values are read as given; what <see cref="Model.Create"/> refuses is refused there.
     /// </summary>
-    private static Part? ReadPart(JsonElement item, string at, List<MeshError> errors)
+    private static Part? ReadPart(JsonElement item, string at, int version, List<MeshError> errors)
     {
         var before = errors.Count;
-        if (Fields(item, at, "a part", PartRecordKeys, errors) is not { } f) return null;
+        if (Fields(item, at, "a part", version >= PlacementsVersion ? PartRecordKeysV13 : PartRecordKeys, errors) is not { } f) return null;
         var name = Required(f, at, "name", "a part", errors) is { } n ? Str(n, $"{at}.name", errors) : null;
         string? parent = null;
         if (Required(f, at, "parent", "a part", errors) is { } pe && pe.ValueKind != JsonValueKind.Null)
@@ -1215,6 +1251,13 @@ public static class CarveFile
             if (mv.ValueKind is JsonValueKind.True or JsonValueKind.False) moves = mv.GetBoolean();
             else errors.Add(new MeshError($"{at}.moves", $"moves is {Describe(mv)}, not true or false"));
         }
+        var keep = false;
+        if (f.TryGetValue("keep", out var kp))
+        {
+            if (kp.ValueKind is JsonValueKind.True or JsonValueKind.False) keep = kp.GetBoolean();
+            else errors.Add(new MeshError($"{at}.keep", $"keep is {Describe(kp)}, not true or false"));
+        }
+        var uvOffset = f.TryGetValue("uv_offset", out var uo) ? Floats(uo, $"{at}.uv_offset", 2, "a uv_offset is [u, v]", errors) : null;
         if (errors.Count > before || name is null) return null;
         return new Part(name)
         {
@@ -1225,6 +1268,8 @@ public static class CarveFile
             Envelope = envelope,
             InstanceOf = instanceOf,
             Moves = moves,
+            Keep = keep,
+            UvOffset = uvOffset is null ? default : new Vector2(uvOffset[0], uvOffset[1]),
         };
     }
 
