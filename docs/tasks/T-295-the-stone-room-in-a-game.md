@@ -4,7 +4,7 @@ description: >-
 ---
 # T-295 — The stone room in a game
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
