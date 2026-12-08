@@ -72,3 +72,44 @@ and arguments are, by value.
   `place` or `let`; no `param` in a body; self-placement refused at read; defaults only as literals. Anything else the
   spec does not settle goes back to the person.
 - What `place`'s other arguments mean (`uv_offset`, `keep`, `moves`) is T-290's. This task passes them through.
+
+### As built
+
+Built by Claude Opus 5.5.
+
+- **Reader** (`ScriptReader`, `ScriptSyntax`): `part` is reserved. New nodes `PartStatement` (parameters as name and
+  optional literal default, `Required`), `PlaceStatement` (named arguments in order, `part:` among them) and `PartCall`
+  (positional). `place` is recognised as a statement when `place` is followed by `(`; it is not reserved, so a let or fn
+  may still be called `place`. Every refusal in the Scope has a test with its line and column (`ScriptPartTests`).
+- **Interpreter**: a part call evaluates to a part value whose arguments are made canonical (raw text dropped, `-0` as
+  `0`), so the body sees exactly what the key covers and a body is a function of its key. A `place` evaluates its
+  arguments in the order written, computes the key and calls the host; a body runs in its own `Runner` that shares the
+  run's fns, parts and `ScriptSteps`.
+- **Host shape, for T-290 and T-291** (`src/Carve.Core/Scripts/ScriptHost.cs`):
+  ```csharp
+  // IScriptHost gains, with a default that refuses ("this runner places no parts"), so the server builds unchanged:
+  string? Place(ScriptPlacement placement);   // null = placed; a message = stop at the place's line
+
+  public sealed record ScriptPlacement(
+      string Part,                                        // the part function's name
+      IReadOnlyList<JsonElement> PartArguments,           // by value, defaults filled, in declared order
+      string Key,                                         // lower-case hex SHA-256 call key
+      IReadOnlyList<(string Name, JsonElement Value)> Arguments, // place's others, part: left out, as written
+      int Line,
+      Func<IScriptHost, ScriptRunError?> Build);          // runs the body against the host given; null or the body's error
+  ```
+  `Build` may be called any number of times or none, only inside `Place`. A body that fails stops the run at the body's
+  own line whatever `Place` returns; an error `Place` returns otherwise stops it at the `place`'s line. An instance (a
+  key already placed) or a rerun's unchanged part (T-291) simply does not call `Build`, and takes no steps for it.
+- **The key's input** is in D-8 *The language*: length-prefixed `decl N` / `arg N` items rather than a JSON wrapper, so
+  the input does not depend on a JSON encoder's escaping. `The_key_is_pinned_across_runs_and_machines` pins a key worked
+  by hand from D-8's description (in Python), not from the code.
+- **Choices the spec did not settle, taken in the strictest form** (listed in D-8 as defaults open to loosening): no part
+  is called before its declaration (as fns), which makes self-placement through others impossible, so the read check is
+  the direct one; a let holding a part may not be reassigned; `place` and part calls stand in no fn; a part's other
+  arguments' object keys keep their written order in the key. Part nesting has no depth limit of its own: parts cannot
+  recurse, and the interpreter's stack backstop holds.
+- **Docs**: D-8 *The language* gains the grammar rules, the reserved word, the part value's limits, the host's role and
+  the key's exact input. The user docs need nothing yet: a `place` in `run_script` is refused by the default host until
+  T-290 implements it, and T-290 documents part functions in `guide/scripts.md` and the `scripts` help topic when they
+  work. The one reachable change now is `part` as a reserved word.
