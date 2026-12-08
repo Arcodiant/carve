@@ -90,13 +90,13 @@ public class RoomLoadTests
     {
         var samplePath = RunContent.SamplePath("stone-room.carve");
         var dir = Path.GetDirectoryName(samplePath)!;
-        Assert.Equal(CarveFile.Write(Read(samplePath), dir), CarveFile.Write(Room, dir));
+        Assert.Equal(CarveFile.Write(Read(samplePath), dir), CarveFile.Write(Room, RunFolder));
     }
 
     [SkippableOrRun]
     public void Each_scene_draws_the_room_through_one_ModelParts_entity_and_never_a_MeshInstance()
     {
-        var scenes = Directory.GetFiles(Path.Combine(RunFolder, "game", "Content", "scenes"), "*.json").Select(Path.GetFileNameWithoutExtension).Order().ToArray();
+        var scenes = Directory.GetFiles(Path.Combine(RunFolder, "game", "Content", "scenes"), "*.json").Select(f => Path.GetFileNameWithoutExtension(f)!).Order().ToArray();
         Assert.Equal(["inside-door", "inside-window", "outside"], scenes);
         foreach (var name in scenes)
         {
