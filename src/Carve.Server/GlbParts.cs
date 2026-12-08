@@ -17,18 +17,20 @@ namespace Carve.Server;
 /// of its source's own geometry, shared by every moving instance (the source's own node's mesh when that holds nothing
 /// else); one with static descendants with geometry gets a mesh of its own (the source's geometry plus theirs: the person,
 /// 2026-11-18). A moving empty is a node without a mesh. A folded transform that is not a TRS (a shear) is refused (the
-/// person, 2026-11-18). A model with nothing marked <c>moves</c> never comes here: it is written by <see cref="GlbExport"/>.
+/// person, 2026-11-18). A model with nothing marked <c>moves</c> or <c>keep</c> never comes here: it is written by <see cref="GlbExport"/>.
+/// T-292: a part marked <c>keep</c> keeps its node as a moving one does; in scene mode every part keeps one, empties included, each with
+/// its own local transform and nothing merged. An offset instance (<c>uv_offset</c>) gets a glTF mesh of its own with its UVs shifted.
 /// </summary>
 internal static class GlbParts
 {
     /// <summary>True when some part of <paramref name="model"/> is marked <c>moves</c>, so the file is written as a tree.</summary>
-    public static bool HasMoving(Model model) => model.Parts.Any(p => p.Moves);
+    public static bool HasMoving(Model model) => model.Parts.Any(p => p.Moves || p.Keep);
 
     /// <summary>One node to write: its name, its transform (null for the root's identity), the index of its glTF mesh or null, and its children.</summary>
     internal sealed record Node(string Name, AffineTransform? Transform, int? Mesh, List<Node> Children);
 
     /// <summary>The file as planned: the root node, the glTF meshes by index (each a joined Carve mesh and its name), and the moving parts in pre-order.</summary>
-    internal sealed record Layout(Node Root, IReadOnlyList<(string Name, PolygonMesh Mesh)> Meshes, IReadOnlyList<string> Moving)
+    internal sealed record Layout(Node Root, IReadOnlyList<(string Name, PolygonMesh Mesh)> Meshes, IReadOnlyList<string> Moving, bool Scene = false, string Word = "moving")
     {
         /// <summary>Every node, the root first, in the order they are written (pre-order).</summary>
         public int NodeCount => Count(Root);
@@ -37,10 +39,10 @@ internal static class GlbParts
     }
 
     /// <summary>The nearest ancestor of <paramref name="part"/> marked <c>moves</c>, or null for the root.</summary>
-    private static Part? NearestMoving(Model model, Part part)
+    private static Part? NearestMoving(Model model, Part part, Func<Part, bool> kept)
     {
         for (var p = model.ParentOf(part); p is not null; p = model.ParentOf(p))
-            if (p.Moves) return p;
+            if (kept(p)) return p;
         return null;
     }
 
@@ -95,24 +97,27 @@ internal static class GlbParts
     }
 
     /// <summary>The file's layout, or null with the refusal (in export's words, without "export: ") when a moving part's transform shears.</summary>
-    public static Layout? Plan(Model model, string name, out string? refusal)
+    public static Layout? Plan(Model model, string name, out string? refusal, bool scene = false)
     {
         refusal = null;
+        Func<Part, bool> kept = scene ? _ => true : p => p.Moves || p.Keep;
         var parts = model.Parts;
+        // A part's geometry as drawn: its source's, with its own uv_offset added to the mapped corners.
+        PolygonMesh? Drawn(Part part) => model.Shown(part) is { } m ? Shifted(m, part.UvOffset) : null;
         // Each node's occurrences: the root under the key "", a moving part under its name.
         var held = new Dictionary<string, List<(PolygonMesh Mesh, Matrix4x4 Transform)>>(StringComparer.Ordinal) { [""] = [] };
-        foreach (var part in parts.Where(p => p.Moves)) held[part.Name] = [];
+        foreach (var part in parts.Where(kept)) held[part.Name] = [];
         var descendants = new HashSet<string>(StringComparer.Ordinal);
         foreach (var part in parts)
         {
-            var geometry = model.Shown(part);
-            if (part.Moves)
+            var geometry = Drawn(part);
+            if (kept(part))
             {
                 if (geometry is not null) held[part.Name].Add((geometry, Matrix4x4.Identity));
                 continue;
             }
             if (geometry is null) continue;
-            var owner = NearestMoving(model, part);
+            var owner = NearestMoving(model, part, kept);
             held[owner?.Name ?? ""].Add((geometry, Relative(model, part, owner)));
             if (owner is not null) descendants.Add(owner.Name);
         }
@@ -126,24 +131,28 @@ internal static class GlbParts
             return meshes.Count - 1;
         }
 
-        var shared = new Dictionary<string, int>(StringComparer.Ordinal);
+        var shared = new Dictionary<(string, Vector2), int>();
         var root = new Node(name, null, Add(name, held[""]), []);
         var nodes = new Dictionary<string, Node>(StringComparer.Ordinal);
-        foreach (var part in parts.Where(p => p.Moves))
+        foreach (var part in parts.Where(kept))
         {
-            var owner = NearestMoving(model, part);
+            var owner = NearestMoving(model, part, kept);
             if (NodeTransform(model, part, owner, out var problem) is not { } transform)
             {
                 refusal = problem;
                 return null;
             }
 
-            // A part's own geometry alone is one glTF mesh, shared by its moving instances and its own node (when that holds nothing else).
+            // A part's own geometry alone is one glTF mesh, shared by its kept instances and its own node (when that holds nothing else),
+            // and by the instances with an equal uv_offset: one with another offset gets its own mesh, its UVs shifted.
+            // Interim until engine need 9: the loader documents no KHR_texture_transform and no per-node UV offset, so the offset is baked.
             int? mesh;
             var alone = part.InstanceOf ?? part.Name;
             if (!descendants.Contains(part.Name) && model.Find(alone) is { } geometry)
             {
-                if (!shared.TryGetValue(alone, out var index)) shared[alone] = index = Add(alone, [(geometry, Matrix4x4.Identity)])!.Value;
+                var key = (alone, part.UvOffset);
+                if (!shared.TryGetValue(key, out var index))
+                    shared[key] = index = Add(part.UvOffset == default ? alone : part.Name, [(Shifted(geometry, part.UvOffset), Matrix4x4.Identity)])!.Value;
                 mesh = index;
             }
             else mesh = Add(part.Name, held[part.Name]);
@@ -153,8 +162,13 @@ internal static class GlbParts
             (owner is null ? root : nodes[owner.Name]).Children.Add(node);
         }
 
-        return new Layout(root, meshes, [.. parts.Where(p => p.Moves).Select(p => p.Name)]);
+        return new Layout(root, meshes, [.. parts.Where(kept).Select(p => p.Name)], scene, parts.Where(kept).All(p => p.Moves) ? "moving" : "kept");
     }
+
+    /// <summary><paramref name="mesh"/> with <paramref name="offset"/> added to every mapped corner; the mesh itself for no offset.</summary>
+    private static PolygonMesh Shifted(PolygonMesh mesh, Vector2 offset) =>
+        offset == default || mesh.Uvs is not { } uvs ? mesh
+        : mesh.WithUvs(uvs.WithFaces(uvs.MappedFaces.Select(f => KeyValuePair.Create(f, (IReadOnlyList<Vector2>?)uvs.Of(f)!.Select(c => c + offset).ToArray()))));
 
     /// <summary>Writes <paramref name="layout"/>: the materials shared across its meshes by name, each mesh written once however many nodes use it.</summary>
     public static byte[] Write(Model model, Layout layout)
@@ -192,6 +206,7 @@ internal static class GlbParts
     }
 
     /// <summary>The result line's part: how many nodes were written and the moving parts, e.g. <c>, 6 nodes: 'rover' and the moving parts 'Mast', 'Wheel_FL'</c>.</summary>
-    public static string Describe(Layout layout) =>
-        $", {layout.NodeCount.ToString(CultureInfo.InvariantCulture)} nodes: '{layout.Root.Name}' and the moving part(s) {NameList.Quoted(layout.Moving)}";
+    public static string Describe(Layout layout) => layout.Scene
+        ? $", {layout.NodeCount.ToString(CultureInfo.InvariantCulture)} nodes: '{layout.Root.Name}' and a node for each part"
+        : $", {layout.NodeCount.ToString(CultureInfo.InvariantCulture)} nodes: '{layout.Root.Name}' and the {layout.Word} part(s) {NameList.Quoted(layout.Moving)}";
 }

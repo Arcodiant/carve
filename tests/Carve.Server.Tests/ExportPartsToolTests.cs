@@ -137,4 +137,32 @@ public sealed class ExportPartsToolTests() : FileToolTests("carve-export-parts")
         Assert.Contains("the four wheels sharing one mesh", text);
         Assert.Contains("moves has no effect there", text);
     }
+
+    [Fact]
+    public async Task Scene_mode_writes_a_node_per_part_and_the_line_says_how_many()
+    {
+        var (carve, _) = await StartAsync(mesh: null);
+        using var _carve = carve;
+        carve.Store.OpenModel(RoverSpec.Build(), "open");
+        var line = Ok(await carve.CallToolAsync("export", """{"path":"rover-scene.glb","mode":"scene"}"""));
+        Assert.Contains($", {RoverSpec.Build().Parts.Count + 1} nodes: 'rover-scene' and a node for each part", line);
+        Assert.True(File.Exists(Path.Combine(Root, "rover-scene.glb")));
+    }
+
+    [Fact]
+    public async Task Scene_mode_refuses_a_skeleton_and_morph_targets_naming_each_cause()
+    {
+        var (carve, _) = await StartAsync(mesh: null);
+        using var _carve = carve;
+        var cube = Carve.Core.Tests.TestMeshes.Cube();
+        var skeleton = Skeleton.Create([new BoneSpec("Root", null, Vector3.Zero, Quaternion.Identity)]).Skeleton!;
+        var (skinned, _) = Model.Create([new("A", cube)], skeleton, [], [], [new Part("A")]);
+        carve.Store.OpenModel(skinned!, "open");
+        Assert.Contains("has a skeleton", Refused(await carve.CallToolAsync("export", """{"path":"a.glb","mode":"scene"}""")));
+        var morphed = cube.WithTargets(MorphTargets.Of([MorphTarget.Of("Fat", [KeyValuePair.Create(0, Vector3.UnitX)])]));
+        var (withTargets, _) = Model.Create([new("A", morphed)], null, [], [], [new Part("A")]);
+        carve.Store.OpenModel(withTargets!, "open");
+        Assert.Contains("morph targets 'Fat'", Refused(await carve.CallToolAsync("export", """{"path":"b.glb","mode":"scene"}""")));
+        Assert.Empty(Directory.GetFiles(Root, "*.glb"));
+    }
 }

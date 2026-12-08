@@ -15,9 +15,9 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
 
     public const string Text =
         "Writes the current mesh to a .glb file (binary glTF 2.0) that a game on the Empyrean engine loads as it is. Takes path, the file to write, and overwrite (default false), which must be true to replace a file that is already there, in either mode. "
-        + "mode: 'model' (the default) writes the meshes, and with a skeleton the skin and its clips; 'clips' writes the armature and the animations with no mesh, one file of clips for every character that shares the skeleton (it needs no mesh); 'piece' with meshes writes just those meshes with the whole skeleton and no animations, a costume piece swapped at runtime. "
+        + "mode: 'model' (the default) writes the meshes, and with a skeleton the skin and its clips; 'clips' writes the armature and the animations with no mesh, one file of clips for every character that shares the skeleton (it needs no mesh); 'piece' with meshes writes just those meshes with the whole skeleton and no animations, a costume piece swapped at runtime; 'scene' writes every part as a named node for a game's split load. "
         + "Colours (set_colour) and materials (set_material) are written as glTF primitives and materials, UVs as Carve holds them, morph targets (define_target) as glTF morph targets, one mesh on one node with flat normals. "
-        + "Parts (define_part): the .glb keeps a node only where a part moves; parts marked moves are child nodes, the static ones are merged into the root's mesh. "
+        + "Parts (define_part): the .glb keeps a node only where a part moves or is marked keep, the rest merged into the root's mesh; mode 'scene' gives every part a node. "
         + "With a skeleton (define_skeleton) the file is skinned, one mesh with JOINTS_0 and WEIGHTS_0 from set_weights, an 'Armature' node and one animation per clip (define_clip); a vertex with no weight is refused unless allow_unweighted: true. "
         + "Game limits: export warns, and still writes, past the limits in carve-limits.json (found above the .glb, or named by limits); write_limits: true creates it. "
         + "Axes and units are the mesh's own: +Y up, +Z front, 1 unit = 1 m, the origin where you authored it. Nothing is scaled, turned, recentred or converted, "
@@ -49,7 +49,7 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         + "a path naming a folder; any extension but .glb; a write that fails (access denied, a locked file), naming the path and the system's message, "
         + "which leaves any file already there as it was and no partial file. "
         + "A model of several meshes and no skeleton is written as one mesh, every mesh merged in order, as above. "
-        + "Parts (define_part): the .glb keeps a node only where a part moves. With nothing marked moves, every part is merged into the one mesh at its place in the model (each part's transform folded into its vertices and normals, each instance copied), exactly as above. "
+        + "Parts (define_part): the .glb keeps a node only where a part moves or is marked keep (define_part keep: true, a node with no implied motion). With nothing marked moves or keep, every part is merged into the one mesh at its place in the model (each part's transform folded into its vertices and normals, each instance copied), exactly as above. "
         + "With parts marked moves, the root node (named after the file, the identity) holds every static part merged, its transform to the root folded in; each moving part is a child node named after the part, under its nearest moving ancestor or else the root, siblings in the tree's order, "
         + "its transform its own composed with every static ancestor's up to that node, its mesh its own geometry plus its static descendants' folded in the same way; moving instances of one part share one glTF mesh of that part's own geometry (an instance with static descendants of its own gets its own mesh), and a moving empty is a node with no mesh. "
         + "Worked example, the rover: root 'rover' holds the Chassis and the Cab merged (the static empties Axle_F and Axle_R draw nothing), with children 'Mast' (holding the Lamp, folded in) and 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR', the four wheels sharing one mesh, each axle's translation folded into its wheels' (Wheel_FL at 0.7, 0.4, 0.72); a game reads them back as parts with ModelParseOptions(SplitParts: true). "
@@ -68,6 +68,7 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         + "A mesh with warnings still exports, and the result repeats them (a kind past 3 in one line: count, worst, three lowest ids, select query; not-planar only on a flat mesh; a skinned export's per mesh, the others' over the joined meshes); so do a skinned or clips export's clip warnings (see define_clip: a looping clip that does not close, a root that ends elsewhere on the ground plane). export changes nothing: not the mesh, its ids, or what undo steps back to. "
         + "Returns one line: exported <file> to <absolute path> (replaced, when it was): <n> triangles, 1 material 'carve' (or each material, when there are several) (the colours' and each material's name), size <x> x <y> x <z> m, "
         + "bounds (<min x, y, z>) to (<max x, y, z>), with moving parts then \", <n> nodes: '<file>' and the moving part(s) '<part>', ...\", then where the limits came from (limits from <file>, or no game limits), then any warnings; a skinned export's line names its pieces, materials, bones and clips instead of the one material. "
+        + "mode: 'scene' writes every part as a glTF node under its name (empties too, a '/' in a name kept) with its own local transform and nothing merged, instances sharing one glTF mesh, an instance with another uv_offset getting its own mesh with its UVs shifted; it is for a game that reads the file with SplitParts, so a skeleton or morph targets are refused. "
         + "mode: 'model' (the default) writes all of the above; 'clips' writes the armature, skins[0] and the animations with no mesh, no node holding a mesh and no material, "
         + "which is one file of clips for every character that shares the skeleton: a game loads it with IModelGeometryLoader.LoadAnimationSet (the same bones in the same order and the same clips as the model file) and retargets it, "
         + "and the model loader refuses it as 'glTF contains no meshes.'. The skin stays in a clips file because without it the loader reorders bones and the tracks line up with the wrong ones. "
@@ -99,9 +100,9 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         };
         schema["properties"]!.AsObject()["mode"] = new JsonObject
         {
-            ["description"] = "model (default): the meshes, and with a skeleton the skin and clips. clips: the armature, skin and animations with no mesh, for a skeleton with clips. piece: the meshes named in meshes, with the whole skeleton and no animations, for a costume swapped at runtime.",
+            ["description"] = "model (default): the meshes, and with a skeleton the skin and clips. clips: the armature, skin and animations with no mesh, for a skeleton with clips. piece: the meshes named in meshes, with the whole skeleton and no animations, for a costume swapped at runtime. scene: every part its own node, for a level or a building.",
             ["type"] = "string",
-            ["enum"] = new JsonArray("model", "clips", "piece"),
+            ["enum"] = new JsonArray("model", "clips", "piece", "scene"),
         };
         schema["properties"]!.AsObject()["meshes"] = new JsonObject
         {
@@ -141,8 +142,8 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         if (!Absent(mode))
         {
             var value = mode!.Value.ValueKind == JsonValueKind.String ? mode.Value.GetString() : null;
-            if (value is "model" or "clips" or "piece") kind = value;
-            else errors.Add($"mode: expected \"model\", \"clips\" or \"piece\", got {Describe(mode.Value)}");
+            if (value is "model" or "clips" or "piece" or "scene") kind = value;
+            else errors.Add($"mode: expected \"model\", \"clips\", \"piece\" or \"scene\", got {Describe(mode.Value)}");
         }
         var clips = kind == "clips";
         List<string>? pieceMeshes = null;
@@ -188,7 +189,8 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         if (source is null) return Error(limitsError!);
 
         cancellationToken.ThrowIfCancellationRequested(); // RV-82: a cancelled export writes nothing, the bake done or not
-        var written = clips ? Clips(model, target, replace, source)
+        var written = kind == "scene" ? Scene(model, mesh!, target, replace, source, copies, level)
+            : clips ? Clips(model, target, replace, source)
             : kind == "piece" ? Piece(model, made, pieceMeshes ?? [], target, allowUnweighted, replace, source, level)
             : model.Skeleton is not null ? Skinned(model, target, allowUnweighted, replace, source, copies: copies, level: level)
             : Static(model, mesh!, target, replace, source, copies, level);
@@ -218,9 +220,9 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
     }
 
     /// <summary>T-95: a model with parts marked moves, a node per moving part (<see cref="GlbParts"/>), counted on the game's limits as drawn.</summary>
-    private static CallToolResult Tree(Model model, PolygonMesh mesh, ToolPath target, bool overwrite, LimitsSource source, string? copies, Verbosity level)
+    private static CallToolResult Tree(Model model, PolygonMesh mesh, ToolPath target, bool overwrite, LimitsSource source, string? copies, Verbosity level, bool scene = false)
     {
-        if (GlbParts.Plan(model, target.Stem, out var refusal) is not { } layout) return Error($"export: {refusal}. Nothing was written.");
+        if (GlbParts.Plan(model, target.Stem, out var refusal, scene) is not { } layout) return Error($"export: {refusal}. Nothing was written.");
         var bytes = GlbParts.Write(model, layout);
         if (!ToolPaths.Write("export", target, bytes, out var replaced, out var writeError, overwrite)) return Error(writeError!);
 
@@ -231,6 +233,14 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         if (model.TargetNames.Count > 0)
             more.Add("the file has morph targets and moving parts: a split load (ModelParseOptions SplitParts) refuses a file with morph targets, so a game reads this one with the merged load");
         return Line(Summary(mesh, names, target, replaced, triangles, GlbParts.Describe(layout) + TargetsPart(model) + source.Describe(written: false), warnings, more, level));
+    }
+
+    /// <summary>T-292: mode scene, every part a node. The engine's split load refuses morph targets and a skin, so each is refused here, naming the cause.</summary>
+    private static CallToolResult Scene(Model model, PolygonMesh mesh, ToolPath target, bool overwrite, LimitsSource source, string? copies, Verbosity level)
+    {
+        if (model.Skeleton is not null) return Error("export: mode scene: the model has a skeleton, and the engine's split load (ModelParseOptions SplitParts) refuses a skinned file; use mode model for a character. Nothing was written.");
+        if (model.TargetNames.Count > 0) return Error($"export: mode scene: the model has morph targets {NameList.Quoted(model.TargetNames)}, and the engine's split load (ModelParseOptions SplitParts) refuses a file with morph targets; use mode model. Nothing was written.");
+        return Tree(model, mesh, target, overwrite, source, copies, level, scene: true);
     }
 
     /// <summary>Clips mode: the armature, skin and animations with no mesh, or a refusal that writes nothing.</summary>

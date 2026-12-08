@@ -405,4 +405,89 @@ public class GlbPartsTests
             Assert.Equal(expected.Of(v), weighed.Of(v));
         Assert.NotEqual(AutoWeights.Weigh(model.Find("Box")!, model.Skeleton!, null, true, out _).Of(0), weighed.Of(0));
     }
+
+    // T-292: the scene export and keep.
+
+    private static PolygonMesh MappedCube() =>
+        TestMeshes.Cube().WithUvs(MeshUvs.None.WithFace(0, [new(0, 0), new(1, 0), new(1, 1), new(0, 1)]));
+
+    [Fact]
+    public void Scene_mode_gives_every_part_a_node_by_name_with_its_own_local_transform_and_the_wheels_one_mesh()
+    {
+        var layout = GlbParts.Plan(Rover, "rover-scene", out var refusal, scene: true);
+        Assert.True(layout is not null, refusal);
+        var parsed = Split(GlbParts.Write(Rover, layout!));
+        Assert.Empty(parsed.Warnings ?? []);
+        var parts = parsed.Parts!.Parts;
+        var names = Rover.Parts.Select(p => p.Name).ToList();
+        Assert.Equal(["rover-scene", .. names], parts.Select(p => p.Name));
+        Assert.Equal(names.Count + 1, layout!.NodeCount);
+        foreach (var part in Rover.Parts)
+        {
+            var node = parts.Single(p => p.Name == part.Name);
+            Assert.Equal(part.Parent is null ? 0 : names.IndexOf(part.Parent) + 1, node.ParentIndex);
+            Assert.True(Vector3.Distance(part.Translation, node.Translation) < 1e-6f, part.Name);
+            Assert.True(MathF.Abs(Quaternion.Dot(Quaternion.Normalize(part.Rotation), node.Rotation)) > 1 - 1e-6f, part.Name);
+            Assert.True(Vector3.Distance(part.Scale, node.Scale) < 1e-6f, part.Name);
+        }
+        var wheels = parts.Where(p => p.Name.StartsWith("Wheel_", StringComparison.Ordinal)).ToList();
+        Assert.Equal(4, wheels.Count);
+        Assert.Single(wheels.Select(w => w.MeshIndex).Distinct());
+        Assert.Equal(-1, parts.Single(p => p.Name == "Axle_F").MeshIndex);
+        Assert.Contains("nodes: 'rover-scene' and a node for each part", GlbParts.Describe(layout));
+    }
+
+    [Fact]
+    public void A_scene_keeps_a_slash_in_a_part_name_and_an_empty_as_a_node()
+    {
+        var model = Of([new("Glass", TestMeshes.Cube())], new Part("window") { }, new Part("window/glass") { Parent = "window" },
+            new Part("Glass") { Parent = "window/glass" });
+        var layout = GlbParts.Plan(model, "s", out _, scene: true)!;
+        Assert.Equal(["s", "window", "window/glass", "Glass"], Split(GlbParts.Write(model, layout)).Parts!.Parts.Select(p => p.Name));
+    }
+
+    [Fact]
+    public void A_kept_part_keeps_its_node_without_moving_and_the_rest_merge_into_the_root()
+    {
+        var model = Of([new("Base", TestMeshes.Cube()), new("Lid", TestMeshes.Cube()), new("Knob", TestMeshes.Cube())],
+            new Part("Base"), new Part("Lid") { Parent = "Base", Keep = true, Translation = new Vector3(0, 2, 0) },
+            new Part("Knob") { Parent = "Lid", Translation = new Vector3(0, 1, 0) });
+        var layout = GlbParts.Plan(model, "box", out _)!;
+        var parts = Split(GlbParts.Write(model, layout)).Parts!.Parts;
+        Assert.Equal(["box", "Lid"], parts.Select(p => p.Name));
+        Assert.Equal(new Vector3(0, 2, 0), parts[1].Translation);
+        Assert.Equal(12, Triangles(Split(GlbParts.Write(model, layout)).Parts!.Meshes[parts[0].MeshIndex]));
+        Assert.Contains("the kept part(s) 'Lid'", GlbParts.Describe(layout));
+    }
+
+    [Fact]
+    public void A_model_with_neither_moves_nor_keep_is_not_a_tree()
+    {
+        Assert.False(GlbParts.HasMoving(Of([new("A", TestMeshes.Cube())], new Part("A"))));
+        Assert.True(GlbParts.HasMoving(Of([new("A", TestMeshes.Cube())], new Part("A") { Keep = true })));
+    }
+
+    [Fact]
+    public void Instances_with_equal_offsets_share_a_mesh_and_one_with_another_offset_has_its_own_shifted_one()
+    {
+        var model = Of([new("Tile", MappedCube())],
+            new Part("Tile"),
+            new Part("A") { InstanceOf = "Tile", Translation = new Vector3(2, 0, 0) },
+            new Part("B") { InstanceOf = "Tile", Translation = new Vector3(4, 0, 0) },
+            new Part("C") { InstanceOf = "Tile", Translation = new Vector3(6, 0, 0), UvOffset = new Vector2(0.5f, 0) },
+            new Part("D") { InstanceOf = "Tile", Translation = new Vector3(8, 0, 0), UvOffset = new Vector2(0.5f, 0) });
+        var layout = GlbParts.Plan(model, "tiles", out _, scene: true)!;
+        var split = Split(GlbParts.Write(model, layout)).Parts!;
+        int Mesh(string n) => split.Parts.Single(p => p.Name == n).MeshIndex;
+        Assert.Equal(Mesh("Tile"), Mesh("A"));
+        Assert.Equal(Mesh("Tile"), Mesh("B"));
+        Assert.Equal(Mesh("C"), Mesh("D"));
+        Assert.NotEqual(Mesh("Tile"), Mesh("C"));
+        Assert.Equal(2, split.Meshes.Length);
+        var plain = split.Meshes[Mesh("Tile")].MeshData.Vertices.Select(v => v.TexCoord).ToArray();
+        var shifted = split.Meshes[Mesh("C")].MeshData.Vertices.Select(v => v.TexCoord).ToArray();
+        Assert.DoesNotContain(new Vector2(1.5f, 0), plain);
+        Assert.Contains(new Vector2(1.5f, 0), shifted);
+        Assert.Contains(new Vector2(1.5f, 1), shifted);
+    }
 }
