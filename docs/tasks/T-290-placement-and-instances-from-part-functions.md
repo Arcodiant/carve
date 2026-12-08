@@ -73,40 +73,44 @@ the origin, each repeat call with equal arguments is an instance of the first, a
 - Design-heavy, building on T-288's API: an Opus member. Anything the spec does not settle (e.g. a placement's `parent`
   outside the run's own parts) goes back to the person.
 
-### Hand-off
+### As built
 
-First agent: Claude Opus 5.5, handing off at the tool-call checkpoint (about 68 calls).
+Agents: two, both Claude Opus 5.5 (the first built, tested and wrote the texts and handed off at the tool-call checkpoint;
+the second rebased onto T-292, verified and finished).
 
-- **Done, committed.** The host (`src/Carve.Server/ScriptPlacements.cs`, beside `RunScriptTool.cs`; `ScriptRun` and
-  `RunScriptTool` made `partial`): `Place` reads place's arguments as define_part does (name required, no `/`, scale below
-  0 refused naming the fix, unknown argument refused), builds a key once on a scratch model (`ModelStore.Swap`, a new
-  internal, batch-only), joins the body's meshes with `Model.Join`, merges its new materials (a differing redefinition
-  refused), refuses interior with outward, and commits a top-level placement with its children (`full/child`, a child's
-  `parent` as `full/parent`). The first committed placement of a key owns the mesh; later ones are `instance_of` it; a key
-  with no mesh is an empty. Children are kept per key, so a repeat call's children come out as instances of the first's
-  and empties are copied, with no special case. Body refusals (`RefusedInBody`) are checked before anything runs, by
-  `ToolCalls` now descending into part bodies. The face budget (`CountedFaces`) counts the run's created meshes, keys built
-  and not yet placed, and the scratch models being built. Record: `Frame.Placements` goes into `GeneratedRun` placements
-  (args is the part arguments as a JSON array text); owner meshes also go into `meshes` with their hash. Finish removes
-  instance/empty parts a frame placed before and not again, with the meshes, and the dangling-part check now ignores a part
-  that is itself being removed. Answer: `parts {built, owners, instances, empties}` when a key was built.
-- **Texts.** `ScriptsTopic.Parts` (worked example) and `PartsCounts`, a paragraph in the topic; one sentence in
-  run_script's description, with three existing sentences shortened to keep it under 3,686 (it passed `HelpToolTests`).
-  `guide/scripts.md` gains `## Part functions`; `guide/parts.md` one bullet.
-- **Tests.** `tests/Carve.Server.Tests/RunScriptPartTests.cs` (34 cases, all passing on their own): the topic example run as
-  written, repeat call's children and empties, 100 placements of 10 keys built once (statements 10, B-19 measure: 355 ms
-  in the unit harness, well under 10 s), face budget counted once, undo, every body refusal, bad placements and bodies,
-  scratch model and material, ownership and rerun removal.
-- **Replay stage.** `scenarios/Carve.Scenario.Replay/PartsStage.cs`, registered last in `ReplayStages`. Its first run
-  failed only on its own expected counts (4 instances, not 3; fixed, not re-run yet).
-- **Verify passed after the hand-off commit** (5759658e: model-script-unit, generators-unit, server-unit, scenario-replay). **Left.** Earlier, verify had failed server-unit (description length, fixed since),
-  generators-unit (`ReferenceRound.No_description_or_help_text_names_a_piece_of_the_round`: the help text may not say
-  beam, lintel, handle, niche or doorway, so the example says joist and head; fixed since, not re-run) and the replay
-  stage's counts. Then write `### As built` (the choices below), commit, `cairn lint`, `finish`.
-- **Choices the spec did not settle, taken in the strictest form** (for `### As built`): `parent` must name a placement made
-  earlier by the same script outside any body, or earlier in the same body; a `/` is refused in any placement name, not
-  only a child's; the result gives counts only, with each owner's mesh under `meshes` (no per-instance bounds); the topic
-  example uses joist/head, not beam, because of the generators acceptance check (the spec named a beam).
-- **For T-291.** A rerun replaces a part of the same name in place by removing it and adding it again, so the part order of
-  a rerun may differ from a run from `clear`; T-291's byte-equal rerun needs to handle that. Owners are per call key for the
-  whole run (`owners`), across nested scripts; the record's `call_key` is T-288's key.
+- **The host.** `src/Carve.Server/ScriptPlacements.cs`, beside `RunScriptTool.cs` (`ScriptRun` and `RunScriptTool` made
+  `partial`). `Place` reads place's arguments as `define_part` does (name required, unknown argument refused, a scale
+  component below 0 refused naming the fix). A call key not yet built runs its body once on a scratch model at the origin
+  (`ModelStore.Swap`, a new internal, batch-only), joins the body's meshes with `Model.Join` in the order made, merges its
+  new materials (a differing redefinition refused), and refuses interior with outward, naming both. Body refusals
+  (`RefusedInBody`) are checked before anything runs: `ToolCalls` now descends into part bodies.
+- **Naming and instances.** A top-level placement is committed with its children as `placement/child` (a child's
+  `parent` becomes `placement/parent`). The first committed placement of a key owns the joined mesh; later ones are
+  `instance_of` it; a key with no mesh is an empty. Children are kept per key, so a repeat call's children come out as
+  instances of the first call's, empties copied, with no special case.
+- **Budgets.** `CountedFaces` counts the run's created meshes, keys built and not yet placed, and the scratch models
+  being built: a key's faces once.
+- **The answer** (D-8, never the geometry): `parts {built, owners, instances, empties}` when a key was built; each owner's
+  mesh is listed under `meshes` with its counts as any created mesh is. No per-instance bounds.
+- **B-19 measure.** 100 placements of 10 keys: 10 builds, 355 ms in the unit harness, well under 10 s.
+- **Choices the spec did not settle, strictest form.**
+  - `parent` must name a placement made earlier by the same script outside any body, or earlier in the same body; a part
+    outside the run is refused.
+  - A `/` is refused in any placement name, not only a body's child.
+  - Counts only in the answer (above).
+  - The worked example places a joist three times and a window with a `glass` child, not a beam: the generators
+    acceptance check (`ReferenceRound.No_description_or_help_text_names_a_piece_of_the_round`) forbids help text naming
+    beam, lintel, handle, niche or doorway.
+- **For T-291 (rerun by part).** Placements go into the run's record (T-289's `GeneratedRun`): `placements`, each with
+  T-288's `call_key` and the part arguments as a JSON array text; owner meshes also go into `meshes` with their hash.
+  Owners are per call key for the whole run (`owners`), across nested scripts. On finish a rerun removes instance and
+  empty parts a frame placed before and not again, with their meshes; the dangling-part check ignores a part that is
+  itself being removed. A rerun replaces a part of the same name by removing it and adding it again, so a rerun's part
+  order can differ from a run from `clear`: T-291's byte-equal rerun has to handle that.
+- **Tests.** `tests/Carve.Server.Tests/RunScriptPartTests.cs` (34 cases): the topic example as written, instances share
+  their owner, children named and instanced, every body refusal with its line, equal calls built once (counted), face
+  budget once, undo of the whole run, the result's counts, ownership and rerun removal. Replay:
+  `scenarios/Carve.Scenario.Replay/PartsStage.cs`, last in `ReplayStages`.
+- **Docs.** `help scripts` gains part functions with the worked example and a counts paragraph; `run_script`'s
+  description gains one sentence (three others shortened, under 3,686). `guide/scripts.md` gains `## Part functions`;
+  `guide/parts.md` one bullet, beside T-292's.
