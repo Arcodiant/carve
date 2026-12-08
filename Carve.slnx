@@ -41,6 +41,7 @@
   <Project Path="tests/Carve.ShapesAcceptance.Tests/Carve.ShapesAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.GeneratorsAcceptance.Tests/Carve.GeneratorsAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.ModelScriptAcceptance.Tests/Carve.ModelScriptAcceptance.Tests.csproj" />
+  <Project Path="tests/Carve.PartsFunctionsAcceptance.Tests/Carve.PartsFunctionsAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.OrcwardLoad.Tests/Carve.OrcwardLoad.Tests.csproj" />
   <Project Path="tests/Carve.MorphLoad.Tests/Carve.MorphLoad.Tests.csproj" />
   <Project Path="spikes/Carve.ModelViewer/Carve.ModelViewer.csproj" />

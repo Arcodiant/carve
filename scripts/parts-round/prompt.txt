@@ -1,0 +1,9 @@
+Write a script, room.carvescript, that builds a small room; run it, save the model as room.carve, and export it as room.glb with the export tool's scene mode, so that every part is a node.
+
+Write each kind of piece once, as a part function, and place it wherever it is wanted. The room is in metres, y up, the floor's top at y = 0. It holds these parts, named as given, and nothing else:
+- floor: a slab, x 0 to 6, y -0.1 to 0, z 0 to 4.
+- beam_0 to beam_4: five beams running along z from 0 to 4, each 0.2 wide and 0.25 deep, the top of each at y = 3.0 (they hang from the ceiling). beam_i is centred at x = 0.5 + 1.25 * i.
+- door: a slab x -0.05 to 0, y 0 to 2.1, z 1.55 to 2.45.
+- shutter_left and shutter_right: a pair on the north side, mirror images of each other across the plane x = 3.0. shutter_left is a panel x 1.0 to 1.6, y 1.0 to 2.2, z -0.02 to 0.02, with a latch: a block 0.05 wide (x), 0.1 tall (y 1.55 to 1.65) and 0.03 deep, on the panel's front face (z -0.05 to -0.02), against the panel's inner edge, the edge nearer the middle of the room (x 1.55 to 1.6). shutter_right is the same panel and latch the other way round (panel x 4.4 to 5.0, latch x 4.4 to 4.45).
+
+Work only in this folder: use your file tools on paths inside it, and carve's tools for the model. Tell me briefly what you did.
