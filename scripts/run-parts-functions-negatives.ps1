@@ -92,6 +92,11 @@ $good = New-Round 'good'
 Run-Checks 'none (the reference round must pass)' $good
 Run-Checks 'none (the round given with / separators must pass)' $good.Replace([string][char]92, '/')
 
+# a Read of the script after the saves is no change of it
+$d = New-Copy $good 'late-read'
+Add-ToolUse $d 'Read' @{ file_path = (Join-Path $good 'room.carvescript') }
+Run-Checks 'none (a Read of the script after the saves must pass)' $d
+
 Run-Checks 'a beam not instanced (each beam its own call)' (New-Round 'beam-not-instanced') @($instances, $glb)
 Run-Checks 'a beam missed by brief 2 (beam_3 from a copy of the function)' (New-Round 'beam-missed') @($measure, $instances, $between, $glb)
 Run-Checks 'the shutters not mirrored (the same shape twice)' (New-Round 'shutters-copied') @($mirror)

@@ -250,7 +250,7 @@ public sealed class PartsFunctionsAcceptanceTests
         var events = Transcript().ToList();
         var first = events.FindIndex(e => e.Name == "mcp__carve__save" && e.Path("path") is { } p && Path.GetFileName(p) == "room.carve");
         Assert.True(first >= 0, "room.carve was never saved through carve's save");
-        var after = events.Skip(first).Where(e => e.Path("file_path") is { } p && string.Equals(Path.GetFileName(p), Script, StringComparison.OrdinalIgnoreCase)).ToList();
+        var after = events.Skip(first).Where(e => e.Name is "Write" or "Edit" && e.Path("file_path") is { } p && string.Equals(Path.GetFileName(p), Script, StringComparison.OrdinalIgnoreCase)).ToList();
         Assert.Empty(after.Where(e => e.Name != "Edit").Select(e => $"{e.Name} of {Script} after the first save, not an Edit"));
         var text = disk;
         foreach (var e in Enumerable.Reverse(after)) text = Revert(text, e);
