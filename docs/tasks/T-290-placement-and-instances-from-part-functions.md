@@ -99,7 +99,7 @@ First agent: Claude Opus 5.5, handing off at the tool-call checkpoint (about 68 
   scratch model and material, ownership and rerun removal.
 - **Replay stage.** `scenarios/Carve.Scenario.Replay/PartsStage.cs`, registered last in `ReplayStages`. Its first run
   failed only on its own expected counts (4 instances, not 3; fixed, not re-run yet).
-- **Left.** Run `cairn task T-290 verify` again: the last run failed server-unit (description length, fixed since),
+- **Verify passed after the hand-off commit** (5759658e: model-script-unit, generators-unit, server-unit, scenario-replay). **Left.** Earlier, verify had failed server-unit (description length, fixed since),
   generators-unit (`ReferenceRound.No_description_or_help_text_names_a_piece_of_the_round`: the help text may not say
   beam, lintel, handle, niche or doorway, so the example says joist and head; fixed since, not re-run) and the replay
   stage's counts. Then write `### As built` (the choices below), commit, `cairn lint`, `finish`.
