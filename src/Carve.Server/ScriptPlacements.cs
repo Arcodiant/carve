@@ -27,8 +27,8 @@ public sealed partial class RunScriptTool
 
     internal sealed partial class ScriptRun
     {
-        /// <summary>A call key built: its body's meshes joined (null: an empty), whether they were interior, and the children it placed.</summary>
-        private sealed record Built(PolygonMesh? Mesh, bool Interior, List<Placing> Children);
+        /// <summary>A call key built: its body's meshes joined (null: an empty), whether they were interior and whether all were tiling (T-298: the UVs repeat, so check does not warn of overlap), and the children it placed.</summary>
+        private sealed record Built(PolygonMesh? Mesh, bool Interior, List<Placing> Children, bool Tiling = false);
 
         /// <summary>One place as its scope wrote it: the name and parent as given, the part's placement, and the call.</summary>
         private sealed record Placing(string Name, string? Parent, Part Template, ScriptPlacement Call);
@@ -92,7 +92,7 @@ public sealed partial class RunScriptTool
                 var mesh = model.Meshes.FirstOrDefault(m => m.Name == p.Name);
                 var hash = run.Meshes.FirstOrDefault(g => g.Name == p.Name)?.Hash;
                 if (mesh is not null && hash is not null && CarveFile.MeshHash(model, p.Name) == hash)
-                    recorded.TryAdd(p.CallKey, new Built(mesh.Mesh, mesh.Interior, []));
+                    recorded.TryAdd(p.CallKey, new Built(mesh.Mesh, mesh.Interior, [], mesh.Tiling));
                 else if (mesh is null && hash is null && model.FindPart(p.Name) is { InstanceOf: null })
                     recorded.TryAdd(p.CallKey, new Built(null, false, []));
             }
@@ -194,7 +194,7 @@ public sealed partial class RunScriptTool
                 return $"place: the body of {call.Part} makes the interior mesh '{inward.Name}' and the outward mesh '{outward.Name}'; a part is one or the other, so make them two part functions";
             var mesh = made.Meshes.Count == 0 ? null : Model.Join([.. made.Meshes.Select(m => (m.Mesh, Matrix4x4.Identity))]);
             if (next != context) Store.Swap(next);
-            built[call.Key] = new Built(mesh, made.Meshes.Count > 0 && made.Meshes[0].Interior, body.Children);
+            built[call.Key] = new Built(mesh, made.Meshes.Count > 0 && made.Meshes[0].Interior, body.Children, made.Meshes.Count > 0 && made.Meshes.All(m => m.Tiling));
             pending += mesh?.LiveFaceCount ?? 0;
             return null;
         }
@@ -226,7 +226,7 @@ public sealed partial class RunScriptTool
                 }
                 else
                 {
-                    try { model = model.With(full, mesh).WithInterior(full, shape.Interior); }
+                    try { model = model.With(full, mesh).WithInterior(full, shape.Interior).WithTiling(full, shape.Tiling); }
                     catch (ArgumentException e) { return $"place: name: {e.Message.Split(" (Parameter")[0]}"; }
                     owners[call.Key] = full;
                     defined.Add(full);

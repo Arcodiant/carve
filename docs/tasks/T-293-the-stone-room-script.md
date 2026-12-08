@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-290, T-291, T-284, T-285, T-286
 
-**Verify:** core-unit, server-unit
+**Verify:** core-unit, server-unit, scenario-room
 
 ## Goal
 
@@ -74,3 +74,20 @@ tree to a spec worked apart from the product, reruns it with one function change
 - Compute every number in `RoomSpec.cs` before writing a check around it (M-4, M-9: checks that could never pass).
 - Measure the run's time. Read B-19's figures against about 120 parts; if the build stage passes 60 s, say so to the
   person.
+
+### As built
+
+Built by Claude Sonnet 5.5 (claude-sonnet-5-5), one agent.
+
+- **`samples/stone-room.carvescript`** (LF): part functions `group` (empty parts), `stone_wall`, `pane`, `window(width, height, mullions = 1)`, `handle`, `door`, `niche`, `beam`, `tile`, `boards`; 116 parts as the sketch, with `shell`. Colours are literals inside the bodies (a body sees no top-level `let`); a fn may not call a tool, so a pure `fn rect(...)` makes outlines and each body calls `set_colour(faces: {"where": "all"})`. West and east walls, the door and the niche are turned a quarter (rotation [0, -0.7071, 0, 0.7071]). Run in 0.47 s (B-19 is far below 60 s).
+- **Choices the spec did not settle.**
+  - `shell`: kept, **the person's answer** (Waystone review, 2026-12-08: A).
+  - The wall part is `stone_wall`, not `wall`: a part named as a tool and calling it in its body is refused as placing itself (T-288's check). Not filed; D-8 may want to say so.
+  - Frame section 0.06 wide inward of the opening, 0.04 deep; one mullion 0.04 wide; pane 0.01 thick centred in the frame; door handle a 0.03 square swept (0,0,0), (0,0,-0.07), (-0.12,0,-0.07) on the room side; boards cover the walls' outer extent (-0.4..6.4 by -0.4..4.4).
+- **Product change (needed for `check` silent).** `check` warned of UV overlap on every placed mesh: T-290's join dropped the tiling mark T-298 gave `prism`/`wall`/`sweep`. `ScriptPlacements` now marks a part's mesh tiling when all its body's meshes are (kept through a rerun's record), with a test in `RunScriptPartTests`. Nothing was loosened.
+- **`rebuilt` is seven names, not five: Waystone's filter's ruling (2026-12-08), for the person to confirm or overturn.** The spec's "names the five beams only" predates T-291's ruling A (a key whose body placed children runs its body again, child keys kept), so `window_north` and `door_west` are listed though unchanged. The stage asserts exactly those seven, that their children are under `kept`, that the four meshes are byte-unchanged, and the model equals a run from `clear` (saved bytes equal). Option 2 (change T-291) was not filed.
+- **Scenario `scenarios/Carve.Scenario.Room`** (slnx, Layout row, suite `scenario-room` in `tests.json`, added to the `**Verify:**` lines of T-293, T-294, T-295): `BuildStage`, `RerunStage`, `RefusedStage`, `SavedStage`, each its own file; `RoomSpec.cs` (tree worked from the sketch, with world bounds from a hand-written quarter-turn rule), `RoomWorld.cs`. A placement is owned by the script file that made it, so the refused stage edits the run's own copy and restores it (a second copy file is refused at line 73 as `room` is not its own). `CARVE_ROOM_BREAK` `beam-not-instanced`, `tile-offset-ignored`, `glass-misnamed` each fail (two fail on the following `check`/lookup of an absent name, one on the notes).
+- **Saved**: `samples/stone-room.carve` (`"carve": 13`) is what the scenario saves, byte for byte.
+- **Docs**: `guide/scripts.md` worked paragraph; `CLAUDE.md` Layout row and the `samples/` row.
+- **For T-294 / T-295.** Parts: `room` > `shell` (render `part: shell` = all but the ceiling) and `ceiling`; owners are `tile_0_0`, `beam_1`; `window_north/glass`, `door_west/handle`, `niche_east` (inward, interior). The run folder holds `stone-room.carvescript`; add frame stages after `SavedStage`, or before it (the model is the room after any stage but the undone rerun). No textures: colours are flat face colours (stone #8A8D91, floor #55575B, oak #7A5230, glass #A9D4EA, iron #2B2B2E).
+- **Not checked**: no frame was taken (T-294's); nothing was run through `export`.

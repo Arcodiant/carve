@@ -198,4 +198,18 @@ public sealed class RunScriptPartTests() : TempFolderTests("carve-run-parts")
         Assert.Equal(["hand", "a"], model.Parts.Select(p => p.Name));
         Assert.Equal(["a"], model.Generated.Single().Placements.Select(p => p.Name));
     }
+
+    [Fact]
+    public async Task A_part_made_of_tiling_meshes_is_tiling_so_check_says_nothing_of_overlapping_metre_uvs()
+    {
+        await using var carve = await Start();
+        await Ran(carve, Write("t.carvescript",
+            "part slab(w) {\n  prism(name: \"s\", outline: [[0, 0], [w, 0], [w, 1], [0, 1]], depth: 1)\n}\n"
+            + "place(part: slab(1), name: \"a\")\nplace(part: slab(1), name: \"b\")\n"));
+        var model = carve.Store.Current.Model;
+        Assert.True(model.IsTiling("a"));
+        Assert.True(model.IsTiling("b"));
+        var check = JsonDocument.Parse(Text(await carve.CallToolAsync("check", "{\"mesh\":\"a\"}"))).RootElement;
+        Assert.Equal(0, check.GetProperty("warnings").GetArrayLength());
+    }
 }

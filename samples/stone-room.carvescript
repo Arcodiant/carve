@@ -1,0 +1,94 @@
+# The stone room (T-293): one script, seven part functions, 96 tiles and five beams that are instances of one build each.
+# Metres, y up. Interior x 0..6, z 0..4, 3.0 high; walls 0.4 thick outside it. Flat colours only, no textures.
+let half = 0.7071067811865476
+
+# The corners of the rectangle from x0 to x1 and y0 to y1, for an outline.
+fn rect(x0, x1, y0, y1) {
+  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+}
+
+# A part with nothing in it, to group the others under.
+part group() {
+}
+
+# A wall along x (stone_wall, not wall: a part named as a tool calling that tool would read as placing itself) from 0 to length, centred on z = 0 and thick as given, with its openings.
+part stone_wall(length, height, thickness, openings) {
+  wall(name: "wall", length: length, height: height, thickness: thickness, openings: openings)
+  set_colour(mesh: "wall", faces: {"where": "all"}, colour: "#8A8D91")
+}
+
+# The pane: a thin sheet filling the opening.
+part pane(width, height) {
+  prism(name: "pane", outline: rect(-width / 2, width / 2, -height / 2, height / 2), depth: 0.01)
+  set_colour(mesh: "pane", faces: {"where": "all"}, colour: "#A9D4EA")
+}
+
+# A frame swept round the opening, mullions between its sides, and a pane child; all 0.04 deep.
+part window(width, height, mullions = 1) {
+  sweep(name: "frame", outline: rect(-0.06, 0, 0, 0.04), path: [[-width / 2, -height / 2, 0], [width / 2, -height / 2, 0], [width / 2, height / 2, 0], [-width / 2, height / 2, 0]], closed: true, up: [0, 0, 1])
+  set_colour(mesh: "frame", faces: {"where": "all"}, colour: "#7A5230")
+  for i in 1..mullions + 1 {
+    let x = -width / 2 + width * i / (mullions + 1)
+    prism(name: "mullion" + str(i), outline: rect(x - 0.02, x + 0.02, -height / 2, height / 2), depth: 0.04)
+    set_colour(mesh: "mullion" + str(i), faces: {"where": "all"}, colour: "#7A5230")
+  }
+  place(part: pane(width, height), name: "glass", translation: [0, 0, 0.015])
+}
+
+# A slab door standing on y = 0, 0.05 thick, with a handle swept along a bent path out of its z = 0 face.
+part handle() {
+  sweep(name: "handle", outline: rect(-0.015, 0.015, -0.015, 0.015), path: [[0, 0, 0], [0, 0, -0.07], [-0.12, 0, -0.07]])
+  set_colour(mesh: "handle", faces: {"where": "all"}, colour: "#2B2B2E")
+}
+part door(width, height) {
+  prism(name: "slab", outline: rect(-width / 2, width / 2, 0, height), depth: 0.05)
+  set_colour(mesh: "slab", faces: {"where": "all"}, colour: "#7A5230")
+  place(part: handle(), name: "handle", translation: [0.35, 1.0, 0])
+}
+
+# A recess filled in: an inward box, facing the room, depth along z.
+part niche(width, height, depth) {
+  prism(name: "niche", outline: rect(-width / 2, width / 2, 0, height), depth: depth, inward: true)
+  set_colour(mesh: "niche", faces: {"where": "all"}, colour: "#8A8D91")
+}
+
+# A ceiling beam 0.20 wide and 0.25 deep, from z = 0 to length, its top at y = 0.25.
+part beam(length) {
+  prism(name: "beam", outline: rect(-0.1, 0.1, 0, 0.25), depth: length)
+  set_colour(mesh: "beam", faces: {"where": "all"}, colour: "#7A5230")
+}
+
+# A floor tile, size square and 0.03 thick.
+part tile(size) {
+  prism(name: "tile", outline: rect(0, size, 0, 0.03), depth: size)
+  set_colour(mesh: "tile", faces: {"where": "all"}, colour: "#55575B")
+}
+
+# The ceiling boards: one slab, width along x, depth along z, thick on y.
+part boards(width, depth, thick) {
+  prism(name: "boards", outline: rect(0, width, 0, thick), depth: depth)
+  set_colour(mesh: "boards", faces: {"where": "all"}, colour: "#7A5230")
+}
+
+place(part: group(), name: "room")
+place(part: group(), name: "shell", parent: "room")
+place(part: group(), name: "walls", parent: "shell")
+# North wall with the window opening, south wall plain, then west and east turned a quarter to run along z.
+place(part: stone_wall(6.8, 3, 0.4, [{"x": 1.8, "y": 1.0, "width": 1.2, "height": 1.4}]), name: "wall_north", parent: "walls", translation: [-0.4, 0, -0.2])
+place(part: stone_wall(6.8, 3, 0.4, []), name: "wall_south", parent: "walls", translation: [-0.4, 0, 4.2])
+place(part: stone_wall(4, 3, 0.4, [{"x": 2.3, "y": 0, "width": 1.0, "height": 2.1}]), name: "wall_west", parent: "walls", translation: [-0.2, 0, 0], rotation: [0, -half, 0, half])
+place(part: stone_wall(4, 3, 0.4, [{"x": 0.8, "y": 1.0, "width": 0.8, "height": 1.0}]), name: "wall_east", parent: "walls", translation: [6.2, 0, 0], rotation: [0, -half, 0, half])
+place(part: group(), name: "floor", parent: "shell")
+for i in 0..12 {
+  for j in 0..8 {
+    place(part: tile(0.48), name: "tile_" + str(i) + "_" + str(j), parent: "floor", translation: [i * 0.5, 0, j * 0.5], uv_offset: [i * 0.5, j * 0.5])
+  }
+}
+place(part: window(1.2, 1.4), name: "window_north", parent: "shell", translation: [2.0, 1.7, -0.22])
+place(part: door(1.0, 2.1), name: "door_west", parent: "shell", translation: [-0.175, 0, 2.8], rotation: [0, -half, 0, half], keep: true)
+place(part: niche(0.8, 1.0, 0.4), name: "niche_east", parent: "shell", translation: [6.4, 1.0, 1.2], rotation: [0, -half, 0, half])
+place(part: group(), name: "ceiling", parent: "room")
+place(part: boards(6.8, 4.8, 0.1), name: "ceiling_boards", parent: "ceiling", translation: [-0.4, 3.0, -0.4])
+for i in 1..6 {
+  place(part: beam(4), name: "beam_" + str(i), parent: "ceiling", translation: [i, 2.75, 0])
+}

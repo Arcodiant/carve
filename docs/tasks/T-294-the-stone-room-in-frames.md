@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-293
 
-**Verify:** server-unit
+**Verify:** server-unit, scenario-room
 
 ## Goal
 
