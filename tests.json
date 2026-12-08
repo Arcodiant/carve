@@ -759,7 +759,7 @@
       "id": "scenario-room",
       "tier": "regression",
       "build": "solution",
-      "run": "pwsh -NoProfile -File scripts/run-scenario.ps1 room -NoBuild",
+      "run": "pwsh -NoProfile -File scripts/run-room-scenario.ps1 -NoBuild",
       "inputs": [
         {
           "dotnet-closure": "scenarios/Carve.Scenario.Room/Carve.Scenario.Room.csproj"
@@ -772,6 +772,14 @@
         "scenarios/Carve.Scenario.Cuts/CutsGeometry.cs",
         "scenarios/Carve.Scenario.Cuts/CutsChecks.cs",
         "scenarios/Carve.Scenario.Crate/ColourRule.cs",
+        {
+          "dotnet-closure": "tests/Carve.RoomLoad.Tests/Carve.RoomLoad.Tests.csproj"
+        },
+        "scenarios/Carve.Scenario.Orcward/ComparisonPng.cs",
+        "scenarios/Carve.Scenario.Crate/CrateBuild.cs",
+        "scenarios/Carve.Scenario.Crate/CameraPixels.cs",
+        "tests/Carve.CharacterLoad.Tests/RunContent.cs",
+        "scripts/run-room-scenario.ps1",
         "samples/stone-room.carvescript",
         "samples/stone-room.carve",
         "scripts/run-scenario.ps1",
@@ -781,7 +789,7 @@
       "requires": [
         "vulkan"
       ],
-      "est-seconds": 60
+      "est-seconds": 120
     },
     {
       "id": "scenario-replay",

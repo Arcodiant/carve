@@ -19,6 +19,10 @@
     <Compile Include="../Carve.Scenario.Cuts/CutsGeometry.cs" Link="CutsGeometry.cs" />
     <Compile Include="../Carve.Scenario.Cuts/CutsChecks.cs" Link="CutsChecks.cs" />
     <Compile Include="../Carve.Scenario.Crate/ColourRule.cs" Link="ColourRule.cs" />
+    <!-- The frame rule (D-6) and the crate's background test it uses, for render_glb against render (T-295). -->
+    <Compile Include="../Carve.Scenario.Orcward/ComparisonPng.cs" Link="ComparisonPng.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CrateBuild.cs" Link="CrateBuild.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CameraPixels.cs" Link="CameraPixels.cs" />
   </ItemGroup>
 
 </Project>

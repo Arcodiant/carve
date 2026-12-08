@@ -24,7 +24,7 @@ internal interface IRoomStage
 /// <summary>The stages, in the order they run. A failed check is noted and the run goes on; the run fails at its end with all of them.</summary>
 public sealed class RoomScenario : IScenario
 {
-    private static readonly IRoomStage[] All = [new BuildStage(), new RerunStage(), new RefusedStage(), new SavedStage()];
+    private static readonly IRoomStage[] All = [new BuildStage(), new RerunStage(), new RefusedStage(), new SavedStage(), new ExportStage()];
 
     public async Task RunAsync(ScenarioDriver driver)
     {
