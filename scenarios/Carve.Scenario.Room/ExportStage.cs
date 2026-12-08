@@ -29,8 +29,8 @@ internal sealed class ExportStage : IRoomStage
     private static readonly (string Name, double[] At, double Yaw, double Pitch, double Fov)[] Scenes =
     [
         ("inside-window", [3.0, 1.6, 3.0], 18.4, 2.0, 1.0472),
-        ("inside-door", [3.0, 1.6, 3.8], 11.0, -3.0, 1.5),
-        ("outside", [-4.5, 4.0, -4.5], -49.0, -14.0, 0.9),
+        ("inside-door", [2.0, 1.6, 3.8], 3.0, -3.0, 1.9),
+        ("outside", [-4.5, 4.0, -4.5], -131.0, -14.0, 0.9),
     ];
 
     private static void WriteScenes(string folder)
