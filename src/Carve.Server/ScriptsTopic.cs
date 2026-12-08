@@ -93,6 +93,9 @@ public static class ScriptsTopic
         + "Refused, naming the line: in a body, open, clear, run_script, define_part, delete_mesh, detach, keep_level and the skeleton, weight, clip and target tools (before anything runs); a placement name holding /, or placed twice; a scale component below 0 (a mirrored part is a second part function, or mirror inside the body); "
         + "a material a body defines under a model material's name, defined differently (one it defines new joins the model's); interior and outward meshes in one body, naming both. "
         + "Placed parts are recorded with the run (name, function, args, call key, instance_of) and are the run's own, as its meshes are: a placement may replace a part only its own script placed, and a rerun removes those it does not place again. "
+        + "A rerun builds only the placements whose call key changed. One whose key is its recorded placement's, its owner's mesh unedited since, keeps its mesh and part without running the body, its transform, uv_offset, keep and parent applied as written; "
+        + "a key whose body placed children runs that body again, its unchanged children still kept; an owner's mesh edited by hand is rebuilt, with the lost-edits warning. Either way the model is byte for byte the same script's run from clear. "
+        + "A rerun's result adds rebuilt and kept, the placement names (past three, a count and the first three, unless verbosity is full), and parts.built counts only the keys built. "
         + "run_script's result adds parts {built, owners, instances, empties}, the call keys built and the placements by kind; each owner's mesh is reported under meshes. Example, on an empty model:\n"
         + Parts
         + "builds the meshes joist_1, window_north (sill and head joined) and window_north/glass; joist_2 and joist_3 are instances of joist_1, and the result's parts is " + PartsCounts + ".\n"

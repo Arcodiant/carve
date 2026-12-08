@@ -46,11 +46,63 @@ public sealed partial class RunScriptTool
         /// <summary>The models put aside while bodies build, outermost first: [0] is the run's own model.</summary>
         private readonly List<Model> outers = [];
 
+        /// <summary>
+        /// T-291: the call keys a rerun may keep without running their bodies, each as its record left it: an owner whose mesh
+        /// still has the record's hash, or an empty. A key whose body placed children is never here (Waystone's filter's answer,
+        /// 2026-12-07): a child's placement is written in the body, and a hand edit to it could not be seen.
+        /// </summary>
+        private readonly Dictionary<string, Built> recorded = new(StringComparer.Ordinal);
+        private readonly HashSet<string> keptKeys = new(StringComparer.Ordinal);
+
+        /// <summary>T-291: whether some script's record held placements when it began; the placements whose key was built, and those kept.</summary>
+        public bool Rerun { get; private set; }
+        public List<string> Rebuilt { get; } = [];
+        public List<string> Kept { get; } = [];
+
+        /// <summary>T-291: the names of meshes and parts in the order a run from clear would have made them, for <see cref="Model.Reordered"/>.</summary>
+        private readonly List<string> order = [];
+
+        /// <summary>Notes the meshes and parts a statement made or changed, as entering the model now, and drops those it removed.</summary>
+        private void Enter(Model model, Model now)
+        {
+            var meshes = model.Meshes.ToDictionary(m => m.Name, m => m.Mesh, StringComparer.Ordinal);
+            var parts = model.Parts.ToDictionary(p => p.Name, StringComparer.Ordinal);
+            var gone = order.Where(n => now.Find(n) is null && now.FindPart(n) is null).ToHashSet(StringComparer.Ordinal);
+            order.RemoveAll(gone.Contains);
+            foreach (var name in now.Meshes.Where(m => !meshes.TryGetValue(m.Name, out var was) || !ReferenceEquals(was, m.Mesh)).Select(m => m.Name)
+                .Concat(now.Parts.Where(p => !parts.TryGetValue(p.Name, out var was) || !ReferenceEquals(was, p)).Select(p => p.Name)))
+                Enter(name);
+        }
+
+        private void Enter(string name)
+        {
+            if (!order.Contains(name)) order.Add(name);
+        }
+
+        /// <summary>T-291: what <paramref name="frame"/>'s record holds that a rerun may keep, read before it changes anything.</summary>
+        private void Remember(Frame frame, Model model)
+        {
+            if (Recorded(model, frame.Path) is not { Placements.Count: > 0 } run) return;
+            Rerun = true;
+            foreach (var p in run.Placements.Where(p => !p.Name.Contains('/'))) frame.RecordedKeys[p.Name] = p.CallKey;
+            var nested = run.Placements.Where(p => run.Placements.Any(q => q.Name.StartsWith(p.Name + "/", StringComparison.Ordinal)))
+                .Select(p => p.CallKey).ToHashSet(StringComparer.Ordinal);
+            foreach (var p in run.Placements.Where(p => p.InstanceOf is null && !nested.Contains(p.CallKey)))
+            {
+                var mesh = model.Meshes.FirstOrDefault(m => m.Name == p.Name);
+                var hash = run.Meshes.FirstOrDefault(g => g.Name == p.Name)?.Hash;
+                if (mesh is not null && hash is not null && CarveFile.MeshHash(model, p.Name) == hash)
+                    recorded.TryAdd(p.CallKey, new Built(mesh.Mesh, mesh.Interior, []));
+                else if (mesh is null && hash is null && model.FindPart(p.Name) is { InstanceOf: null })
+                    recorded.TryAdd(p.CallKey, new Built(null, false, []));
+            }
+        }
+
         /// <summary>Faces of keys built and not yet placed in the run's model.</summary>
         private long pending;
 
         /// <summary>How many call keys this run built, and its placements by kind (the answer's parts).</summary>
-        public int Builds => built.Count;
+        public int Builds => built.Count - keptKeys.Count;
         public int Owners { get; private set; }
         public int Instances { get; private set; }
         public int Empties { get; private set; }
@@ -82,7 +134,17 @@ public sealed partial class RunScriptTool
             }
             else if (parent is not null && !host.Frame.TopLevel.Contains(parent))
                 return $"place: parent: '{parent}' is not a part this script placed before; a placement's parent is one placed earlier by the same script, outside any body";
-            if (!built.ContainsKey(call.Key) && Build(host, call) is { } failed) return failed;
+            // T-291: a key the record holds unedited, placed under the same name (a body's children: anywhere), is kept, its body not run.
+            if (!built.ContainsKey(call.Key))
+            {
+                if ((host.Body is not null || host.Frame.RecordedKeys.GetValueOrDefault(name) == call.Key) && recorded.TryGetValue(call.Key, out var kept))
+                {
+                    built[call.Key] = kept;
+                    keptKeys.Add(call.Key);
+                    pending += kept.Mesh?.LiveFaceCount ?? 0;
+                }
+                else if (Build(host, call) is { } failed) return failed;
+            }
             var placing = new Placing(name, parent, template, call);
             if (host.Body is { } outer)
             {
@@ -178,6 +240,9 @@ public sealed partial class RunScriptTool
             if (next is null) return $"place: {problem}";
             Store.Swap(next);
             frame.Parts.Add(full);
+            order.Remove(full);
+            order.Add(full);
+            (keptKeys.Contains(call.Key) ? Kept : Rebuilt).Add(full);
             frame.Placements.Add(new GeneratedPlacement(full, call.Part, "[" + string.Join(",", call.PartArguments.Select(a => a.GetRawText())) + "]", call.Key, instanceOf));
             foreach (var child in shape.Children)
                 if (Commit(frame, child, full + "/" + child.Name, child.Parent is null ? full : full + "/" + child.Parent) is { } error)

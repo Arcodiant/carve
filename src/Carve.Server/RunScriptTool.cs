@@ -66,8 +66,8 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
         + "Takes path (a .carvescript) or source (the script's text, at most 1,000,000 characters), exactly one; then params and verbosity. "
         + "A source call is not recorded: its meshes are hand-made after it, so sending it again needs clear() first; a source statement in a file is recorded under the file. "
         + "Ownership: the model records the meshes each run made, under its script. A statement may change or delete only a mesh this run made or an earlier run of the same script recorded; any other is refused, naming the line and the owner (by hand, or the other script). "
-        + "A rerun replaces its script's earlier meshes and removes those it did not make again, leaving the rest of the model alone; a hand edit to one is overwritten, with a warning. detach makes a mesh hand-made. "
-        + "Returns statements (the tool calls made, nested ones included) and meshes, each with name, vertices, faces, edges, closed, bounds and warnings, never the geometry ({\"ok\":true} at silent), parts {built, owners, instances, empties} when it placed any, and on a rerun replaced, removed and warnings (lost hand edits). "
+        + "A rerun replaces its script's earlier meshes and removes those it did not make again, leaving the rest alone; a hand edit to one is overwritten, with a warning. detach makes a mesh hand-made. "
+        + "Returns statements (the tool calls made, nested ones included) and meshes, each with name, vertices, faces, edges, closed, bounds and warnings, never the geometry ({\"ok\":true} at silent), parts {built, owners, instances, empties} when it placed any, and on a rerun replaced, removed, rebuilt, kept and warnings (lost hand edits). "
         + "Worked example, on an empty model, with slab.carvescript holding:\n"
         + WorkedFile
         + "it returns " + WorkedResult + "\n"
@@ -117,8 +117,17 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
         if (run.Removed.Count > 0) body["removed"] = run.Removed;
         if (run.Lost.Count > 0) body["warnings"] = LostLines(run.Lost, level == Verbosity.Full);
         // T-290: what the place statements did, as counts; each owner's geometry is reported under meshes.
-        if (run.Builds > 0) body["parts"] = new { built = run.Builds, owners = run.Owners, instances = run.Instances, empties = run.Empties };
+        if (run.Rerun) (body["rebuilt"], body["kept"]) = (Folded(run.Rebuilt, level), Folded(run.Kept, level));
+        if (run.Owners + run.Instances + run.Empties > 0) body["parts"] = new { built = run.Builds, owners = run.Owners, instances = run.Instances, empties = run.Empties };
         return Quiet(Ok(body), level);
+    }
+
+    /// <summary>T-291: placement names, each once; past three, folded to a count and the first three, unless at full.</summary>
+    internal static object Folded(IReadOnlyList<string> names, Verbosity level)
+    {
+        var once = names.Distinct(StringComparer.Ordinal).ToList();
+        return level == Verbosity.Full || once.Count <= MeshWarningGroups.ListedLimit ? once
+            : $"{once.Count.ToString(CultureInfo.InvariantCulture)} placements, e.g. {string.Join(", ", once.Take(MeshWarningGroups.Samples).Select(n => $"'{n}'"))}";
     }
 
     /// <summary>The warning for meshes whose hand edits a rerun overwrote: one line per mesh at full, else folded into one (M-23).</summary>
@@ -289,6 +298,8 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
             public List<GeneratedPlacement> Placements { get; } = [];
             public HashSet<string> Parts { get; } = new(StringComparer.Ordinal);
             public HashSet<string> TopLevel { get; } = new(StringComparer.Ordinal);
+            /// <summary>T-291: each top-level placement's call key in the record this script's run began with.</summary>
+            public Dictionary<string, string> RecordedKeys { get; } = new(StringComparer.Ordinal);
         }
 
         /// <summary>The meshes a detach statement of this run cut loose (T-247): the run may change them, and detach them again, unrecorded.</summary>
@@ -386,7 +397,7 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
             foreach (var name in Removed)
                 if (model.Parts.FirstOrDefault(p => (p.InstanceOf == name || p.Parent == name) && !Removed.Contains(p.Name)) is { } part)
                     return $"the rerun would remove '{name}', which it did not make again, but the part '{part.Name}' points at it; detach '{name}' to keep it, or change the part, and run again";
-            model = model.WithoutMeshes(Removed);
+            model = model.WithoutMeshes(Removed).Reordered(order);
             var claimed = frames.Values.SelectMany(f => f.Made).Where(n => model.Find(n) is not null).ToHashSet(StringComparer.Ordinal);
             GeneratedRun? Entry(Frame frame)
             {
@@ -433,6 +444,7 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
                 var model = Store.Current.Model;
                 foreach (var g in Recorded(model, script.FullPath)?.Meshes ?? [])
                     if (model.Find(g.Name) is not null && CarveFile.MeshHash(model, g.Name) != g.Hash) frame.Edited.Add(g.Name);
+                Remember(frame, model);
             }
             else
             {
@@ -484,6 +496,8 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
                         frame.WholeModel = true;
                     }
                     else if (run.Own(frame, s.Tool, model, now) is { } refusal) return ScriptToolAnswer.Fail(refusal);
+                    if (run.Store.BatchRestarts != restarts) run.order.Clear();
+                    run.Enter(model, now);
                 }
                 // A detached mesh this run made is hand-made from here on: no frame records it (detach drops it from earlier runs).
                 if (body is null && s.Tool == "detach")

@@ -49,3 +49,45 @@ their meshes, unbuilt, with the same bytes as a full rebuild would give.
 - When an owner's key changes but its instances' keys do not, ownership moves to the first remaining placement of the
   old key. Make sure the result is still byte-equal to a run from `clear`.
 - Measure the 20-placement rerun with one part changed against a full run, and record both times in `### As built`.
+
+### As built
+
+Model: Claude Opus 5.5 (claude-opus-5-5), one agent.
+
+- **Keeping a key** (`src/Carve.Server/ScriptPlacements.cs`). When a script's run begins, `Remember` reads its record before
+  anything changes: each top-level placement's call key by name, and for each owner placement whose mesh still has the
+  record's hash (or an empty with no mesh) its key's geometry. A top-level `place` whose key equals the record's placement
+  of the same name, and is held there, takes that geometry as built and its body does not run; a body's child takes any
+  key held. Everything then goes through T-290's `Commit` unchanged, so the placement's transform, `uv_offset`, `keep`
+  and parent are written fresh, and ownership moves by itself: an owner whose key changed leaves the old key to the next
+  placement of it, which owns a mesh of its own name with the old geometry. A hand-edited owner is not held, so it is
+  rebuilt and T-247's lost-edits warning names it. Gone placements are removed by M-35's and T-290's rules as before.
+- **Byte-equal to a run from clear.** T-290's commit removes and re-adds a same-named part, so the order could differ.
+  The run now notes the order in which names would enter a model from clear (each statement's new or changed meshes and
+  parts, each placement as committed), and `Finish` applies `Model.Reordered` (new, `src/Carve.Core/Model.cs`): those
+  names are put in that order among the slots they hold; anything else stays where it was.
+- **Nested parts: Waystone's filter's answer (2026-12-07), not yet the person's.** Asked: a body's children are placed by
+  calls in the body, so skipping it would rebuild them from the model's parts, and a hand edit to a child part (its
+  transform, levels, keep) could not be seen and would survive, unlike a run from clear (the byte-equal rule, Notes).
+  Options: (A) run again the body of a key whose body placed children, its unchanged child keys still kept; (B) take
+  the children from the model; (C) hash parts in the record, a file-format change. The filter chose A. So the Scope's
+  "the body is not run" holds only for keys whose body placed no children. The parent placements are listed under
+  `rebuilt`, the children under `kept`. If nested bodies' cost comes to matter, C is its own off-milestone task.
+- **The answer.** `rebuilt` and `kept` on every rerun (a script whose record held placements), each placement name
+  once; past three, `"N placements, e.g. 'a', 'b', 'c'"` unless at `full` (as the lost-edits warning folds).
+  `parts` is given whenever the run placed any, and `parts.built` counts only keys built (kept keys excluded).
+  `replaced` still lists a kept owner's mesh, as the earlier mesh the rerun has again.
+- **Timing** (unit harness, warm): the 20-placement fence (posts subdivided 3 times) plus the two nested windows, a full
+  run from clear 39 to 43 ms, a rerun with the rail function changed (12 placements rebuilt: 10 rails, 2 windows) 32 to
+  39 ms. At this size a run is mostly per-statement overhead, not bodies, so keeping saves little here.
+- **Tests.** `tests/Carve.Server.Tests/RunScriptRerunPartTests.cs` (8): unchanged rerun builds nothing (and the folded
+  form); an edited `fn` rebuilds exactly its part's placements; a changed argument rebuilds that placement alone, for an
+  owner (ownership moves) and for an instance (it owns a mesh); a hand-edited owner is rebuilt and warned; rerun after
+  `save`, `clear`, `open` keeps all; a nested window reruns its body, keeps its glass, and undoes a hand edit to the
+  glass part; a placement before a plain mesh keeps the from-clear order; the timing. Each compares the saved bytes
+  with the same script run from `clear`.
+- **Not settled, left as is (M-35 behaviour):** materials are not reordered, so a script edited to define a new material
+  between two others still differs from a run from clear in material order; that is outside rerun by part.
+- **Docs.** `help scripts` gains the rerun rule and the answer's fields; `guide/scripts.md` gains a *A rerun builds only
+  what changed* bullet under Part functions; `run_script`'s description names `rebuilt` and `kept` (one phrase
+  shortened, under 3,686). `guide/tools.md` needed nothing.

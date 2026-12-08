@@ -66,6 +66,25 @@ public sealed class Model
         new(System.Array.FindAll(_meshes, m => !names.Contains(m.Name)), Skeleton, _clips, _materials,
             System.Array.FindAll(_parts, p => !names.Contains(p.Name)), _generated);
 
+    /// <summary>
+    /// The model with the meshes and parts named in <paramref name="order"/> put into that order among the slots they already
+    /// hold; the rest stay where they are (T-291: a rerun's meshes and parts come out in the order a run from clear makes them).
+    /// </summary>
+    public Model Reordered(IReadOnlyList<string> order)
+    {
+        var rank = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < order.Count; i++) rank.TryAdd(order[i], i);
+        T[] Sorted<T>(T[] items, Func<T, string> name)
+        {
+            var next = (T[])items.Clone();
+            var slots = Enumerable.Range(0, items.Length).Where(i => rank.ContainsKey(name(items[i]))).ToArray();
+            var moved = slots.Select(i => items[i]).OrderBy(x => rank[name(x)]).ToArray();
+            for (var i = 0; i < slots.Length; i++) next[slots[i]] = moved[i];
+            return next;
+        }
+        return new(Sorted(_meshes, m => m.Name), Skeleton, _clips, _materials, Sorted(_parts, p => p.Name), _generated);
+    }
+
     /// <summary>The model with <paramref name="runs"/> as its record of generated meshes (T-244), its meshes unchanged.</summary>
     /// <exception cref="ArgumentException">A run is null.</exception>
     public Model WithGenerated(IReadOnlyList<GeneratedRun> runs)
