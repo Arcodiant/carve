@@ -4,7 +4,7 @@ description: >-
 ---
 # T-288 — Part functions in the script language
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
