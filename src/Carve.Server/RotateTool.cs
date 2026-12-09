@@ -11,7 +11,7 @@ public sealed class RotateTool(ModelStore store)
 {
     /// <summary>The sentences rotate and scale share: what they pick, the pivot, the morph target option and the result.</summary>
     internal static string Shared(string verb, string option) =>
-        "Give any mix of vertices, edges and faces, with move's ids and rules: every vertex they touch is " + verb + " once; at least one is required. "
+        "Give any mix of vertices, edges and faces, with move's ids and rules: every vertex they touch is " + verb + " once; at least one is required (vertices {\"where\":\"all\"} takes the whole mesh). "
         + "pivot is an optional point [x, y, z] in the mesh's coordinates (1 unit = 1 m, Y up); without it the pivot is the centre of the axis-aligned bounds of the vertices " + verb + ". "
         + "With symmetric the pivot (given, or by default from the + side and on-plane vertices) is the + side's; a - side vertex is " + verb + " about the pivot's mirror image across the plane, so the two sides stay mirrored. "
         + "Positions are all that change: ids, face loops, UVs, seams, groups and weights stay as move keeps them, and the counts stay the same. "
