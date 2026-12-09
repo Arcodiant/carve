@@ -65,7 +65,7 @@ public sealed class QueryArgumentTests() : TempFolderTests("carve-query-argument
         Assert.Equal([0f, 2f], [a.GetProperty("bounds").GetProperty("min")[0].GetSingle(), a.GetProperty("bounds").GetProperty("max")[0].GetSingle()]);
 
         // Nothing listed is still refused, and the refusal names the way to take the whole mesh.
-        Assert.Contains("give vertices {\"where\": \"all\"} for the whole mesh", await Refused(carve, "move", """{"mesh":"b","by":[1,0,0]}"""));
+        Assert.Contains("give vertices {\"where\":\"all\"} for the whole mesh", await Refused(carve, "move", """{"mesh":"b","by":[1,0,0]}"""));
     }
 
     [Fact]

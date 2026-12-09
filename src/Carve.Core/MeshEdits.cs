@@ -107,7 +107,7 @@ public static class MeshEdits
         var moved = new SortedSet<int>();
 
         if (vertexList.Length == 0 && edgeList.Length == 0 && faceList.Length == 0)
-            errors.Add(new MeshError("vertices, edges, faces", $"nothing to {verb}: list at least one vertex, edge or face, or give vertices {{\"where\": \"all\"}} for the whole mesh"));
+            errors.Add(new MeshError("vertices, edges, faces", $"nothing to {verb}: list at least one vertex, edge or face, or give vertices {{\"where\":\"all\"}} for the whole mesh"));
         checkArguments(errors);
 
         errors.AddRange(UnknownElements(mesh, vertexList, edgeList, faceList));

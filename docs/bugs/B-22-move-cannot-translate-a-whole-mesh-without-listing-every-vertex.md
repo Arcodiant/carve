@@ -24,7 +24,7 @@ By the time this was worked, the capability was already there: T-299 (landed aft
 
 ## Fix
 
-The person chose (2026-12-09) to close this on T-299 and point at the query. The refusal in `MeshEdits.Reposition` now ends `, or give vertices {"where": "all"} for the whole mesh`; move's description says `vertices {"where":"all"}` moves the whole mesh, and rotate and scale's shared sentence (`RotateTool.Shared`) that it takes the whole mesh. `guide/cutting.md`'s `align` bullet says the same with an example. No behaviour changed: an empty call is still refused.
+The person chose (2026-12-09) to close this on T-299 and point at the query. The refusal in `MeshEdits.Reposition` now ends `, or give vertices {"where":"all"} for the whole mesh`; move's description says `vertices {"where":"all"}` moves the whole mesh, and rotate and scale's shared sentence (`RotateTool.Shared`) that it takes the whole mesh. `guide/cutting.md` says the same in a bullet of its own, before `align`'s, with an example. No behaviour changed: an empty call is still refused.
 
 ## Verified by
 
