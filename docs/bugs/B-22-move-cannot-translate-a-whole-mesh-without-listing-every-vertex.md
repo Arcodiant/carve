@@ -4,7 +4,7 @@ description: >-
 ---
 # B-22 — move cannot translate a whole mesh without listing every vertex
 
-**Status:** In Progress
+**Status:** Fixed
 
 **Severity:** Major
 
