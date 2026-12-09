@@ -186,8 +186,8 @@ public class RotateScaleTests
     [Fact]
     public void Refuses_nothing_listed_an_unknown_id_and_a_pair_that_is_not_an_edge()
     {
-        Assert.Equal("nothing to rotate: list at least one vertex, edge or face", Refused(MeshEdits.Rotate(Cube(), [], null, null, Z, 30)).Message);
-        Assert.Equal("nothing to scale: list at least one vertex, edge or face", Refused(MeshEdits.Scale(Cube(), null, null, [], new Vector3(2))).Message);
+        Assert.Equal("nothing to rotate: list at least one vertex, edge or face, or give vertices {\"where\": \"all\"} for the whole mesh", Refused(MeshEdits.Rotate(Cube(), [], null, null, Z, 30)).Message);
+        Assert.Equal("nothing to scale: list at least one vertex, edge or face, or give vertices {\"where\": \"all\"} for the whole mesh", Refused(MeshEdits.Scale(Cube(), null, null, [], new Vector3(2))).Message);
         Assert.Equal(["vertices[8]", "edges[0-2]", "faces[6]"],
             Problems(MeshEdits.Rotate(Cube(), [8], [(0, 2)], [1, 6], Z, 30)).Select(e => e.Element));
         Assert.Equal(["vertices[8]", "edges[0-2]", "faces[6]"],

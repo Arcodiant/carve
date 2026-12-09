@@ -50,6 +50,25 @@ public sealed class QueryArgumentTests() : TempFolderTests("carve-query-argument
     }
 
     [Fact]
+    public async Task B22_a_whole_named_mesh_moves_turns_and_scales_by_the_all_query()
+    {
+        // Mesh b, a prism with a hole (16 vertices), beside mesh a, which must not move.
+        await using var carve = await Start(
+            """prism {"name":"a","outline":[[0,0],[2,0],[2,1],[0,1]],"depth":0.1}""",
+            """prism {"name":"b","outline":[[0,0],[1,0],[1,1],[0,1]],"holes":[[[0.25,0.25],[0.75,0.25],[0.75,0.75],[0.25,0.75]]],"depth":0.2}""");
+        var moved = await Ok(carve, "move", """{"mesh":"b","vertices":{"where":"all"},"by":[5,0,3]}""");
+        Assert.Equal(16, moved.GetProperty("moved").GetProperty("count").GetInt32());
+        Assert.Equal([5f, 0f, 3f], moved.GetProperty("bounds").GetProperty("min").EnumerateArray().Select(e => e.GetSingle()));
+        Assert.Equal(16, (await Ok(carve, "rotate", """{"mesh":"b","vertices":{"where":"all"},"axis":"y","angle":90}""")).GetProperty("moved").GetProperty("count").GetInt32());
+        Assert.Equal(16, (await Ok(carve, "scale", """{"mesh":"b","vertices":{"where":"all"},"by":2}""")).GetProperty("moved").GetProperty("count").GetInt32());
+        var a = await Ok(carve, "get_mesh", """{"mesh":"a"}""");
+        Assert.Equal([0f, 2f], [a.GetProperty("bounds").GetProperty("min")[0].GetSingle(), a.GetProperty("bounds").GetProperty("max")[0].GetSingle()]);
+
+        // Nothing listed is still refused, and the refusal names the way to take the whole mesh.
+        Assert.Contains("give vertices {\"where\": \"all\"} for the whole mesh", await Refused(carve, "move", """{"mesh":"b","by":[1,0,0]}"""));
+    }
+
+    [Fact]
     public async Task Extrude_takes_a_faces_query()
     {
         await using var carve = await Start("define_mesh " + Cube);
