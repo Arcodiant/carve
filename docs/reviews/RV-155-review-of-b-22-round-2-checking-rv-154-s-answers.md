@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** RV-154
 
-**Diff:** —
+**Diff:** b8239d243b8c27f5d8bb8364471fec0145303a1f against origin/main
 
 **Reviewer:** Claude Opus 5.5 (claude-opus-5-5)
 
@@ -31,7 +31,9 @@ description: >-
 
 `guide/cutting.md:13`. The bullet RV-154's first answer added covers moving, turning and scaling a whole mesh. Its caveat says only "in a part tree place a part with `define_part`'s `translation` instead". For a whole-mesh `rotate` or `scale` in a part tree, the counterparts are `define_part`'s `rotation` and `scale` (`src/Carve.Server/PartTools.cs:125-126`, `guide/parts.md:5`). A whole-mesh `rotate` there turns the part's geometry about its local bounds' centre, not about the part's pivot. That can still be what someone wants, but it is not placing the part. What the caveat says is true, but it covers only one of the three verbs the sentence offers. Changing it to "`define_part`'s `translation`, `rotation` and `scale`" would cover all three. `align`'s caveat on line 14 is right to name only `translation`, because `align` only moves. Wording only. Nothing behaves wrongly.
 
-**Outcome:** fixed: the bullet now names `define_part`'s `translation`, `rotation` and `scale`.
+**Outcome:** fixed
+
+The bullet now names `define_part`'s `translation`, `rotation` and `scale` (794f526d).
 
 ## Summary
 

@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** —
 
-**Diff:** —
+**Diff:** 71cd53a05e0dd833eee2cb5125a2a5203bcf5bc9 against origin/main
 
 **Reviewer:** Claude Opus 5.5 (claude-opus-5-5)
 
@@ -31,13 +31,17 @@ description: >-
 
 `guide/cutting.md:13`. The pointer to `vertices {"where":"all"}` is appended to the end of the `align` bullet, directly after "in a part tree place parts with `define_part`'s `translation` instead". Read in place, it can be taken as the alternative to that caveat, though a whole-mesh `move` works in the mesh's own coordinates exactly as `align` does, so the part-tree advice applies to it too. The `move` bullet, where someone looking for how to move a whole mesh would look first, still says nothing about it. One sentence in the `move` bullet (or a "both" in the caveat) would make it clear. Wording only. Nothing is wrong.
 
-**Outcome:** fixed: the sentence is now a bullet of its own before `align`'s, naming `mesh` and carrying the part-tree caveat for a whole-mesh move.
+**Outcome:** fixed
+
+The sentence is now a bullet of its own before `align`'s, naming `mesh` and carrying the part-tree caveat for a whole-mesh move (eba09789).
 
 ### The refusal writes `{"where": "all"}` and the descriptions and guide write `{"where":"all"}`
 
 `src/Carve.Core/MeshEdits.cs:110` has a space after the colon, and `src/Carve.Server/MoveTool.cs:18`, `src/Carve.Server/RotateTool.cs:14` and `guide/cutting.md:13` don't. Both are valid JSON and both work, so this is cosmetic. Still, an agent may copy the text exactly, and the tests assert the refusal's exact text (`tests/Carve.Core.Tests/RotateScaleTests.cs:189-190`, `tests/Carve.Server.Tests/QueryArgumentTests.cs:68`), so one spelling across the four places is cheaper to keep consistent later.
 
-**Outcome:** fixed: the refusal now writes `{"where":"all"}`, as the descriptions and guide do; the three exact-text test lines and the bug file follow.
+**Outcome:** fixed
+
+The refusal now writes `{"where":"all"}`, as the descriptions and guide do; the three exact-text test lines and the bug file follow (eba09789).
 
 ## Summary
 
