@@ -35,7 +35,8 @@ public interface IScriptHost
 /// <param name="Build">
 /// Runs the part's body against the host given, on the caller's thread, counting against the run's steps: its tool calls go to
 /// that host's <see cref="IScriptHost.Call"/> and its places to its <see cref="IScriptHost.Place"/>, so children nest. Gives
-/// null, or the error that stopped the body. Call it only inside <see cref="IScriptHost.Place"/>, any number of times or none.
+/// null, or the error that stopped the body. Call it only inside <see cref="IScriptHost.Place"/>, any number of times or none:
+/// after Place returns it throws <see cref="InvalidOperationException"/>. A body that failed in any call stops the run, even if a later call succeeds.
 /// </param>
 public sealed record ScriptPlacement(
     string Part,

@@ -15,12 +15,34 @@ internal static class ScriptPartKey
 {
     public static string Key(PartStatement part, IReadOnlyDictionary<string, FnStatement> fns, IReadOnlyDictionary<string, PartStatement> parts, IReadOnlyList<string> arguments)
     {
+        using var prefix = Prefix(part, fns, parts);
+        return Key(prefix, arguments);
+    }
+
+    /// <summary>How many declaration prefixes this thread has printed; a test's view of <see cref="Prefix"/>'s cost.</summary>
+    [ThreadStatic] internal static int Printed;
+
+    /// <summary>The hash with the <c>decl</c> items in, which a run keeps per part (RV-157 L3) so a place hashes only its arguments.</summary>
+    internal static IncrementalHash Prefix(PartStatement part, IReadOnlyDictionary<string, FnStatement> fns, IReadOnlyDictionary<string, PartStatement> parts)
+    {
+        Printed++;
         var input = new StringBuilder();
         foreach (var text in Declarations(part, fns, parts))
             input.Append("decl ").Append(Encoding.UTF8.GetByteCount(text)).Append('\n').Append(text);
+        var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(Encoding.UTF8.GetBytes(input.ToString()));
+        return hash;
+    }
+
+    /// <summary>The key of <paramref name="prefix"/>'s declarations and these arguments; <paramref name="prefix"/> is left as it was.</summary>
+    internal static string Key(IncrementalHash prefix, IReadOnlyList<string> arguments)
+    {
+        var input = new StringBuilder();
         foreach (var json in arguments)
             input.Append("arg ").Append(Encoding.UTF8.GetByteCount(json)).Append('\n').Append(json);
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input.ToString())));
+        using var hash = prefix.Clone();
+        hash.AppendData(Encoding.UTF8.GetBytes(input.ToString()));
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
     }
 
     /// <summary>The part's canonical text, then each fn and part it reaches, by name.</summary>

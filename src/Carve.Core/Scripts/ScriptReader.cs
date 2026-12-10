@@ -766,7 +766,8 @@ public static class ScriptReader
                     p++;
                     var at = p;
                     var field = Name("a field name after '.'");
-                    if (Reserved.Contains(field))
+                    // 'part' may name a field: define_part's result has one, which nothing else reaches (RV-157 W1).
+                    if (Reserved.Contains(field) && field != "part")
                         throw Fail(at, $"'{field}' is a reserved word, not a field name");
                     e = new FieldExpression(e, field, e.Line, e.Column);
                 }

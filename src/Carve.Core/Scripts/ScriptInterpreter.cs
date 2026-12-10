@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -97,15 +98,39 @@ public static class ScriptInterpreter
     private sealed record Obj((string Key, string? KeyRaw, V Value)[] Fields) : V;
     private sealed record PartValue(PartStatement Part, V[] Arguments) : V; // the reader lets it reach only a let and place's part:
 
-    // A value as a part argument: equal by value is equal in text, so no raw text and no -0.
-    private static V Canonical(V v) => v switch
+    // A value as a part argument: equal by value is equal in text, so no raw text and no -0, and a string in Quoted's fixed
+    // escaping. A value the key cannot hold exactly is refused at the part call (RV-157 L1, L2).
+    private static V Canonical(V v, ScriptNode at, string what) => v switch
     {
+        Num n when !double.IsFinite(n.D) => throw Fail(at, $"{what} is not a finite number"),
         Num n => new Num(n.D == 0 ? 0 : n.D, null),
-        Str s => new Str(s.S, null),
-        List l => new List(l.Items.Select(Canonical).ToArray()),
-        Obj o => new Obj(o.Fields.Select(f => (f.Key, (string?)null, Canonical(f.Value))).ToArray()),
+        Str s => new Str(s.S, Quoted(s.S, at, what)),
+        List l => new List(l.Items.Select(x => Canonical(x, at, what)).ToArray()),
+        Obj o => new Obj(o.Fields.Select(f => (f.Key, (string?)Quoted(f.Key, at, what), Canonical(f.Value, at, what))).ToArray()),
         _ => v,
     };
+
+    // A string's JSON in the key (D-8): '"' and '\' after a '\', each character below U+0020 as \u00xx in lower-case hex,
+    // every other character as itself. A lone surrogate has no UTF-8, so it is refused rather than collapsed.
+    private static string Quoted(string s, ScriptNode at, string what)
+    {
+        var json = new StringBuilder(s.Length + 2).Append('"');
+        for (var i = 0; i < s.Length; i++)
+        {
+            var c = s[i];
+            if (char.IsHighSurrogate(c) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1]))
+                json.Append(c).Append(s[++i]);
+            else if (char.IsSurrogate(c))
+                throw Fail(at, $"{what} holds a string with a lone surrogate (\\u{(int)c:x4}), which a part's key cannot hold");
+            else if (c is '"' or '\\')
+                json.Append('\\').Append(c);
+            else if (c < ' ')
+                json.Append($"\\u{(int)c:x4}");
+            else
+                json.Append(c);
+        }
+        return json.Append('"').ToString();
+    }
 
     private static readonly Bool True = new(true), False = new(false);
     private static readonly Null TheNull = new();
@@ -186,6 +211,7 @@ public static class ScriptInterpreter
     {
         private readonly Dictionary<string, FnStatement> fns = outer?.fns ?? new(StringComparer.Ordinal);
         private readonly Dictionary<string, PartStatement> parts = outer?.parts ?? new(StringComparer.Ordinal);
+        private readonly Dictionary<PartStatement, IncrementalHash> prefixes = outer?.prefixes ?? new(ReferenceEqualityComparer.Instance);
         private int depth;
 
         private static readonly string Budget = StepBudget.ToString("N0", CultureInfo.InvariantCulture);
@@ -289,10 +315,18 @@ public static class ScriptInterpreter
                     arguments.Add((name, Argument(Eval(value, vars), value, $"the value of '{name}'")));
             var declared = part!.Part.Parameters;
             var given = part.Arguments.Select((v, i) => Argument(v, place, $"the argument '{declared[i].Name}' of '{part.Part.Name}'")).ToArray();
-            var key = ScriptPartKey.Key(part.Part, fns, parts, given.Select(g => g.GetRawText()).ToArray());
+            // A part's declarations are fixed once it is declared (fns and parts stand at the top level, never redeclared), so
+            // the run hashes them once per part and each place only its arguments (RV-157 L3).
+            if (!prefixes.TryGetValue(part.Part, out var prefix))
+                prefixes[part.Part] = prefix = ScriptPartKey.Prefix(part.Part, fns, parts);
+            var key = ScriptPartKey.Key(prefix, given.Select(g => g.GetRawText()).ToArray());
             Failure? failed = null;
+            var placing = true;
             ScriptRunError? Build(IScriptHost bodyHost)
             {
+                // A failure after Place returned would reach no one (RV-157 L5).
+                if (!placing)
+                    throw new InvalidOperationException("a part's Build is called only inside the host's Place");
                 var local = new Dictionary<string, V>(StringComparer.Ordinal);
                 for (var i = 0; i < declared.Count; i++)
                     local[declared[i].Name] = part.Arguments[i];
@@ -307,7 +341,15 @@ public static class ScriptInterpreter
                     return f.Error;
                 }
             }
-            var error = host.Place(new ScriptPlacement(part.Part.Name, given, key, arguments, place.Line, Build));
+            string? error;
+            try
+            {
+                error = host.Place(new ScriptPlacement(part.Part.Name, given, key, arguments, place.Line, Build));
+            }
+            finally
+            {
+                placing = false;
+            }
             if (failed is not null)
                 throw failed;
             if (error is not null)
@@ -368,7 +410,8 @@ public static class ScriptInterpreter
                     var part = parts[pc.Part];
                     var args = new V[part.Parameters.Count];
                     for (var i = 0; i < args.Length; i++)
-                        args[i] = Canonical(Eval(i < pc.Arguments.Count ? pc.Arguments[i] : part.Parameters[i].Default!, vars));
+                        args[i] = Canonical(Eval(i < pc.Arguments.Count ? pc.Arguments[i] : part.Parameters[i].Default!, vars), pc,
+                            $"the argument '{part.Parameters[i].Name}' of '{part.Name}'");
                     return new PartValue(part, args);
                 default: throw Fail(e, "a tool call stands only as a statement or as a let's whole value");
             }

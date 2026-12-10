@@ -28,10 +28,30 @@ public class ScriptPartTests
         }
     }
 
-    // A host that keeps IScriptHost's default Place.
-    private sealed class ToolsOnly : IScriptHost
+    // A host that keeps IScriptHost's default Place, answering every call with `answer` and logging each call's arguments.
+    private sealed class ToolsOnly(string answer = "{}") : IScriptHost
     {
+        public readonly List<string> Log = [];
+
+        public ScriptToolAnswer Call(ScriptStatement call)
+        {
+            Log.Add(call.Tool + "(" + string.Join(", ", call.Arguments.Select(a => a.Name + ": " + a.Value.GetRawText())) + ")");
+            return ScriptToolAnswer.Ok(JsonDocument.Parse(answer).RootElement.Clone());
+        }
+    }
+
+    // A host that keeps each placement's Build and places without building.
+    private sealed class Keeper : IScriptHost
+    {
+        public readonly List<Func<IScriptHost, ScriptRunError?>> Builds = [];
+
         public ScriptToolAnswer Call(ScriptStatement call) => ScriptToolAnswer.Ok(JsonDocument.Parse("{}").RootElement.Clone());
+
+        public string? Place(ScriptPlacement p)
+        {
+            Builds.Add(p.Build);
+            return null;
+        }
     }
 
     private static ScriptProgram Read(string text)
@@ -41,10 +61,10 @@ public class ScriptPartTests
         return program!;
     }
 
-    private static (ScriptRunError? Error, int Steps, List<string> Log, List<ScriptPlacement> Placed) Run(string text, bool build = true)
+    private static (ScriptRunError? Error, int Steps, List<string> Log, List<ScriptPlacement> Placed) Run(string text, bool build = true, Dictionary<string, JsonElement>? parameters = null)
     {
         var (log, placed) = (new List<string>(), new List<ScriptPlacement>());
-        var (error, steps) = ScriptInterpreter.Run(Read(text), new Dictionary<string, JsonElement>(), new PlaceHost(log, placed, build));
+        var (error, steps) = ScriptInterpreter.Run(Read(text), parameters ?? [], new PlaceHost(log, placed, build));
         return (error, steps, log, placed);
     }
 
@@ -141,9 +161,73 @@ public class ScriptPartTests
     [Fact]
     public void A_body_shares_the_runs_step_budget()
     {
-        var (error, _, _, _) = Run("part a() {\n  for i in 0..2000000 {\n  }\n}\nplace(part: a())");
-        Assert.Equal(2, error?.Line);
+        // Each loop takes about 600,000 steps: neither passes the budget alone, only their sum does (RV-157 L4).
+        const string body = "part a() {\n  for j in 0..600000 {\n  }\n}\nplace(part: a())";
+        Assert.Null(Run(body).Error);
+        Assert.Null(Run("for i in 0..600000 {\n}").Error);
+        var (error, _, _, _) = Run("for i in 0..600000 {\n}\n" + body);
+        Assert.Equal(4, error?.Line);
         Assert.Contains("budget", error!.Message);
+    }
+
+    [Theory]
+    [InlineData("part w(x) {\n  t(a: x)\n}\nplace(part: w(1e400))", "line 4: the argument 'x' of 'w' is not a finite number")]
+    [InlineData("part w(x) {\n}\nplace(part: w([1, -1e400]))", "line 3: the argument 'x' of 'w' is not a finite number")]
+    [InlineData("part w(x = 1e400) {\n}\nplace(part: w())", "line 3: the argument 'x' of 'w' is not a finite number")]
+    [InlineData("param v = 1\npart w(x) {\n}\nlet p = w(v)\nplace(part: p)", "line 4: the argument 'x' of 'w' is not a finite number")]
+    [InlineData("part w(x) {\n}\n" + """place(part: w("a\ud800b"))""", """line 3: the argument 'x' of 'w' holds a string with a lone surrogate (\ud800), which a part's key cannot hold""")]
+    [InlineData("part w(x) {\n}\n" + """place(part: w({"\udbff": 1}))""", """line 3: the argument 'x' of 'w' holds a string with a lone surrogate (\udbff), which a part's key cannot hold""")]
+    public void An_argument_the_key_cannot_hold_is_refused_at_the_part_call(string text, string expected)
+    {
+        // The param route: run_script's params are a trust boundary, and 1e400 reads as infinity.
+        var (error, _, _, placed) = Run(text, parameters: text.StartsWith("param") ? new() { ["v"] = JsonDocument.Parse("1e400").RootElement.Clone() } : null);
+        Assert.Equal(expected, error?.ToString());
+        Assert.Empty(placed);
+    }
+
+    [Fact]
+    public void A_string_argument_has_the_keys_fixed_escaping()
+    {
+        // D-8: '"' and '\' escaped, below U+0020 as \u00xx in lower case, everything else as itself (RV-157 L2).
+        var (error, _, _, placed) = Run("""
+            part w(x) {
+            }
+            place(part: w(["q\"\\\n\u0001", {"<\t>": "é😀&'"}]))
+            """);
+        Assert.Null(error);
+        Assert.Equal("""["q\"\\\u000a\u0001", {"<\u0009>": "é😀&'"}]""", placed[0].PartArguments[0].GetRawText());
+    }
+
+    [Fact]
+    public void A_parts_declarations_are_printed_once_a_run_however_often_it_is_placed()
+    {
+        ScriptPartKey.Printed = 0;
+        var (error, _, _, placed) = Run("fn f(x) {\n  return x\n}\npart b(x) {\n  t(a: f(x))\n}\npart a(x) {\n  place(part: b(x))\n}\nfor i in 0..50 {\n  place(part: a(i))\n}");
+        Assert.Null(error);
+        Assert.Equal(100, placed.Count);
+        Assert.Equal(2, ScriptPartKey.Printed);
+        Assert.Equal(50, placed.Where(p => p.Part == "a").Select(p => p.Key).Distinct().Count());
+    }
+
+    [Fact]
+    public void A_build_after_place_returned_throws()
+    {
+        // A failure there would reach no one, so the host is told (RV-157 L5).
+        var host = new Keeper();
+        var (error, _) = ScriptInterpreter.Run(Read("part a() {\n  t()\n}\nplace(part: a())"), new Dictionary<string, JsonElement>(), host);
+        Assert.Null(error);
+        Assert.Throws<InvalidOperationException>(() => host.Builds[0](host));
+    }
+
+    [Fact]
+    public void Part_names_a_field_after_a_dot_and_is_still_no_name()
+    {
+        // define_part's result is {created, part}, whose part is reached only as r.part (RV-157 W1).
+        var host = new ToolsOnly("""{"created": ["Mast"], "part": {"name": "Mast"}}""");
+        var (error, _) = ScriptInterpreter.Run(Read("let r = define_part(part: \"Mast\", moves: true)\nt(n: r.part.name)"), new Dictionary<string, JsonElement>(), host);
+        Assert.Null(error);
+        Assert.Equal("t(n: \"Mast\")", host.Log[1]);
+        Assert.Contains("'part' is a reserved word", ScriptReader.Parse("let part = 1").Error?.Message);
     }
 
     [Fact]
