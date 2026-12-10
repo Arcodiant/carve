@@ -55,7 +55,7 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
         "Runs a .carvescript file on the current model: tool calls as save_script writes them, plus # comments, param, let, for, if and fn (help {\"topic\":\"scripts\"} gives the language). Each tool call is a call of its tool, in order, with the same argument checks and refusals as a call made directly. "
         + "It acts on whatever the model is now, so a script that starts with clear() or open(...) rebuilds the model whole, and one that does not adds to it. "
         + "params (optional) sets the script's params by name; an unknown name, or a value not of its param's type (number, string or bool), is refused before anything runs. "
-        + "A relative file argument in a statement resolves against the script's folder, not carve's working directory. "
+        + "A relative file argument in a statement resolves against the script's folder (a source's: carve's working directory). "
         + "A statement may be any tool that changes the model, or run_script, nested at most 8 scripts deep, a cycle refused naming the chain; undo, save, save_script, export, bake, render, render_glb, select, section, check, help and the get_ tools are refused, naming the line, before anything runs. "
         + "let r = tool(...) binds r to the tool's result at verbosity full. "
         + "place(part: f(...), name: ...) builds a part function once per call at the origin and places it; a repeat call is an instance_of the first; children are named placement/child. "
@@ -397,7 +397,7 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
             foreach (var name in Removed)
                 if (model.Parts.FirstOrDefault(p => (p.InstanceOf == name || p.Parent == name) && !Removed.Contains(p.Name)) is { } part)
                     return $"the rerun would remove '{name}', which it did not make again, but the part '{part.Name}' points at it; detach '{name}' to keep it, or change the part, and run again";
-            model = model.WithoutMeshes(Removed).Reordered(order);
+            model = model.WithoutMeshes(Removed).Reordered(order, materialOrder);
             var claimed = frames.Values.SelectMany(f => f.Made).Where(n => model.Find(n) is not null).ToHashSet(StringComparer.Ordinal);
             GeneratedRun? Entry(Frame frame)
             {
@@ -436,6 +436,8 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
                 if (inBody && RefusedInBody.TryGetValue(call.Tool, out why)) return $"line {line}: {call.Tool} is not a statement a part's body can run: {why}";
                 if (!tools.ContainsKey(call.Tool)) return $"line {line}: carve has no tool '{call.Tool}'";
             }
+            foreach (var part in script.Program.Statements.OfType<PartStatement>())
+                if (ToolCalls(part.Body, true).Any(c => c.Call.Tool == "define_material")) defining.Add(part.Name);
             if (caller is not null)
                 return ScriptInterpreter.Run(script.Program, parameters, new Host(this, caller, script.Folder, [.. chain, script.FullPath]), steps).Error?.ToString();
             if (!frames.TryGetValue(script.FullPath, out var frame))
@@ -481,6 +483,8 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
                 var arguments = s.Arguments.ToDictionary(a => a.Name, a => JsonSerializer.SerializeToElement(a.Value, Compact));
                 var model = run.Store.Current.Model;
                 var restarts = run.Store.BatchRestarts;
+                if (body is not null && ReadsFile(s.Tool, arguments) is { } read)
+                    return ScriptToolAnswer.Fail($"{s.Tool}: {read} is read from a file, which a part's body may not do: a part function does no I/O, so its call key covers all it reads; do it outside the body");
                 var answer = s.Tool == "run_script" ? Nested(arguments) : Invoke(s.Tool, arguments);
                 if (answer.Error is not null) return answer;
                 run.Statements++;
@@ -496,7 +500,7 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
                         frame.WholeModel = true;
                     }
                     else if (run.Own(frame, s.Tool, model, now) is { } refusal) return ScriptToolAnswer.Fail(refusal);
-                    if (run.Store.BatchRestarts != restarts) run.order.Clear();
+                    if (run.Store.BatchRestarts != restarts) { run.order.Clear(); run.materialOrder.Clear(); }
                     run.Enter(model, now);
                 }
                 // A detached mesh this run made is hand-made from here on: no frame records it (detach drops it from earlier runs).
@@ -507,7 +511,8 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
                         // refused; RV-116 F1: the scripts that ran it may, so an exported session that edited it by hand after replays.
                         var mine = run.Mine(frame, name, model);
                         if (!mine && !run.loose.ContainsKey(name)) run.loose[name] = (run.Owner(model, name), new(frame.Callers, StringComparer.OrdinalIgnoreCase));
-                        foreach (var f in run.frames.Values) { f.Made.Remove(name); f.Pass.Remove(name); f.Hashes.Remove(name); }
+                        // RV-157 P2: its placement goes with it, as detach drops it from an earlier run's record; its instances stay.
+                        foreach (var f in run.frames.Values) { f.Made.Remove(name); f.Pass.Remove(name); f.Hashes.Remove(name); f.Placements.RemoveAll(p => p.Name == name); }
                         if (mine) run.freed.Add(name);
                     }
                 // Counted: a mesh the run placed by name (ModelStore.Placed) or new to the model; an edit of a mesh the run did not make, as after an open, is not creating it (D-8).
@@ -515,6 +520,14 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
                     ? ScriptToolAnswer.Fail($"the script passed its budget of {Faces} faces")
                     : answer;
             }
+
+            /// <summary>RV-157 P3: the argument of a statement that reads a file, which a body may not hold (D-8: no I/O), or null.</summary>
+            private static string? ReadsFile(string tool, Dictionary<string, JsonElement> arguments) => tool switch
+            {
+                "define_material" => arguments.FirstOrDefault(a => a.Key.EndsWith("_texture", StringComparison.Ordinal) && a.Value.ValueKind != JsonValueKind.Null).Key,
+                "displace" when arguments.TryGetValue("source", out var source) && source.ValueKind == JsonValueKind.Object && source.TryGetProperty("graph", out _) => "source.graph",
+                _ => null,
+            };
 
             private RequestContext<CallToolRequestParams> Context(string tool, Dictionary<string, JsonElement> arguments) =>
                 new(run.Server, run.Request, new CallToolRequestParams { Name = tool, Arguments = arguments })

@@ -79,11 +79,17 @@ public sealed class GeneratedRun : IEquatable<GeneratedRun>
     /// <summary>The placements the run made (M-36), in order; empty for a run of no part functions. Written to the file only when present.</summary>
     public IReadOnlyList<GeneratedPlacement> Placements { get; }
 
-    /// <summary>The run without the meshes <paramref name="drop"/> picks: itself when it picks none, null when it picks them all.</summary>
-    public GeneratedRun? Without(Func<string, bool> drop) =>
-        !Meshes.Any(g => drop(g.Name)) ? this
-        : Meshes.All(g => drop(g.Name)) ? null
-        : new GeneratedRun(Script, Sha256, Params, [.. Meshes.Where(g => !drop(g.Name))], Placements);
+    /// <summary>
+    /// The run without the meshes <paramref name="drop"/> picks and the placements of those names (RV-157 P2: a detached owner is
+    /// hand-made, its instances still the run's): itself when it picks no mesh, null when neither a mesh nor a placement is left.
+    /// </summary>
+    public GeneratedRun? Without(Func<string, bool> drop)
+    {
+        if (!Meshes.Any(g => drop(g.Name))) return this;
+        List<GeneratedMesh> meshes = [.. Meshes.Where(g => !drop(g.Name))];
+        List<GeneratedPlacement> placements = [.. Placements.Where(p => !drop(p.Name))];
+        return meshes.Count == 0 && placements.Count == 0 ? null : new GeneratedRun(Script, Sha256, Params, meshes, placements);
+    }
 
     /// <summary>The first problem with a run's fields, named by field (<c>script</c>, <c>sha256</c>, <c>params</c>, <c>meshes</c>), or null.</summary>
     internal static (string Field, string Problem)? Problem(string? script, string? sha256, IReadOnlyList<GeneratedParam> parameters, IReadOnlyList<GeneratedMesh> meshes, IReadOnlyList<GeneratedPlacement> placements)

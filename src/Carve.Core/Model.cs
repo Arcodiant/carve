@@ -69,12 +69,17 @@ public sealed class Model
     /// <summary>
     /// The model with the meshes and parts named in <paramref name="order"/> put into that order among the slots they already
     /// hold; the rest stay where they are (T-291: a rerun's meshes and parts come out in the order a run from clear makes them).
+    /// The materials named in <paramref name="materials"/> are put into that order among their slots too (RV-157 W2).
     /// </summary>
-    public Model Reordered(IReadOnlyList<string> order)
+    public Model Reordered(IReadOnlyList<string> order, IReadOnlyList<string>? materials = null)
     {
-        var rank = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var i = 0; i < order.Count; i++) rank.TryAdd(order[i], i);
-        T[] Sorted<T>(T[] items, Func<T, string> name)
+        static Dictionary<string, int> Ranks(IReadOnlyList<string> names)
+        {
+            var rank = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (var i = 0; i < names.Count; i++) rank.TryAdd(names[i], i);
+            return rank;
+        }
+        static T[] Sorted<T>(T[] items, Func<T, string> name, Dictionary<string, int> rank)
         {
             var next = (T[])items.Clone();
             var slots = Enumerable.Range(0, items.Length).Where(i => rank.ContainsKey(name(items[i]))).ToArray();
@@ -82,7 +87,30 @@ public sealed class Model
             for (var i = 0; i < slots.Length; i++) next[slots[i]] = moved[i];
             return next;
         }
-        return new(Sorted(_meshes, m => m.Name), Skeleton, _clips, _materials, Sorted(_parts, p => p.Name), _generated);
+        var ranks = Ranks(order);
+        return new(Sorted(_meshes, m => m.Name, ranks), Skeleton, _clips, Sorted(_materials, m => m.Name, Ranks(materials ?? [])),
+            Sorted(_parts, p => p.Name, ranks), _generated);
+    }
+
+    /// <summary>
+    /// The model with the mesh and part named <paramref name="name"/> moved back to the slots they hold in <paramref name="earlier"/>
+    /// (RV-157 P5: a part a rerun places again stays where it stood); each left where it is when <paramref name="earlier"/> has none.
+    /// </summary>
+    public Model InSlotsOf(Model earlier, string name)
+    {
+        ArgumentNullException.ThrowIfNull(earlier);
+        static T[] Moved<T>(T[] items, int to, Predicate<T> named)
+        {
+            var from = System.Array.FindIndex(items, named);
+            if (from < 0 || to < 0 || to >= items.Length || from == to) return items;
+            var next = items.ToList();
+            var item = next[from];
+            next.RemoveAt(from);
+            next.Insert(to, item);
+            return [.. next];
+        }
+        return new(Moved(_meshes, System.Array.FindIndex(earlier._meshes, m => m.Name == name), m => m.Name == name), Skeleton, _clips, _materials,
+            Moved(_parts, System.Array.FindIndex(earlier._parts, p => p.Name == name), p => p.Name == name), _generated);
     }
 
     /// <summary>The model with <paramref name="runs"/> as its record of generated meshes (T-244), its meshes unchanged.</summary>

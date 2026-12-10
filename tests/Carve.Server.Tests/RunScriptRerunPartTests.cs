@@ -204,4 +204,146 @@ public sealed class RunScriptRerunPartTests(ITestOutputHelper output) : TempFold
         output.WriteLine($"full run {full} ms, rerun with one part changed {rerun} ms");
         Assert.Equal(12, Names(answer, "rebuilt").Length); // the rails, and the two windows whose bodies placed children
     }
+    private static async Task<string> Refused(ToolHarness carve, string path)
+    {
+        var result = await carve.CallToolAsync("run_script", "{\"path\":" + JsonSerializer.Serialize(path) + "}");
+        Assert.True(IsError(result), Text(result));
+        return Text(result);
+    }
+
+    [Fact]
+    public async Task An_unchanged_clear_script_whose_body_defines_a_material_reruns_as_from_clear()
+    {
+        // RV-157 P1: a kept body defines nothing, so after the clear its material was missing and the rerun refused.
+        const string body = """
+            part p() {
+              define_material(name: "oak", base_colour: "#C8A06E")
+              primitive(kind: "box", name: "floor")
+              set_material(mesh: "floor", faces: [0], material: "oak")
+            }
+            place(part: p(), name: "crate")
+
+            """;
+        await using var carve = await Start();
+        var path = Write("crate.carvescript", "clear()\n" + body);
+        await Ran(carve, path);
+        var first = Bytes(carve);
+        await Ran(carve, path);
+        Assert.Equal(first, Bytes(carve));
+        Assert.Equal(first, await FromClear(carve, path));
+
+        // And the body's material is still checked against the model's, as a run from clear checks it.
+        Write("crate.carvescript", "clear()\ndefine_material(name: \"oak\", base_colour: \"#000000\")\n" + body);
+        Assert.Contains("defines the material 'oak' differently", await Refused(carve, path), StringComparison.Ordinal);
+    }
+
+    private const string Posts = Fns + "place(part: post(1), name: \"a\")\nplace(part: post(1), name: \"b\")\nplace(part: post(1), name: \"c\")\n";
+
+    [Fact]
+    public async Task A_detached_owner_is_hand_made_and_its_instances_stay_the_scripts()
+    {
+        // RV-157 P2; Waystone's filter's answer (2026-12-10), not yet the person's: the instances stay the script's.
+        await using var carve = await Start();
+        var path = Write("posts.carvescript", Posts + "place(part: rail(1), name: \"z\")\n");
+        await Ran(carve, path);
+        var before = Bytes(carve);
+        await Call(carve, "detach", """{"meshes":["a"]}""");
+        Assert.Equal(["b", "c", "z"], carve.Store.Current.Model.Generated.Single().Placements.Select(p => p.Name));
+        await Call(carve, "undo", "{}");
+        Assert.Equal(before, Bytes(carve));
+        await Call(carve, "detach", """{"meshes":["a"]}""");
+        await Call(carve, "move", """{"mesh":"a","faces":[0],"by":[0,0.1,0]}""");
+        var edited = CarveFile.MeshHash(carve.Store.Current.Model, "a");
+
+        Assert.Contains("'a' was made by hand", await Refused(carve, path), StringComparison.Ordinal);
+
+        Write("posts.carvescript", Posts.Replace("place(part: post(1), name: \"a\")\n", "", StringComparison.Ordinal) + "place(part: rail(1), name: \"z\")\n");
+        var answer = await Ran(carve, path);
+        var model = carve.Store.Current.Model;
+        Assert.Contains("b", Names(answer, "rebuilt"));
+        Assert.Null(model.FindPart("b")!.InstanceOf);
+        Assert.Equal("b", model.FindPart("c")!.InstanceOf);
+        Assert.Equal(edited, CarveFile.MeshHash(model, "a"));
+    }
+
+    [Fact]
+    public async Task A_run_whose_owners_are_all_detached_keeps_its_placements()
+    {
+        // RV-157 P2: the run's entry went with its last mesh, leaving its instances made by hand and no tool to remove them.
+        await using var carve = await Start();
+        var path = Write("posts.carvescript", Posts);
+        await Ran(carve, path);
+        await Call(carve, "detach", """{"meshes":["a"]}""");
+        Assert.Equal(["b", "c"], carve.Store.Current.Model.Generated.Single().Placements.Select(p => p.Name));
+        Write("posts.carvescript", Fns + "place(part: post(1), name: \"b\")\n");
+        await Ran(carve, path);
+        Assert.Null(carve.Store.Current.Model.FindPart("c"));
+        Assert.Null(carve.Store.Current.Model.FindPart("b")!.InstanceOf);
+    }
+
+    [Fact]
+    public async Task A_body_may_not_read_a_file()
+    {
+        // RV-157 P3: a part function does no I/O (D-8), since its call key cannot cover a file's contents.
+        await using var carve = await Start();
+        var texture = Write("t.carvescript", "part p() {\n  define_material(name: \"m\", base_colour_texture: \"wood.png\")\n}\nplace(part: p(), name: \"a\")\n");
+        Assert.Contains("line 2: define_material: base_colour_texture is read from a file", await Refused(carve, texture), StringComparison.Ordinal);
+        var graph = Write("g.carvescript", "part p() {\n  primitive(kind: \"box\", name: \"x\")\n  displace(mesh: \"x\", source: {\"graph\": \"h.texgraph\", \"output\": \"height\"}, amount: 0.1)\n}\nplace(part: p(), name: \"a\")\n");
+        Assert.Contains("line 3: displace: source.graph is read from a file", await Refused(carve, graph), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_script_run_twice_owns_by_its_last_pass()
+    {
+        // RV-157 P4: the second pass made b an instance of a, which only the first pass placed, and Finish then refused.
+        await using var carve = await Start();
+        Write("inner.carvescript", "param n = 1\n" + Fns + "if n == 2 {\n  place(part: post(1), name: \"a\")\n}\nplace(part: post(1), name: \"b\")\n");
+        var outer = Write("outer.carvescript", "run_script(path: \"inner.carvescript\", params: {\"n\": 2})\nrun_script(path: \"inner.carvescript\", params: {\"n\": 1})\n");
+        await Ran(carve, outer);
+        var model = carve.Store.Current.Model;
+        Assert.Null(model.FindPart("a"));
+        Assert.Null(model.FindPart("b")!.InstanceOf);
+        var first = Bytes(carve);
+        Assert.Equal(first, await FromClear(carve, outer));
+    }
+
+    [Fact]
+    public async Task A_rerun_keeps_a_placement_where_it_stood_before_a_hand_made_mesh()
+    {
+        // RV-157 P5: the re-placed part went to the end, past the hand-made mesh, so a no-op rerun changed the file.
+        await using var carve = await Start();
+        var path = Write("one.carvescript", Fns + "place(part: post(1), name: \"a\")\n");
+        await Ran(carve, path);
+        await Call(carve, "primitive", """{"kind":"box","name":"h"}""");
+        var first = Bytes(carve);
+        await Ran(carve, path);
+        Assert.Equal(["a", "h"], carve.Store.Current.Model.Meshes.Select(m => m.Name));
+        Assert.Equal(first, Bytes(carve));
+        await FromClear(carve, path);
+        await Call(carve, "primitive", """{"kind":"box","name":"h"}""");
+        Assert.Equal(first, Bytes(carve));
+    }
+
+    [Fact]
+    public async Task A_material_added_between_others_takes_the_order_a_run_from_clear_gives()
+    {
+        // RV-157 W2 and P6: Reordered left the materials alone, so a new one came last.
+        await using var carve = await Start();
+        var path = Write("m.carvescript", "define_material(name: \"a\")\ndefine_material(name: \"c\")\n");
+        await Ran(carve, path);
+        Write("m.carvescript", "define_material(name: \"a\")\ndefine_material(name: \"b\")\ndefine_material(name: \"c\")\n");
+        await Ran(carve, path);
+        Assert.Equal(["a", "b", "c"], carve.Store.Current.Model.Materials.Select(m => m.Name));
+        Assert.Equal(Bytes(carve), await FromClear(carve, path));
+
+        // A body's new material, with a top-level one defined after its place.
+        const string before = "define_material(name: \"m1\")\npart p() {\n  primitive(kind: \"box\", name: \"x\")\n}\nplace(part: p(), name: \"q\")\ndefine_material(name: \"m3\")\n";
+        var body = Write("body.carvescript", before);
+        await Call(carve, "clear", "{}");
+        await Ran(carve, body);
+        Write("body.carvescript", before.Replace("part p() {\n", "part p() {\n  define_material(name: \"m2\")\n", StringComparison.Ordinal));
+        await Ran(carve, body);
+        Assert.Equal(["m1", "m2", "m3"], carve.Store.Current.Model.Materials.Select(m => m.Name));
+        Assert.Equal(Bytes(carve), await FromClear(carve, body));
+    }
 }

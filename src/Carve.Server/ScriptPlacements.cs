@@ -62,6 +62,15 @@ public sealed partial class RunScriptTool
         /// <summary>T-291: the names of meshes and parts in the order a run from clear would have made them, for <see cref="Model.Reordered"/>.</summary>
         private readonly List<string> order = [];
 
+        /// <summary>RV-157 W2: the material names in the order a run from clear would first define them, for <see cref="Model.Reordered"/>.</summary>
+        private readonly List<string> materialOrder = [];
+
+        /// <summary>
+        /// RV-157 P1: the part functions whose body calls define_material. Their keys are never kept: a kept body defines nothing,
+        /// so after a clear its materials would be missing, and its "defined differently" refusal and material order unseen.
+        /// </summary>
+        private readonly HashSet<string> defining = new(StringComparer.Ordinal);
+
         /// <summary>Notes the meshes and parts a statement made or changed, as entering the model now, and drops those it removed.</summary>
         private void Enter(Model model, Model now)
         {
@@ -72,6 +81,8 @@ public sealed partial class RunScriptTool
             foreach (var name in now.Meshes.Where(m => !meshes.TryGetValue(m.Name, out var was) || !ReferenceEquals(was, m.Mesh)).Select(m => m.Name)
                 .Concat(now.Parts.Where(p => !parts.TryGetValue(p.Name, out var was) || !ReferenceEquals(was, p)).Select(p => p.Name)))
                 Enter(name);
+            foreach (var m in now.Materials.Where(m => !ReferenceEquals(model.FindMaterial(m.Name), m)))
+                if (!materialOrder.Contains(m.Name)) materialOrder.Add(m.Name);
         }
 
         private void Enter(string name)
@@ -137,7 +148,7 @@ public sealed partial class RunScriptTool
             // T-291: a key the record holds unedited, placed under the same name (a body's children: anywhere), is kept, its body not run.
             if (!built.ContainsKey(call.Key))
             {
-                if ((host.Body is not null || host.Frame.RecordedKeys.GetValueOrDefault(name) == call.Key) && recorded.TryGetValue(call.Key, out var kept))
+                if ((host.Body is not null || host.Frame.RecordedKeys.GetValueOrDefault(name) == call.Key) && !defining.Contains(call.Part) && recorded.TryGetValue(call.Key, out var kept))
                 {
                     built[call.Key] = kept;
                     keptKeys.Add(call.Key);
@@ -186,6 +197,8 @@ public sealed partial class RunScriptTool
             foreach (var material in made.Materials)
             {
                 var had = context.FindMaterial(material.Name);
+                // One the body defined, not the context's copy, is defined here in a run from clear.
+                if (!ReferenceEquals(had, material) && !materialOrder.Contains(material.Name)) materialOrder.Add(material.Name);
                 if (had is null) next = next.WithMaterial(material);
                 else if (had != material)
                     return $"place: the body of {call.Part} defines the material '{material.Name}' differently from the model's; give one of them another name";
@@ -209,6 +222,8 @@ public sealed partial class RunScriptTool
             var call = placing.Call;
             var model = Store.Current.Model;
             if (frame.Placements.Any(p => p.Name == full)) return $"place: '{full}' is placed twice in this run; each placement needs its own name";
+            // RV-157 P5: a part placed again keeps its slot, as a mesh a rerun makes again does (Model.With).
+            var was = model;
             if (model.FindPart(full) is not null)
             {
                 if (!Mine(frame, full, model) && !frame.Parts.Contains(full) && Recorded(model, frame.Path)?.Placements.Any(p => p.Name == full) != true)
@@ -219,7 +234,8 @@ public sealed partial class RunScriptTool
             string? instanceOf = null;
             if (shape.Mesh is { } mesh)
             {
-                if (owners.TryGetValue(call.Key, out var owner) && model.Find(owner) is not null)
+                // RV-157 P4: an owner placed in an earlier pass of a script run twice is not one: Finish drops it.
+                if (owners.TryGetValue(call.Key, out var owner) && model.Find(owner) is not null && frames.Values.Any(f => f.Placements.Any(p => p.Name == owner)))
                 {
                     instanceOf = owner;
                     Instances++;
@@ -238,7 +254,7 @@ public sealed partial class RunScriptTool
             else Empties++;
             var next = model.WithPart(placing.Template with { Name = full, Parent = parent, InstanceOf = instanceOf }, out var problem);
             if (next is null) return $"place: {problem}";
-            Store.Swap(next);
+            Store.Swap(next.InSlotsOf(was, full));
             frame.Parts.Add(full);
             order.Remove(full);
             order.Add(full);
