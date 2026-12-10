@@ -91,3 +91,5 @@ Model: Claude Opus 5.5 (claude-opus-5-5), one agent.
 - **Docs.** `help scripts` gains the rerun rule and the answer's fields; `guide/scripts.md` gains a *A rerun builds only
   what changed* bullet under Part functions; `run_script`'s description names `rebuilt` and `kept` (one phrase
   shortened, under 3,686). `guide/tools.md` needed nothing.
+
+- **After RV-157** (M-36's review, 2026-12-10): `detach` of a placed owner drops its placement from the record; the owner's instances stay the script's, and a rerun that no longer places the owner makes the next placement of its call the owner. Waystone's filter's ruling, not the person's, for the person to confirm. A body that defines a material is never kept (P1), and `Model.Reordered` also restores material order (P6).

@@ -192,6 +192,8 @@ The person's ruling (M-35's planning, 2026-11-28): "overwrite and warn, naming e
 
 As built (T-247): a recorded mesh whose content hash no longer matches is still replaced by the rerun, and the result's `warnings` names each mesh whose hand edits were lost, folded past three as other warnings are. `undo` takes the whole rerun back. `detach {meshes}` cuts each mesh loose from its run's record, so it is hand-made from then on; it is one undo step, journalled, and may be a statement. A name that is not generated is refused, and after a detach a rerun that would make that mesh is refused under the ownership rule.
 
+As built (M-36, RV-157 P2; Waystone's filter's ruling, for the person to confirm): detaching a placed owner drops its placement too and leaves its instances to the script; a rerun that no longer places the owner makes the next placement of its call the owner.
+
 **Alternatives:** refuse the rerun until the mesh is detached or the edit undone; replay the hand edits after the regenerated mesh, from the journal.
 **Enforced by:** `RerunToolTests`.
 
