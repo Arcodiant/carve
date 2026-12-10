@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-157 — Review of M-36
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-36
 
@@ -45,7 +45,9 @@ The same value inside the body (`t(a: x)`) would also crash once the host builds
 
 Fix: in the `PartCall` case of `Eval`, refuse a non-finite number at the call's line, for example `Finite(n.D, pc, ...)` inside `Canonical`, or a check in `Argument` that throws `Fail(at, ...)`. Add a test for each of the three routes.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* A part argument that is not a finite number (literal, list item, default, or a param such as `1e400`) is refused at the part call's line, `line L: the argument 'x' of 'w' is not a finite number`, instead of escaping the run (`ScriptPartTests.An_argument_the_key_cannot_hold_is_refused_at_the_part_call`; 4920d9ba)
 
 ### L2. String arguments in the key go through an encoder the docs don't name, and the encoder loses information — Minor
 
@@ -55,7 +57,9 @@ The arg items of the key are `JsonSerializer.Serialize(s, Compact)` with `JavaSc
 - **Lossy.** A lone surrogate is replaced: `w("a\ud800b")` reaches the host as `"a�b"`, and so does `w("a\udbffb")`. Two calls with different argument values therefore get one key. The body still sees the original string (`Build` binds `part.Arguments`, not the JSON), so `len(x)` or `x == "\ud800"` can make the geometry differ under an equal key. That breaks "a body is a function of its key".
 - **Fix.** Write string arg items with a fixed, documented escaping of your own (escape only `"`, `\` and controls below U+0020, as `\u00XX` lower-case; everything else as raw UTF-8). Refuse lone surrogates in string literals and results, or encode them losslessly. State the rule in D-8.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* String arguments and object keys use the interpreter's own fixed escaping (`"` and `\` backslashed, below U+0020 as lower-case `\u00xx`, everything else as itself), stated exactly in D-8; a lone surrogate is refused at the part call (`A_string_argument_has_the_keys_fixed_escaping` and the surrogate rows of the L1 test; 4920d9ba)
 
 ### L3. Every `place` re-prints and re-hashes the part's whole declaration closure, which the step budget doesn't cover — Minor
 
@@ -67,7 +71,9 @@ A related cost: a chain of N nested parts is O(N²) in printing, because each le
 
 Fix: memoise the decl prefix per `PartStatement` for the run, either as the concatenated `decl N\n...` bytes or as an incremental SHA-256 state cloned per call, so each place hashes only its args.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* The declaration half of the key is hashed once per part per run and the hash state cloned for each `place`; key bytes unchanged, the pinned-key test still passes (`A_parts_declarations_are_printed_once_a_run_however_often_it_is_placed`; 4920d9ba)
 
 ### L4. `A_body_shares_the_runs_step_budget` would pass without the sharing — Minor
 
@@ -75,7 +81,9 @@ tests/Carve.Core.Tests/Scripts/ScriptPartTests.cs: the body loops `0..2000000`, 
 
 Fix: split the work so that neither side passes the budget alone and only the sum does. For example, a top-level `for i in 0..300000 { }`, then a body with `for i in 0..300000 { }`, placed once: each loop takes about 600,000 steps (two per pass), about 1,200,000 together. Assert the refusal falls at the body's line.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* The test runs about 600,000 steps at top level and 600,000 in the body, each alone under the budget and together refused at the body's line; confirmed failing with a per-body count (4920d9ba)
 
 ### L5. A body error is lost if `Build` runs after `Place` returns, and the first failure wins over a later success — Nit
 
@@ -83,7 +91,9 @@ Fix: split the work so that neither side passes the budget alone and only the su
 
 Fix: set a flag when `Place` returns and have `Build` throw `InvalidOperationException` after it. Also reset `failed = null` at the start of each `Build`, or document that any failed `Build` stops the run.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `Build` throws `InvalidOperationException` once `Place` has returned, and a failed `Build` in any call stops the run, as `ScriptPlacement`'s doc now says (`A_build_after_place_returned_throws`; 4920d9ba)
 
 ## Findings: file format, placement and rerun (claude-opus-5-5)
 
@@ -109,7 +119,9 @@ The same gap has a quieter form: kept bodies do not repeat the "same name, diffe
 
 Fix: record each kept key's body materials, or read them from the record-time model when keeping. Merge them through the same check as `Build`, and refuse a difference. Simpler: a key whose body defines a material is never kept, as nested keys are not. Add a test that reruns a `clear()` part script.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* A part whose body calls `define_material` is never kept; its body runs again, so after `clear()` the material is there and the "defined differently" refusal still runs; compared byte for byte with a run from `clear`. Such parts lose the keep speed-up (`RunScriptRerunPartTests.An_unchanged_clear_script_whose_body_defines_a_material_reruns_as_from_clear`; 9400bd95)
 
 ### P2. `detach` of a placed owner leaves its placement in the record, so a rerun overwrites the detached mesh silently — Major
 
@@ -128,7 +140,9 @@ The reverse case: when every owner mesh of a run is detached, `Without` returns 
 
 Fix: `Without` drops the placements named by the dropped meshes. Their instances' placements and children either go too, or refuse the detach. Alternatively, the ownership check in `Commit` accepts a record placement only when the record also holds its mesh, or the placement has no mesh. Add a detach-then-rerun test.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `detach` of a placed owner (by the tool or inside a run) drops its placement from the record; a run keeps its entry while it holds placements, so no part is stranded; a rerun that places the owner again is refused as made by hand; the owner's instances stay the script's, and a rerun that no longer places the owner makes the next placement of its call the owner. Ruling by Waystone's filter, not the person, for the person to confirm (`A_detached_owner_is_hand_made_and_its_instances_stay_the_scripts`, `A_run_whose_owners_are_all_detached_keeps_its_placements`; 9400bd95)
 
 ### P3. A body may `displace` from a `.texgraph`, whose contents the call key does not cover, so a rerun keeps stale geometry — Major
 
@@ -138,7 +152,9 @@ This is from reading, not run. The scope list in `help scripts` (`ScriptsTopic.c
 
 Fix: refuse `displace` with `graph` in a body (the strictest form, matching D-8), or never keep a key whose body read a file.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* A body is refused, naming the line, when it reads a file: a `define_material` `*_texture` (PNG or graph) or a `displace` `source.graph`; every served tool taking a path was checked, the rest already refused in a body or script; checked as the script runs, since arguments may be expressions; refusal lists in `help scripts` and `guide/scripts.md` updated (`A_body_may_not_read_a_file`; 9400bd95)
 
 ### P4. A script run twice in one run makes its second pass an instance of a placement only the first pass made, then refuses — Minor
 
@@ -153,7 +169,9 @@ On its first run, outer is refused: `the rerun would remove 'a', which it did no
 
 Fix: take an owner only if it was placed in the current pass of some frame, for example still in a frame's `Placements`.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* A placement is an instance only of an owner placed in the current pass of some script (`A_script_run_twice_owns_by_its_last_pass`, compared with a run from `clear`; 9400bd95)
 
 ### P5. Commit moves a re-placed part to the end, so an unchanged rerun reorders it past hand-made meshes and parts — Minor
 
@@ -163,7 +181,9 @@ In a non-whole-model script with a hand-made mesh `h` after a placement `a` (mod
 
 Fix: replace in place when the name exists. This needs a way to swap an owner for an instance without the `instance_of`-change refusal: an internal `WithPart` overload, or remove and re-insert at the old index.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* A part placed again keeps its old slot among the meshes and parts (`Model.InSlotsOf`) (`A_rerun_keeps_a_placement_where_it_stood_before_a_hand_made_mesh`; 9400bd95)
 
 ### P6. Material order after a rerun differs from a run from clear; noted in As built, but not taken to the person — Minor
 
@@ -171,7 +191,9 @@ Take a body edited to define a new material while a top-level `define_material` 
 
 T-291's As built records the first case as "Not settled, left as is (M-35 behaviour)". T-291's Notes say "Any case where they would differ goes back to the person, not landed". This needs the person's ruling, or `Reordered` extended to materials by first definition.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `Model.Reordered` orders materials as a run from `clear` would first define them, body materials included. One case stays as M-35 left it and is documented: in a script without `clear()`, a material the script no longer defines stays (`A_material_added_between_others_takes_the_order_a_run_from_clear_gives`; 9400bd95)
 
 ## Findings: export, rendering, scenarios and acceptance (claude-opus-5-5)
 
@@ -183,7 +205,9 @@ Failing input it misses: an agent makes each shutter symmetric about its own cen
 
 Fix: compare shapes in each shutter's own frame, e.g. `!Covers(left.Select(v => v + new Vector3(3.4f, 0, 0)).ToList(), right)`. Or drop the assertion and the claim. Add a negative (a symmetric shutter) that only this check catches.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `shutter_left` must be handed: it is reflected about its own centre and fails if that equals it, since only a handed shutter tells a mirror pair from translated copies; new negative `shutters-symmetric` (a latch on both edges) is caught by this check alone (`The_shutters_are_mirror_images_in_world_space_with_no_negative_scale`; negatives 14 of 14; c8c3867f)
 
 ### E2. `scenario-room`'s inputs miss three linked source files — Minor
 
@@ -193,7 +217,9 @@ So an edit to the frame rules (`ShapesChecks`: `Look`, `Present`, `Holds`, `Chec
 
 Fix: add the three paths to the suite's `inputs`.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `scenario-room`'s inputs in `tests.json` list `CheckerColours.cs`, `ShapesChecks.cs` and `ShapesPlan.cs` (c8c3867f)
 
 ### E3. A merged static part's `uv_offset` in a tree export is untested — Minor
 
@@ -209,7 +235,9 @@ Concrete input: a `keep` part `Floor` with two static children, instances of `Ti
 
 Fix: add that case to `GlbPartsTests`, asserting the shifted UVs in the node's mesh. A sibling with no offset in the same mesh should keep its UVs.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `GlbPartsTests.A_static_child_merged_into_a_kept_part_has_its_own_uv_offset_applied_and_a_sibling_without_one_keeps_its_uvs`; not run with the shift removed (c8c3867f)
 
 ### E4. The `KHR_texture_transform` probe cannot see the likely form of support — Minor
 
@@ -221,7 +249,9 @@ Fix (either):
 - Also assert, by reflection, that `ParsedMaterial` and `ParsedTexture` expose no member whose name contains `Transform`, `Offset` or `Uv`. That fails on the API change that would matter.
 - Or narrow the doc's claim to vertex UVs.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* The probe also checks by reflection that `ParsedMaterial` and `ParsedTexture` have no member or constructor parameter naming a transform, offset or UV, so an engine that gains one fails it; at 0.129.0 neither has anywhere to read one, as the test's comment says; the reflection check was not run against a type that has such a member (c8c3867f)
 
 ### E5. Scene mode can write two nodes with one name (the file's root and a part) — Minor
 
@@ -231,7 +261,9 @@ Fix (either):
 
 Fix: refuse a scene export whose stem equals a part name, naming both and suggesting another file name. Or warn. Add a test either way.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `GlbParts.Plan` refuses, in every mode, a part whose node name equals the file stem, naming the part and the fixes, and `export` writes nothing; one sentence in `guide/modelling.md` (`GlbPartsTests.A_scene_export_whose_file_name_is_a_part_name_is_refused_naming_both_and_the_fixes`, `ExportPartsToolTests.A_scene_export_named_after_one_of_its_parts_is_refused_and_writes_nothing`; c8c3867f)
 
 ### E6. The guard fact's `floor_` pattern cannot match, and the round's numbers are not guarded — Nit
 
@@ -241,7 +273,9 @@ T-296's Notes also ask that help texts not name "the round's numbers" (1.25 pitc
 
 Fix: use `floor_\w*`, or drop the alternative. Either add a short list of the brief's distinctive numbers (e.g. `1\.25`) or record that numbers are left unguarded.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* The guard matches `floor_\w*` and the round's 1.25 and 0.30; 0.25 and 3.0 stay unguarded as too common in help examples, as a comment says (`The_guard_matches_a_planted_text`; the help-text guard still passes; c8c3867f)
 
 ### E7. `RoomSpec`'s break list names three of the six breaks — Nit
 
@@ -255,7 +289,9 @@ I checked the reported mismatch, and it is not one. These are two separate, near
 
 Fix: in `RoomSpec`'s comment, say these are the tree's breaks and point to `FramesStage` for the frame breaks. Or rename one (e.g. `tile-offset-unset`).
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `RoomSpec`'s comment says six breaks in all, lists the tree's three and points to `FramesStage` for the other three (c8c3867f)
 
 ## Findings: the whole diff (claude-opus-5-5)
 
@@ -264,56 +300,72 @@ Fix: in `RoomSpec`'s comment, say these are the tree's breaks and point to `Fram
 T-288 added `part` to `ScriptReader.Reserved` (src/Carve.Core/Scripts/ScriptReader.cs:15). `Postfix` refuses any reserved word after `.` (ScriptReader.cs:769-770: "'part' is a reserved word, not a field name"). `define_part` returns `{created, part}` (src/Carve.Server/PartTools.cs, "Returns JSON {created, part}"), and `define_part` may be a script statement. So `let r = define_part(part: "Mast", moves: true)` followed by `let n = r.part.name` read before M-36 and is refused now. There is no other way to reach the field, because `IndexExpression` indexes only lists (ScriptInterpreter.cs:355, "only a list is indexed"). The retrospective records that "an existing script that used `part` as a name is now refused", but not that a tool result's `part` field can no longer be read at all. The changelog (docs/changelog/UNRELEASED.md) says nothing about the change for existing users.
 Fix: let a reserved word name a field after `.`, the way ScriptReader.cs:645 already lets one name an argument (`x.part` cannot be read any other way). Add a test that reads `r.part.name` after a `define_part`. Add a changelog line saying `part` is now reserved.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `part` stays reserved as a name but is accepted as a field name after `.`, so `r.part` reads again; the reserved word is in the changelog (`Part_names_a_field_after_a_dot_and_is_still_no_name`; 4920d9ba)
 
 ### W2. Guide and `help scripts` promise a rerun byte-equal to a run from `clear` without condition; the retrospective records a case where it is not — Minor
 
 guide/scripts.md ("Whatever was kept, the model is byte for byte what the same script makes from `clear`") and ScriptsTopic.cs ("Either way the model is byte for byte the same script's run from clear") both state it without condition. The retrospective's *Known and left* says `Model.Reordered` does not restore material order (src/Carve.Core/Model.cs:321-334 reorders meshes and parts only). Failing input: a script defining materials `a` then `c`; run it; edit it to define `b` between them; rerun and save. The materials come out `a, c, b`, while a run from `clear` gives `a, b, c`, so the files differ. An agent told the run is byte-equal will trust a diff that is not.
 Fix: either reorder `_materials` in `Reordered` too (the simpler and complete fix: the order list is already collected), or qualify both texts ("except a material added between others, which keeps its place").
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* With P6, the guide and `help scripts` promise byte-equality including material order, except a hand-made mesh and the no-`clear()` material case (same test, first half; 9400bd95)
 
 ### W3. D-8's *Mirrored placement* and *Shared UVs against anchored UVs* are still Open, with a stale working assumption — Minor
 
 The planning section says the mirror ruling "settles D-8's *Mirrored placement*" and the uv_offset ruling "settles D-8's *Shared UVs against anchored UVs* for M-36". docs/design/D-8-scripts-the-call-journal-and-atomic-edits.md:198-225 still marks both `Certainty: Open`. The second still gives "Working assumption: per part" (a world-anchored part is never an instance), which is the opposite of what was built: instances share one mesh and each placement carries a `uv_offset`. The M-36 diff to D-8 adds only the grammar, part functions and call key.
 Fix: mark both Settled, recording the rulings (refused, naming the fix in the refusal; a per-placement `uv_offset`, with an offset instance getting its own glTF mesh until engine need 9), each with its `Enforced by` line.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* D-8's *Mirrored placement* and *Shared UVs against anchored UVs* are Settled · Rule with M-36's planning rulings, the turned-down options under `Rejected:` and the holding tests under `Enforced by:` (4920d9ba)
 
 ### W4. export's help entry does not document the result-line wording T-292 added, or that `keep` does nothing on a skinned export — Minor
 
 GlbParts.Describe (src/Carve.Server/GlbParts.cs, end) now writes "', <n> nodes: '<file>' and the kept part(s) ...'" when some kept part does not move, and "... and a node for each part" in scene mode. ExportTool.Reference's "Returns one line" sentence (ExportTool.cs, about line 68) still documents only "and the moving part(s) '<part>'". The Reference's skinned sentence says "moves has no effect there, and export warns, naming the moving parts". T-292's As built says `keep` likewise does nothing on a skinned export, with no warning, and the text does not mention `keep`. An agent who sets `keep` on a character's part gets no node and no word about it.
 Fix: add the two result-line variants to the Returns sentence. Add "keep has no effect there either, with no warning" to the skinned sentence, or make it warn as `moves` does.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `export`'s help entry documents the "kept part(s)" and "a node for each part" result wordings, and that `keep` does nothing on a skinned export, with no warning (c8c3867f)
 
 ### W5. D-1's engine need 9 still says T-292 "confirms it", not what the probe found — Nit
 
 docs/design/D-1 (section "Engine needs", row 9, line 223) still reads "Found from the docs ... not by a probe; T-292 confirms it with a file that carries the extension". T-292's probe (tests/Carve.Server.Tests/TextureTransformProbeTests.cs) ran, and the retrospective says it confirmed that the loader ignores `KHR_texture_transform`. The row was not updated to say so.
 Fix: change the row's last sentence to the probe's finding and name the test.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* D-1's engine need 9 says the probe ran (`TextureTransformProbeTests`, T-292, M-36) and the need stands (c8c3867f)
 
 ### W6. export's pointer sentence and help entry do not name scene mode — Nit
 
 The Reference holds scene mode in full (ExportTool.cs:71). But the description's `More: help {"tool":"export"} gives ... the piece and clips modes ...` (ExportTool.cs:33) and HelpTool's entry ("piece and clips modes", HelpTool.cs:24) still list only piece and clips. An agent reading the index cannot tell that the scene detail is there.
 Fix: "the piece, clips and scene modes" in both.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* The description's "More:" pointer and the help entry say "piece, clips and scene modes"; `HelpToolTests` holds the cap (c8c3867f)
 
 ### W7. The run_script description lost what was trimmed from it, and now reads as if a `source` resolves against a folder it does not have — Nit
 
 To make room for `place` and the parts and rebuilt/kept fields, src/Carve.Server/RunScriptTool.cs dropped two pieces of text. One is the list of file arguments ("open's path, define_target's file, ..."). The other is that `path` is relative to carve's working directory and a `source`'s files are too. What remains, "A relative file argument in a statement resolves against the script's folder", is wrong for `source`, which has no folder. `help scripts` still says it right ("with carve's working directory as its folder"), so nothing an agent needs is gone from the docs.
 Fix: "...against the script's folder (a source's: carve's working directory)".
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* The description says a path "resolves against the script's folder (a source's: carve's working directory)", within 3,686 characters (assertion in `RunScriptToolTests.The_worked_example_runs_as_written_and_answers_what_it_quotes`; 9400bd95)
 
 ### W8. B-23's bug file is on the milestone branch — Nit
 
 241818b6 adds docs/bugs/B-23-... about the refine timing test, which fails the same on `main` and touches no M-36 code. It is tracker bookkeeping and harmless, but it is not part of M-36's work. It lands on `main` through this merge rather than on its own.
 Fix: none needed if filing it here is intended; otherwise move it to `main` directly.
 
-**Outcome:** —
+**Outcome:** no change needed: B-23 was filed on the milestone branch on purpose
+
+*Answer:* B-23 was filed on the milestone branch on purpose, by Waystone's filter's ruling at the go, and lands with M-36 as an off-milestone bug; `cairn lint` is clean with it there
 
 ## Summary
 
