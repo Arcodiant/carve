@@ -40,6 +40,9 @@ public sealed class MeshUvs
     /// <summary>Face <paramref name="face"/>'s corner UVs in <see cref="Face.Corners"/> order, or null when it is unmapped.</summary>
     public IReadOnlyList<Vector2>? Of(int face) => _faces.TryGetValue(face, out var uv) ? Array.AsReadOnly(uv) : null;
 
+    /// <summary>Face <paramref name="face"/>'s corner UVs with <paramref name="offset"/> added to each, or null when it is unmapped.</summary>
+    public IReadOnlyList<Vector2>? Shifted(int face, Vector2 offset) => _faces.TryGetValue(face, out var uv) ? Array.ConvertAll(uv, c => c + offset) : null;
+
     public bool IsMapped(int face) => _faces.ContainsKey(face);
 
     /// <summary>The seams, lower id first, in order.</summary>

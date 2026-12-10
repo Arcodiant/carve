@@ -168,7 +168,7 @@ internal static class GlbParts
     /// <summary><paramref name="mesh"/> with <paramref name="offset"/> added to every mapped corner; the mesh itself for no offset.</summary>
     private static PolygonMesh Shifted(PolygonMesh mesh, Vector2 offset) =>
         offset == default || mesh.Uvs is not { } uvs ? mesh
-        : mesh.WithUvs(uvs.WithFaces(uvs.MappedFaces.Select(f => KeyValuePair.Create(f, (IReadOnlyList<Vector2>?)uvs.Of(f)!.Select(c => c + offset).ToArray()))));
+        : mesh.WithUvs(uvs.WithFaces(uvs.MappedFaces.Select(f => KeyValuePair.Create(f, uvs.Shifted(f, offset)))));
 
     /// <summary>Writes <paramref name="layout"/>: the materials shared across its meshes by name, each mesh written once however many nodes use it.</summary>
     public static byte[] Write(Model model, Layout layout)

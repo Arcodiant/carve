@@ -795,7 +795,7 @@ public sealed class Model
             {
                 // Each mesh's UVs and seams offset as its faces and vertices are, so a mapped face stays mapped.
                 var faceOffset = faces.Count;
-                uvFaces.AddRange(uvs.MappedFaces.Select(f => KeyValuePair.Create(f + faceOffset, shift == default ? uvs.Of(f) : (IReadOnlyList<System.Numerics.Vector2>?)uvs.Of(f)!.Select(c => c + shift).ToArray())));
+                uvFaces.AddRange(uvs.MappedFaces.Select(f => KeyValuePair.Create(f + faceOffset, shift == default ? uvs.Of(f) : uvs.Shifted(f, shift))));
                 seams.AddRange(uvs.Seams.Select(e => (e.Lo + offset, e.Hi + offset)));
             }
             foreach (var target in mesh.Targets?.All ?? [])
