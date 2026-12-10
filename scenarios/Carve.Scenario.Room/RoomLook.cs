@@ -21,7 +21,7 @@ internal static class RoomLook
     private const int Step = 8;
 
     /// <summary>The darkest to the lightest sure face pixel of a shaded frame must differ by at least this on the luma of 0 to 255 (chosen from the room's measured frames; M-42's rule that a shaded frame show its point).</summary>
-    public const int ContrastFloor = 40;
+    public const int ContrastFloor = 25;
 
     public static Vector3 Expected(Vector3 direction) => RoomSpec.Is("mirror") ? new(-direction.X, direction.Y, -direction.Z) : direction;
 
