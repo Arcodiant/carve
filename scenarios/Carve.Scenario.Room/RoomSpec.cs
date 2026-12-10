@@ -6,7 +6,8 @@ internal sealed record SpecPart(string Name, string? Parent, double[] Translatio
 
 /// <summary>
 /// The room's tree worked from the sketch, not from the product: metres, y up, interior x 0..6, z 0..4, 3.0 high, walls 0.4 thick outside it.
-/// <c>CARVE_ROOM_BREAK</c> damages the prediction (never the product): <c>beam-not-instanced</c>, <c>tile-offset-ignored</c>, <c>glass-misnamed</c>.
+/// <c>CARVE_ROOM_BREAK</c> damages the prediction (never the product); six breaks in all. The tree's three are here: <c>beam-not-instanced</c>, <c>tile-offset-ignored</c>, <c>glass-misnamed</c>;
+/// the frame's three (<c>mirror</c>, <c>uv-offset-ignored</c>, <c>niche-outward</c>) are in <c>FramesStage</c>.
 /// A turned part is the script's rotation of -90 degrees about y: a local (x, y, z) stands at (-z, y, x).
 /// </summary>
 internal static class RoomSpec

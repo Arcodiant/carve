@@ -150,6 +150,18 @@ public sealed class ExportPartsToolTests() : FileToolTests("carve-export-parts")
     }
 
     [Fact]
+    public async Task A_scene_export_named_after_one_of_its_parts_is_refused_and_writes_nothing()
+    {
+        var (carve, _) = await StartAsync(mesh: null);
+        using var _carve = carve;
+        carve.Store.OpenModel(RoverSpec.Build(), "open");
+        var refusal = Refused(await carve.CallToolAsync("export", """{"path":"Mast.glb","mode":"scene"}"""));
+        Assert.Contains("'Mast'", refusal);
+        Assert.Contains("rename the file", refusal);
+        Assert.Empty(Directory.GetFiles(Root, "*.glb"));
+    }
+
+    [Fact]
     public async Task Scene_mode_refuses_a_skeleton_and_morph_targets_naming_each_cause()
     {
         var (carve, _) = await StartAsync(mesh: null);

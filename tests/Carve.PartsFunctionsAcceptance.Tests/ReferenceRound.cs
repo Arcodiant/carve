@@ -86,6 +86,9 @@ public sealed class ReferenceRound
                 final = final.Replace("part shutter(side)", "part beam_alt() {\n  " + BeamBody + "\n}\npart shutter(side)")
                     .Replace("for i in 0..5 {\n  " + BeamLoop + "\n}", "for i in 0..3 {\n  " + BeamLoop + "\n}\nplace(part: beam_alt(), name: \"beam_3\", translation: [4.25, 3.0, 0])\nplace(part: beam(), name: \"beam_4\", translation: [5.5, 3.0, 0])");
                 break;
+            case "shutters-symmetric":
+                final = final.Replace("centre: [side * 0.275, 0, -0.035])", "centre: [side * 0.275, 0, -0.035])\n  primitive(kind: \"box\", name: \"latch_2\", size: [0.05, 0.1, 0.03], centre: [side * -0.275, 0, -0.035])");
+                break;
             case "shutters-copied": final = final.Replace(RightLine, RefusedLine.Replace(", scale: [-1, 1, 1]", "")); rightLine = RefusedLine.Replace(", scale: [-1, 1, 1]", ""); break;
         }
 
@@ -119,6 +122,17 @@ public sealed class ReferenceRound
         File.WriteAllLines(Path.Combine(round, "transcript.jsonl"), transcript);
     }
 
+    private static readonly Regex RoundWords = new(@"\b(shutters?|latch(es)?|beams?|floor_\w*|room_?[0-9])\b|(?<![\d.])(1\.25|0\.30)(?!\d)", RegexOptions.IgnoreCase);
+
+    /// <summary>The guard below can fail: it matches planted texts naming a piece, a numbered floor and a number of the round.</summary>
+    [Theory]
+    [InlineData("a pair of shutters")]
+    [InlineData("name it floor_0")]
+    [InlineData("floor_tile")]
+    [InlineData("every 1.25 m")]
+    [InlineData("0.30 deep")]
+    public void The_guard_matches_a_planted_text(string text) => Assert.True(RoundWords.IsMatch(text), text);
+
     /// <summary>M-35's lesson: no description, help entry or topic names the round's pieces (the brief's words shutter, latch, beam).</summary>
     [Fact]
     public async Task No_description_or_help_text_names_a_piece_of_the_round()
@@ -134,7 +148,8 @@ public sealed class ReferenceRound
             texts.Add(($"help tool {t}", Text(await carve.CallToolAsync("help", JsonSerializer.Serialize(new { tool = t })))));
         foreach (Match m in Regex.Matches(index, @"(?m)^topic (\S+?):"))
             texts.Add(($"help topic {m.Groups[1].Value}", Text(await carve.CallToolAsync("help", JsonSerializer.Serialize(new { topic = m.Groups[1].Value })))));
-        var hits = texts.SelectMany(t => Regex.Matches(t.Item2, @"\b(shutters?|latch(es)?|beams?|floor_|room_?[0-9])\b", RegexOptions.IgnoreCase).Select(m => $"{t.Item1}: {m.Value}")).ToList();
+        // the pieces' words (floor_ with its numbered or named kin) and the brief's distinctive numbers: 1.25 (the beam pitch), 0.30 (brief 2's depth); 0.25 and x = 3.0 stay unguarded, too common in examples
+        var hits = texts.SelectMany(t => RoundWords.Matches(t.Item2).Select(m => $"{t.Item1}: {m.Value}")).ToList();
         Assert.True(hits.Count == 0, string.Join("; ", hits));
     }
 }

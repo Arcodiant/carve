@@ -96,12 +96,18 @@ internal static class GlbParts
         return new AffineTransform(scale, rotation, translation);
     }
 
-    /// <summary>The file's layout, or null with the refusal (in export's words, without "export: ") when a moving part's transform shears.</summary>
+    /// <summary>The file's layout, or null with the refusal (in export's words, without "export: ") when a moving part's transform shears or a part's node would share the root's name.</summary>
     public static Layout? Plan(Model model, string name, out string? refusal, bool scene = false)
     {
         refusal = null;
         Func<Part, bool> kept = scene ? _ => true : p => p.Moves || p.Keep;
         var parts = model.Parts;
+        // The root node is named after the file; a node for a part of the same name would give two nodes one name, and the game addresses parts by name.
+        if (parts.FirstOrDefault(p => kept(p) && p.Name == name) is { } clash)
+        {
+            refusal = $"the file name '{name}' is also the name of part '{clash.Name}', and the root node and that part's node would share it; rename the file (for example '{name}-model.glb') or the part";
+            return null;
+        }
         // A part's geometry as drawn: its source's, with its own uv_offset added to the mapped corners.
         PolygonMesh? Drawn(Part part) => model.Shown(part) is { } m ? Shifted(m, part.UvOffset) : null;
         // Each node's occurrences: the root under the key "", a moving part under its name.

@@ -93,7 +93,10 @@ public sealed class PartsFunctionsAcceptanceTests
             var right = World(model, "shutter_right");
             var mirrored = left.Select(v => new Vector3(6f - v.X, v.Y, v.Z)).ToList();
             Assert.True(Covers(mirrored, right) && Covers(right, mirrored), $"{file}: shutter_right is not shutter_left mirrored across x = 3");
-            Assert.True(!Covers(left, right), $"{file}: the shutters are the same shape, not mirror images");
+            // a shutter symmetric about its own centre is its own mirror image, so a translated copy would pass the check above: the pair must be handed, not symmetric
+            var centre = (left.Min(v => v.X) + left.Max(v => v.X)) / 2;
+            var selfMirrored = left.Select(v => new Vector3(2 * centre - v.X, v.Y, v.Z)).ToList();
+            Assert.True(!(Covers(selfMirrored, left) && Covers(left, selfMirrored)), $"{file}: shutter_left is symmetric about its own centre, so the pair cannot be told from translated copies");
             Assert.True(left.Any(v => Vector3.Distance(v, new Vector3(1.55f, 1.55f, -0.05f)) <= Tolerance), $"{file}: shutter_left's latch is not against its inner edge");
         }
     }

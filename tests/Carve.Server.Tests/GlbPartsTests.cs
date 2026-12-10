@@ -412,6 +412,16 @@ public class GlbPartsTests
         TestMeshes.Cube().WithUvs(MeshUvs.None.WithFace(0, [new(0, 0), new(1, 0), new(1, 1), new(0, 1)]));
 
     [Fact]
+    public void A_scene_export_whose_file_name_is_a_part_name_is_refused_naming_both_and_the_fixes()
+    {
+        Assert.Null(GlbParts.Plan(Rover, "Mast", out var refusal, scene: true));
+        Assert.Contains("'Mast'", refusal);
+        Assert.Contains("rename the file", refusal);
+        Assert.Contains("or the part", refusal);
+        Assert.NotNull(GlbParts.Plan(Rover, "Mast-scene", out _, scene: true));
+    }
+
+    [Fact]
     public void Scene_mode_gives_every_part_a_node_by_name_with_its_own_local_transform_and_the_wheels_one_mesh()
     {
         var layout = GlbParts.Plan(Rover, "rover-scene", out var refusal, scene: true);
@@ -489,5 +499,20 @@ public class GlbPartsTests
         Assert.DoesNotContain(new Vector2(1.5f, 0), plain);
         Assert.Contains(new Vector2(1.5f, 0), shifted);
         Assert.Contains(new Vector2(1.5f, 1), shifted);
+    }
+
+    [Fact]
+    public void A_static_child_merged_into_a_kept_part_has_its_own_uv_offset_applied_and_a_sibling_without_one_keeps_its_uvs()
+    {
+        var model = Of([new("Floor", MappedCube()), new("Tile", MappedCube())],
+            new Part("Floor") { Keep = true },
+            new Part("Tile") { Parent = "Floor", Translation = new Vector3(2, 0, 0) },
+            new Part("A") { InstanceOf = "Tile", Parent = "Floor", Translation = new Vector3(4, 0, 0), UvOffset = new Vector2(0.5f, 0) });
+        var split = Split(Export(model, "floor")).Parts!;
+        var floor = split.Meshes[split.Parts.Single(p => p.Name == "Floor").MeshIndex].MeshData.Vertices.Select(v => v.TexCoord).ToArray();
+        Assert.Contains(new Vector2(1.5f, 0), floor);
+        Assert.Contains(new Vector2(1, 0), floor);
+        Assert.Equal(2, floor.Count(t => t == new Vector2(1, 0)));
+        Assert.Single(floor, t => t == new Vector2(1.5f, 0));
     }
 }

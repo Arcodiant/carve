@@ -5,7 +5,7 @@
     Makes a round folder with prepare-parts-round.ps1 (-NoPublish) for each variant and fills it with the reference round (tests/Carve.PartsFunctionsAcceptance.Tests'
     scripted calls, not an agent: the script as a first try would have it, the refusal of a negative scale, the Edit that mends it, room.carve and room.glb, then
     brief 2's Edit of the beam function, a reopen and rerun, room-2.carve and room-2.glb). The checks run on the good round (it must pass, also given with / separators)
-    and on each break: a beam not instanced, a beam missed by brief 2, the shutters not mirrored, brief 2 made by editing each beam's placement, the scene export in
+    and on each break: a beam not instanced, a beam missed by brief 2, the shutters not mirrored, the shutters symmetric, brief 2 made by editing each beam's placement, the scene export in
     the default mode, the right shutter by a negative scale in the file, the script rewritten by Write after the first save, a path outside the folder, another MCP
     server called, another model. A break is caught only when exactly the checks it names fail. Prints a table, also written to <Work>/negatives.tsv with a Caught
     column, and exits 1 when a passing round fails, a break is not caught or a run is stopped.
@@ -100,6 +100,7 @@ Run-Checks 'none (a Read of the script after the saves must pass)' $d
 Run-Checks 'a beam not instanced (each beam its own call)' (New-Round 'beam-not-instanced') @($instances, $glb)
 Run-Checks 'a beam missed by brief 2 (beam_3 from a copy of the function)' (New-Round 'beam-missed') @($measure, $instances, $between, $glb)
 Run-Checks 'the shutters not mirrored (the same shape twice)' (New-Round 'shutters-copied') @($mirror)
+Run-Checks 'the shutters symmetric (a latch on both edges, so a translated copy mirrors)' (New-Round 'shutters-symmetric') @($mirror)
 Run-Checks 'brief 2 by editing each beam placement (scale 1.2)' (New-Round 'brief-2-by-placement') @($oneFn)
 Run-Checks 'room-2.glb exported in the default mode' (New-Round 'export-default') @($glb)
 
