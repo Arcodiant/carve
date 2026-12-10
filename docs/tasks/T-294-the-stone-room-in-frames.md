@@ -53,15 +53,36 @@ geometry, with a check that a wrong camera or a mirrored view fails.
 - This task draws many frames. Keep it apart from the script work (T-293). If the suite's time passes two thirds of
   its timeout, ask before splitting it by stage, as scenario-patina is split.
 
-### Hand-off
+### As built
 
-Claude Sonnet 5.5 (claude-sonnet-5-5), first agent, stopped at the call checkpoint (about 60 calls). Not verified, not finished.
+Written by Claude Sonnet 5.5 (claude-sonnet-5-5), two agents in turn; the frame review was a third Sonnet 5.5 agent
+(general-purpose), which opened the 12 new frames once each.
 
-- **Done (uncommitted work now committed, WIP):** `scenarios/Carve.Scenario.Room/FramesStage.cs` (after `BuildStage` in `RoomStages.cs`), `RoomLook.cs` (lattice ray test over the room's own geometry, colour rule, checker, wireframe presence, contrast, coplanar-overlap skip), `RoomSolid.cs` (world solid from get_mesh placed by `RoomSpec`), `RoomSpec.cs` (`Is`, `Drawn`, `ToWorld`); csproj links `ShapesChecks.cs`, `ShapesPlan.cs`, `CheckerColours.cs`. 12 frames: cutaway front and back-left, ceiling below and slant, window from +z and slant (zoom 2, target), door from +x and the front view, niche, floor checker, wall checker, wall wireframe.
-- **Shared code touched:** `Carve.Scenario.Shed/ShedGeometry.cs` `Camera` gains `zoom` and `target` (render's re-framing about the target: eye = look + unit * (distance + |look|)); `Carve.Scenario.Cuts/CutsGeometry.cs` `Solid.ReadAsync(driver, mesh)`.
-- **Product bug fixed:** `RenderPump` checked a request's `target` against the bounds of the previously shown part (a render of `window_north` with a target right after `niche_east` was refused). Now checked only once the requested part is shown. No unit test yet (the scenario covers it); add one in server-unit.
-- **Sample change (the filter's ruling, Waystone 2026-12-08, for the person to confirm):** beams `#4E3320` (darker oak), niche back wall (face 1) `#B9B4A6`. `samples/stone-room.carvescript` edited; **`samples/stone-room.carve` NOT yet regenerated** (the saved stage will fail its byte-compare until the run's `stone-room.carve` is copied over it; check `Carve.Scenario.Room` run folder `stone-room.carve`, and that T-293's `"carve": 13` holds). T-295/T-296 frames that show beams or the niche change.
-- **Measured luma spreads after the recolour (floor pending, the person decides; filter said not to set 30 or 40):** cutaway front 95, back-left 85, ceiling below 29, ceiling slant 37, door +x 39, door front 45, niche 39, window from +z 110, window slant 107. Current `RoomLook.ContrastFloor = 40` is a placeholder and fails ceiling below, ceiling slant, door +x and niche; bring these figures with a recommended floor (about 25-29 clears all; door +x clears without a view change) to the person via Waystone, then set the constant.
-- **Run 5 of the scenario printed the contrast lines but I did not read its failure list;** re-run `pwsh scripts/run-scenario.ps1 room` and read `check(s) failed`. Before the recolour, the only non-contrast failures were window-slant probes on the frame's x = 2.6 side face (the pane's edge is coplanar with it); a 4 mm coplanar skip was added and not yet seen to clear them.
-- **Left:** regenerate `samples/stone-room.carve`; get the floor decided and set; run the three breaks (`mirror`, `uv-offset-ignored`, `niche-outward`) and see each fail in frames (none run yet); `tests.json` timing (suite run was about 55 s wall); rebase onto `origin/milestone/M-36` (T-295 landed `ExportStage.cs`, slnx/tests.json/CLAUDE.md rows: keep both); docs row in CLAUDE.md for the new files; frame review by a separate agent over all frames (not started; 0 images opened by me), including, as the orchestrator asked, the door's bottom edge against the floor and wall opening and the niche (T-295's Scry review suspected the door floats above the wall base; by the sample's numbers the door stands on y = 0, tiles top at 0.03, so a notch is not expected from Carve's geometry; unconfirmed); `cairn task T-294 verify`, `cairn lint`, `finish`.
-- **Surprise:** `view: front` is the direction (1.6, 1.2, 2.2), not (1, 1, 1); the checker's tile UVs run backward in x (u = 0.99 - x) but continuous across gaps because the offset is a whole unit per two tiles.
+- **FramesStage** after build: 12 frames (cutaway front and back-left, ceiling below and slant, window from +z and
+  slant, door from +x and the front, niche, floor checker, wall checker, wall wireframe). Each pixel is worked by a
+  ray test over the room's own geometry (`RoomLook.cs`, `RoomSolid.cs`, `RoomSpec.Drawn/ToWorld`), with the shed's
+  camera, `ColourRule`, `CutsChecks`, `ShapesChecks`; the csproj links `ShapesChecks`, `ShapesPlan`, `CheckerColours`.
+- **Breaks** `mirror` (8759 checks fail), `uv-offset-ignored` (109) and `niche-outward` (1588), each failing in frames
+  only; run once each.
+- **Shared code:** the shed `Camera` gained `zoom` and `target`; `Solid.ReadAsync(driver, mesh)` in Cuts.
+- **Product bug fixed:** `RenderPump` checked a request's `target` against the bounds of the part shown before it, so
+  a render of another part with a target was refused. Now checked once that part is shown;
+  `RenderPumpTests.A_target_in_another_part_is_checked_against_that_part_not_the_one_shown_before` fails without it.
+- **Rulings.** Contrast floor 25 (max-min luma) for shaded frames: **the person's ruling**, 2026-12-09, from the
+  measured spreads (ceiling below 29, ceiling slant 37, door +x 39, door front 45, niche 39, cutaways 95 and 85,
+  window 110 and 107). The sample recolour, beams `#4E3320` and the niche back wall (face 1) `#B9B4A6`, was
+  **Waystone's filter's ruling** (2026-12-08), not the person's; it changes samples/stone-room.carvescript, and
+  `samples/stone-room.carve` was regenerated from a run (T-295's export stage and the sample-content check still pass).
+- **Choices the spec did not settle:** `view: front` is the direction (1.6, 1.2, 2.2); window frames zoom 2 with a
+  target; a 4 mm coplanar overlap is skipped in the ray test (the pane's edge shares the frame's side face).
+- **Frame review** (separate agent, no defect that fails the brief): cutaways, ceilings, niche (back wall lighter, walls
+  inward), checkers (cells run on across gaps) and wireframe (reveals shown) do what was meant. Observations, no
+  change: the window frames are tightly zoomed and cropped at one side (the spec asks zoomed); door +x is the door
+  face-on (looking along -x at a door in the west wall), as specified; the back-left cutaway shows the door and niche
+  small.
+- **Door (T-295's open question):** the close door frames render `door_west` alone, so they cannot show it against the
+  wall; the cutaways show no notch or wedge at that scale. By the sample's numbers the door stands on y = 0 and the
+  tiles' tops are at 0.03, so it sits embedded in the floor, not above it: no placement error in Carve's geometry, so
+  the notch Scry saw is taken as the engine-version difference. Sample unchanged.
+- **Timing:** the scenario ran in about 50 s against its 300 s timeout.
+- **Docs:** CLAUDE.md's Room row lists the frames stage and the three breaks.

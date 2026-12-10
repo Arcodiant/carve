@@ -542,6 +542,25 @@ public class RenderPumpTests
     }
 
     [Fact]
+    public void A_target_in_another_part_is_checked_against_that_part_not_the_one_shown_before()
+    {
+        var pump = Started();
+        var (model, errors) = Model.Create([new("A", Mesh()), new("B", Mesh())], null, [], [],
+            [new Part("A"), new Part("B") { Translation = new Vector3(0, 0, 4) }]);
+        Assert.True(model is not null, string.Join("; ", errors));
+        _store.OpenModel(model!, "open");
+        _ = _queue.Post(new RenderSpec(CameraSpec.ForView(RenderView.Front)) { Part = "A" });
+        for (var i = 0; i < 6; i++) pump.Step();
+
+        var aimed = CameraSpec.ForView(RenderView.Front) with { Target = new Vector3(0.5f, 0.5f, 4.5f) };
+        _ = _queue.Post(new RenderSpec(aimed) { Part = "B" });
+        for (var i = 0; i < 6; i++) pump.Step();
+
+        Assert.Empty(_scene.Reported);
+        Assert.Equal("B", _scene.Rendered.Last().Request.Spec.Part);
+    }
+
+    [Fact]
     public void A_weights_render_then_a_model_without_that_bone_leaves_plain_renders_served()
     {
         var pump = Started();

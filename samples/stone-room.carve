@@ -667,7 +667,8 @@
         [7, 4, 0, 3]
       ],
       "colours": [
-        {"colour": "#8A8D91", "faces": [0, 1, 2, 3, 4, 5]}
+        {"colour": "#8A8D91", "faces": [0, 2, 3, 4, 5]},
+        {"colour": "#B9B4A6", "faces": [1]}
       ],
       "groups": [],
       "weights": [],
@@ -769,7 +770,7 @@
         [3, 0, 4, 7]
       ],
       "colours": [
-        {"colour": "#7A5230", "faces": [0, 1, 2, 3, 4, 5]}
+        {"colour": "#4E3320", "faces": [0, 1, 2, 3, 4, 5]}
       ],
       "groups": [],
       "weights": [],
@@ -920,7 +921,7 @@
   "generated": [
     {
       "script": "stone-room.carvescript",
-      "sha256": "7e389cb4f4745e46cc18ee20836ece48ff6eea7dc20c4213eb9cb17c1be76441",
+      "sha256": "2a0792bd45d1d795287c4b40eae7fa605039f03b43ba7cf4253600d9f674f473",
       "params": {},
       "meshes": [
         {"name": "wall_north", "hash": "ee627e1a9c7a99d0f082e7ecd9e80edd511fc92365afece8442e9bd24985bb78"},
@@ -932,9 +933,9 @@
         {"name": "window_north/glass", "hash": "025149a064151afdb1ce0b0a3ce55d045bf564b2083209029f24733212adaf19"},
         {"name": "door_west", "hash": "3736858a857d1b1dda908d777db6e0c73666f64104b9c6a0f68d89960d74ee15"},
         {"name": "door_west/handle", "hash": "e8990ca750d834650a6730cab9481847328f0a80154e2d7573db5849fad18bd2"},
-        {"name": "niche_east", "hash": "5d7fb539db11d9c0c2b1fcbc1c01b10faf9136b2ce1ff8c1e8ff932021adcdaf"},
+        {"name": "niche_east", "hash": "e45f992254b0d0190b4f0118293a8896935efce3b47659b6e04f46da33a8d02e"},
         {"name": "ceiling_boards", "hash": "b264c3a192933cc61d9334cf09a9219e4d44e63e1af97c71ab9ca9508a9ec225"},
-        {"name": "beam_1", "hash": "8312952f18c0edcec2a3c7e0f1d4a5b6fe77665edbb318aa2b1a24f2751f2c14"}
+        {"name": "beam_1", "hash": "831d297dbceeccdc086a4ff98834454b9be5b9ec03852d3dbbfad0bf5b383b68"}
       ],
       "placements": [
         {"name": "room", "function": "group", "args": "[]", "call_key": "701fbbb3d21adee8ef7dd660b42d5352390bde708f7dffd6c71ceca7de0b0179"},
@@ -1045,14 +1046,14 @@
         {"name": "window_north/glass", "function": "pane", "args": "[1.2,1.4]", "call_key": "1bea1b620aa7a70c8a05c30a3ee3d87d331b6d322a3a4372fc199af4b72112fe"},
         {"name": "door_west", "function": "door", "args": "[1,2.1]", "call_key": "1de850acdf629a25f4e3ac9fcfcc9c261b96a8b2e2626762a13b1057a4265cb1"},
         {"name": "door_west/handle", "function": "handle", "args": "[]", "call_key": "b19e355864b05309bc21e9f0c89ea814bb2fa5ff4150964f998a645139458a40"},
-        {"name": "niche_east", "function": "niche", "args": "[0.8,1,0.4]", "call_key": "6d9ddc9194c886ffbac5920c3f2f8f84dce2ebd5578336f9c94b01201087721c"},
+        {"name": "niche_east", "function": "niche", "args": "[0.8,1,0.4]", "call_key": "0801add4865b6819a5fec5ac03b2f49085252bc42e1e7c8e526cecb96b54fc72"},
         {"name": "ceiling", "function": "group", "args": "[]", "call_key": "701fbbb3d21adee8ef7dd660b42d5352390bde708f7dffd6c71ceca7de0b0179"},
         {"name": "ceiling_boards", "function": "boards", "args": "[6.8,4.8,0.1]", "call_key": "ef0e7b6ff854146c43e43059593bc4d71386aead68f0afbd3ecc9d2c6b48bb16"},
-        {"name": "beam_1", "function": "beam", "args": "[4]", "call_key": "5edb148c6449317e7ade20d6668ad18afeb70782f18927823cb9fd089b120cd3"},
-        {"name": "beam_2", "function": "beam", "args": "[4]", "call_key": "5edb148c6449317e7ade20d6668ad18afeb70782f18927823cb9fd089b120cd3", "instance_of": "beam_1"},
-        {"name": "beam_3", "function": "beam", "args": "[4]", "call_key": "5edb148c6449317e7ade20d6668ad18afeb70782f18927823cb9fd089b120cd3", "instance_of": "beam_1"},
-        {"name": "beam_4", "function": "beam", "args": "[4]", "call_key": "5edb148c6449317e7ade20d6668ad18afeb70782f18927823cb9fd089b120cd3", "instance_of": "beam_1"},
-        {"name": "beam_5", "function": "beam", "args": "[4]", "call_key": "5edb148c6449317e7ade20d6668ad18afeb70782f18927823cb9fd089b120cd3", "instance_of": "beam_1"}
+        {"name": "beam_1", "function": "beam", "args": "[4]", "call_key": "56dc2b7cd2cdb19616cf173d7b65df5e25d3e87f82ed0e17874d9e797384031c"},
+        {"name": "beam_2", "function": "beam", "args": "[4]", "call_key": "56dc2b7cd2cdb19616cf173d7b65df5e25d3e87f82ed0e17874d9e797384031c", "instance_of": "beam_1"},
+        {"name": "beam_3", "function": "beam", "args": "[4]", "call_key": "56dc2b7cd2cdb19616cf173d7b65df5e25d3e87f82ed0e17874d9e797384031c", "instance_of": "beam_1"},
+        {"name": "beam_4", "function": "beam", "args": "[4]", "call_key": "56dc2b7cd2cdb19616cf173d7b65df5e25d3e87f82ed0e17874d9e797384031c", "instance_of": "beam_1"},
+        {"name": "beam_5", "function": "beam", "args": "[4]", "call_key": "56dc2b7cd2cdb19616cf173d7b65df5e25d3e87f82ed0e17874d9e797384031c", "instance_of": "beam_1"}
       ]
     }
   ],
