@@ -113,7 +113,7 @@ internal sealed class Camera
     private readonly bool _orthographic;
     private readonly int _size;
     private readonly Matrix4x4 _rotation, _camera;
-    private readonly float _tangent = MathF.Tan(FieldOfViewY / 2);
+    private readonly float _tangent;
 
     /// <param name="up">The view's up; <see cref="Vector3.UnitY"/> unless given. <c>render</c> takes -Z for a view along Y
     /// (the gatehouse's +y and -y tiles), where Y cannot be up.</param>

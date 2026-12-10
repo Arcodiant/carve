@@ -48,6 +48,4 @@ internal sealed record RoomSolid(Solid Solid, Dictionary<int, string> Colours, s
     }
 
     public int VertexCount => Solid.Faces.SelectMany(f => f.Loop.Concat(f.Holes.SelectMany(h => h))).Distinct().Count();
-
-    public (Vector3 Min, Vector3 Max) Bounds => (Solid.Vertices.Aggregate(Vector3.Min), Solid.Vertices.Aggregate(Vector3.Max));
 }

@@ -15,7 +15,7 @@ internal static class RoomSpec
 
     private static readonly double[] Zero = [0, 0, 0], NoUv = [0, 0];
 
-    /// <summary>The part names of the beams and of the tiles, as the script names them.</summary>
+    /// <summary>The part names of the beams, as the script names them.</summary>
     public static IEnumerable<string> Beams => Enumerable.Range(1, 5).Select(i => "beam_" + i);
 
     public static readonly IReadOnlyList<SpecPart> Parts = Build();
@@ -86,13 +86,15 @@ internal static class RoomSpec
             }
         }
 
-        for (var at = part; at is not null; at = at.Parent is { } p ? Parts.Single(s => s.Name == p) : null)
+        for (var at = part; at is not null; at = ParentOf(at))
         {
             corners = [.. corners.Select(c => at.Turned ? new[] { -c[2], c[1], c[0] } : c).Select(c => new[] { c[0] + at.Translation[0], c[1] + at.Translation[1], c[2] + at.Translation[2] })];
         }
 
         return ([.. Enumerable.Range(0, 3).Select(k => corners.Min(c => c[k]))], [.. Enumerable.Range(0, 3).Select(k => corners.Max(c => c[k]))]);
     }
+
+    private static SpecPart? ParentOf(SpecPart part) => part.Parent is { } p ? Parts.Single(s => s.Name == p) : null;
 
     /// <summary>True when <c>CARVE_ROOM_BREAK</c> names <paramref name="name"/>.</summary>
     public static bool Is(string name) => Break == name;
@@ -102,7 +104,7 @@ internal static class RoomSpec
 
     private static bool Under(SpecPart part, string root)
     {
-        for (var at = part; at is not null; at = at.Parent is { } p ? Parts.Single(s => s.Name == p) : null)
+        for (var at = part; at is not null; at = ParentOf(at))
         {
             if (at.Name == root) return true;
         }
@@ -113,7 +115,7 @@ internal static class RoomSpec
     /// <summary>A point of <paramref name="part"/>'s mesh in the room: turned and moved by each part from it up.</summary>
     public static System.Numerics.Vector3 ToWorld(SpecPart part, System.Numerics.Vector3 p)
     {
-        for (var at = part; at is not null; at = at.Parent is { } q ? Parts.Single(s => s.Name == q) : null)
+        for (var at = part; at is not null; at = ParentOf(at))
         {
             if (at.Turned) p = new(-p.Z, p.Y, p.X);
             p += new System.Numerics.Vector3((float)at.Translation[0], (float)at.Translation[1], (float)at.Translation[2]);

@@ -1245,18 +1245,14 @@ public static class CarveFile
         }
         string? instanceOf = null;
         if (f.TryGetValue("instance_of", out var io)) instanceOf = Str(io, $"{at}.instance_of", errors, "a part name");
-        var moves = false;
-        if (f.TryGetValue("moves", out var mv))
+        bool Flag(string key)
         {
-            if (mv.ValueKind is JsonValueKind.True or JsonValueKind.False) moves = mv.GetBoolean();
-            else errors.Add(new MeshError($"{at}.moves", $"moves is {Describe(mv)}, not true or false"));
+            if (!f.TryGetValue(key, out var v)) return false;
+            if (v.ValueKind is JsonValueKind.True or JsonValueKind.False) return v.GetBoolean();
+            errors.Add(new MeshError($"{at}.{key}", $"{key} is {Describe(v)}, not true or false"));
+            return false;
         }
-        var keep = false;
-        if (f.TryGetValue("keep", out var kp))
-        {
-            if (kp.ValueKind is JsonValueKind.True or JsonValueKind.False) keep = kp.GetBoolean();
-            else errors.Add(new MeshError($"{at}.keep", $"keep is {Describe(kp)}, not true or false"));
-        }
+        var (moves, keep) = (Flag("moves"), Flag("keep"));
         var uvOffset = f.TryGetValue("uv_offset", out var uo) ? Floats(uo, $"{at}.uv_offset", 2, "a uv_offset is [u, v]", errors) : null;
         if (errors.Count > before || name is null) return null;
         return new Part(name)
