@@ -61,6 +61,17 @@ internal static class PartToolSupport
     public static Vector3? Vector(string name, JsonElement value, List<string> errors) =>
         Numbers(name, value, 3, "[x, y, z]", errors) is { } c ? new Vector3(c[0], c[1], c[2]) : null;
 
+    public static Vector2? UvOffset(JsonElement value, List<string> errors) =>
+        Numbers("uv_offset", value, 2, "[u, v]", errors) is { } c ? new Vector2(c[0], c[1]) : null;
+
+    /// <summary>A true or false, or null with the problem added.</summary>
+    public static bool? Flag(string name, JsonElement value, List<string> errors)
+    {
+        if (value.ValueKind is JsonValueKind.True or JsonValueKind.False) return value.GetBoolean();
+        errors.Add($"{name}: expected true or false, got {Describe(value)}");
+        return null;
+    }
+
     /// <summary>One part as get_parts reports it.</summary>
     public static object Entry(Model model, Part part, IReadOnlyList<EnvelopeWarning> warnings)
     {
@@ -240,20 +251,9 @@ public sealed class DefinePartTool(ModelStore store)
             if (i.ValueKind == JsonValueKind.String) instanceOf = i.GetString();
             else errors.Add($"instance_of: expected a part name, got {Describe(i)}");
         }
-        bool? moves = null;
-        if (given.TryGetValue("moves", out var m))
-        {
-            if (m.ValueKind is JsonValueKind.True or JsonValueKind.False) moves = m.GetBoolean();
-            else errors.Add($"moves: expected true or false, got {Describe(m)}");
-        }
-        bool? keep = null;
-        if (given.TryGetValue("keep", out var kp))
-        {
-            if (kp.ValueKind is JsonValueKind.True or JsonValueKind.False) keep = kp.GetBoolean();
-            else errors.Add($"keep: expected true or false, got {Describe(kp)}");
-        }
-        Vector2? uvOffset = null;
-        if (given.TryGetValue("uv_offset", out var uo) && PartToolSupport.Numbers("uv_offset", uo, 2, "[u, v]", errors) is { } uv) uvOffset = new Vector2(uv[0], uv[1]);
+        var moves = given.TryGetValue("moves", out var m) ? PartToolSupport.Flag("moves", m, errors) : null;
+        var keep = given.TryGetValue("keep", out var kp) ? PartToolSupport.Flag("keep", kp, errors) : null;
+        var uvOffset = given.TryGetValue("uv_offset", out var uo) ? PartToolSupport.UvOffset(uo, errors) : null;
         if (errors.Count > 0) return Failed(tool, errors);
 
         var created = false;

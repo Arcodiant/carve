@@ -271,13 +271,9 @@ public sealed partial class RunScriptTool
                         if (PartToolSupport.Numbers("rotation", value, 4, "[x, y, z, w]", errors) is { } q) rotation = new Quaternion(q[0], q[1], q[2], q[3]);
                         break;
                     case "scale": scale = PartToolSupport.Vector("scale", value, errors); break;
-                    case "uv_offset":
-                        if (PartToolSupport.Numbers("uv_offset", value, 2, "[u, v]", errors) is { } uv) uvOffset = new Vector2(uv[0], uv[1]);
-                        break;
-                    case "moves" or "keep" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
-                        if (key == "moves") moves = value.GetBoolean(); else keep = value.GetBoolean();
-                        break;
-                    case "moves" or "keep": errors.Add($"{key}: expected true or false, got {MeshToolSupport.Describe(value)}"); break;
+                    case "uv_offset": uvOffset = PartToolSupport.UvOffset(value, errors); break;
+                    case "moves": moves = PartToolSupport.Flag(key, value, errors) ?? false; break;
+                    case "keep": keep = PartToolSupport.Flag(key, value, errors) ?? false; break;
                     default: errors.Add($"'{key}' is not an argument of place; it takes part, name, parent, translation, rotation, scale, uv_offset, keep and moves"); break;
                 }
             if (name is null && !errors.Any(e => e.StartsWith("name:", StringComparison.Ordinal))) errors.Add("name: required but missing");

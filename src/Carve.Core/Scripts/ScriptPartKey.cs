@@ -54,15 +54,15 @@ internal static class ScriptPartKey
             {
                 case PartStatement part:
                     Text.Append("part ").Append(part.Name).Append('(');
-                    for (var i = 0; i < part.Parameters.Count; i++)
+                    Each(part.Parameters, x =>
                     {
-                        Text.Append(i == 0 ? "" : ", ").Append(part.Parameters[i].Name);
-                        if (part.Parameters[i].Default is { } fallback)
+                        Text.Append(x.Name);
+                        if (x.Default is { } fallback)
                         {
                             Text.Append(" = ");
                             Expression(fallback);
                         }
-                    }
+                    });
                     Text.Append(") {\n");
                     Block(part.Body);
                     Text.Append("}\n");
@@ -141,23 +141,28 @@ internal static class ScriptPartKey
         private void Named(string name, IReadOnlyList<(string Name, ScriptExpression Value)> arguments)
         {
             Text.Append(name).Append('(');
-            for (var i = 0; i < arguments.Count; i++)
+            Each(arguments, a =>
             {
-                Text.Append(i == 0 ? "" : ", ").Append(arguments[i].Name).Append(": ");
-                Expression(arguments[i].Value);
-            }
+                Text.Append(a.Name).Append(": ");
+                Expression(a.Value);
+            });
             Text.Append(')');
         }
 
         private void Positional(string name, IReadOnlyList<ScriptExpression> arguments)
         {
             Text.Append(name).Append('(');
-            for (var i = 0; i < arguments.Count; i++)
-            {
-                Text.Append(i == 0 ? "" : ", ");
-                Expression(arguments[i]);
-            }
+            Each(arguments, Expression);
             Text.Append(')');
+        }
+
+        private void Each<T>(IReadOnlyList<T> items, Action<T> write)
+        {
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (i > 0) Text.Append(", ");
+                write(items[i]);
+            }
         }
 
         private void Expression(ScriptExpression e)
@@ -171,20 +176,16 @@ internal static class ScriptPartKey
                 case NameExpression n: Text.Append(n.Name); break;
                 case ListExpression l:
                     Text.Append('[');
-                    for (var i = 0; i < l.Items.Count; i++)
-                    {
-                        Text.Append(i == 0 ? "" : ", ");
-                        Expression(l.Items[i]);
-                    }
+                    Each(l.Items, Expression);
                     Text.Append(']');
                     break;
                 case ObjectExpression o:
                     Text.Append('{');
-                    for (var i = 0; i < o.Fields.Count; i++)
+                    Each(o.Fields, f =>
                     {
-                        Text.Append(i == 0 ? "" : ", ").Append(o.Fields[i].Key.Raw).Append(": ");
-                        Expression(o.Fields[i].Value);
-                    }
+                        Text.Append(f.Key.Raw).Append(": ");
+                        Expression(f.Value);
+                    });
                     Text.Append('}');
                     break;
                 case FieldExpression f:
