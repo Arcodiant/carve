@@ -146,3 +146,116 @@ PART TREE (each a glTF node in mode: scene)
 - [ ] [T-296](../tasks/T-296-part-functions-acceptance-run.md) — Fresh agents build a room from a brief with part functions, recover from a refused mirror, then change one function and see every instance follow
 
 ## Retrospective
+
+Written 2026-12-09, before the person's go. The rebase onto `main`, the refactor pass and the review come after it.
+
+**As planned.**
+
+- **The claim holds on what was run.** A script declares `part` functions, places them with `place`, and calls with
+  equal arguments become instances of one owner. A rerun rebuilds only what changed and saves the same bytes as a run
+  from `clear`. `export mode: scene` keeps every part as a named node, and instances share one mesh:
+  - `samples/stone-room.carvescript` builds the agreed room (116 parts) in 0.47 s. scenario-room checks its tree
+    against a spec worked apart from the product, reruns it with the beam changed, refuses a mirrored placement, saves
+    the committed sample byte for byte, frames it (12 frames, every probe worked from the geometry, contrast floor 25)
+    and exports it in scene mode, read back through the engine's split load node by node (T-295).
+  - `render_glb` of the exported room equals `render` from two sides, 0 differing pixels.
+  - T-296's fresh agents, round 1 on Opus 5.5 and round 2 on Sonnet 5.5, passed 12 of 12 checks each: part functions,
+    the right shutter by a `side` argument, brief 2 by one edit of the beam function. Ten negatives each fail exactly
+    the checks they name.
+- **The order held**: T-288 beside T-289; T-290 beside T-292; T-291; T-293; then T-294, T-295 and T-296 side by side
+  (T-296 was ready with T-294 and T-295, so it did not wait for wave 6).
+- **The `KHR_texture_transform` probe** (T-292) confirmed engine need 9: the loader ignores it, so an instance with a
+  different `uv_offset` gets its own mesh, as planned.
+- **`cairn milestone M-36 verify`** (2026-12-09, at `3a5a3695`): 9 of 9 members done and merged; 39 suites, 29 ran,
+  9 carried, 1 failed (`core-regression`, below); `review` waits for the go.
+- **A whole-milestone frame check** (Sonnet 5.5, contact sheets of the 17 room frames from the verify run) found no
+  defect. The door sits on the floor in its opening, and `room-glb-x` is pixel-identical to `room-render-x`. Two faint
+  things were noted and not traced: arc shading on the north wall in `room-glb-z`, and a pale sliver at the frame's edge
+  in `room-window-slant`.
+- **Models:**
+
+  | Member | Model | Agents (calls) |
+  |---|---|---|
+  | T-288 | Opus 5.5 | 1 (45) |
+  | T-289 | Sonnet 5.5 | 2 (63, 10): a hand-off at the call checkpoint |
+  | T-290 | Opus 5.5 | 2 (80, 10): a hand-off at the call checkpoint |
+  | T-291 | Opus 5.5 | 1 (56) |
+  | T-292 | Sonnet 5.5 | 1 (41) |
+  | T-293 | Sonnet 5.5 | 1 (68) |
+  | T-294 | Sonnet 5.5 | 2 (62, 23): a hand-off at the call checkpoint, on a question |
+  | T-295 | Sonnet 5.5 | 1 (42) |
+  | T-296 | Sonnet 5.5 | 2 (58, 12): the second only to land a `finish` that had not |
+
+  No rework was traced to the Sonnet members. Two agents ran 8 and 20 calls past the 60-call checkpoint.
+
+**Not as planned.**
+
+- **T-296's first `finish` reported a landing that had not happened.** Its rebase hit a conflict in `CLAUDE.md`'s test
+  table against T-295 and aborted, leaving a local `cairn: finish T-296` commit; the agent reported `VERIFY PASS` and
+  "landed". Checking `origin/milestone/M-36` for the merge caught it, and a second agent kept both rows and landed it.
+- **The plant was never met.** Neither fresh agent tried a negative scale, because `help scripts`' refusal sentence
+  names the fix (a second function or `mirror` in the body). The refusal was exercised only by the reference round.
+  It is recorded as not met, not failed.
+- **The person's rulings:** keep the `shell` group in the room's tree (T-293); a contrast floor of 25 for the room's
+  shaded frames (T-294; Waystone's review timed out, asked directly).
+- **Rulings from Waystone's filter, not the person, for the person to confirm or overturn:**
+  - T-291: a part whose body places children always reruns its body, so a hand edit to a child cannot survive a
+    rerun; unchanged children are still kept. "The body is not run" holds only for parts with no children. As a
+    result T-293's beam rerun names seven placements as rebuilt (the five beams, `window_north`, `door_west`), not five.
+  - T-294: the beams recoloured `#4E3320` and the niche's back wall `#B9B4A6`, for contrast, and the floor left to the
+    person.
+- **Choices members made where the spec was silent**, each in its `### As built`, taken in the strictest form:
+  - T-288: a part must be declared before it is called; a `let` holding a part cannot be reassigned; `place` and part
+    calls cannot stand in a `fn`; nesting has no depth limit of its own. A part named like the tool its body calls
+    (`part wall` calling `wall(...)`) is refused as placing itself, so the sample's is `stone_wall`.
+  - T-290: `parent` must name a placement made earlier in the run or body; `/` is refused in every placement name;
+    the answer gives counts only. Its help example says "joist" and "head", as `ReferenceRound`'s guard forbids "beam"
+    and "lintel" in help text.
+  - T-292: scene mode keeps the file-named root; `keep` does nothing on a skinned export, with no warning.
+- **Product fixes made in later members:** T-293 carried the generators' `tiling` mark through T-290's join (`check`
+  warned of UV overlap on every placed mesh); T-294 fixed `render`'s `target` being checked against the previously
+  shown part's bounds, with a test that fails without it.
+- **`part` became a reserved word** (T-288): an existing script that used `part` as a name is now refused.
+
+**Never verified.**
+
+- **`core-regression`** failed in the milestone verify on `RefineTimingTests.A_refine_near_the_budget_takes_well_under_a_minute`
+  (92.7 s), then alone twice with `--fresh` (71.9 s, 80.1 s). It fails the same on `main` at 0.26.5 (76.7 s), and M-36
+  changed no refine code, so it is this machine's timing, not M-36. The bound was not loosened; it is for the person.
+- **The door against its opening from inside** was not framed large; the cutaways are too small to rule out a hairline.
+  T-295's Scry look saw a notch and a wedge there that Carve's own render does not show; Scry runs engine 0.137.3 to
+  Carve's 0.129.0, and the difference was not traced.
+- **The Scry frames** exist only inline (Scry writes no files); the person's pass renders them again. Traced lighting was
+  not tried.
+- **T-296's scene `.glb`** is checked as its JSON node list, not through the split load (T-295 covers that for the room).
+- Each of T-294's breaks was run once. Two of T-293's three breaks fail on a `check` call naming an absent mesh rather
+  than on their own note.
+- `verify` warns that no suite covers `CLAUDE.md`, `scripts/prepare-parts-round.ps1` or
+  `scripts/run-parts-functions-negatives.ps1`; the round scripts were run by hand.
+- The niche reads poorly from inside in the cutaways and in Scry, and the floor's tile grid does not read at a
+  distance in Scry. Judged by eye only; no check holds either.
+
+**Known and left.**
+
+- Material order is not restored by `Model.Reordered` (T-291): a script edited to add a material between two others
+  saves differently from a run from `clear` after a rerun. M-35 behaviour, not filed.
+- `replaced` in `run_script`'s answer still lists a kept owner's mesh (T-291).
+- A whole-unit `uv_offset` (`define_part`'s help example, `[1, 0]`) draws the same as none in the checker look, which
+  repeats each unit; the regression test shows the shift with `[0.5, 0]`. Left as the spec words it.
+- A `NullReferenceException` in `MeshReport.Create` is logged on renders of a part-only model (T-295). M-43 saw the
+  same and did not trace it. Not filed.
+- **Test report** (`cairn test report --since 8d`): `core-regression` 9 flaky and 14 failed, the refine timing test
+  above; `server-unit` 2 flaky. `patina-regression` is still the costliest suite (20,498 s) and caught one failure in
+  the span. Nothing new to file beyond the timing test, which is for the person.
+- `finish` left the folders `D:\Repos\carve\branches\task\T-288` to `T-296` behind, each its agent's working
+  directory; git no longer tracks them. A stray `D:\Repos\carve\branches\task\T289msg.txt` is T-289's commit message.
+
+**For the next plan.**
+
+- **An orchestrator checks a member's landing on the container branch, not its report.** `VERIFY PASS` before a
+  `finish` that then aborts reads exactly like a landing.
+- **A plant whose fix is printed in the refusal and in help is not met.** If the recovery is the thing being tested,
+  the help must not pre-empt it; decide at planning which of the two matters.
+- **Frame a joint the spec cares about** (the door in its opening, the niche from inside) in a close frame of its own,
+  not only as a part alone and in a wide cutaway.
+- **Give the refine timing test a decision** before the next milestone verify: it no longer passes alone on this machine.
