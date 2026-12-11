@@ -48,8 +48,8 @@ public sealed partial class RunScriptTool
 
         /// <summary>
         /// T-291: the call keys a rerun may keep without running their bodies, each as its record left it: an owner whose mesh
-        /// still has the record's hash, or an empty. A key whose body placed children is never here (Waystone's filter's answer,
-        /// 2026-12-07): a child's placement is written in the body, and a hand edit to it could not be seen.
+        /// still has the record's hash, or an empty. A key whose body places children is never kept (Waystone's filter's answer,
+        /// 2026-12-07; <see cref="parenting"/>): a child's placement is written in the body, and a hand edit to it could not be seen.
         /// </summary>
         private readonly Dictionary<string, Built> recorded = new(StringComparer.Ordinal);
         private readonly HashSet<string> keptKeys = new(StringComparer.Ordinal);
@@ -70,6 +70,21 @@ public sealed partial class RunScriptTool
         /// so after a clear its materials would be missing, and its "defined differently" refusal and material order unseen.
         /// </summary>
         private readonly HashSet<string> defining = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// RV-158 R1: the part functions whose body holds a place. Their keys are never kept, decided from the declaration, not the
+        /// record: a detach drops a child's placement from the record, and a kept parent would then skip its place unseen.
+        /// </summary>
+        private readonly HashSet<string> parenting = new(StringComparer.Ordinal);
+
+        /// <summary>Whether <paramref name="statements"/> hold a place, inside loops and ifs (a fn may not place).</summary>
+        private static bool Places(IEnumerable<SyntaxStatement> statements) => statements.Any(s => s switch
+        {
+            PlaceStatement => true,
+            ForStatement f => Places(f.Body),
+            IfStatement i => Places(i.Then) || Places(i.Else),
+            _ => false,
+        });
 
         /// <summary>Notes the meshes and parts a statement made or changed, as entering the model now, and drops those it removed.</summary>
         private void Enter(Model model, Model now)
@@ -96,9 +111,7 @@ public sealed partial class RunScriptTool
             if (Recorded(model, frame.Path) is not { Placements.Count: > 0 } run) return;
             Rerun = true;
             foreach (var p in run.Placements.Where(p => !p.Name.Contains('/'))) frame.RecordedKeys[p.Name] = p.CallKey;
-            var nested = run.Placements.Where(p => run.Placements.Any(q => q.Name.StartsWith(p.Name + "/", StringComparison.Ordinal)))
-                .Select(p => p.CallKey).ToHashSet(StringComparer.Ordinal);
-            foreach (var p in run.Placements.Where(p => p.InstanceOf is null && !nested.Contains(p.CallKey)))
+            foreach (var p in run.Placements.Where(p => p.InstanceOf is null))
             {
                 var mesh = model.Meshes.FirstOrDefault(m => m.Name == p.Name);
                 var hash = run.Meshes.FirstOrDefault(g => g.Name == p.Name)?.Hash;
@@ -148,7 +161,7 @@ public sealed partial class RunScriptTool
             // T-291: a key the record holds unedited, placed under the same name (a body's children: anywhere), is kept, its body not run.
             if (!built.ContainsKey(call.Key))
             {
-                if ((host.Body is not null || host.Frame.RecordedKeys.GetValueOrDefault(name) == call.Key) && !defining.Contains(call.Part) && recorded.TryGetValue(call.Key, out var kept))
+                if ((host.Body is not null || host.Frame.RecordedKeys.GetValueOrDefault(name) == call.Key) && !defining.Contains(call.Part) && !parenting.Contains(call.Part) && recorded.TryGetValue(call.Key, out var kept))
                 {
                     built[call.Key] = kept;
                     keptKeys.Add(call.Key);

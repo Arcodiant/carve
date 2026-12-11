@@ -438,6 +438,7 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
             }
             foreach (var part in script.Program.Statements.OfType<PartStatement>())
                 if (ToolCalls(part.Body, true).Any(c => c.Call.Tool == "define_material")) defining.Add(part.Name);
+            foreach (var part in script.Program.Statements.OfType<PartStatement>().Where(p => Places(p.Body))) parenting.Add(part.Name);
             if (caller is not null)
                 return ScriptInterpreter.Run(script.Program, parameters, new Host(this, caller, script.Folder, [.. chain, script.FullPath]), steps).Error?.ToString();
             if (!frames.TryGetValue(script.FullPath, out var frame))

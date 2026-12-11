@@ -266,6 +266,25 @@ public sealed class RunScriptRerunPartTests(ITestOutputHelper output) : TempFold
         Assert.Equal(edited, CarveFile.MeshHash(model, "a"));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task A_detached_only_child_is_hand_made_whether_or_not_its_parent_is_placed_again(int windows)
+    {
+        // RV-158 R1: the detach drops the child's placement from the record, so the record no longer shows its parent as nested;
+        // one window was kept and its body skipped, leaving the hand-made glass as its child, while two windows refused.
+        await using var carve = await Start();
+        var script = windows == 1 ? string.Join('\n', Window.Split('\n').Where(l => !l.Contains("window_south", StringComparison.Ordinal))) : Window;
+        var path = Write("windows.carvescript", script);
+        await Ran(carve, path);
+        var answer = await Ran(carve, path);
+        Assert.Equal(windows == 1 ? ["window_north"] : ["window_north", "window_south"], Names(answer, "rebuilt"));
+        Assert.Equal(windows == 1 ? ["window_north/glass"] : ["window_north/glass", "window_south/glass"], Names(answer, "kept"));
+        await Call(carve, "detach", """{"meshes":["window_north/glass"]}""");
+
+        Assert.Contains("'window_north/glass' was made by hand", await Refused(carve, path), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_run_whose_owners_are_all_detached_keeps_its_placements()
     {
