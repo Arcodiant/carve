@@ -261,3 +261,38 @@ Written 2026-12-09, before the person's go. The rebase onto `main`, the refactor
 - **Frame a joint the spec cares about** (the door in its opening, the niche from inside) in a close frame of its own,
   not only as a part alone and in a wide cutaway.
 - **Give the refine timing test a decision** before the next milestone verify: it no longer passes alone on this machine.
+
+**After the go** (2026-12-10 to 2026-12-11).
+
+- **Rebase onto `main`** (Sonnet 5.5), over B-22 and 0.26.5: no conflicts; every suite ran and passed but `core-regression`.
+- **Refactor pass** (Sonnet 5.5): the UV shift shared by drawing and export (`MeshUvs.Shifted`); `define_part`'s and
+  `place`'s flag and `uv_offset` parsing shared (`PartToolSupport`); the key printer's join and the file reader's flags
+  each one helper; dead code in the room scenario. No behaviour, error text or call key changed.
+- **Review**: four rounds, every reviewer Opus 5.5.
+  - RV-157 (four reviewers, by area: the script language; file format, placement and rerun; export, scenarios and
+    acceptance; the whole diff): 26 findings, 4 Major, all fixed by three fixers (Opus 5.5 for the language and for
+    placement, Sonnet 5.5 for export and scenarios). The Majors: a non-finite part argument escaped the run as an
+    exception; an unchanged rerun after `clear()` lost a kept body's materials; `detach` of a placed owner was overwritten
+    silently on rerun; a body could `displace` from a graph file the key does not cover (bodies now refuse every file
+    read). Also: `Model.Reordered` restores material order; a re-placed part keeps its slot; the shutter check that could
+    never fail now needs a handed shutter; an export is refused when a part has the file's name; `r.part` reads again;
+    D-8 settles mirrored placement and shared UVs.
+  - RV-158 (two reviewers): 4 Minor, all fixed. R1: after the P2 fix, detaching an only child let the parent be kept;
+    whether a part places children is now read from its declaration. R2, S1, S2: docs.
+  - RV-159: 1 Minor, fixed: R1's walk recursed on an else-if chain, so a 100,000-arm chain crashed the server.
+  - RV-160: 1 Nit (no test puts a `place` in an `if` arm), filed off-milestone as
+    [T-309](../tasks/T-309-a-test-that-a-place-in-an-else-if-arm-or-final-else-marks-a-part-as-placing-children.md)
+    after four rounds on the keep path, as the person prefers for recurring Nits.
+- **The person's ruling after the go**: both exceptions to a rerun's byte-equality with a run from `clear` stand
+  (what the script does not own; a material a no-`clear()` script no longer defines), recorded in D-8.
+- **Rulings from Waystone's filter after the go**, for the person to confirm or overturn:
+  - a detached placed owner's instances stay the script's, and a rerun that no longer places the owner makes the next
+    placement of its call the owner (RV-157 P2; D-8);
+  - the refine timing test: filed as [B-23](../bugs/B-23-refine-timing-test-runs-past-its-60-s-bound-on-this-machine-on-main-too.md),
+    its bound and tier unchanged, and M-36 finished past that one suite. It failed alone with `--fresh` on 2026-12-11
+    (64 s, its suite's only failure) and in the final verify (80 s), and fails the same on `main` at 0.26.5; M-36
+    touches no refine code. cairn has no per-suite waiver, so `finish` ran with `--skip-verify` after a verify whose
+    every other check passed, the review current at RV-160.
+- **Never verified after the go**: E3's UV-shift test and E4's reflection probe were judged by reading to fail without
+  their fixes, not run so; the round scripts after E1's and E6's changes ran once (negatives 14 of 14); no frame was
+  looked at again after the fixes (`scenario-room` passed).
