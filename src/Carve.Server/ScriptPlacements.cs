@@ -82,9 +82,15 @@ public sealed partial class RunScriptTool
         {
             PlaceStatement => true,
             ForStatement f => Places(f.Body),
-            IfStatement i => Places(i.Then) || Places(i.Else),
+            // An else-if chain is walked in a loop, as ToolCalls does, so its length never reaches the stack.
+            IfStatement i => Chain(i).Any(arm => Places(arm.Else is [IfStatement] ? arm.Then : arm.Then.Concat(arm.Else))),
             _ => false,
         });
+
+        private static IEnumerable<IfStatement> Chain(IfStatement first)
+        {
+            for (var arm = first; arm is not null; arm = arm.Else is [IfStatement next] ? next : null) yield return arm;
+        }
 
         /// <summary>Notes the meshes and parts a statement made or changed, as entering the model now, and drops those it removed.</summary>
         private void Enter(Model model, Model now)
