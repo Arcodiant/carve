@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-159 — Review of M-36, round 3: checking RV-158's answers
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-36
 
@@ -49,7 +49,9 @@ place(part: p(), name: "q")
 
 Fix: walk the chain the way `ToolCalls` does, e.g. `IfStatement i => Arms(i).Any(a => Places(a.Then))`, with the arms taken in a loop while `Else is [IfStatement next]`, plus the final `Else`. Add the part-body case above to `A_long_else_if_chain_runs_through_run_script`, or as a sibling test.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `Places` walks an else-if chain in a loop (a `Chain` helper with `ToolCalls`' arm logic) and still finds a `place` in loops, if/else-if/else arms and nested blocks, not in called parts. `RunScriptLanguageTests.A_long_else_if_chain_in_a_part_body_runs_through_run_script` runs a part body with a 100,000-arm chain; without the fix the test host crashed with a stack overflow (6a01d49a).
 
 ## Summary
 
