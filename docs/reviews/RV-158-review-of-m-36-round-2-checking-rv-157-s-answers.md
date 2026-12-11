@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-158 — Review of M-36, round 2: checking RV-157's answers
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-36
 
@@ -54,7 +54,9 @@ So whether the key is kept changes the outcome, not just the speed (T-291: "skip
 
 Fix: decide "places children" from the part's declaration, not from the record, the way P1's `defining` set does. Never keep a key whose part body (or a body it reaches) holds a `place`. Add the single-window detach-then-rerun case to `A_detached_owner_is_hand_made_and_its_instances_stay_the_scripts`, expecting the refusal.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* Whether a part places children is decided from its declaration: a `parenting` set (every part function whose body holds a `place`, in a loop or `if` too), filled beside P1's `defining` set in `RunScriptTool.cs`, is never kept; the record-based check in `Remember` is removed. A detached only child is refused as made by hand with one window and with two, and an unchanged rerun keeps what it kept before (`RunScriptRerunPartTests.A_detached_only_child_is_hand_made_whether_or_not_its_parent_is_placed_again`, the 1-window case failing without the fix; ee630492). A part whose `place` never runs is now never kept either: speed only
 
 ### R2. The two exceptions to byte-equality are documented, but not ruled on, not in D-8, and contradicted by stale tracker lines — Minor
 
@@ -72,7 +74,9 @@ Fix:
 - Delete the two stale lines.
 - Use the guide's "what the script does not own" in `help scripts` too.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* One wording in `help scripts` and `guide/scripts.md` ("save what the script does not own, which stays: a hand-made mesh, material or part, and, in a script that does not start with clear(), a material it once defined and no longer does"), matching `Model.Reordered`; D-8's rerun decision records the invariant and an `Exceptions:` entry with the person's ruling of 2026-12-11 (accept both); T-291's As built and M-36's Known and left now say material order is restored (RV-157 P6) and record the ruling (2d02aabb)
 
 ## Findings: RV-157's language, export, scenario and docs answers (claude-opus-5-5)
 
@@ -82,7 +86,9 @@ W1's fix (src/Carve.Core/Scripts/ScriptReader.cs:770, `Reserved.Contains(field) 
 
 Fix: in D-8, give `postfix` its own field production, `"." ( name | "part" )`, or a note on the existing one, and change "none may be a ... field ... name" to say that `part` may name a field after `.` (define_part's result has one, RV-157 W1).
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* D-8's grammar reads `postfix = primary { "." ( name | "part" ) | "[" expr "]" }`, and the reserved-words sentence says `part` may name a field after `.` (2d02aabb)
 
 ### S2. E5's new export refusal is missing from `help export`, and the guide limits it to scene mode — Minor
 
@@ -94,7 +100,9 @@ Fix: in D-8, give `postfix` its own field production, `"." ( name | "part" )`, o
 
 CLAUDE.md's "user docs are kept current" rule covers a new refusal. Fix: add to the Reference's error list "a file whose name (without .glb) is the name of a part that gets its own node (a moving or keep part; every part in scene mode), naming the part, to rename the file or the part". Say "an export" rather than "a scene export" in guide/modelling.md, with the same clause in guide/parts.md. Add the refusal to the changelog line. Check that the description stays under 3,686 characters if any of this text goes there.
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* The refusal is in `help export`'s error list, `guide/modelling.md` (every export with a part tree, with the mode detail), `guide/parts.md` and the RV-157 changelog line (2d02aabb)
 
 ## Summary
 
