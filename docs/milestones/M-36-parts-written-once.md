@@ -237,8 +237,10 @@ Written 2026-12-09, before the person's go. The rebase onto `main`, the refactor
 
 **Known and left.**
 
-- Material order is not restored by `Model.Reordered` (T-291): a script edited to add a material between two others
-  saves differently from a run from `clear` after a rerun. M-35 behaviour, not filed.
+- Material order is now restored by `Model.Reordered` (RV-157 P6). Two exceptions to "a rerun is byte-equal to a run
+  from `clear`" remain, accepted by the person (2026-12-11, RV-158 R2) and recorded in D-8: what the script does not
+  own (a hand-made mesh, material or part) stays, and in a script that does not start with `clear()` a material it
+  once defined and no longer does stays, as in M-35.
 - `replaced` in `run_script`'s answer still lists a kept owner's mesh (T-291).
 - A whole-unit `uv_offset` (`define_part`'s help example, `[1, 0]`) draws the same as none in the checker look, which
   repeats each unit; the regression test shows the shift with `[0.5, 0]`. Left as the spec words it.

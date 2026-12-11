@@ -86,8 +86,9 @@ Model: Claude Opus 5.5 (claude-opus-5-5), one agent.
   `save`, `clear`, `open` keeps all; a nested window reruns its body, keeps its glass, and undoes a hand edit to the
   glass part; a placement before a plain mesh keeps the from-clear order; the timing. Each compares the saved bytes
   with the same script run from `clear`.
-- **Not settled, left as is (M-35 behaviour):** materials are not reordered, so a script edited to define a new material
-  between two others still differs from a run from clear in material order; that is outside rerun by part.
+- **Material order** is restored since RV-157 P6 (`Model.Reordered`). Two exceptions to byte-equality with a run from
+  clear remain, accepted by the person (2026-12-11, RV-158 R2): what the script does not own (a hand-made mesh,
+  material or part) stays, and in a script without `clear()` a material it no longer defines stays, as in M-35.
 - **Docs.** `help scripts` gains the rerun rule and the answer's fields; `guide/scripts.md` gains a *A rerun builds only
   what changed* bullet under Part functions; `run_script`'s description names `rebuilt` and `kept` (one phrase
   shortened, under 3,686). `guide/tools.md` needed nothing.

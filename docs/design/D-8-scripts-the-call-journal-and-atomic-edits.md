@@ -93,7 +93,7 @@ comparison = sum [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) sum ] ;         (* 
 sum        = product { ( "+" | "-" ) product } ;
 product    = unary { ( "*" | "/" | "%" ) unary } ;
 unary      = "-" unary | postfix ;
-postfix    = primary { "." name | "[" expr "]" } ;                            (* no space before "." or "[" *)
+postfix    = primary { "." ( name | "part" ) | "[" expr "]" } ;                            (* no space before "." or "[" *)
 primary    = number | string | "true" | "false" | "null" | list | object
            | name | name "(" [ expr { "," expr } ] ")" | "(" expr ")" ;       (* the call: a fn or built-in *)
 list       = "[" [ expr { "," expr } ] "]" ;
@@ -103,7 +103,7 @@ number     = a JSON number (RFC 8259), its raw text kept; a "-" written against 
 string     = a JSON string (RFC 8259), on one line ;
 ```
 
-No trailing comma anywhere. A call's arguments are all named (a tool) or all positional (a `fn` or built-in): whether `f(...)` is a tool call is settled by the name, a `fn` declared above or a built-in being called positionally, anything else being a tool. **Reserved words:** `let param for in if else fn return true false null and or not part` (`part` from T-288); none may be a `param`, `let`, loop variable, `fn`, fn argument, field or tool name, though one may name a tool's argument (`name:` is unambiguous, and M-34 read it). No name may be a built-in either.
+No trailing comma anywhere. A call's arguments are all named (a tool) or all positional (a `fn` or built-in): whether `f(...)` is a tool call is settled by the name, a `fn` declared above or a built-in being called positionally, anything else being a tool. **Reserved words:** `let param for in if else fn return true false null and or not part` (`part` from T-288); none may be a `param`, `let`, loop variable, `fn`, fn argument, field or tool name, though one may name a tool's argument (`name:` is unambiguous, and M-34 read it), and `part` may name a field after `.` (`r.part`, define_part's result; RV-157 W1). No name may be a built-in either.
 
 **Precedence**, tightest first (a row binds before the rows below it; every binary row is left-associative except comparison, which does not chain):
 
@@ -179,6 +179,10 @@ Every `run_script` records, in the model's `generated` (file version 11, written
 **A rerun** of a path the record holds may redefine its earlier meshes. At its end the earlier meshes it did not make again are removed, with their own parts, and its record entry is replaced in place; `run_script`'s result gives `replaced` and `removed`. A rerun that would remove a mesh another part is an instance or child of is refused, naming the part, and keeps nothing (the person's, Waystone review, 2026-11-29). A failed run keeps the old record. Reruns happen only on `run_script`: a whole-model `open` names in `out_of_date` each run whose script is missing or whose bytes no longer match, with its meshes, and reruns nothing.
 
 **The caller owns what it ran** (Waystone's filter's answer, 2026-11-29, not yet the person's): an outer script may change or delete a mesh a script it ran (a nested `run_script`, at any depth) made earlier in the same run. The mesh stays recorded under the inner script, at the hash the inner script left it, so the change reads as a hand edit. The reason: the strict reading breaks *An exported script replays to the same model*, since a hand edit after a run is a statement of the replay script. A delete is a hand edit as much as a change (RV-114 W2: a session's `delete_mesh` of a generated mesh replays as a statement).
+
+**A rerun equals a run from `clear`** (M-36, T-291): whatever a rerun kept, the model is byte for byte what the same script makes from `clear`, its meshes, parts and materials in that order (`Model.Reordered`, RV-157 P6). Keeping is only speed.
+
+**Exceptions:** what the script does not own stays, as a rerun has always left it. (1) A hand-made mesh, material or part keeps its place. (2) In a script that does not start with `clear()`, a material the script once defined and no longer does stays, as M-35 leaves every material. The person's ruling, 2026-12-11 (RV-158 R2): both accepted; `help scripts`, `guide/scripts.md` and this record say it in one wording.
 
 **Alternatives:** the script is only a way to make a file, with no link kept; ownership by tool, which a new tool would slip past.
 **Would change if:** M-36's part functions need a finer owner than a mesh name.
