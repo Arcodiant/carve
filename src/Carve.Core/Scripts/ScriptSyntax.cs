@@ -36,6 +36,25 @@ public sealed record IfStatement(ScriptExpression Condition, IReadOnlyList<Synta
 /// <summary><c>fn name(a, b) { body; return value }</c>: top level only; the body calls no tool and ends in its one <c>return</c>, held apart as <see cref="Return"/>.</summary>
 public sealed record FnStatement(string Name, IReadOnlyList<string> Parameters, IReadOnlyList<SyntaxStatement> Body, ScriptExpression Return, int Line, int Column) : SyntaxStatement(Line, Column);
 
+/// <summary>
+/// <c>part name(a, b = 1) { body }</c>: top level only. The body may hold any statement but <c>param</c>, <c>fn</c> and <c>part</c>,
+/// tool calls and <see cref="PlaceStatement"/> included; it sees its arguments, the fns, the parts and the built-ins, and has no
+/// return: what it builds is the part. Each parameter's <c>Default</c> is null or a <see cref="NumberLiteral"/>,
+/// <see cref="StringLiteral"/> or <see cref="BoolLiteral"/>, and every defaulted one follows every plain one.
+/// </summary>
+public sealed record PartStatement(string Name, IReadOnlyList<(string Name, ScriptExpression? Default)> Parameters, IReadOnlyList<SyntaxStatement> Body, int Line, int Column) : SyntaxStatement(Line, Column)
+{
+    /// <summary>How many arguments a call must give: the parameters with no default.</summary>
+    public int Required => Parameters.Count(x => x.Default is null);
+}
+
+/// <summary>
+/// <c>place(part: p, name: value, ...)</c>, the one statement that is no tool: top level or in a part's body, never in a fn.
+/// Its arguments are named, in the order written; exactly one is <c>part</c>, whose value is a <see cref="PartCall"/> or a
+/// <see cref="NameExpression"/> naming a let that holds one.
+/// </summary>
+public sealed record PlaceStatement(IReadOnlyList<(string Name, ScriptExpression Value)> Arguments, int Line, int Column) : SyntaxStatement(Line, Column);
+
 // ---- Expressions
 
 /// <summary>An expression.</summary>
@@ -86,3 +105,9 @@ public sealed record BinaryExpression(string Operator, ScriptExpression Left, Sc
 /// (<see cref="ToolStatement"/>) or as a <see cref="LetStatement"/>'s whole value. The script knows no tool list; whether the tool exists is the runner's business.
 /// </summary>
 public sealed record ToolCall(string Tool, IReadOnlyList<(string Name, ScriptExpression Value)> Arguments, int Line, int Column) : ScriptExpression(Line, Column);
+
+/// <summary>
+/// <c>window(1.2, 1.4)</c>: a call to a <c>part</c> declared above, its arguments positional, a missing trailing one taking its
+/// default. Its value is a part, which stands only as <see cref="PlaceStatement"/>'s <c>part:</c> or as a let's whole value.
+/// </summary>
+public sealed record PartCall(string Part, IReadOnlyList<ScriptExpression> Arguments, int Line, int Column) : ScriptExpression(Line, Column);

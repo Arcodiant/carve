@@ -273,7 +273,7 @@ public class ScriptLanguageTests
     [Fact]
     public void The_reserved_words_and_built_ins_are_the_rulings()
     {
-        Assert.Equal(["and", "else", "false", "fn", "for", "if", "in", "let", "not", "null", "or", "param", "return", "true"], ScriptReader.Reserved.Order());
+        Assert.Equal(["and", "else", "false", "fn", "for", "if", "in", "let", "not", "null", "or", "param", "part", "return", "true"], ScriptReader.Reserved.Order());
         Assert.Equal(["abs", "cos", "floor", "len", "max", "min", "pi", "push", "round", "sin", "sqrt", "str"], ScriptReader.Builtins.Keys.Order());
     }
 

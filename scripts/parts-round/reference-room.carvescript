@@ -1,0 +1,18 @@
+# The reference room of T-296: one slab function, one beam, one shutter with a side argument.
+part slab(w, h, d) {
+  primitive(kind: "box", name: "slab", size: [w, h, d])
+}
+part beam() {
+  primitive(kind: "box", name: "beam", size: [0.2, 0.25, 4], centre: [0, -0.125, 2])
+}
+part shutter(side) {
+  primitive(kind: "box", name: "panel", size: [0.6, 1.2, 0.04])
+  primitive(kind: "box", name: "latch", size: [0.05, 0.1, 0.03], centre: [side * 0.275, 0, -0.035])
+}
+place(part: slab(6, 0.1, 4), name: "floor", translation: [3, -0.05, 2])
+for i in 0..5 {
+  place(part: beam(), name: "beam_" + str(i), translation: [0.5 + i * 1.25, 3.0, 0])
+}
+place(part: slab(0.05, 2.1, 0.9), name: "door", translation: [-0.025, 1.05, 2])
+place(part: shutter(1), name: "shutter_left", translation: [1.3, 1.6, 0])
+place(part: shutter(-1), name: "shutter_right", translation: [4.7, 1.6, 0])

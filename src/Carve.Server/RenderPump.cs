@@ -113,7 +113,9 @@ internal sealed class RenderPump(RenderQueue queue, ModelStore store, IRenderSce
 
             // The target was checked at the call against the mesh then current; the mesh shown may be a
             // newer one, so it is checked again against that mesh, with the same text.
+            // A request for another part or level is checked once that part is shown (below): the bounds held are of the part before it.
             if (next!.Spec.Camera.Target is { } target && _shownBounds is { } bounds
+                && next.Spec.Part == _shownPart && next.Spec.Level == _shownLevel
                 && TargetCheck.Refusal(target, bounds.Min, bounds.Max) is { } refusal)
             {
                 queue.TryTake(out _);

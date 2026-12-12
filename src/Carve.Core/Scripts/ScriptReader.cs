@@ -12,7 +12,7 @@ public static class ScriptReader
 {
     /// <summary>The words no name may be.</summary>
     public static readonly IReadOnlySet<string> Reserved = new HashSet<string>(StringComparer.Ordinal)
-        { "let", "param", "for", "in", "if", "else", "fn", "return", "true", "false", "null", "and", "or", "not" };
+        { "let", "param", "for", "in", "if", "else", "fn", "return", "true", "false", "null", "and", "or", "not", "part" };
 
     /// <summary>The built-in functions and how many positional arguments each takes. No name may be one of them.</summary>
     public static readonly IReadOnlyDictionary<string, int> Builtins = new Dictionary<string, int>(StringComparer.Ordinal)
@@ -77,6 +77,8 @@ public static class ScriptReader
         AssignStatement => "an assignment",
         ForStatement => "a for",
         IfStatement => "an if",
+        PartStatement => "a part",
+        PlaceStatement => "a place",
         _ => "a fn",
     };
 
@@ -134,7 +136,8 @@ public static class ScriptReader
         private readonly Dictionary<string, int> fns = new(StringComparer.Ordinal);
         private readonly HashSet<string> parameters = new(StringComparer.Ordinal);
         private Scope scope = new(null);
-        private string? inFn;
+        private readonly Dictionary<string, PartStatement> parts = new(StringComparer.Ordinal); // a part's body is empty while it is read
+        private string? inFn, inPart;
         private bool paramsOpen = true;
         private int p, nest, depth;
 
@@ -161,6 +164,12 @@ public static class ScriptReader
             var word = Word();
             if (word != "param")
                 paramsOpen = false;
+            if (word == "place")
+            {
+                Blank();
+                if (At('('))
+                    return Place(line, column);
+            }
             switch (word)
             {
                 case "param":
@@ -171,7 +180,7 @@ public static class ScriptReader
                     var nameAt = p;
                     var name = Name("a name after 'param'");
                     ExpectAssign($"'=' after 'param {name}'");
-                    var value = ParamValue(name);
+                    var value = Literal($"the value of param '{name}'", $"param '{name}'");
                     Declare(name, "param", nameAt);
                     parameters.Add(name);
                     End($"'param {name}'", $"the value of param '{name}'");
@@ -184,10 +193,19 @@ public static class ScriptReader
                     var name = Name("a name after 'let'");
                     ExpectAssign($"'=' after 'let {name}'");
                     ScriptExpression value;
-                    if (ToolAhead())
+                    if (PartAhead())
+                    {
+                        var call = PartCall();
+                        value = call;
+                        Declare(name, "let holding a part", nameAt);
+                        End($"'let {name}'", $"the ')' that ends '{call.Part}'");
+                    }
+                    else if (ToolAhead())
                     {
                         if (inFn is not null)
                             throw Fail(p, $"fn '{inFn}' calls a tool: a fn may not call one");
+                        if (PeekWord() == "place")
+                            throw Fail(p, "place is a statement, not a value: it stands on a line of its own");
                         var call = ToolCall();
                         value = call;
                         Declare(name, "let", nameAt);
@@ -230,8 +248,12 @@ public static class ScriptReader
                 }
                 case "fn":
                     return Fn(at, top, line, column);
+                case "part":
+                    return Part(at, top, line, column);
                 case "return":
-                    throw Fail(at, "'return' stands only as the last statement of a fn");
+                    throw Fail(at, inPart is not null
+                        ? $"part '{inPart}' has no return: what its body builds is the part"
+                        : "'return' stands only as the last statement of a fn");
                 case "else":
                     throw Fail(at, "'else' stands only after the '}' of an if, on its line");
             }
@@ -246,6 +268,8 @@ public static class ScriptReader
                 throw Fail(p, $"expected '(' on the line of the tool name '{word}': a statement may not break before its '('");
             if (!At('('))
                 throw Expected($"'(' after the tool name '{word}'");
+            if (parts.ContainsKey(word))
+                throw Fail(at, $"'{word}' is a part, whose call is a part: place it with place(part: {word}(...), ...)");
             if (Callable(word) is { } what)
                 throw Fail(at, $"'{word}' is {what}, whose result is a value: a statement may not be a bare value; name it with a let");
             if (inFn is not null)
@@ -263,6 +287,7 @@ public static class ScriptReader
                 case null: throw Fail(at, $"'{name}' is not a let in scope here: only a let may be assigned");
                 case "param": throw Fail(at, $"'{name}' is a param, which may not be reassigned");
                 case "let": break;
+                case "let holding a part": throw Fail(at, $"'{name}' holds a part, which may not be reassigned");
                 case var kind: throw Fail(at, $"'{name}' is a {kind}, which may not be assigned: only a let may");
             }
             p++;
@@ -418,7 +443,8 @@ public static class ScriptReader
                 throw Expected($"a newline after the '{{' that opens {what}: its statements start on the next line");
         }
 
-        private ScriptExpression ParamValue(string name)
+        // A param's value or a part parameter's default: a number, string or bool literal.
+        private ScriptExpression Literal(string value, string of)
         {
             var at = p;
             var (line, column) = Position(at);
@@ -429,8 +455,170 @@ public static class ScriptReader
             if (PeekWord() is "true" or "false")
                 return new BoolLiteral(Word() == "true", line, column);
             throw p < s.Length && StartsValue()
-                ? Fail(at, $"the value of param '{name}' is a number, string or bool literal")
-                : Expected($"a number, string or bool for param '{name}'");
+                ? Fail(at, $"{value} is a number, string or bool literal")
+                : Expected($"a number, string or bool for {of}");
+        }
+
+        private PartStatement Part(int at, bool top, int line, int column)
+        {
+            if (!top)
+                throw Fail(at, inPart is not null
+                    ? $"a part stands at the top level of the script, not in the body of part '{inPart}'"
+                    : "a part stands at the top level of the script, not inside a block");
+            Blank();
+            var nameAt = p;
+            var name = Name("a name after 'part'");
+            Unclaimed(name, nameAt);
+            if (scope.Find(name) is { } held)
+                throw Fail(nameAt, $"'{name}' is already a {held} in scope here");
+            Blank();
+            if (At('\n'))
+                throw Fail(p, $"expected '(' on the line of 'part {name}': a part may not break before its '('");
+            Expect('(', $"'(' after 'part {name}'");
+            nest++;
+            var body = new Scope(null);
+            var parameters = new List<(string Name, ScriptExpression? Default)>();
+            Gap();
+            if (At(')'))
+                p++;
+            else
+                while (true)
+                {
+                    Gap();
+                    if (At(')') && parameters.Count > 0)
+                        throw Fail(p, $"expected an argument name after ',' in 'part {name}': a trailing comma is not allowed");
+                    var argAt = p;
+                    var arg = Name("an argument name");
+                    if (parameters.Any(x => x.Name == arg))
+                        throw Fail(argAt, $"the argument '{arg}' is named twice in 'part {name}'");
+                    Unclaimed(arg, argAt);
+                    Blank();
+                    ScriptExpression? fallback = null;
+                    if (At('=') && !At("=="))
+                    {
+                        p++;
+                        Blank();
+                        fallback = Literal($"the default of '{arg}'", $"the default of '{arg}'");
+                    }
+                    else if (parameters.Count > 0 && parameters[^1].Default is not null)
+                        throw Fail(argAt, $"the argument '{arg}' of 'part {name}' has no default, and follows '{parameters[^1].Name}', which has one: every argument with a default follows every one without");
+                    parameters.Add((arg, fallback));
+                    body.Names[arg] = "part argument";
+                    Gap();
+                    if (At(','))
+                    {
+                        p++;
+                        continue;
+                    }
+                    Expect(')', $"',' or ')' after the argument '{arg}' of 'part {name}'");
+                    break;
+                }
+            nest--;
+            parts[name] = new PartStatement(name, parameters, [], line, column); // before the body, so a call of itself is refused by name
+
+            inPart = name;
+            var statements = Block($"part '{name}'", line, body);
+            inPart = null;
+            End($"part '{name}'", $"the '}}' that ends part '{name}'");
+            return parts[name] = new PartStatement(name, parameters, statements, line, column);
+        }
+
+        private PlaceStatement Place(int line, int column)
+        {
+            if (inFn is not null)
+                throw Fail(Offset(line, column), $"fn '{inFn}' places a part: a fn may not");
+            p++;
+            nest++;
+            var arguments = new List<(string Name, ScriptExpression Value)>();
+            Gap();
+            if (At(')'))
+                p++;
+            else
+                while (true)
+                {
+                    Gap();
+                    if (At(')') && arguments.Count > 0)
+                        throw Fail(p, "expected an argument name after ',' in 'place': a trailing comma is not allowed");
+                    var at = p;
+                    var name = Name("an argument name");
+                    if (arguments.Any(a => a.Name == name))
+                        throw Fail(at, $"the argument '{name}' is given twice in 'place'");
+                    Gap();
+                    Expect(':', $"':' after the argument name '{name}'");
+                    Gap();
+                    arguments.Add((name, name == "part" ? PlacedPart() : Expression($"a value for '{name}'")));
+                    Gap();
+                    if (At(','))
+                    {
+                        p++;
+                        continue;
+                    }
+                    Expect(')', $"',' or ')' after the value of '{name}'");
+                    break;
+                }
+            nest--;
+            if (arguments.All(a => a.Name != "part"))
+                throw Fail(Offset(line, column), "place takes part:, the part it places: place(part: name(...), ...)");
+            End("'place'", "the ')' that ends 'place'");
+            return new PlaceStatement(arguments, line, column);
+        }
+
+        // place's part: a part call, or the name of a let that holds one.
+        private ScriptExpression PlacedPart()
+        {
+            if (PartAhead())
+                return PartCall();
+            var at = p;
+            var (line, column) = Position(at);
+            if (p < s.Length && IsWord(s[p]) && PeekWord() is { } word && scope.Find(word) == "let holding a part")
+            {
+                p += word.Length;
+                return new NameExpression(word, line, column);
+            }
+            if (p >= s.Length || !StartsValue())
+                throw Expected("a part for 'part'");
+            throw Fail(at, "place's part: is a part call, part(...), or a let that holds one");
+        }
+
+        // At a name declared as a part, then '(' on this line.
+        private bool PartAhead()
+        {
+            var word = PeekWord();
+            if (word is null || !parts.ContainsKey(word))
+                return false;
+            var q = p + word.Length;
+            while (q < s.Length && s[q] is ' ' or '\t' or '\r')
+                q++;
+            return q < s.Length && s[q] == '(';
+        }
+
+        private PartCall PartCall()
+        {
+            var at = p;
+            var (line, column) = Position(at);
+            var name = Word();
+            if (inFn is not null)
+                throw Fail(at, $"fn '{inFn}' calls the part '{name}': a fn may not");
+            if (name == inPart)
+                throw Fail(at, $"part '{name}' places itself: a part may not, directly or through others");
+            Blank();
+            p++;
+            Enter();
+            nest++;
+            var arguments = Items(')', $"the call to '{name}'", () =>
+            {
+                if (NamedAhead())
+                    throw Fail(p, $"'{name}' is a part, whose arguments are positional: a call may not name them");
+                return Expression($"a value for '{name}'");
+            });
+            nest--;
+            depth--;
+            var part = parts[name];
+            if (arguments.Count < part.Required || arguments.Count > part.Parameters.Count)
+                throw Fail(at, part.Required == part.Parameters.Count
+                    ? $"'{name}' takes {part.Required} argument{(part.Required == 1 ? "" : "s")}, and is given {arguments.Count}"
+                    : $"'{name}' takes {part.Required} to {part.Parameters.Count} arguments, and is given {arguments.Count}");
+            return new PartCall(name, arguments, line, column);
         }
 
         private ToolCall ToolCall()
@@ -578,7 +766,8 @@ public static class ScriptReader
                     p++;
                     var at = p;
                     var field = Name("a field name after '.'");
-                    if (Reserved.Contains(field))
+                    // 'part' may name a field: define_part's result has one, which nothing else reaches (RV-157 W1).
+                    if (Reserved.Contains(field) && field != "part")
                         throw Fail(at, $"'{field}' is a reserved word, not a field name");
                     e = new FieldExpression(e, field, e.Line, e.Column);
                 }
@@ -643,12 +832,17 @@ public static class ScriptReader
                 p = after;
                 if (Callable(word) is { } what)
                     throw Fail(at, $"'{word}' is {what}: call it, with its arguments in '(...)'");
-                if (scope.Find(word) is null)
-                    throw Fail(at, $"'{word}' is not a param, let, loop variable or fn argument in scope here");
+                switch (scope.Find(word))
+                {
+                    case null: throw Fail(at, $"'{word}' is not a param, let, loop variable or fn argument in scope here");
+                    case "let holding a part": throw Fail(at, $"'{word}' holds a part, which stands only as place's part:");
+                }
                 return new NameExpression(word, line, column);
             }
             if (Callable(word) is not { } callable)
                 throw Fail(at, $"'{word}' is no fn or built-in, so '{word}(...)' is a tool call, which stands only as a statement or as a let's whole value");
+            if (callable == "a part")
+                throw Fail(at, $"'{word}' is a part, whose call stands only as place's part: or as a let's whole value");
             p++;
             Enter();
             nest++;
@@ -832,7 +1026,7 @@ public static class ScriptReader
             Fail(at, $"'{word}' is not {what}: a name is lower-case letters, digits and '_', and does not start with a digit");
 
         private string? Callable(string name) =>
-            fns.ContainsKey(name) ? "a fn" : Builtins.ContainsKey(name) ? "a built-in" : null;
+            fns.ContainsKey(name) ? "a fn" : parts.ContainsKey(name) ? "a part" : Builtins.ContainsKey(name) ? "a built-in" : null;
 
         // A name no reserved word, built-in, fn or param already holds.
         private void Unclaimed(string name, int at)
@@ -932,6 +1126,8 @@ public static class ScriptReader
                 offset--; // an error at a CRLF is at its '\r', as it is at an LF's '\n'
             return (line, offset - start + 1);
         }
+
+        private int Offset(int line, int column) => lineStarts[line - 1] + column - 1;
 
         private bool At(char c) => p < s.Length && s[p] == c;
 

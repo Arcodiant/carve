@@ -97,7 +97,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 
 | Tool | What it does | Key arguments | More |
 |---|---|---|---|
-| `define_part` | Places a part, or makes an empty part or an instance | **`part`**, `parent`, `translation`, `rotation`, `scale`, `instance_of`, `moves`, `envelope` | [Parts and levels](parts.md) |
+| `define_part` | Places a part, or makes an empty part or an instance | **`part`**, `parent`, `translation`, `rotation`, `scale`, `instance_of`, `moves`, `keep`, `uv_offset`, `envelope` | [Parts and levels](parts.md), `help {"tool":"define_part"}` |
 | `get_parts` | Reads the part tree back | | [Parts and levels](parts.md) |
 | `keep_level` | Keeps the parts' geometry as a numbered level | **`level`**, `parts` | [Parts and levels](parts.md) |
 
@@ -122,7 +122,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 |---|---|---|---|
 | `save` | Writes the model to a `.carve` file | **`path`** | [Modelling](modelling.md), `help {"tool":"save"}` |
 | `open` | Reads a `.carve` file, the whole model or one mesh | **`path`**, `mesh`, `drop_targets` | [Modelling](modelling.md), `help {"tool":"open"}`, `help {"topic":"warnings"}` |
-| `export` | Writes a `.glb` for the game: `model`, `clips` or `piece` | **`path`**, `overwrite`, `mode`, `meshes`, `allow_unweighted`, `limits`, `write_limits` | [Modelling](modelling.md), [Characters](characters.md), `help {"tool":"export"}`, `help {"topic":"warnings"}` |
+| `export` | Writes a `.glb` for the game: `model`, `clips`, `piece` or `scene` | **`path`**, `overwrite`, `mode`, `meshes`, `allow_unweighted`, `limits`, `write_limits` | [Modelling](modelling.md), [Characters](characters.md), `help {"tool":"export"}`, `help {"topic":"warnings"}` |
 | `save_script` | Writes the session's calls as a `.carvescript` | **`path`** | [Scripts](scripts.md), `help {"topic":"scripts"}` |
 | `run_script` | Runs a `.carvescript` as one undo step | **`path`** or **`source`**, `params` | [Scripts](scripts.md), `help {"topic":"scripts"}` |
 | `detach` | Cuts generated meshes loose from their script | **`meshes`** | [Scripts](scripts.md) |

@@ -72,13 +72,17 @@ The person ruled it at M-35's planning, 2026-11-28: *"our own, a superset of M-3
 
 ```
 script     = { NL } [ statement { NL { NL } statement } ] { NL } ;
-statement  = param | let | assign | for | if | fn | toolcall ;
+statement  = param | let | assign | for | if | fn | partdecl | place | toolcall ;
 param      = "param" name "=" ( number | string | "true" | "false" ) ;       (* top level, before every other statement *)
-let        = "let" name "=" ( toolcall | expr ) ;                             (* a toolcall here is a named result *)
+let        = "let" name "=" ( toolcall | partcall | expr ) ;                  (* a toolcall here is a named result *)
 assign     = name "=" expr ;                                                  (* name is a let in scope *)
 for        = "for" name "in" expr ".." expr block ;                           (* the end is exclusive *)
 if         = "if" expr block [ "else" ( if | block ) ] ;                      (* "else" on the line of the "}" *)
 fn         = "fn" name "(" [ name { "," name } ] ")" "{" NL { statement NL } "return" expr NL "}" ;   (* top level *)
+partdecl   = "part" name "(" [ pparam { "," pparam } ] ")" block ;           (* top level *)
+pparam     = name [ "=" ( number | string | "true" | "false" ) ] ;            (* defaults after every plain one *)
+place      = "place" "(" name ":" expr { "," name ":" expr } ")" ;          (* a statement; part: is required *)
+partcall   = name "(" [ expr { "," expr } ] ")" ;                            (* name is a part declared above *)
 block      = "{" NL { statement NL } "}" ;                                    (* "{" ends its line, "}" stands on its own *)
 toolcall   = name "(" [ name ":" expr { "," name ":" expr } ] ")" ;          (* name is no fn or built-in; no NL before "(" *)
 
@@ -89,7 +93,7 @@ comparison = sum [ ( "==" | "!=" | "<" | "<=" | ">" | ">=" ) sum ] ;         (* 
 sum        = product { ( "+" | "-" ) product } ;
 product    = unary { ( "*" | "/" | "%" ) unary } ;
 unary      = "-" unary | postfix ;
-postfix    = primary { "." name | "[" expr "]" } ;                            (* no space before "." or "[" *)
+postfix    = primary { "." ( name | "part" ) | "[" expr "]" } ;                            (* no space before "." or "[" *)
 primary    = number | string | "true" | "false" | "null" | list | object
            | name | name "(" [ expr { "," expr } ] ")" | "(" expr ")" ;       (* the call: a fn or built-in *)
 list       = "[" [ expr { "," expr } ] "]" ;
@@ -99,7 +103,7 @@ number     = a JSON number (RFC 8259), its raw text kept; a "-" written against 
 string     = a JSON string (RFC 8259), on one line ;
 ```
 
-No trailing comma anywhere. A call's arguments are all named (a tool) or all positional (a `fn` or built-in): whether `f(...)` is a tool call is settled by the name, a `fn` declared above or a built-in being called positionally, anything else being a tool. **Reserved words:** `let param for in if else fn return true false null and or not`; none may be a `param`, `let`, loop variable, `fn`, fn argument, field or tool name, though one may name a tool's argument (`name:` is unambiguous, and M-34 read it). No name may be a built-in either.
+No trailing comma anywhere. A call's arguments are all named (a tool) or all positional (a `fn` or built-in): whether `f(...)` is a tool call is settled by the name, a `fn` declared above or a built-in being called positionally, anything else being a tool. **Reserved words:** `let param for in if else fn return true false null and or not part` (`part` from T-288); none may be a `param`, `let`, loop variable, `fn`, fn argument, field or tool name, though one may name a tool's argument (`name:` is unambiguous, and M-34 read it), and `part` may name a field after `.` (`r.part`, define_part's result; RV-157 W1). No name may be a built-in either.
 
 **Precedence**, tightest first (a row binds before the rows below it; every binary row is left-associative except comparison, which does not chain):
 
@@ -116,6 +120,10 @@ No trailing comma anywhere. A call's arguments are all named (a tool) or all pos
 
 **Checked at read** (the first error stops the read, `line L, column C: <what was expected, what was found>`): a name used is in scope (block-scoped, declared before use, no shadowing); a `param` is never assigned and a loop variable or fn argument neither; a fn is called with its own number of arguments, a built-in with its (`pi()` takes none, `min`, `max` and `push` two, the rest one, `str` among them); a tool call stands only as a statement or a `let`'s whole value, and never in a fn; nesting stops at 64. The interpreter's are the rest: types, values, the budget.
 
+**Part functions** (T-288, under the person's rulings at M-36's planning, 2026-12-02). `part window(w, h = 1.4) { ... }` declares a part function at the top level; its body builds the part at the origin. The body may hold any statement but `param`, `fn` and `part`, tool calls and `place` included; it sees its arguments, the fns, the parts declared above it and the built-ins, and no `param`; it has no `return`, since what it builds is the part. A default is a number, string or bool literal, and every argument with one follows every argument without. A call `window(1.2)` is positional, a missing trailing argument taking its default, and its value is a *part value*: it stands only as `place`'s `part:` or as a `let`'s whole value, and nothing else is done with it (no arithmetic, no tool argument, no `==`, no reassigning the let). `place(part: window(1.2), name: "window_north", ...)` is the one statement that is not an MCP tool: it stands at the top level or in a part's body, never in a fn, and a fn calls no part either. A part that places itself is refused at read; since a part is declared before it is called, no part can place itself through others. The interpreter gives each `place` to its host (`IScriptHost.Place`): the part's name, its arguments by value, its call key, `place`'s other arguments as JSON values as a tool's are, and a way to run the body against a host of the host's choosing (a scratch model at the origin); a `place` in a body goes to the body's host, so children nest. A body the host does not build runs nothing; one it builds counts against the run's steps and budgets. What `place`'s other arguments mean (`name`, `parent`, `translation`, `rotation`, `scale`, `uv_offset`, `keep`, `moves`, the refusal of a mirror) is the host's (T-290). Defaults open to loosening (T-288, refused in the strictest form because nothing settles them): a part value only in `place` or a `let`; no `param` in a body; self-placement refused at read; a default only as a literal; no part declared or called before its declaration; a let holding a part never reassigned; `place` in no fn.
+
+**The call key** of a part call is the lower-case hex SHA-256 of a UTF-8 text made of items, each `decl N` or `arg N`, a newline, then N bytes of UTF-8. The `decl` items come first: the canonical text of the part's declaration, then that of every fn and part it reaches (by a call in its body, and in theirs), in ordinal order of name. The `arg` items follow, one per declared argument in order, a missing one as its default: its JSON as the host receives it, which is its value's (a number as its shortest round-trip text, so `1.20`, `12e-1` and `1.2` are one, and `-0` is `0`; a string, and an object's key, as its decoded value between `"`, with `"` and `\` each after a `\`, each character below U+0020 as `\u00xx` in lower-case hex, and every other character as itself, so `"é😀<"` is written as it reads: the interpreter's own escaping, no JSON encoder's; a list or object item by item, keys in the order written). An argument the key cannot hold exactly is refused at the part call's line, `line L:`: a number that is not finite (`1e400`, as a literal, a default or a param), and a string holding a lone surrogate, which has no UTF-8. The canonical text is the declaration's tree printed back: no comment, no line or column; one statement per line, unindented; `{` ending the line that opens a block and `}` on its own (`} else {`, `} else if c {`); one space each side of `=` and a binary operator, `, ` between items and `: ` after a name or key; every unary and binary operation in parentheses (`((-x) + (2 * x))`); every literal as its raw text. So a key is equal across runs, machines, and edits of whitespace or comments, or of anything outside the declarations it covers, and changes with an argument, a default, the part's body or a body it reaches. `ScriptPartTests` pins a worked key.
+
 **Budgets**, fixed, with no argument to change them; passing one is refused, naming the budget and the line, and keeps nothing: 1,000,000 steps and 250,000 faces (those of the meshes the run created), as M-35 ruled them, and the value cap, 1,000,000 characters in a string and 1,000,000 items in a list. The cap is the person's ruling on RV-114 (Core F4), 2026-11-29: *"cap value size. A fixed cap on a string's length and on a list's length (about 1,000,000 characters / elements), refused at the line like the other budgets, keeping nothing — a third fixed budget with no argument to change it."* The value a tool is given is held to 64 deep, where a tool's JSON reader stops, and to 100,000,000 characters of JSON (RV-114's answer: a list holding itself twice over doubles its JSON each pass with no list past the cap). The figure is the person's ruling on RV-116 F3, 2026-11-30: *raise it*, to a cap large enough for any mesh the face budget and the string and list caps allow. The largest such argument is a vertex list at the list cap, 1,000,000 vertices (250,000 quads with no shared corner), each `[x, y, z]` of three computed numbers at most 24 characters long as shortest round-trip text (`-1.2345678901234567E-308`), 78 characters with its brackets and commas and 80 with the comma before the next: 80,000,000 characters; the faces of such a mesh need under a tenth of that. 100,000,000 is the round figure above it. No run ends in a crash rather than a `line L:` error: the reader counts a call's arguments toward the 64, a left-deep operator chain and an `else if` chain are read and run in a loop, and a run that nears the end of its stack is refused at the line.
 
 **Built-ins** (T-246 added `str`, by the filter's answer, not yet the person's): `len(x)` (a list or a string), `sin cos sqrt floor round abs` (one number), `min max` (two numbers), `push(list, v)`, `pi()`, and `str(x)`, one argument: a number as its shortest round-trip text (`str(3)` is `"3"`, as a computed number reaches a tool), a bool as `true`/`false`, a string as it is; a list, object or null is refused. So a name is built as `"step" + str(i)`.
@@ -124,7 +132,7 @@ No trailing comma anywhere. A call's arguments are all named (a tool) or all pos
 
 **Alternatives:** an embedded JavaScript engine (Jint 4.18.1, probed at planning: a deterministic statement cap, errors with lines, `Math.random` and `Date` present), weighed and not taken; our own language compiled to a stack machine whose words are the tools, not built; a flat list of calls with named results (loops unrolled). Raw postfix as the syntax an agent writes was never under consideration.
 **Would change if:** an agent's scripts keep tripping over a default above, or a statement form is needed that this grammar cannot write.
-**Enforced by:** `ScriptLanguageTests` and `ScriptReaderTests` in `tests/Carve.Core.Tests/Scripts/`.
+**Enforced by:** `ScriptLanguageTests`, `ScriptReaderTests` and `ScriptPartTests` in `tests/Carve.Core.Tests/Scripts/`.
 
 ### The statement format
 
@@ -172,6 +180,10 @@ Every `run_script` records, in the model's `generated` (file version 11, written
 
 **The caller owns what it ran** (Waystone's filter's answer, 2026-11-29, not yet the person's): an outer script may change or delete a mesh a script it ran (a nested `run_script`, at any depth) made earlier in the same run. The mesh stays recorded under the inner script, at the hash the inner script left it, so the change reads as a hand edit. The reason: the strict reading breaks *An exported script replays to the same model*, since a hand edit after a run is a statement of the replay script. A delete is a hand edit as much as a change (RV-114 W2: a session's `delete_mesh` of a generated mesh replays as a statement).
 
+**A rerun equals a run from `clear`** (M-36, T-291): whatever a rerun kept, the model is byte for byte what the same script makes from `clear`, its meshes, parts and materials in that order (`Model.Reordered`, RV-157 P6). Keeping is only speed.
+
+**Exceptions:** what the script does not own stays, as a rerun has always left it. (1) A hand-made mesh, material or part keeps its place. (2) In a script that does not start with `clear()`, a material the script once defined and no longer does stays, as M-35 leaves every material. The person's ruling, 2026-12-11 (RV-158 R2): both accepted; `help scripts`, `guide/scripts.md` and this record say it in one wording.
+
 **Alternatives:** the script is only a way to make a file, with no link kept; ownership by tool, which a new tool would slip past.
 **Would change if:** M-36's part functions need a finer owner than a mesh name.
 **Enforced by:** `RerunToolTests`, `RunScriptToolTests`, scenario-replay's every-tool session.
@@ -184,36 +196,30 @@ The person's ruling (M-35's planning, 2026-11-28): "overwrite and warn, naming e
 
 As built (T-247): a recorded mesh whose content hash no longer matches is still replaced by the rerun, and the result's `warnings` names each mesh whose hand edits were lost, folded past three as other warnings are. `undo` takes the whole rerun back. `detach {meshes}` cuts each mesh loose from its run's record, so it is hand-made from then on; it is one undo step, journalled, and may be a statement. A name that is not generated is refused, and after a detach a rerun that would make that mesh is refused under the ownership rule.
 
+As built (M-36, RV-157 P2; Waystone's filter's ruling, for the person to confirm): detaching a placed owner drops its placement too and leaves its instances to the script; a rerun that no longer places the owner makes the next placement of its call the owner.
+
 **Alternatives:** refuse the rerun until the mesh is detached or the edit undone; replay the hand edits after the regenerated mesh, from the journal.
 **Enforced by:** `RerunToolTests`.
 
 ### Mirrored placement
 
-**Certainty:** Open · **Strictness:** Rule
+**Certainty:** Settled · **Strictness:** Rule
 
-A part placed with a negative scale has its winding reversed.
+A part placed with a negative scale would have its winding reversed. M-36's planning settled it, with M-10's mirror in hand: a mirror in placement is refused, naming the fix. `place` with a `scale` component below 0 is refused at its line ("a mirrored part is a second part function, or mirror inside the body"), and the part tools take each component > 0, since Empyrean's split load refuses a mirrored node. A mirrored hinge or shutter is a second function call, or a `mirror` edit (M-10) in the body.
 
-**Options:**
-
-- *Refuse a mirror in placement*; a mirrored hinge is a second function call or a `mirror` edit (M-10).
-- *A mirrored call becomes its own mesh*, with winding corrected, sharing nothing.
-
-**Working assumption:** refuse.
-**Decided by:** M-36's planning, with M-10's mirror in hand.
+**Rejected:** *a mirrored call becomes its own mesh*, with winding corrected, sharing nothing: it hides that the copy shares nothing, where the refusal names a fix that gives the same mesh in the open.
+**Enforced by:** `RunScriptPartTests.A_bad_placement_is_refused_naming_its_line` (place), `PartTreeTests.WithPart_refuses_each_bad_field_by_name` and `PartToolsTests` (the part tools), and M-36's acceptance plant (mirrored shutters).
 
 ### Shared UVs against anchored UVs
 
-**Certainty:** Open · **Strictness:** Rule
+**Certainty:** Settled · **Strictness:** Rule
 
-Instances share one mesh and so one set of UVs. That suits beams. A wall whose stone courses must line up with its neighbours ([M-37](../milestones/M-37-real-sizes.md)'s anchor) needs UVs that depend on where it is placed.
+Instances share one mesh and so one set of UVs: part-local, in metres, never mirrored. A wall whose stone courses must line up with its neighbours ([M-37](../milestones/M-37-real-sizes.md)'s anchor) needs UVs that depend on where it is placed. M-36's planning settled it for M-36: each placement may carry a `uv_offset` [u, v] that shifts its UVs while the base mesh stays shared, allowed on an owner and an instance and refused on an empty part, which has no UVs. M-37's anchor computes the offsets.
 
-**Options:**
+At export, instances with equal offsets share one glTF mesh and an instance whose offset differs gets its own, shifted, as an interim: engine need 9 (D-1), the loader honours no `KHR_texture_transform` and no per-node UV offset.
 
-- *Per part*: a part with a world-anchored projection is never an instance.
-- *Anchored UVs at export*: instances share geometry and each gets its own UV set.
-
-**Working assumption:** per part.
-**Decided by:** M-36 and M-37's planning, whichever comes first.
+**Rejected:** *per part* (a part with a world-anchored projection is never an instance): it gives up the shared mesh where a wall repeats most.
+**Enforced by:** `PartsKeepUvOffsetTests` (the model and the file), `PartKeepUvOffsetToolTests`, `PartUvOffsetRenderTests`, `GlbPartsTests.Instances_with_equal_offsets_share_a_mesh_and_one_with_another_offset_has_its_own_shifted_one`, `RoomLoadTests.The_beams_share_one_mesh_and_the_tiles_with_distinct_offsets_each_have_their_own`.
 
 ### A script builds whole meshes and edits them, never single elements
 

@@ -18,6 +18,10 @@ the paths relative to the folder carve was started in (its working directory):
    `.glb` is only for the game; it keeps triangles, not faces, so edit the
    `.carve` file and export again, adding `"overwrite":true`: export never
    replaces a file without it.
+   `mode: "scene"` writes a part tree with a node for every part, named after the
+   part, for a level or a building a game takes apart (see [Parts](parts.md)).
+   The root node takes the file's name, so an export of a file named like one of
+   its parts is refused, writing nothing (in scene mode any part, otherwise a part that moves or is marked `keep`): rename the file or the part.
 5. The game loads it with one line:
 
    ```csharp

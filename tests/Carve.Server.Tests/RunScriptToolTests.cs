@@ -43,6 +43,8 @@ public sealed class RunScriptToolTests() : TempFolderTests("carve-run-script")
         var description = (await carve.ListToolsAsync()).EnumerateArray().Single(t => t.GetProperty("name").GetString() == "run_script").GetProperty("description").GetString()!;
         Assert.Contains(RunScriptTool.WorkedFile + "it returns " + RunScriptTool.WorkedResult + "\n", description);
         Assert.EndsWith("Example: " + RunScriptTool.WorkedCall, description);
+        // RV-157 W7: a source has no folder of its own.
+        Assert.Contains("resolves against the script's folder (a source's: carve's working directory)", description);
         Write("slab.carvescript", RunScriptTool.WorkedFile);
         Assert.Equal(RunScriptTool.WorkedResult, await Say(carve, "run_script", RunScriptTool.WorkedCall));
         Assert.Equal("""{"ok":true}""", await Say(carve, "run_script", """{"path":"slab.carvescript","verbosity":"silent"}"""));

@@ -4,7 +4,7 @@ description: >-
 ---
 # T-292 — The scene export
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -63,3 +63,16 @@ mesh, except where a UV offset sets one apart.
   The engine's docs say a `SplitParts` load keeps every mesh node, static or not, with its name and local TRS, and
   deduplicates shared glTF meshes. So static nodes need nothing more.
 - Every existing export must stay byte-identical. A changed baseline goes back to the person.
+
+### As built
+
+Model: Sonnet 5.5 (claude-sonnet-5-5).
+
+- **`GlbParts`.** `Plan(model, name, out refusal, scene = false)`: a part keeps a node when `Moves || Keep`, or always in scene mode (empties included, name kept as is, a `/` too). The root node stays named after the file and holds the merged rest (nothing, in scene mode). In scene mode nothing merges, so each node's transform is the part's own local TRS. `HasMoving` now also counts `keep`. `Layout` gained `Scene` and `Word`; `Describe` says `, N nodes: 'root' and the moving part(s) ...` as before, `the kept part(s)` when some kept part does not move, and `and a node for each part` in scene mode.
+- **Instances and UVs.** A kept part's own-geometry mesh is shared by `(source, uv_offset)`: equal offsets share one glTF mesh, a differing offset gets its own, named after the part, with the mapped corners shifted (`// Interim until engine need 9` at the site). A static part merged into a node is also drawn with its own offset, so a merged export agrees with `render`. Zero offsets take the old paths unchanged (same objects, same bytes: the existing `GlbPartsTests` byte tests pass).
+- **`export`.** `mode: scene` (enum, schema text, description one clause, `Reference` a paragraph). Refused, writing nothing, each naming the cause: a skeleton, morph targets (the engine's split load, `SplitParts`, refuses both).
+- **`KHR_texture_transform` probe** (`TextureTransformProbeTests`, regression): a `.glb` with the extension on its base-colour texture (offset 0.5, 0), read by the engine's loader. The loader returns TEXCOORD_0 unshifted, so it does not honour the extension: engine need 9 stands, the interim is what was built, and there was no choice to put to the person. The test fails if a later engine does honour it.
+- **Choices the spec did not settle.** Scene mode keeps the file-named root node (top-level parts are its children), as the default tree does. `keep` has no effect on a skinned export and is not warned of (only `moves` is). A model with no parts cannot occur (a mesh gets a part), so no refusal for it.
+- **Tests.** Unit: `GlbPartsTests` (rover scene plan and split load: names, parents, local TRS, wheels share one mesh, empties meshless; slash names; `keep`; `HasMoving`; shared and shifted offset instances), `ExportPartsToolTests` (scene result line, the two refusals). Regression: the probe; `scenario-parts` writes `game/Content/models/rover-scene.glb` and `PartsLoadTests` reads it split (every part a node by name, the four wheels one mesh). Existing `rover.glb` checks untouched.
+- **Docs.** `guide/parts.md` (the export bullet), `guide/modelling.md` (step 4 note), `guide/tools.md` (the `export` row). The description stays under 3,686 (`HelpToolTests` passes).
+- **Not checked.** No frames: the member draws nothing.

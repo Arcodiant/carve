@@ -18,5 +18,6 @@ internal static class ReplayStages
         new NumbersPathsStage(),
         new AtomicStage(),
         new BreaksStage(),
+        new PartsStage(),
     ];
 }

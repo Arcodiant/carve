@@ -101,6 +101,20 @@
       "est-seconds": 10
     },
     {
+      "id": "parts-functions-unit",
+      "tier": "unit",
+      "build": "solution",
+      "run": "dotnet test tests/Carve.PartsFunctionsAcceptance.Tests/Carve.PartsFunctionsAcceptance.Tests.csproj -c Debug --no-build --filter Tier!=regression",
+      "inputs": [
+        {
+          "dotnet-closure": "tests/Carve.PartsFunctionsAcceptance.Tests/Carve.PartsFunctionsAcceptance.Tests.csproj"
+        },
+        "scripts/parts-round/*"
+      ],
+      "resources": "cpu",
+      "est-seconds": 10
+    },
+    {
       "id": "model-script-unit",
       "tier": "unit",
       "build": "solution",
@@ -184,6 +198,9 @@
         },
         {
           "dotnet-closure": "tests/Carve.ModelScriptAcceptance.Tests/Carve.ModelScriptAcceptance.Tests.csproj"
+        },
+        {
+          "dotnet-closure": "tests/Carve.PartsFunctionsAcceptance.Tests/Carve.PartsFunctionsAcceptance.Tests.csproj"
         },
         {
           "dotnet-closure": "tests/Carve.PartsAcceptance.Tests/Carve.PartsAcceptance.Tests.csproj"
@@ -754,6 +771,45 @@
         "vulkan"
       ],
       "est-seconds": 60
+    },
+    {
+      "id": "scenario-room",
+      "tier": "regression",
+      "build": "solution",
+      "run": "pwsh -NoProfile -File scripts/run-room-scenario.ps1 -NoBuild",
+      "inputs": [
+        {
+          "dotnet-closure": "scenarios/Carve.Scenario.Room/Carve.Scenario.Room.csproj"
+        },
+        {
+          "dotnet-closure": "src/Carve.Server/Carve.Server.csproj"
+        },
+        "scenarios/Carve.Scenario.Shed/ShedChecks.cs",
+        "scenarios/Carve.Scenario.Shed/ShedGeometry.cs",
+        "scenarios/Carve.Scenario.Cuts/CutsGeometry.cs",
+        "scenarios/Carve.Scenario.Cuts/CutsChecks.cs",
+        "scenarios/Carve.Scenario.Crate/ColourRule.cs",
+        {
+          "dotnet-closure": "tests/Carve.RoomLoad.Tests/Carve.RoomLoad.Tests.csproj"
+        },
+        "scenarios/Carve.Scenario.Orcward/ComparisonPng.cs",
+        "scenarios/Carve.Scenario.Crate/CrateBuild.cs",
+        "scenarios/Carve.Scenario.Crate/CameraPixels.cs",
+        "scenarios/Carve.Scenario.Crate/CheckerColours.cs",
+        "scenarios/Carve.Scenario.Shapes/ShapesChecks.cs",
+        "scenarios/Carve.Scenario.Shapes/ShapesPlan.cs",
+        "tests/Carve.CharacterLoad.Tests/RunContent.cs",
+        "scripts/run-room-scenario.ps1",
+        "samples/stone-room.carvescript",
+        "samples/stone-room.carve",
+        "scripts/run-scenario.ps1",
+        "scripts/bounded-run.ps1"
+      ],
+      "resources": "gpu",
+      "requires": [
+        "vulkan"
+      ],
+      "est-seconds": 120
     },
     {
       "id": "scenario-replay",

@@ -175,10 +175,10 @@ internal sealed record Solid(Vector3[] Vertices, (int[] Loop, int[][] Holes)[] F
     /// The current mesh from get_mesh: a face's <c>vertices</c> is its loop, or <c>{loop, holes}</c> for a holed face; a
     /// deleted slot is null.
     /// </summary>
-    public static async Task<Solid> ReadAsync(ScenarioDriver driver)
+    public static async Task<Solid> ReadAsync(ScenarioDriver driver, string? mesh = null)
     {
-        var mesh = JsonDocument.Parse(await Checks.CallTextAsync(driver, "get_mesh", new { })).RootElement;
-        var vertices = mesh.GetProperty("vertices").EnumerateArray().Select(v =>
+        var got = JsonDocument.Parse(await Checks.CallTextAsync(driver, "get_mesh", mesh is null ? new { } : new { mesh })).RootElement;
+        var vertices = got.GetProperty("vertices").EnumerateArray().Select(v =>
         {
             if (v.ValueKind == JsonValueKind.Null)
             {
@@ -189,7 +189,7 @@ internal sealed record Solid(Vector3[] Vertices, (int[] Loop, int[][] Holes)[] F
             return new Vector3(at[0].GetSingle(), at[1].GetSingle(), at[2].GetSingle());
         }).ToArray();
         static int[] Ids(JsonElement e) => e.EnumerateArray().Select(x => x.GetInt32()).ToArray();
-        var faces = mesh.GetProperty("faces").EnumerateArray().Select(f =>
+        var faces = got.GetProperty("faces").EnumerateArray().Select(f =>
         {
             if (f.ValueKind == JsonValueKind.Null)
             {

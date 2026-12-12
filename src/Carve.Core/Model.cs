@@ -66,6 +66,53 @@ public sealed class Model
         new(System.Array.FindAll(_meshes, m => !names.Contains(m.Name)), Skeleton, _clips, _materials,
             System.Array.FindAll(_parts, p => !names.Contains(p.Name)), _generated);
 
+    /// <summary>
+    /// The model with the meshes and parts named in <paramref name="order"/> put into that order among the slots they already
+    /// hold; the rest stay where they are (T-291: a rerun's meshes and parts come out in the order a run from clear makes them).
+    /// The materials named in <paramref name="materials"/> are put into that order among their slots too (RV-157 W2).
+    /// </summary>
+    public Model Reordered(IReadOnlyList<string> order, IReadOnlyList<string>? materials = null)
+    {
+        static Dictionary<string, int> Ranks(IReadOnlyList<string> names)
+        {
+            var rank = new Dictionary<string, int>(StringComparer.Ordinal);
+            for (var i = 0; i < names.Count; i++) rank.TryAdd(names[i], i);
+            return rank;
+        }
+        static T[] Sorted<T>(T[] items, Func<T, string> name, Dictionary<string, int> rank)
+        {
+            var next = (T[])items.Clone();
+            var slots = Enumerable.Range(0, items.Length).Where(i => rank.ContainsKey(name(items[i]))).ToArray();
+            var moved = slots.Select(i => items[i]).OrderBy(x => rank[name(x)]).ToArray();
+            for (var i = 0; i < slots.Length; i++) next[slots[i]] = moved[i];
+            return next;
+        }
+        var ranks = Ranks(order);
+        return new(Sorted(_meshes, m => m.Name, ranks), Skeleton, _clips, Sorted(_materials, m => m.Name, Ranks(materials ?? [])),
+            Sorted(_parts, p => p.Name, ranks), _generated);
+    }
+
+    /// <summary>
+    /// The model with the mesh and part named <paramref name="name"/> moved back to the slots they hold in <paramref name="earlier"/>
+    /// (RV-157 P5: a part a rerun places again stays where it stood); each left where it is when <paramref name="earlier"/> has none.
+    /// </summary>
+    public Model InSlotsOf(Model earlier, string name)
+    {
+        ArgumentNullException.ThrowIfNull(earlier);
+        static T[] Moved<T>(T[] items, int to, Predicate<T> named)
+        {
+            var from = System.Array.FindIndex(items, named);
+            if (from < 0 || to < 0 || to >= items.Length || from == to) return items;
+            var next = items.ToList();
+            var item = next[from];
+            next.RemoveAt(from);
+            next.Insert(to, item);
+            return [.. next];
+        }
+        return new(Moved(_meshes, System.Array.FindIndex(earlier._meshes, m => m.Name == name), m => m.Name == name), Skeleton, _clips, _materials,
+            Moved(_parts, System.Array.FindIndex(earlier._parts, p => p.Name == name), p => p.Name == name), _generated);
+    }
+
     /// <summary>The model with <paramref name="runs"/> as its record of generated meshes (T-244), its meshes unchanged.</summary>
     /// <exception cref="ArgumentException">A run is null.</exception>
     public Model WithGenerated(IReadOnlyList<GeneratedRun> runs)
@@ -500,6 +547,8 @@ public sealed class Model
                 yield return ("instance_of", $"'{source}' is itself an instance of '{further}'; name '{further}', the part that owns the geometry");
             else if (!owns(source)) yield return ("instance_of", $"'{source}' has no geometry");
         }
+        if (part.UvOffset != default && part.InstanceOf is null && !owns(part.Name))
+            yield return ("uv_offset", $"'{part.Name}' is an empty part with no geometry, so it has no UVs to shift");
         if (part.Levels.Count > 0)
         {
             if (part.InstanceOf is { } shows)
@@ -734,7 +783,7 @@ public sealed class Model
     private static PolygonMesh? Joined(Occurrence[] occurrences, ref PolygonMesh? cache) => occurrences switch
     {
         [] => null,
-        [var only] when only.World.IsIdentity => only.Mesh,
+        [var only] when only.World.IsIdentity && only.Part.UvOffset == default => only.Mesh,
         _ => LazyInitializer.EnsureInitialized(ref cache, () => Combine(occurrences)),
     };
 
@@ -757,8 +806,9 @@ public sealed class Model
         // A smooth mesh moved by a transform gives its own corner normals (the inverse transpose), so they are carried as a posed copy's.
         var posed = occurrences.Any(o => o.Mesh.PosedCorners is not null || (!o.World.IsIdentity && o.Mesh.ShadingMode == ShadingMode.Smooth));
         var smooth = occurrences.Any(o => o.Mesh.ShadingMode == ShadingMode.Smooth);
-        foreach (var (_, mesh, world) in occurrences)
+        foreach (var (part, mesh, world) in occurrences)
         {
+            var shift = part.UvOffset;
             var moved = !world.IsIdentity;
             var normals = Matrix4x4.Identity;
             if (moved && Matrix4x4.Invert(world, out var inverse)) normals = Matrix4x4.Transpose(inverse);
@@ -773,7 +823,7 @@ public sealed class Model
             {
                 // Each mesh's UVs and seams offset as its faces and vertices are, so a mapped face stays mapped.
                 var faceOffset = faces.Count;
-                uvFaces.AddRange(uvs.MappedFaces.Select(f => KeyValuePair.Create(f + faceOffset, uvs.Of(f))));
+                uvFaces.AddRange(uvs.MappedFaces.Select(f => KeyValuePair.Create(f + faceOffset, shift == default ? uvs.Of(f) : uvs.Shifted(f, shift))));
                 seams.AddRange(uvs.Seams.Select(e => (e.Lo + offset, e.Hi + offset)));
             }
             foreach (var target in mesh.Targets?.All ?? [])

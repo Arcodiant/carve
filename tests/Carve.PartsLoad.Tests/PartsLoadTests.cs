@@ -31,6 +31,22 @@ public class PartsLoadTests
 
     private static int Triangles(ParsedPartMesh mesh) => mesh.MeshData.Indices!.Length / 3;
 
+    // T-292: the same rover in mode scene, every part a node.
+
+    private static ParsedModel SceneSplit() => RunContent.Loader(RunFolder).Load(new ContentPath("models/rover-scene.glb"), new ModelParseOptions(SplitParts: true));
+
+    [SkippableOrRun]
+    public void The_scene_file_has_every_part_as_a_node_by_name_and_the_four_wheels_share_one_mesh()
+    {
+        var parsed = SceneSplit();
+        Assert.Empty(parsed.Warnings ?? []);
+        var parts = parsed.Parts!.Parts;
+        Assert.Equal(["rover-scene", .. Rover.Parts.Select(p => p.Name)], parts.Select(p => p.Name));
+        var wheels = parts.Where(p => p.Name.StartsWith("Wheel_", StringComparison.Ordinal)).ToList();
+        Assert.Equal(4, wheels.Count);
+        Assert.Single(wheels.Select(w => w.MeshIndex).Distinct());
+    }
+
     private static bool Near(Vector3 a, Vector3 b) => Vector3.Distance(a, b) < 1e-5f;
 
     // T-95's part checks, on the file the tools wrote and not the one Core wrote.

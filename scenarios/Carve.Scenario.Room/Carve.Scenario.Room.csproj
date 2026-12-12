@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The stone room (T-293): samples/stone-room.carvescript run, its tree checked against RoomSpec.cs, a part function rerun and the room saved, stages in the order of RoomStages.cs. -->
+  <PropertyGroup>
+    <RootNamespace>Carve.Scenario.Room</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Carve.Extensibility/Carve.Extensibility.csproj" />
+    <ProjectReference Include="../../extensions/Carve.Debug/Carve.Debug.csproj" />
+  </ItemGroup>
+
+  <!-- The shed's checks and camera, the Cuts scenario's ray test and shared checks, and the Crate scenario's colour rule. -->
+  <ItemGroup>
+    <Compile Include="../Carve.Scenario.Shed/ShedChecks.cs" Link="ShedChecks.cs" />
+    <Compile Include="../Carve.Scenario.Shed/ShedGeometry.cs" Link="ShedGeometry.cs" />
+    <Compile Include="../Carve.Scenario.Cuts/CutsGeometry.cs" Link="CutsGeometry.cs" />
+    <Compile Include="../Carve.Scenario.Cuts/CutsChecks.cs" Link="CutsChecks.cs" />
+    <Compile Include="../Carve.Scenario.Crate/ColourRule.cs" Link="ColourRule.cs" />
+    <!-- The frame rule (D-6) and the crate's background test it uses, for render_glb against render (T-295). -->
+    <Compile Include="../Carve.Scenario.Orcward/ComparisonPng.cs" Link="ComparisonPng.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CrateBuild.cs" Link="CrateBuild.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CameraPixels.cs" Link="CameraPixels.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CheckerColours.cs" Link="CheckerColours.cs" />
+    <Compile Include="../Carve.Scenario.Shapes/ShapesChecks.cs" Link="ShapesChecks.cs" />
+    <Compile Include="../Carve.Scenario.Shapes/ShapesPlan.cs" Link="ShapesPlan.cs" />
+  </ItemGroup>
+
+</Project>

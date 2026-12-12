@@ -122,6 +122,12 @@ public sealed class PartsScenario : IScenario
             driver.Fail($"export: expected a clean report of rover.glb in 6 nodes, got: {exported}");
         await File.WriteAllTextAsync(Path.Combine(driver.RunFolder, "export-result.txt"), exported);
 
+        // T-292: the same model again in mode scene, every part a node, read split by the load checks (rover-scene.glb).
+        var scene = await CallTextAsync(driver, "export", new { path = Path.Combine(content, "rover-scene.glb"), mode = "scene" });
+        if (scene.Contains("warning", StringComparison.OrdinalIgnoreCase) || !scene.Contains("rover-scene.glb") || !scene.Contains("a node for each part"))
+            driver.Fail($"export scene: expected a clean report of rover-scene.glb with a node for each part, got: {scene}");
+        await File.WriteAllTextAsync(Path.Combine(driver.RunFolder, "export-scene-result.txt"), scene);
+
         // Frame 11: one move on Wheel_FL's hub boss changes all four wheels; undo puts them back, byte for byte.
         await InstanceEditAsync(driver, world, live, frame5);
 

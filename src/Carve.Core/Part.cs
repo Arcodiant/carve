@@ -38,6 +38,12 @@ public sealed record Part(string Name)
     /// <summary>Whether the part moves in a game, so the export keeps its own node (M-9).</summary>
     public bool Moves { get; init; }
 
+    /// <summary>Whether the part keeps its own node in the default export, as <see cref="Moves"/> does, without implying motion (M-36).</summary>
+    public bool Keep { get; init; }
+
+    /// <summary>Shifts the UVs this part shows, in metres (the part-local UV unit); the stored mesh is unchanged, so instances share it (M-36). Finite; none on an empty.</summary>
+    public Vector2 UvOffset { get; init; }
+
     /// <summary>The kept levels, by ascending level number, each number once. Only a part that owns geometry has any.</summary>
     public IReadOnlyList<PartLevel> Levels { get; init; } = [];
 
@@ -45,7 +51,7 @@ public sealed record Part(string Name)
     public static Part Of(string name) => new(name);
 
     /// <summary>True when the part is as a plain named mesh's (<see cref="Of"/>): nothing but its name.</summary>
-    public bool IsPlain => Parent is null && !HasTransform && Envelope is null && InstanceOf is null && !Moves && Levels.Count == 0;
+    public bool IsPlain => Parent is null && !HasTransform && Envelope is null && InstanceOf is null && !Moves && !Keep && UvOffset == default && Levels.Count == 0;
 
     /// <summary>True when the part's own transform is not the identity: a translation, a rotation or a scale.</summary>
     public bool HasTransform => Translation != Vector3.Zero || Rotation != Quaternion.Identity || Scale != Vector3.One;
@@ -82,6 +88,7 @@ public sealed record Part(string Name)
         if (!float.IsFinite(s.X) || !float.IsFinite(s.Y) || !float.IsFinite(s.Z)) problems.Add(("scale", "must be three finite numbers"));
         else if (s.X <= 0 || s.Y <= 0 || s.Z <= 0)
             problems.Add(("scale", "each component must be > 0 (a mirroring scale is refused: Empyrean's split load refuses a mirrored node)"));
+        if (!float.IsFinite(part.UvOffset.X) || !float.IsFinite(part.UvOffset.Y)) problems.Add(("uv_offset", "must be two finite numbers"));
         if (part.Envelope is { } e)
         {
             if (!new[] { e.Min.X, e.Min.Y, e.Min.Z, e.Max.X, e.Max.Y, e.Max.Z }.All(float.IsFinite))
