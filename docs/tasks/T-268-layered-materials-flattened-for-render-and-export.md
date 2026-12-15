@@ -71,3 +71,96 @@ for each mesh that wears it, at the agreed size, and baked again when the mesh, 
   re-baseline.
 - M-29's lessons: the cache key once left out the slot (RV-82), and empty or stale slots on render took three fixes.
   Test the key and the empty case first.
+
+### As built
+
+Built by Claude Opus (claude-opus-5-5).
+
+**The flatten** (`src/Carve.Graphs/LayerFlatten.cs`, engine-free):
+
+- `LayerFlatten.Rgba(model, mesh, material, size, tileSize?, cancel, read?)` gives the RGBA8 image of each slot in
+  `SlotsOf(material)` (every slot the base fills with a graph, and every slot a layer sets a channel of; a base PNG no
+  layer touches is left as it is). Values are texel units (byte / 255: sRGB colour, `0.5 + 0.5 n` for a normal). The base
+  is the slot's graph (evaluated at the flatten size, padded past the islands when it reads the mesh), its PNG (nearest
+  texel), or its flat value as constant texels, with the factor folded in (colour factors multiply in linear, roughness and
+  metallic multiply, occlusion strength lerps from 1; a missing occlusion map is 1, a missing normal (0, 0, 1)). Each layer
+  then moves every channel it sets toward `mode(a, b)` by opacity times `LayerMaskBake.Image`, through
+  `Patina.Graphs.Nodes.BlendNode.Apply` (blend's own formula), texel by texel, so it tiles and is the same at every tile
+  size. The normal is always mixed and renormalised, whatever the mode. Where the layer's `k` is 0 nothing is touched, so
+  a layer edit leaves every texel outside its mask byte-equal. A layer's metallic, roughness and occlusion graphs are read
+  as the occlusion slot reads (a grey output), its colours as base colour or emissive, its normal as normal (T-267's rule).
+- `LayerFlatten.Flattened(material, name, slots)`: the material with the PNG slots in, no layers, and the factors a
+  texture now carries neutral (base colour and emissive `#FFFFFF`, metallic, roughness and occlusion 1).
+- `LayerFlatten.SizeOf(material)`: the largest `size` of any graph (base slots, layer channels, masks), else 1024.
+- `LayerFlatten.Key(model, mesh, material, size, read?)`: a version tag, the size, the base's factors and slots (a graph's
+  files' hash, output and size; a PNG's bytes' hash), each layer's name, mode, opacity and channels, its mask's
+  `LayerMaskBake.Key`, and the mesh as `GraphSlotBake.WriteMesh` writes it. A graph's files are keyed by content, so a copy
+  of the same bytes elsewhere is the same bake.
+- Refusals are `LayerFlattenException`, `Where` naming the slot or the layer and term (`base_colour_texture`,
+  `layers['dirt'].roughness`, `layers['dirt'].mask`, `layers['paint'].mask.breakup`), the cause inner.
+
+**For T-269** (one layer, or one mask, drawn through the same flatten):
+
+- One layer over flat grey: `LayerFlatten.Rgba(model, mesh, new Material(name, BaseColour: "#808080") { Layers =
+  LayerStack.Of([layer]) }, LayerFlatten.SizeOf(that material))`, then `Flattened` for the material to draw. Its face
+  masks are found by the material and layer names (`FaceStyle.FacesOfMask(material, layer)`), so name the grey material
+  as the layered one (or copy its face masks to the new name).
+- One mask: `LayerMaskBake.Image(model, mesh, material, layer, size, tileSize, cancel)` (T-266), one grey channel.
+
+**In the server** (`GraphBakes.cs`): `GraphBakes.Bakes(m)` (a graph slot or a layer stack) replaces `HasGraph` as the
+guard in `Resolve`, `DrawnOf`, `ExportTool`, `RenderPump`'s unbaked mark and `GraphSlotProblem.Clashes`. A layered
+material always reads the mesh, so it becomes `<material>@<mesh>` copies (kept levels too, as graph materials do). Each
+slot's PNG is cached under `key + ":" + slot`; a miss flattens every slot once, and is cached only if every graph file is
+unchanged after it. `baked:` gains one entry per flattened slot, the flatten's time split evenly over its slots (a
+shortcut, commented). A refusal is `GraphSlotProblem.Failed(material, where, cause)`:
+`materials['m'].layers['rust'].mask.breakup: no file at ...; the model is unchanged: ...`. **`check`** (`CheckTool.cs`)
+warns, per layered material the mesh wears, of a layer graph its channel cannot take, a mask group or material the mesh
+lacks, and a UV layout refused at the flatten size (with the base slots' warnings as before).
+
+**Flatten times on the crate** (`LayerFlattenRegressionTests.The_crate_flatten_is_timed`, this machine, one run):
+
+| size | flatten | of it, the base's four slots alone | peak working set |
+|---|---|---|---|
+| 256 | 0.8 s | 0.2 s | 78 MiB |
+| 1024 | 9.7 s | 2.5 s | 269 MiB |
+| 4096 (paint's breakup named at 4096) | 148 s | not measured | 2,235 MiB |
+
+The layers' cost is the masks' (T-266's bakes at 1024: paint about 2 s, dirt about 5 s, mostly occlusion and grime);
+the blend itself is small. Through the real process the crate's first `render` reported 9.4 s and the 5 s warning. **A
+4096 stack takes longer than `CarveProcess.BakeAnswer` (120 s)**, so a 4096 stack's first render or export would outlast
+that wait: a finding for the person, not changed here. The 4096 case runs only with `CARVE_FLATTEN_4096=1`.
+
+**Tests:** `LayerFlattenTests` (unit, 16: the key against 25 changed inputs, the empty mask, a full mask, the seven modes
+and opacity on hand-worked texels, the normal renormalised, the size rule, an edit outside the mask);
+`LayerFlattenRegressionTests` (256 and 1024 equal at tile sizes 16, 64 and 256; paint only on the eight masked planks and
+dirt never on the lid or mid-plank, more than 10 cm from a band; the times); `LayeredBakesTests` (server unit, 4: per-mesh
+copy, cache and re-bake on a layer edit, undo, a group, a move, an unwrap and a graph file; the refusal's wording; check's
+warnings); `LayeredMaterialRenderTests` (server regression: the crate rendered with `baked:` for its four slots once,
+exported, `render_glb` against `render` front and three-quarter under D-6's rule (0 px differ), and the crate without
+its paint exported as the control, which fails it: 23,737 px, patch 8,455).
+
+**Docs changed:** `README.md` (the layers paragraph: render and export flatten it, the size rule) and
+`guide/materials.md` (the Layers section: "not yet drawn" replaced with how it is drawn, the size rule, `baked:`, the
+refusal, `check`, the times). No tool description or `help` text changed.
+
+### Hand-off
+
+By Claude Opus (claude-opus-5-5), at the 60-call checkpoint.
+
+- **Done:** the flatten, the server wiring, `check`, the tests, README and `guide/materials.md`, all in commit
+  `1f85f0d3`; `cairn task T-268 verify` passed on it (all 11 suites, `scenario-materials` and `scenario-weathered`
+  frames unmoved). The As built above is written; the times were measured once (256, 1024 and 4096).
+- **Left:**
+  1. The frame review. The frames are in `artifacts/layered-material-render-tests/` (`crate-render-0/1`, `crate-glb-0/1`,
+     `crate-glb-control`, all new, plus `crate-render-caption.txt` with the D-6 measures). The flattened slot PNGs are
+     not written anywhere yet: add a write of `expected` to `artifacts/layer-flatten/<size>-<slot>.png` in
+     `LayerFlattenRegressionTests.The_crate_flattens_equal_at_every_tile_size` (through `Patina.Graphs.Imaging.Png.Encode`),
+     run that test, then give a review subagent those frames and PNGs with the Goal and Scope, and fix what it finds.
+  2. Copy the reviewed files to `G:\My Drive\artifacts\carve\M-30\T-268\round-1` only for a frame that carries a
+     choice for the person; record the filter's answer as the filter's.
+  3. Re-run `verify`, `cairn lint`, then `cairn task T-268 finish` from the worktree.
+- **For the person (not settled by the spec):** a 4096 stack's flatten took 148 s, past `CarveProcess.BakeAnswer`
+  (120 s), and 2.2 GiB; the crate at 1024 takes about 9.5 s, so its first render warns. `baked:` splits the flatten's
+  one time evenly over its slots, so the warning names `base_colour_texture` as the costliest slot, which means nothing
+  for a flatten.
+- **Surprising:** `render_glb` of the exported crate matched `render` to 0 differing pixels at 512 on both views.
