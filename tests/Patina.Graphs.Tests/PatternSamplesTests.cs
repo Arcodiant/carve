@@ -186,4 +186,46 @@ public class PatternSamplesTests(ITestOutputHelper output)
         Assert.InRange(share, 0.01, 0.15);
         Assert.True(near >= all * 0.9, $"only {near} of {all} vein texels are within 2 texels of stone: the veins are not thin lines");
     }
+    // ---- breakup.texgraph (T-266): the crate's two layer-mask breakups, grey named outputs ----
+
+    [Theory]
+    [InlineData("speckle")]
+    [InlineData("grime")]
+    public void TheBreakupPngEqualsTheGraph(string name)
+    {
+        var made = OutputImage.Make(new GraphEvaluator(Load("breakup")), name, Size);
+        var committed = File.ReadAllBytes(Path.Combine(Root(), "samples", "graphs", "breakup", name + ".png"));
+        Assert.True(made.Png.AsSpan().SequenceEqual(committed), $"breakup/{name}.png differs from the graph; run tools/Patina.SampleGraphs");
+    }
+
+    /// <summary>Of the committed PNG's red channel (grey), the share of texels at 128 or more and the share strictly between 0 and 255.</summary>
+    private (double Cover, double Soft) BreakupShares(string name)
+    {
+        var image = ImageResult.FromMemory(File.ReadAllBytes(Path.Combine(Root(), "samples", "graphs", "breakup", name + ".png")), ColorComponents.RedGreenBlueAlpha);
+        int on = 0, soft = 0, n = image.Width * image.Height;
+        for (var i = 0; i < n; i++)
+        {
+            var v = image.Data[i * 4];
+            if (v >= 128) on++;
+            if (v is > 0 and < 255) soft++;
+        }
+        output.WriteLine($"breakup/{name}: {100.0 * on / n:0.00}% at 128 or more, {100.0 * soft / n:0.00}% between 0 and 255");
+        return ((double)on / n, (double)soft / n);
+    }
+
+    [Fact]
+    public void TheSpeckleIsPaintChippedToAbout85PercentCover()
+    {
+        var (cover, soft) = BreakupShares("speckle");
+        Assert.InRange(cover, 0.82, 0.88);
+        Assert.True(soft < 0.15, "the chips' edges are crisp: under 15% of texels between 0 and 1");
+    }
+
+    [Fact]
+    public void TheGrimeIsSoftBlotches()
+    {
+        var (cover, soft) = BreakupShares("grime");
+        Assert.InRange(cover, 0.2, 0.5);
+        Assert.True(soft > 0.3, "the blotches are soft: over 30% of texels between 0 and 1");
+    }
 }

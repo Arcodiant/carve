@@ -48,6 +48,7 @@
         "tests/Carve.Graphs.Tests/**",
         "tests/Carve.Core.Tests/TestMeshes.cs",
         "samples/wrench.carve",
+        "samples/crate-layered.carve",
         "samples/graphs/**"
       ],
       "resources": "cpu",
@@ -94,6 +95,7 @@
         "tests/Carve.Graphs.Tests/**",
         "tests/Carve.Core.Tests/TestMeshes.cs",
         "samples/wrench.carve",
+        "samples/crate-layered.carve",
         "samples/graphs/**"
       ],
       "resources": "cpu",
