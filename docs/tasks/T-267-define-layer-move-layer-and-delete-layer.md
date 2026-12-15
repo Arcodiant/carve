@@ -4,7 +4,7 @@ description: >-
 ---
 # T-267 — define_layer, move_layer and delete_layer
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
