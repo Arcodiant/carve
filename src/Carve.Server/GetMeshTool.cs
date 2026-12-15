@@ -38,6 +38,7 @@ public sealed class GetMeshTool(ModelStore store)
         "Vertex and face ids are the positions given to define_mesh, kept by every edit; the vertices and faces an extrude adds are appended after them. "
         + "Coordinates are in metres (1 unit = 1 m), Y up. "
         + "uvs are in glTF axes, origin top-left, v down. interior: true appears only on a mesh marked interior (a shell wound inward, define_mesh's interior), and tiling: true only on one marked tiling (metre UVs that repeat a texture, set by wall, prism and sweep and cleared by unwrap): check skips UV overlap on it and bake refuses it until unwrap. With no mesh yet get_mesh is a tool error saying to call define_mesh or open. "
+        + "A material with layers also has layers:[{name, base_colour, metallic, roughness, emissive, occlusion, normal (each only when the layer sets it: a colour or number, or {graph, output, size}), mode, opacity, mask:{group | material | faces:{\"<mesh>\":[ids]}, map:{occlusion:{rays, reach} | curvature:{width}, range:[lo, hi], invert}, breakup:{graph, output, size}} (the terms it has)}], bottom to top over the material's own fields, in the shape define_layer takes. "
         + "Worked example on define_mesh's unit cube; the output is shown trimmed, where ... stands for more entries:\n"
         + ExampleMarker + "{}\n"
         + """Output: {"vertices":[{"id":0,"at":[0,0,0]}, ...],"faces":[{"id":3,"vertices":[3,7,6,2],"normal":[0,1,0],"centre":[0.5,1,0.5]}, ...],"edges":[{"vertices":[0,1],"faces":[0,2]}, ...],"closed":true,"bounds":{"min":[0,0,0],"max":[1,1,1]},"warnings":[]}""" + "\n"
@@ -190,7 +191,7 @@ public sealed class GetMeshTool(ModelStore store)
         body["groups"] = (style?.Groups ?? [])
             .Select(g => new { name = g.Name, faces = chosen is null ? g.Faces : [.. g.Faces.Where(Keep)] })
             .Where(g => chosen is null || g.faces.Count > 0).ToArray();
-        if (model.Materials.Count > 0) body["materials"] = model.Materials.Select(MaterialJson.Of).ToArray();
+        if (model.Materials.Count > 0) body["materials"] = model.Materials.Select(m => MaterialJson.Of(m, model)).ToArray();
         if (style?.Materials is { Count: > 0 } used)
             body["face_materials"] = used.Where(m => Keep(m.Key)).GroupBy(m => m.Value).Select(g => new { material = g.Key, faces = g.Select(m => m.Key).Order().ToArray() }).ToArray();
         if (mesh0.Uvs is { MappedFaces.Count: > 0 } uvs)

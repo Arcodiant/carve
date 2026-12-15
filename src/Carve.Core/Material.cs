@@ -142,6 +142,12 @@ public sealed record Material(
     public const float DefaultRoughness = 1f;
     public const float DefaultOcclusion = 1f;
 
+    /// <summary>The layers over the material's own fields, bottom to top (M-30, T-265); none by default, so a material without layers is equal to one made before them.</summary>
+    public LayerStack Layers { get; init; } = LayerStack.Empty;
+
+    /// <summary>Every graph the layers name (their channels' and masks'), in stack order; the material's own slots are <see cref="Textures"/>.</summary>
+    public IEnumerable<MaterialGraph> LayerGraphs => Layers.SelectMany(l => l.Graphs);
+
     /// <summary>The name an export gives its colour materials' prefix, which no material may take.</summary>
     public const string ReservedName = "carve";
 
@@ -205,6 +211,16 @@ public sealed record Material(
             var png = (MaterialTexture)texture;
             if (MaterialTexture.PngProblem(png.Png.IsDefault ? [] : png.Png.AsSpan()) is { } bad) problems.Add((field, bad));
             else if (!Path.IsPathFullyQualified(texture.Path ?? "")) problems.Add((field, $"'{texture.Path}' is not an absolute path"));
+        }
+        // M-30 (T-265): each layer's problems as layers[i].<field>, and a name given twice.
+        for (var i = 0; i < (material.Layers?.Count ?? 0); i++)
+        {
+            var layer = material.Layers![i];
+            var at = string.Create(CultureInfo.InvariantCulture, $"layers[{i}]");
+            if (layer is null) { problems.Add((at, "a layer is an object")); continue; }
+            problems.AddRange(layer.Problems().Select(p => ($"{at}.{p.Field}", p.Problem)));
+            if (material.Layers.IndexOf(layer.Name) < i)
+                problems.Add(($"{at}.name", $"a layer named '{layer.Name}' comes earlier; layer names in a material must be unique"));
         }
         return problems;
     }
