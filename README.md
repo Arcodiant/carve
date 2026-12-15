@@ -12,7 +12,7 @@ as it is.
 nodes, looks at it on a swatch, measures it with `check`, and exports PNGs a
 carve material wears, or names the graph in a material directly.
 
-A material can carry a stack of layers, each laid where its mask is (faces, a group or material, a baked occlusion or curvature map, a breakup graph) in one of seven blend modes: `define_layer` adds or replaces a layer by name, `move_layer` reorders and `delete_layer` removes; `get_mesh` reads the stack back. `render` and `export` flatten the stack into the material's slot PNGs on each mesh that wears it, at the largest `size` any graph of the stack names, else 1024 (see [Materials](guide/materials.md)).
+A material can carry a stack of layers, each laid where its mask is (faces, a group or material, a baked occlusion or curvature map, a breakup graph) in one of seven blend modes: `define_layer` adds or replaces a layer by name, `move_layer` reorders and `delete_layer` removes; `get_mesh` reads the stack back. `render` and `export` flatten the stack into the material's slot PNGs on each mesh that wears it, at the largest `size` any graph of the stack names, else 1024 (see [Materials](guide/materials.md)). `render` with `layer` `{material, name}` draws that layer alone over flat grey (`show` `layer`, the default) or its mask in grey (`show` `mask`); the `uvs` look's `image` `{material, layer, mask: true, size}` lays the mask under the layout.
 
 ## Install
 
