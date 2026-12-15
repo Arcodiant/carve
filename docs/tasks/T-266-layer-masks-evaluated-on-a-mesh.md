@@ -4,7 +4,7 @@ description: >-
 ---
 # T-266 — Layer masks evaluated on a mesh
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
