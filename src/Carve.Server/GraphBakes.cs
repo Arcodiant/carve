@@ -80,7 +80,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
     }
 
     /// <summary>Reads every graph file again and bakes what the cache lacks. Throws <see cref="GraphSlotProblemException"/> or <see cref="OperationCanceledException"/>.</summary>
-    public Drawn Resolve(Model model, CancellationToken cancel)
+    public Drawn Resolve(Model model, CancellationToken cancel, LayerView? view = null)
     {
         if (!model.Materials.Any(Bakes)) return new(model, "", [], [], []);
         var files = new Dictionary<string, GraphSlotFiles>(StringComparer.Ordinal);
@@ -145,7 +145,9 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
             return new MaterialTexture(g.Path, [.. png], g.Size, g.Size);
         }
 
-        Material Resolved(Material m, Model source, string? mesh, string? label, string name) => m.Layers.Count > 0 ? Layered(m, source, mesh!, label!, name) : m with
+        Material Resolved(Material m, Model source, string? mesh, string? label, string name) =>
+            view is { } v && v.Material == m.Name ? Viewed(m, v, source, mesh!, label!, name)
+            : m.Layers.Count > 0 ? Layered(m, source, mesh!, label!, name) : m with
         {
             Name = name,
             BaseColourTexture = Slot(m, GraphSlotBake.BaseColour, m.BaseColourTexture, source, mesh, label),
@@ -184,12 +186,39 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
                         if (unchanged) Put(key + ":" + s, pngs[s]!, size);
                     }
                 }
-                var path = m.Textures.Select(t => t.Texture).OfType<MaterialSlot>().Concat(m.LayerGraphs).FirstOrDefault()?.Path ?? m.Name;
+                var path = m.Textures.Select(t => t.Texture).OfType<MaterialSlot>().Concat(m.LayerGraphs).FirstOrDefault()?.Path ?? Path.GetFullPath(m.Name + ".png");
                 return LayerFlatten.Flattened(m, name, pngs.ToDictionary(p => p.Key, p => new MaterialTexture(path, [.. p.Value!], size, size)));
             }
             catch (LayerFlattenException e)
             {
                 throw GraphSlotProblem.Failed(m.Name, e.Where, e.InnerException!);
+            }
+        }
+
+        // T-269: one layer alone over flat grey, or its mask for the unlit look (the copy's name ends in MaskSuffix, which RenderSystem reads).
+        Material Viewed(Material m, LayerView v, Model source, string mesh, string label, string name)
+        {
+            var layer = m.Layers[m.Layers.IndexOf(v.Layer)];
+            if (!v.Mask) return Layered(new Material(m.Name, "#808080") { DoubleSided = m.DoubleSided, Layers = LayerStack.Of([layer]) }, source, mesh, label, name);
+            var size = LayerFlatten.SizeOf(new Material(m.Name) { Layers = LayerStack.Of([layer]) });
+            GraphSlotFiles Read(string path) => files.TryGetValue(path, out var f) ? f : files[path] = GraphSlotBake.Read(path);
+            try
+            {
+                var key = "mask:" + LayerMaskBake.Key(source, mesh, m.Name, layer, size, layer.Mask.Breakup is { } b ? Read(b.Path) : null);
+                keys.Add(key);
+                if (Get(key) is not { } png)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var start = _clock();
+                    png = MaskPng(source, mesh, m.Name, layer, size, cancel);
+                    baked.Add(new(m.Name, label, "mask", size, _clock() - start, null, 0, label));
+                    if (layer.Mask.Breakup is not { } g || GraphSlotBake.Unchanged(files[g.Path])) Put(key, png, size);
+                }
+                return new Material(name) { BaseColourTexture = new MaterialTexture(Path.GetFullPath(m.Name + ".mask.png"), [.. png], size, size) };
+            }
+            catch (Exception e) when (GraphSlotProblem.IsCause(e) || e is LayerMaskException or MeshMapsException)
+            {
+                throw GraphSlotProblem.Failed(m.Name, $"layers['{layer.Name}'].mask", e);
             }
         }
 
@@ -202,7 +231,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
             }
             foreach (var (name, mesh) in model.Meshes.Where(n => Model.MaterialsUsedBy(n.Mesh).Contains(m.Name)))
             {
-                var copy = $"{m.Name}@{name}";
+                var copy = $"{m.Name}@{name}" + (view is { Mask: true } && view.Material == m.Name ? MaskSuffix : "");
                 next = next.WithMaterial(Resolved(m, model, name, name, copy));
                 (renamed.TryGetValue(name, out var r) ? r : renamed[name] = [])[m.Name] = copy;
             }
@@ -210,7 +239,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
             foreach (var part in model.Parts)
                 foreach (var level in part.Levels.Where(l => Model.MaterialsUsedBy(l.Mesh).Contains(m.Name)))
                 {
-                    var copy = $"{m.Name}@{part.Name}@{level.Number}";
+                    var copy = $"{m.Name}@{part.Name}@{level.Number}" + (view is { Mask: true } && view.Material == m.Name ? MaskSuffix : "");
                     next = next.WithMaterial(Resolved(m, model.With(part.Name, level.Mesh), part.Name, $"{part.Name} level {level.Number}", copy));
                     (levels.TryGetValue((part.Name, level.Number), out var r) ? r : levels[(part.Name, level.Number)] = [])[m.Name] = copy;
                 }
@@ -261,6 +290,52 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
     }
 
     /// <summary>True when <paramref name="m"/> is drawn from a bake: a graph slot (T-163) or a layer stack (T-268).</summary>
+    /// <summary>What a copy's name ends in when it draws a layer's mask unlit (T-269); a copy has an @, which no material name holds.</summary>
+    internal const string MaskSuffix = "~mask";
+
+    /// <summary>One layer of one material seen alone (<see cref="Mask"/> false: over flat grey) or as its mask, for render's layer look and uvs image.</summary>
+    internal sealed record LayerView(string Material, string Layer, bool Mask);
+
+    /// <summary>A layer's mask as a grey PNG, white 1 and black 0.</summary>
+    internal static byte[] MaskPng(Model model, string mesh, string material, MaterialLayer layer, int size, CancellationToken cancel)
+    {
+        var values = LayerMaskBake.Image(model, mesh, material, layer, size, null, cancel).Values;
+        var rgba = new byte[size * size * 4];
+        for (var i = 0; i < size * size; i++)
+        {
+            var g = (byte)Math.Round(Math.Clamp(values[i], 0f, 1f) * 255f);
+            rgba[4 * i] = rgba[4 * i + 1] = rgba[4 * i + 2] = g;
+            rgba[4 * i + 3] = 255;
+        }
+        return Patina.Graphs.Imaging.Png.Encode(rgba, size, size);
+    }
+
+    /// <summary>One layer's mask (or the layer alone, its base colour or first channel) as render's <c>uvs</c> picture (T-269), cached as a view's bake is.</summary>
+    public (MaterialTexture Texture, Baked? Baked) LayerImage(Model model, string mesh, LayerView v, int? size, CancellationToken cancel)
+    {
+        var material = model.Materials.First(m => m.Name == v.Material);
+        var layer = material.Layers[material.Layers.IndexOf(v.Layer)];
+        var shown = new Material(material.Name, "#808080") { Layers = LayerStack.Of([layer]) };
+        var at = size ?? LayerFlatten.SizeOf(shown);
+        try
+        {
+            var start = _clock();
+            byte[] png;
+            if (v.Mask) png = MaskPng(model, mesh, material.Name, layer, at, cancel);
+            else
+            {
+                var slots = LayerFlatten.Rgba(model, mesh, shown, at, cancel: cancel);
+                var slot = slots.ContainsKey(GraphSlotBake.BaseColour) ? GraphSlotBake.BaseColour : slots.Keys.First();
+                png = Patina.Graphs.Imaging.Png.Encode(slots[slot], at, at);
+            }
+            return (new MaterialTexture(Path.GetFullPath(material.Name + (v.Mask ? ".mask.png" : ".layer.png")), [.. png], at, at), new Baked(material.Name, mesh, v.Mask ? "mask" : "layer", at, _clock() - start, null, 0));
+        }
+        catch (Exception e) when (GraphSlotProblem.IsCause(e) || e is LayerMaskException or MeshMapsException or LayerFlattenException)
+        {
+            throw new GraphSlotProblemException(GraphSlotProblem.Of("image", e.InnerException ?? e), e);
+        }
+    }
+
     public static bool Bakes(Material m) => m.HasGraph || m.Layers.Count > 0;
 
     private static PolygonMesh Renamed(PolygonMesh mesh, IReadOnlyDictionary<string, string> copies)
