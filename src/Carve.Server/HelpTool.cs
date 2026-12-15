@@ -27,6 +27,7 @@ public sealed class HelpTool(Carve.Hosting.UpdateCheck? update = null)
         ("bake", "each map's channels and rules, the surface entries, the curvature block, the result fields and every error", BakeTool.Reference),
         ("select", "the float detail, the stale-selection rule and every error", SelectTool.Reference),
         ("define_material", "how the game's shading reads each field, the glow and occlusion rules, and each texture's colour space and channels", DefineMaterialTool.Reference),
+        ("define_layer", "the map and breakup terms, the faces rule, graph channel rules, index and every error", DefineLayerTool.Reference),
         ("define_mesh", "the interior flag's rules and a worked example", DefineMeshTool.Reference),
         ("define_part", "keep and uv_offset in full and a worked example of two tiles", DefinePartTool.Reference),
         ("check", "the thresholds, the morph-target and UV-warning rules, every warning's full wording, the envelope warnings, the notes and the stats", CheckTool.Reference),

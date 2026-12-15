@@ -17,6 +17,8 @@ front-right vertical edge of a block, `bevel {"edges":[[3,2],[2,6],[6,7],[1,2]],
 which on the coloured block, smooth with its top-front edge hard, gives
 `samples/bevelled-block.carve`.
 
+A material can carry a stack of layers, each laid where its mask is (faces, a group or material, a baked occlusion or curvature map, a breakup graph) in one of seven blend modes: `define_layer` adds or replaces a layer by name, `move_layer` reorders and `delete_layer` removes; `get_mesh` reads the stack back.
+
 ## Install
 
 Add both servers to the `.mcp.json` of the project whose agent should model

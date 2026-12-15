@@ -94,6 +94,9 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 |---|---|---|---|
 | `define_material` | Defines a named PBR material, with PNG or graph textures | **`name`**, `base_colour`, `metallic`, `roughness`, `emissive`, the five `*_texture` slots | [Materials](materials.md), `help {"tool":"define_material"}` |
 | `set_material` | Puts a material on faces or a group | **`material`**, `faces`, `group` | [Materials](materials.md) |
+| `define_layer` | Adds a layer to a material's stack, or replaces the layer of that name | **`material`**, **`name`**, **`mask`**, `index`, the six channels, `mode`, `opacity` | [Materials](materials.md), `help {"tool":"define_layer"}` |
+| `move_layer` | Moves a layer to another place in the stack | **`material`**, **`name`**, **`index`** | [Materials](materials.md) |
+| `delete_layer` | Removes a layer and its face masks | **`material`**, **`name`** | [Materials](materials.md) |
 | `bake` | Writes PNG maps of a mesh in its UV layout | `maps`, `size`, `folder`, `surface`, `occlusion`, `curvature`, `bevel` | [Baked maps](baking.md), `help {"tool":"bake"}` |
 
 ### Parts and levels
