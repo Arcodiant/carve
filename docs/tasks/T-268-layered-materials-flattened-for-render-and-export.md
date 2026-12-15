@@ -111,8 +111,9 @@ Built by Claude Opus (claude-opus-5-5).
 guard in `Resolve`, `DrawnOf`, `ExportTool`, `RenderPump`'s unbaked mark and `GraphSlotProblem.Clashes`. A layered
 material always reads the mesh, so it becomes `<material>@<mesh>` copies (kept levels too, as graph materials do). Each
 slot's PNG is cached under `key + ":" + slot`; a miss flattens every slot once, and is cached only if every graph file is
-unchanged after it. `baked:` gains one entry per flattened slot, the flatten's time split evenly over its slots (a
-shortcut, commented). A refusal is `GraphSlotProblem.Failed(material, where, cause)`:
+unchanged after it. `baked:` gains one entry per flattened slot, the flatten's time split evenly over its slots; their
+`Node` is `GraphBakes.Flatten`, so the 5 s warning names the flatten, not a slot: `material 'crate-wood' on 'crate'
+took 9.4 s to bake (the layer flatten 1024, mostly its masks)` (a small change, so the shortcut comment is gone). A refusal is `GraphSlotProblem.Failed(material, where, cause)`:
 `materials['m'].layers['rust'].mask.breakup: no file at ...; the model is unchanged: ...`. **`check`** (`CheckTool.cs`)
 warns, per layered material the mesh wears, of a layer graph its channel cannot take, a mask group or material the mesh
 lacks, and a UV layout refused at the flatten size (with the base slots' warnings as before).
@@ -128,7 +129,11 @@ lacks, and a UV layout refused at the flatten size (with the base slots' warning
 The layers' cost is the masks' (T-266's bakes at 1024: paint about 2 s, dirt about 5 s, mostly occlusion and grime);
 the blend itself is small. Through the real process the crate's first `render` reported 9.4 s and the 5 s warning. **A
 4096 stack takes longer than `CarveProcess.BakeAnswer` (120 s)**, so a 4096 stack's first render or export would outlast
-that wait: a finding for the person, not changed here. The 4096 case runs only with `CARVE_FLATTEN_4096=1`.
+that wait. **Waystone's filter answered (not the person; for the person to confirm or overturn): a 4096 stack's
+flatten time is a known limit; land as is.** So: no refusal and no size cap; a line in `guide/patina/limits.md` (the
+README's "What is slow or bounded", now a guide page linked from `guide/README.md`) and in `guide/materials.md`'s Layers
+section says a 4096 stack's first render or export can run past a client's 120 s wait; and T-310 (off-milestone,
+related to M-40) is filed for the speed of the masks and the flatten. The 4096 case runs only with `CARVE_FLATTEN_4096=1`.
 
 **Tests:** `LayerFlattenTests` (unit, 16: the key against 25 changed inputs, the empty mask, a full mask, the seven modes
 and opacity on hand-worked texels, the normal renormalised, the size rule, an edit outside the mask);
@@ -141,26 +146,15 @@ its paint exported as the control, which fails it: 23,737 px, patch 8,455).
 
 **Docs changed:** `README.md` (the layers paragraph: render and export flatten it, the size rule) and
 `guide/materials.md` (the Layers section: "not yet drawn" replaced with how it is drawn, the size rule, `baked:`, the
-refusal, `check`, the times). No tool description or `help` text changed.
+refusal, `check`, the times, the 4096 line) and `guide/patina/limits.md` (the 4096 line). No tool description or `help` text changed.
 
-### Hand-off
-
-By Claude Opus (claude-opus-5-5), at the 60-call checkpoint.
-
-- **Done:** the flatten, the server wiring, `check`, the tests, README and `guide/materials.md`, all in commit
-  `1f85f0d3`; `cairn task T-268 verify` passed on it (all 11 suites, `scenario-materials` and `scenario-weathered`
-  frames unmoved). The As built above is written; the times were measured once (256, 1024 and 4096).
-- **Left:**
-  1. The frame review. The frames are in `artifacts/layered-material-render-tests/` (`crate-render-0/1`, `crate-glb-0/1`,
-     `crate-glb-control`, all new, plus `crate-render-caption.txt` with the D-6 measures). The flattened slot PNGs are
-     not written anywhere yet: add a write of `expected` to `artifacts/layer-flatten/<size>-<slot>.png` in
-     `LayerFlattenRegressionTests.The_crate_flattens_equal_at_every_tile_size` (through `Patina.Graphs.Imaging.Png.Encode`),
-     run that test, then give a review subagent those frames and PNGs with the Goal and Scope, and fix what it finds.
-  2. Copy the reviewed files to `G:\My Drive\artifacts\carve\M-30\T-268\round-1` only for a frame that carries a
-     choice for the person; record the filter's answer as the filter's.
-  3. Re-run `verify`, `cairn lint`, then `cairn task T-268 finish` from the worktree.
-- **For the person (not settled by the spec):** a 4096 stack's flatten took 148 s, past `CarveProcess.BakeAnswer`
-  (120 s), and 2.2 GiB; the crate at 1024 takes about 9.5 s, so its first render warns. `baked:` splits the flatten's
-  one time evenly over its slots, so the warning names `base_colour_texture` as the costliest slot, which means nothing
-  for a flatten.
-- **Surprising:** `render_glb` of the exported crate matched `render` to 0 differing pixels at 512 on both views.
+**Frame review** (two review subagents, Opus; frames in `artifacts/layered-material-render-tests/`, the slot PNGs at 256
+and 1024 now written by `The_crate_flattens_equal_at_every_tile_size` to `artifacts/layer-flatten/<size>-<slot>.png`):
+render and render_glb identical on both views (0 px), the control plainly without paint, paint on eight planks in the
+base colour slot, MR packed G roughness (0.6 under paint) and B metallic 0, normal and occlusion clean and the same at
+256 and 1024. Raised and settled without a change: the normal and occlusion show an even plank grid while the base colour
+looked irregular (checked: the base colour's darkest columns fall on the normal's 32 px grooves; the irregularity is the
+paint and dirt over it); metallic 0 everywhere (the crate is one wood material, no metal); dirt along the lid's lip (the
+lid/body crevice, which an occlusion mask is meant to catch; the regression test's lid and mid-plank rule passes); paint
+1 off the islands (T-266's rule: padded past the islands, then the terms' neutral value); the caption's warning naming
+`base_colour_texture` (fixed above). No frame carried a choice for the person, so none went to review.

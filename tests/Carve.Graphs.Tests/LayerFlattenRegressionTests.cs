@@ -28,6 +28,9 @@ public class LayerFlattenRegressionTests(ITestOutputHelper output)
         var crate = Crate();
         var expected = Flatten(crate, size);
         Assert.Equal([GraphSlotBake.BaseColour, GraphSlotBake.MetallicRoughness, GraphSlotBake.Normal, GraphSlotBake.Occlusion], expected.Keys.Order());
+        var folder = Directory.CreateDirectory(Path.Combine(MeshNodesTests.Root(), "artifacts", "layer-flatten")).FullName;
+        foreach (var (slot, rgba) in expected)
+            File.WriteAllBytes(Path.Combine(folder, $"{size}-{slot}.png"), Patina.Graphs.Imaging.Png.Encode(rgba, size, size));
         foreach (var tile in new[] { 16, 64, 256 })
         {
             var made = Flatten(crate, size, tile);

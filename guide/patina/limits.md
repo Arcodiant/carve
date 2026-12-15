@@ -11,3 +11,8 @@ is the encoder's cost, not a share measured inside `export`. A client with a
 short call timeout should ask for one or two outputs at a time. `blur` and `distance` are
 the slowest nodes at 8192 (about 2 minutes and about 20 s); the 10 s target for
 each is T-159's, not yet met. `swatch` and `check` stop at 2048.
+
+A layered material (carve's [Layers](../materials.md#layers)) is flattened on
+its first `render` or `export`: on the crate about 0.8 s at 256, 9.7 s at 1024
+and 148 s at 4096 (2.2 GiB), most of it the masks. A stack at 4096 can run past
+a client's 120 s wait.
