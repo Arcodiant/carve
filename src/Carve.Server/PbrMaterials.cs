@@ -94,6 +94,9 @@ internal sealed class PbrMaterials(IGraphicsResourceManager resources, ITextureL
     internal static Material Build(CarveMaterial m, Func<MaterialTexture, bool, Texture> texture)
     {
         // A graph slot never reaches here: GraphBakes.Resolve has made each one a MaterialTexture of its bake (T-163).
+        // T-269: a layer's mask is drawn unlit, its texels as they are (RenderSystem's layout material, textured by the mask).
+        if (m.Name.EndsWith(GraphBakes.MaskSuffix, StringComparison.Ordinal) && m.BaseColourTexture is MaterialTexture mask)
+            return new Material(MaterialFlags.Textured, Vector4.One, texture(mask, true), null!, 0, 1, Vector3.Zero, 1, null!, null!, null!, 0, default, null, 0, false);
         Texture? Of(MaterialSlot? t, bool srgb) => t is MaterialTexture png ? texture(png, srgb) : null;
         var emissive = FaceStyle.ToLinear(m.Emissive);
         return Material.Pbr(FaceStyle.ToLinear(m.BaseColour), m.Metallic, m.Roughness,
