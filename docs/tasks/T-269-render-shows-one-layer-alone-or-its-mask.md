@@ -101,3 +101,15 @@ choices, mentioned for the review.
 **Surprising:** `#` is refused in a material name by `Model.WithMaterial`, so the mask copy's marker is `~mask` (a copy has
 an `@`, which no material name holds). `Peek`/`Drawn` are keyed by model, so a layer view and a plain render of one model
 replace each other's cached resolve (correct, one re-resolve; no stale frame).
+
+#### Hand-off update (Sonnet 5.5, second session)
+
+Rebased: already on origin/milestone/M-30. Docs done (README, guide/tools.md row, CLAUDE.md Layout row). verify failed only on
+`EditToolDefinitionTests` (exact `render` property list); added `layer`, `show` to it, passes alone; full verify not re-run.
+Frame review of run 5 (two subagents, 14 frames): paint alone/mask, back-dirt-mask, uvs masks, close-paint: clear.
+DEFECT: `front-dirt-alone` and `close-dirt-dirt-alone` show no visible dirt (the mask is sparse: thin strips under the lips;
+front close catches only a corner ramp at ~0.4-0.5); `back-dirt-alone` smudges are faint; `front-dirt-mask` marginal. The
+"on above 0.3 / one texel in a close" checks pass while the layer is invisible, so they are too lenient. Not sent to the person.
+Milestone line 73 allows adding corner posts to the dirt mask "only if the frames show the dirt too thin": a sample/plan change
+(T-270's sample) for the person to decide, or reframing the dirt close onto a vertical island edge plus a luminance-drop check
+on dirt-alone. Not done; waystone review not sent.
