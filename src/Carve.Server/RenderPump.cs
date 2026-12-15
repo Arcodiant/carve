@@ -204,7 +204,7 @@ internal sealed class RenderPump(RenderQueue queue, ModelStore store, IRenderSce
         try
         {
             var model = bakes is null ? snapshot.Model : GraphBakes.DrawnOf(snapshot.Model, resolved);
-            _unbaked = bakes is not null && resolved is null && snapshot.Model.Materials.Any(m => m.HasGraph);
+            _unbaked = bakes is not null && resolved is null && snapshot.Model.Materials.Any(GraphBakes.Bakes);
             var whole = _shownPart is null && _shownLevel is null;
             var drawn = whole ? model.Combined! : model.CombinedOf(_shownPart, _shownLevel)
                 ?? throw new InvalidOperationException(_shownPart is { } p && model.FindPart(p) is null
