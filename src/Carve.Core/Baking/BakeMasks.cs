@@ -5,6 +5,9 @@ public enum MaskSource
 {
     Group,
     Material,
+
+    /// <summary>A face set: a layer's <c>faces</c> mask (M-30, <see cref="FaceStyle.FacesOfMask"/>), made by <see cref="Bake.FacesMask"/>.</summary>
+    Faces,
 }
 
 /// <summary>One mask of <see cref="Bake.Masks"/>: the group or material it is for, and its single-channel image.</summary>
@@ -47,15 +50,29 @@ public static partial class Bake
             member[f] = true;
         }
 
-        var result = new List<BakeMask>(picks.Count);
-        foreach (var (source, name, member) in picks)
-        {
-            var image = layout.NewImage(1);
-            for (var y = 0; y < layout.Size; y++)
-            for (var x = 0; x < layout.Size; x++)
-                if (layout.FaceAt(x, y) is var f and >= 0 && member[f]) image[x, y] = 1f;
-            result.Add(new BakeMask(source, name, image));
-        }
-        return result;
+        return [.. picks.Select(p => new BakeMask(p.Source, p.Name, Image(layout, p.Faces)))];
+    }
+
+    /// <summary>
+    /// The mask of a face set (<see cref="MaskSource.Faces"/>) over <paramref name="layout"/>: a covered texel is 1 where its
+    /// face is one of <paramref name="faces"/>, else 0, and an uncovered one 0, as <see cref="Masks"/> gives. Ids past the
+    /// layout mesh's faces are ignored.
+    /// </summary>
+    public static BakeImage FacesMask(BakeLayout layout, IEnumerable<int> faces)
+    {
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(faces);
+        var member = new bool[layout.Mesh.Faces.Count];
+        foreach (var f in faces) if ((uint)f < (uint)member.Length) member[f] = true;
+        return Image(layout, member);
+    }
+
+    private static BakeImage Image(BakeLayout layout, bool[] member)
+    {
+        var image = layout.NewImage(1);
+        for (var y = 0; y < layout.Size; y++)
+        for (var x = 0; x < layout.Size; x++)
+            if (layout.FaceAt(x, y) is var f and >= 0 && member[f]) image[x, y] = 1f;
+        return image;
     }
 }
