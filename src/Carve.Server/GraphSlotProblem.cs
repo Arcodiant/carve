@@ -73,7 +73,7 @@ internal static class GraphSlotProblem
     public const string ClashRefused = "nothing is replaced and the model is unchanged", ClashWarned = "render and export refuse it";
 
     /// <summary>True when a graph slot of <paramref name="m"/> reads the mesh; a slot whose file cannot be read does not (<see cref="Slots"/> says so).</summary>
-    private static bool ReadsMesh(Material m) => m.Textures.Any(t =>
+    private static bool ReadsMesh(Material m) => m.Layers.Count > 0 || m.Textures.Any(t =>
     {
         if (t.Texture is not MaterialGraph g) return false;
         try { return GraphSlotBake.Read(g.Path).ReadsMesh; }
@@ -89,7 +89,7 @@ internal static class GraphSlotProblem
     public static IEnumerable<(string Material, string Mesh, string Message)> Clashes(Model model, Func<Material, bool> readsMesh, string so)
     {
         var named = model.Materials.ToDictionary(m => m.Name, m => (Is: $"the material '{m.Name}' the model already has", Rename: $"the material '{m.Name}'"), StringComparer.Ordinal);
-        foreach (var m in model.Materials.Where(m => m.HasGraph && readsMesh(m)))
+        foreach (var m in model.Materials.Where(m => GraphBakes.Bakes(m) && readsMesh(m)))
         {
             var copies = model.Meshes.Where(n => Model.MaterialsUsedBy(n.Mesh).Contains(m.Name))
                 .Select(n => (Copy: $"{m.Name}@{n.Name}", For: $"mesh '{n.Name}'", Owner: $"the mesh '{n.Name}'", Mesh: n.Name))

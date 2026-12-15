@@ -164,7 +164,7 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         var baked = new List<GraphBakes.Baked>();
         string? copies = null;
         IReadOnlyList<(string Copy, string Material, string Mesh)> made = [];
-        if (!clips && model.Materials.Any(m => m.HasGraph))
+        if (!clips && model.Materials.Any(GraphBakes.Bakes))
         {
             try
             {

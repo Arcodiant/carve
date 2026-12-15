@@ -64,7 +64,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
     /// </summary>
     public static Model DrawnOf(Model model, Model? resolved)
     {
-        if (!model.Materials.Any(m => m.HasGraph)) return model;
+        if (!model.Materials.Any(Bakes)) return model;
         if (resolved is not null) return resolved;
         static MaterialSlot? Png(MaterialSlot? slot) => slot is MaterialGraph ? null : slot;
         foreach (var m in model.Materials.Where(m => m.HasGraph))
@@ -82,7 +82,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
     /// <summary>Reads every graph file again and bakes what the cache lacks. Throws <see cref="GraphSlotProblemException"/> or <see cref="OperationCanceledException"/>.</summary>
     public Drawn Resolve(Model model, CancellationToken cancel)
     {
-        if (!model.Materials.Any(m => m.HasGraph)) return new(model, "", [], [], []);
+        if (!model.Materials.Any(Bakes)) return new(model, "", [], [], []);
         var files = new Dictionary<string, GraphSlotFiles>(StringComparer.Ordinal);
         var baked = new List<Baked>();
         var keys = new List<string>();
@@ -105,7 +105,8 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
             }
         }
 
-        bool ReadsMesh(Material m) => m.Textures.Any(t => t.Texture is MaterialGraph g && FilesOf(m, t.Field, g).ReadsMesh);
+        // A layered material always reads the mesh: its masks are on it (M-30).
+        bool ReadsMesh(Material m) => m.Layers.Count > 0 || m.Textures.Any(t => t.Texture is MaterialGraph g && FilesOf(m, t.Field, g).ReadsMesh);
 
         MaterialSlot? Slot(Material m, string field, MaterialSlot? slot, Model source, string? mesh, string? label)
         {
@@ -144,7 +145,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
             return new MaterialTexture(g.Path, [.. png], g.Size, g.Size);
         }
 
-        Material Resolved(Material m, Model source, string? mesh, string? label, string name) => m with
+        Material Resolved(Material m, Model source, string? mesh, string? label, string name) => m.Layers.Count > 0 ? Layered(m, source, mesh!, label!, name) : m with
         {
             Name = name,
             BaseColourTexture = Slot(m, GraphSlotBake.BaseColour, m.BaseColourTexture, source, mesh, label),
@@ -158,7 +159,41 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
         foreach (var clash in GraphSlotProblem.Clashes(model, ReadsMesh, GraphSlotProblem.ClashRefused).Take(1))
             throw new GraphSlotProblemException(clash.Message);
 
-        foreach (var m in model.Materials.Where(m => m.HasGraph))
+        // T-268: a layered material is flattened on each mesh that wears it into ordinary PNG slots, one bake for all its slots.
+        Material Layered(Material m, Model source, string mesh, string label, string name)
+        {
+            var size = LayerFlatten.SizeOf(m);
+            GraphSlotFiles Read(string path) => files.TryGetValue(path, out var f) ? f : files[path] = GraphSlotBake.Read(path);
+            try
+            {
+                var key = LayerFlatten.Key(source, mesh, m, size, Read);
+                var slots = LayerFlatten.SlotsOf(m);
+                keys.Add(key);
+                var pngs = slots.ToDictionary(s => s, s => Get(key + ":" + s));
+                if (pngs.Values.Any(p => p is null))
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var start = _clock();
+                    var rgba = LayerFlatten.Rgba(source, mesh, m, size, cancel: cancel, read: Read);
+                    pngs = rgba.ToDictionary(p => p.Key, p => (byte[]?)Patina.Graphs.Imaging.Png.Encode(p.Value, size, size));
+                    var ms = (_clock() - start) / slots.Count; // shortcut: the one flatten's time split evenly over its slots; a per-slot cost would need the flatten timed inside
+                    var unchanged = m.Textures.Select(t => t.Texture).OfType<MaterialGraph>().Concat(m.LayerGraphs).All(g => GraphSlotBake.Unchanged(files[g.Path]));
+                    foreach (var s in slots)
+                    {
+                        baked.Add(new(m.Name, label, s, size, ms, null, 0, label));
+                        if (unchanged) Put(key + ":" + s, pngs[s]!, size);
+                    }
+                }
+                var path = m.Textures.Select(t => t.Texture).OfType<MaterialSlot>().Concat(m.LayerGraphs).FirstOrDefault()?.Path ?? m.Name;
+                return LayerFlatten.Flattened(m, name, pngs.ToDictionary(p => p.Key, p => new MaterialTexture(path, [.. p.Value!], size, size)));
+            }
+            catch (LayerFlattenException e)
+            {
+                throw GraphSlotProblem.Failed(m.Name, e.Where, e.InnerException!);
+            }
+        }
+
+        foreach (var m in model.Materials.Where(Bakes))
         {
             if (!ReadsMesh(m))
             {
@@ -224,6 +259,9 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
             throw new GraphSlotProblemException(GraphSlotProblem.Of("image", e), e);
         }
     }
+
+    /// <summary>True when <paramref name="m"/> is drawn from a bake: a graph slot (T-163) or a layer stack (T-268).</summary>
+    public static bool Bakes(Material m) => m.HasGraph || m.Layers.Count > 0;
 
     private static PolygonMesh Renamed(PolygonMesh mesh, IReadOnlyDictionary<string, string> copies)
     {

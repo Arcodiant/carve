@@ -1,0 +1,120 @@
+using System.Text.Json;
+using Carve.Core;
+using Carve.Graphs;
+
+namespace Carve.Server.Tests;
+
+/// <summary>
+/// T-268: a layered material through the server's cache on the in-process harness, as render and export resolve it: the strip
+/// wearing a flat base under one layer (a group mask times a 64 breakup, so the flatten size is 64) becomes its per-mesh copy
+/// with ordinary PNG slots, baked once per slot and again only after an edit it depends on; a stack that cannot be baked names
+/// the layer and term; and check warns of a layer that cannot be laid on the mesh.
+/// </summary>
+[Trait("Tier", "unit")]
+public class LayeredBakesTests : FileToolTests
+{
+    public LayeredBakesTests() : base("layeredbakes")
+    {
+    }
+
+    private const string Layer = """{"material":"m","name":"rust","base_colour":"#803010","roughness":0.9,"mode":"multiply","mask":{"group":"left","breakup":{"graph":"grey.texgraph","output":"occlusion","size":64}}}""";
+
+    private void WriteGrey(int seed = 2) =>
+        File.WriteAllText(Path.Combine(Root, "grey.texgraph"), $$"""{ "version": 2, "size": 64, "seed": 1, "nodes": { "n": { "type": "fbm", "params": { "basis": "gradient", "cells": [4, 4], "octaves": 1, "seed": {{seed}} } }, "o": { "type": "output", "inputs": { "in": "n" }, "params": { "role": "occlusion" } } } }""");
+
+    private async Task<ToolHarness> StartStripAsync()
+    {
+        WriteGrey();
+        var (carve, _) = await StartAsync(BakeToolTests.Strip);
+        Ok(await carve.CallToolAsync("set_uvs", BakeToolTests.StripUvs()));
+        Ok(await carve.CallToolAsync("define_group", """{"name":"left","faces":[0,1]}"""));
+        Ok(await carve.CallToolAsync("define_material", """{"name":"m","base_colour":"#C0C0C0","roughness":0.4}"""));
+        Ok(await carve.CallToolAsync("set_material", """{"material":"m","faces":[0,1,2,3]}"""));
+        Ok(await carve.CallToolAsync("define_layer", Layer));
+        return carve;
+    }
+
+    private static string[] Slots(GraphBakes.Drawn drawn) => [.. drawn.Baked.Select(b => $"{b.Material}/{b.Mesh}/{b.Slot}/{b.Size}")];
+
+    [Fact]
+    public async Task A_layered_material_is_flattened_per_mesh_once_and_again_only_after_an_edit_it_depends_on()
+    {
+        await using var carve = await StartStripAsync();
+        var bakes = new GraphBakes();
+        var cancel = TestContext.Current.CancellationToken;
+        GraphBakes.Drawn Resolve() => bakes.Resolve(carve.Store.Current.Model, cancel);
+
+        // Unresolved, the frame thread draws the base and the pump marks the frame unbaked.
+        Assert.Equal("m", GraphBakes.DrawnOf(carve.Store.Current.Model, null).Find("strip")!.Style!.Materials[0]);
+
+        var first = Resolve();
+        Assert.Equal(["m/strip/base_colour_texture/64", "m/strip/metallic_roughness_texture/64"], Slots(first));
+        Assert.Contains("""baked: [{"material":"m","mesh":"strip","slot":"base_colour_texture","size":64,"ms":""", GraphBakes.Text(first.Baked));
+        Assert.Empty(Resolve().Baked);
+
+        var copy = first.Model.FindMaterial("m@strip")!;
+        Assert.Empty(copy.Layers);
+        Assert.IsType<MaterialTexture>(copy.BaseColourTexture);
+        Assert.IsType<MaterialTexture>(copy.MetallicRoughnessTexture);
+        Assert.Null(copy.NormalTexture);
+        Assert.Equal(("#FFFFFF", 1f, 1f), (copy.BaseColour, copy.Roughness, copy.Metallic)); // the factors the textures now carry
+        Assert.All(Enumerable.Range(0, 4), f => Assert.Equal("m@strip", first.Model.Find("strip")!.Style!.Materials[f]));
+        Assert.Equal([("m@strip", "m", "strip")], first.Copies);
+
+        // The base's colour under the mask's group is multiplied; the faces outside it keep the base's #C0C0C0 bytes.
+        var rgba = Patina.Graphs.Imaging.PngReader.Decode([.. ((MaterialTexture)copy.BaseColourTexture!).Png]).Rgba;
+        Assert.Equal([0xC0, 0xC0, 0xC0, 255], rgba.AsSpan((32 * 64 + 56) * 4, 4).ToArray()); // face 3
+        Assert.NotEqual(0xC0, rgba[(32 * 64 + 8) * 4]); // face 0
+
+        Ok(await carve.CallToolAsync("define_layer", Layer.Replace("0.9", "0.8")));
+        Assert.Equal(2, Slots(Resolve()).Length);
+        Ok(await carve.CallToolAsync("undo", "{}"));
+        Assert.Empty(Resolve().Baked);
+
+        Ok(await carve.CallToolAsync("define_group", """{"name":"left","faces":[0]}"""));
+        Assert.Equal(2, Slots(Resolve()).Length);
+        Ok(await carve.CallToolAsync("move", """{"vertices":[0],"by":[0,0,0.5]}"""));
+        Assert.Equal(2, Slots(Resolve()).Length);
+        Ok(await carve.CallToolAsync("unwrap", "{}"));
+        Assert.Equal(2, Slots(Resolve()).Length);
+        WriteGrey(3);
+        Assert.Equal(2, Slots(Resolve()).Length);
+        Assert.Empty(Resolve().Baked);
+    }
+
+    [Fact]
+    public async Task A_stack_that_cannot_be_baked_names_the_layer_and_term()
+    {
+        await using var carve = await StartStripAsync();
+        File.Delete(Path.Combine(Root, "grey.texgraph"));
+        var e = Assert.Throws<GraphSlotProblemException>(() => new GraphBakes().Resolve(carve.Store.Current.Model, TestContext.Current.CancellationToken));
+        Assert.StartsWith($"materials['m'].layers['rust'].mask.breakup: no file at {Path.Combine(Root, "grey.texgraph")}", e.Message);
+        Assert.EndsWith("; the model is unchanged: define the material again with a graph that bakes, or restore the file", e.Message);
+    }
+
+    [Fact]
+    public async Task A_mask_group_the_mesh_lacks_fails_the_bake_and_check_warns_of_it()
+    {
+        await using var carve = await StartStripAsync();
+        Ok(await carve.CallToolAsync("define_layer", Layer.Replace("\"left\"", "\"right\"")));
+        var e = Assert.Throws<GraphSlotProblemException>(() => new GraphBakes().Resolve(carve.Store.Current.Model, TestContext.Current.CancellationToken));
+        Assert.StartsWith("materials['m'].layers['rust'].mask: ", e.Message);
+        Assert.Contains("right", e.Message);
+
+        var warnings = JsonDocument.Parse(TextOf(await carve.CallToolAsync("check", "{}"))).RootElement.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()!);
+        Assert.Contains("materials['m'].layers['rust'].mask.group: mesh 'strip' has no group 'right', so render and export refuse 'm' on it; define_group it", warnings);
+    }
+
+    [Fact]
+    public async Task Check_warns_of_a_layer_graph_its_channel_cannot_take_and_of_a_mesh_without_uvs()
+    {
+        await using var carve = await StartStripAsync();
+        // Every face on one cell: overlapping UVs, which no flatten can lay out.
+        Ok(await carve.CallToolAsync("set_uvs", "{\"faces\":[" + string.Join(",", Enumerable.Range(0, 4).Select(i => $$"""{"face":{{i}},"uv":[[0,0.5],[0.5,0.5],[0.5,0],[0,0]]}""")) + "]}"));
+        File.WriteAllText(Path.Combine(Root, "grey.texgraph"), File.ReadAllText(Path.Combine(Root, "grey.texgraph")).Replace("\"occlusion\"", "\"base_colour\""));
+        var warnings = JsonDocument.Parse(TextOf(await carve.CallToolAsync("check", "{}"))).RootElement.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()!).ToList();
+        Assert.Contains(warnings, w => w.StartsWith("materials['m'].layers['rust'].mask.breakup: ", StringComparison.Ordinal));
+        Assert.Contains(warnings, w => w.StartsWith("materials['m'].layers: mesh 'strip': ", StringComparison.Ordinal) && w.EndsWith("until the UVs are right", StringComparison.Ordinal));
+        Assert.Throws<GraphSlotProblemException>(() => new GraphBakes().Resolve(carve.Store.Current.Model, TestContext.Current.CancellationToken));
+    }
+}
