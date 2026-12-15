@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-268
 
-**Verify:** server-unit, server-regression, scenario-bakes
+**Verify:** server-unit, server-regression, scenario-bakes, scenario-layered
 
 ## Goal
 
@@ -60,3 +60,44 @@ or `mask`, and the `uvs` look's `image` takes `{material, layer, mask: true, siz
   adds its stages through a `LayeredStages.cs` list (a later stage adds its file and one line there).
 - This task creates suite `scenario-layered`; add it to this file's `**Verify:**` line in the commit that adds it to
   `tests.json`, as T-167 did.
+
+### Hand-off
+
+Written by Claude Sonnet (claude-sonnet-5-5) at the checkpoint (about 60 tool calls); not finished.
+
+**Done and committed (server, commit `T-269: render shows one layer alone or its mask`):**
+
+- `render` `layer {material, name}` and `show` `layer`|`mask`: `GraphBakes.Resolve(model, cancel, LayerView?)` cuts the
+  flatten to one layer over `#808080` or to the mask (an unlit copy named `...~mask`, built by `PbrMaterials.Build` as the
+  layout material, textured by the mask PNG). Caption line via `RenderTool.LayerCaption`/`MaskTerms`. Refusals listed in
+  `RenderTool.ReadLayer`/`LayerRefusal`. `uvs` look: `image {material, layer, mask, size}` (`GraphBakes.LayerImage`,
+  `SheetVersions.Uvs`). Fix on the way: a layered material with no graph (flat channels only) gave its flatten PNGs a
+  non-absolute path, which `Model.WithMaterial` refused.
+- Tool text: render's description 3,609 -> 3,637 of the 3,686 limit (one clause added, the EMPTY sentence shortened;
+  the long forms are in `RenderTool.LayerText`, part of the Reference). `HelpToolTests` and `RenderDefinitionTests` passed.
+- Test `tests/Carve.Server.Tests/LayerViewRenderTests.cs` (regression): the refusals, the three draws' captions. Passed.
+
+**Done, not yet committed or checked in a full verify:** the scenario `scenarios/Carve.Scenario.Layered` (joins
+`Carve.slnx`; suite `scenario-layered` in `tests.json`, added to this file's Verify line; stage `LayerViewsStage.cs`,
+list `LayeredStages.cs`). It runs clean here (`pwsh scripts/run-scenario.ps1 layered`, frames in
+`artifacts/scenarios/layered/5/frames`: 14 frames, `layered-{front,back,close-paint,close-dirt}-{paint,dirt}-{alone,mask}`
+and `layered-uvs-{paint,dirt}-mask`), and each of `CARVE_LAYERED_BREAK=mask-swap|mirror|layer-off-by-one` fails it (9, 11, 13 checks).
+Checks: mask frame pixel R vs the uvs texel (mean distance <= 0.12; on minus off >= 0.6 paint, 0.2 dirt); paint alone
+green where its mask is 1; dirt alone darker where its mask is on. Dirt's mask is sparse (48 of 864 sample texels above
+0.15), so its "on" is above 0.3 and a dirt close holds one on texel (need 1 in a close, 3 in front/back, paint 8): my own
+choices, mentioned for the review.
+
+**Left:**
+
+1. `cairn task T-269 verify` (server-unit, server-regression, scenario-bakes, scenario-layered); fix what it shows.
+2. Frame review: a subagent opens every frame in `artifacts/scenarios/layered/<last>/frames` (contrast: dirt masks will be
+   nearly black by nature; check they are not blank), report per frame; fix defects. Then `mcp__waystone__review` with a
+   narrowed set (front/back/close paint alone, a paint mask, the dirt mask, a uvs mask) under
+   `G:\My Drive\artifacts\carve\M-30\T-269\round-1`, saying the look is agreed and what is judged. NO frames opened by me yet.
+3. Docs: `README.md` (`render`'s `layer` and `show`), `guide/` render page and `guide/tools.md` row, CLAUDE.md Layout row
+   for `scenarios/Carve.Scenario.Layered`.
+4. `### As built` (name Sonnet), `cairn lint`, `cairn task T-269 finish` from the worktree.
+
+**Surprising:** `#` is refused in a material name by `Model.WithMaterial`, so the mask copy's marker is `~mask` (a copy has
+an `@`, which no material name holds). `Peek`/`Drawn` are keyed by model, so a layer view and a plain render of one model
+replace each other's cached resolve (correct, one re-resolve; no stale frame).
