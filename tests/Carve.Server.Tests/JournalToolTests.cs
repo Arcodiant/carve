@@ -188,6 +188,7 @@ public sealed class JournalToolTests() : TempFolderTests("carve-journal")
             ["define_target"] = ["file"],
             ["define_material"] = [.. textures.SelectMany(t => new[] { t, t + ".graph" })],
             ["displace"] = ["source.graph"],
+            ["define_layer"] = ["base_colour.graph", "metallic.graph", "roughness.graph", "emissive.graph", "occlusion.graph", "normal.graph", "mask.breakup.graph"],
         };
         await using var carve = new ToolHarness();
         await carve.InitializeAsync();

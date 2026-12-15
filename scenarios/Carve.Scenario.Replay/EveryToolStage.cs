@@ -15,7 +15,7 @@ internal sealed class EveryToolStage : IReplayStage
     public static readonly string[] ModelChanging =
     [
         "define_mesh", "primitive", "wall", "prism", "sweep", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "align", "subdivide", "tessellate", "decimate",
-        "displace", "unwrap", "project_uvs", "set_uvs", "set_colour", "define_material", "set_material", "set_shading", "mark_edges",
+        "displace", "unwrap", "project_uvs", "set_uvs", "set_colour", "define_material", "set_material", "define_layer", "move_layer", "delete_layer", "set_shading", "mark_edges",
         "define_group", "define_part", "keep_level", "define_skeleton", "set_weights", "weigh", "define_clip", "delete_clip",
         "define_target", "delete_target", "open", "clear", "run_script", "detach", "delete_mesh",
     ];
@@ -69,6 +69,12 @@ internal sealed class EveryToolStage : IReplayStage
         await Ok(d, "set_uvs", new { mesh = "plate", faces = new[] { new { face = 0, uv = new[] { new[] { 0, 0 }, new[] { 1, 0 }, new[] { 1, 1 }, new[] { 0, 1 } } } } });
         await Ok(d, "define_material", new { name = "iron", roughness = 0.25, base_colour_texture = Path.Combine(inputs, "iron-base.png") });
         await Ok(d, "set_material", new { mesh = "plate", material = "iron", faces = new[] { 1 } });
+        // Layers (M-30, T-267): two on iron, the second moved under the first, the first replaced, a third added and removed.
+        await Ok(d, "define_layer", new { material = "iron", name = "rust", base_colour = "#8B4A22", roughness = 1, mode = "multiply", mask = new { faces = new Dictionary<string, int[]> { ["plate"] = [1] } } });
+        await Ok(d, "define_layer", new { material = "iron", name = "paint", base_colour = "#2E5E3A", opacity = 0.8, mask = new { group = "top", map = new { occlusion = new { rays = 16, reach = 0.1 }, range = new[] { 0.5, 0.9 }, invert = true } } });
+        await Ok(d, "move_layer", new { material = "iron", name = "paint", index = 0 });
+        await Ok(d, "define_layer", new { material = "iron", name = "scratch", metallic = 1, mask = new { material = "iron" } });
+        await Ok(d, "delete_layer", new { material = "iron", name = "scratch" });
 
         // A generated shape: a cylinder post, its seams and UVs made by the tool.
         await Ok(d, "primitive", new { kind = "cylinder", name = "post", radius = 0.2, height = 2, segments = 8, rings = 2, centre = new[] { 6, 1, 0 } });

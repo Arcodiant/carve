@@ -12,6 +12,8 @@ as it is.
 nodes, looks at it on a swatch, measures it with `check`, and exports PNGs a
 carve material wears, or names the graph in a material directly.
 
+A material can carry a stack of layers, each laid where its mask is (faces, a group or material, a baked occlusion or curvature map, a breakup graph) in one of seven blend modes: `define_layer` adds or replaces a layer by name, `move_layer` reorders and `delete_layer` removes; `get_mesh` reads the stack back.
+
 ## Install
 
 Add both servers to the `.mcp.json` of the project whose agent should model
