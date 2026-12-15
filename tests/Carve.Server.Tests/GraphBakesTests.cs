@@ -92,6 +92,17 @@ public class GraphBakesTests : FileToolTests
     }
 
     [Fact]
+    public void A_layered_materials_warning_names_the_flatten_not_a_slot()
+    {
+        GraphBakes.Baked[] baked =
+        [
+            new("crate", "crate", "base_colour_texture", 1024, 3000, GraphBakes.Flatten, 0, "crate"),
+            new("crate", "crate", "metallic_roughness_texture", 1024, 3000, GraphBakes.Flatten, 0, "crate"),
+        ];
+        Assert.Equal(["material 'crate' on 'crate' took 6.0 s to bake (the layer flatten 1024, mostly its masks); lower its size or the node's rays"], GraphBakes.Warnings(baked));
+    }
+
+    [Fact]
     public async Task A_file_edited_during_its_bake_is_not_cached_under_the_bytes_read_before()
     {
         // RV-82: the key is taken from the bytes read first, the image from the file read again for the bake.

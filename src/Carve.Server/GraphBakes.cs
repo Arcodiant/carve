@@ -176,11 +176,11 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
                     var start = _clock();
                     var rgba = LayerFlatten.Rgba(source, mesh, m, size, cancel: cancel, read: Read);
                     pngs = rgba.ToDictionary(p => p.Key, p => (byte[]?)Patina.Graphs.Imaging.Png.Encode(p.Value, size, size));
-                    var ms = (_clock() - start) / slots.Count; // shortcut: the one flatten's time split evenly over its slots; a per-slot cost would need the flatten timed inside
+                    var ms = (_clock() - start) / slots.Count; // one flatten makes every slot, so baked: shares its time out and the warning names the flatten
                     var unchanged = m.Textures.Select(t => t.Texture).OfType<MaterialGraph>().Concat(m.LayerGraphs).All(g => GraphSlotBake.Unchanged(files[g.Path]));
                     foreach (var s in slots)
                     {
-                        baked.Add(new(m.Name, label, s, size, ms, null, 0, label));
+                        baked.Add(new(m.Name, label, s, size, ms, Flatten, 0, label));
                         if (unchanged) Put(key + ":" + s, pngs[s]!, size);
                     }
                 }
@@ -276,6 +276,9 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
         : "\nbaked: " + System.Text.Json.JsonSerializer.Serialize(baked.Select(b => new { material = b.Material, mesh = b.Mesh, slot = b.Slot, size = b.Size, ms = (long)Math.Round(b.Ms) }))
           + string.Concat(Warnings(baked).Select(w => "\nwarning: " + w));
 
+    /// <summary>The <see cref="Baked.Node"/> of a layered material's slots: one flatten made them all (T-268).</summary>
+    internal const string Flatten = "the layer flatten";
+
     internal static List<string> Warnings(IReadOnlyList<Baked> baked) =>
     [
         .. baked.GroupBy(b => (b.Material, b.On)).Where(g => g.Sum(b => b.Ms) > WarnMs).Select(g =>
@@ -284,7 +287,8 @@ internal sealed class GraphBakes(Func<double>? clockMs = null)
             var worst = g.Any(b => b.NodeMs > 0) ? g.MaxBy(b => b.NodeMs)! : g.MaxBy(b => b.Ms)!;
             var on = g.Key.On is { } mesh ? $" on '{mesh}'" : "";
             var node = worst.Node is { } n ? $": {n} {Seconds(worst.NodeMs)} s" : "";
-            return $"material '{g.Key.Material}'{on} took {Seconds(g.Sum(b => b.Ms))} s to bake ({worst.Slot} {worst.Size}{node}); lower its size or the node's rays";
+            var what = worst.Node == Flatten ? $"{Flatten} {worst.Size}, mostly its masks" : $"{worst.Slot} {worst.Size}{node}";
+            return $"material '{g.Key.Material}'{on} took {Seconds(g.Sum(b => b.Ms))} s to bake ({what}); lower its size or the node's rays";
         }),
     ];
 
