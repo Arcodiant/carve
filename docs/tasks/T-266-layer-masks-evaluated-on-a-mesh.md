@@ -72,49 +72,65 @@ crate its two breakups.
 - T-267 runs beside this task. It validates masks at definition but evaluates nothing, so neither touches the
   other's files. `README.md` is shared: keep both sides.
 
-### Hand-off
+### As built
 
-By Claude Opus (claude-opus-5-5), at the 60-call checkpoint. Code and tests are committed; `verify`, docs, `As built`,
-`lint` and `finish` are left.
+By Claude Opus (claude-opus-5-5), across two agents (the first handed off at its 60-call checkpoint).
 
-**Done:**
+**The mask design, for T-268: the mask is an image source, not nodes.** `LayerMaskBake.Image(model, mesh, material,
+layer, size, tileSize?, cancel)` (`src/Carve.Graphs/LayerMaskBake.cs`) gives one grey `BakeImage`, the product of the
+layer's terms, which T-268's flatten reads as `blend`'s mask. The terms:
 
-- `src/Carve.Core/Baking/BakeMasks.cs`: `MaskSource.Faces` and `Bake.FacesMask(layout, faces)` (1 on the faces'
-  texels, else 0); `Bake.Masks` shares its image helper.
-- `src/Carve.Graphs/LayerMaskBake.cs` (new): `Image(model, mesh, material, layer, size, tileSize?, cancel)`,
-  `Key(model, mesh, material, layer, size, breakupFiles?)`, `ReadsMesh(mask, breakupFiles?)` and `LayerMaskException`.
-  **The mask is an image source, not nodes**: one grey `BakeImage`, the product of its terms, which T-268's flatten
-  reads as `blend`'s mask. Group/material through `MeshBakeSource.Mask`; faces from `FaceStyle.FacesOfMask(material,
-  layer.Name)` through `Bake.FacesMask`, finished as `mesh_mask` is (neutral 1); map through `MeshBakeSource.Occlusion`
-  or `.Curvature`, `clamp((v - lo) / (hi - lo))`, `1 - t` when inverted; breakup evaluated at the mask's size (not the
-  breakup's own `size`) by `GraphEvaluator` with the registry bound to the mesh only when the graph reads it, grey
-  only. When any term reads the mesh, the product is padded 8 texels (`Bake.Pad`); past that it reads the product of
-  the terms' neutrals (1 for a selection, as `mesh_mask`). A breakup alone that reads no mesh is left as evaluated
-  (tiles), and its key holds no mesh.
-- The key: `"layer-mask"`, size, group, material, faces flag, map (kind, lo, hi, invert, rays, reach, width), breakup
-  hash and output; with a mesh-reading term, `GraphSlotBake.WriteMesh` (factored out of `GraphSlotBake.Key`,
-  unchanged bytes) and the layer's face ids on the mesh.
-- `samples/graphs/breakup.texgraph` and its PNGs (`speckle` 85.1% at 128 or more, `grime` 31.2%); held by new tests in
-  `PatternSamplesTests` (PNG equals graph, speckle 82-88% cover with crisp edges, grime 20-50% and soft); `check` is
-  held by the existing `CheckSamplesTests` sweep.
-- `tests/Carve.Graphs.Tests/LayerMaskBakeTests.cs` (unit, 7 pass) and `LayerMaskBakeRegressionTests.cs` (4 pass, 32 s).
-  `tests.json`: `samples/crate-layered.carve` added to `graphs-unit` and `graphs-regression` inputs.
+- `faces`: `MaskSource.Faces` and `Bake.FacesMask(layout, faces)` (`src/Carve.Core/Baking/BakeMasks.cs`, beside
+  `Group` and `Material`), 1 on the faces of `FaceStyle.FacesOfMask(material, layer.Name)`, else 0, finished as
+  `mesh_mask` is. A faces term with no ids on this mesh gives 0, not a refusal.
+- `group` and `material`: through `MeshBakeSource.Mask`, as `mesh_mask` reads them.
+- `map`: `MeshBakeSource.Occlusion` or `.Curvature` with its parameters, `clamp((v - lo) / (hi - lo))`, `1 - t` when
+  inverted.
+- `breakup`: evaluated at the mask's size (not the breakup's own `size`) by `GraphEvaluator`, the registry bound to
+  the mesh only when the graph reads it; grey outputs only.
 
-**Measured on the real sample** (occlusion 32 rays, reach 0.1, 256 and 512 agree; middle-row planks, away from the
-upright corners, by distance from a band): 0.55 mean at 0-5 mm (min 0.47), 0.64 at 5-10 mm, 0.71 at 1-1.5 cm, 0.83 at
-2-2.5 cm, 0.94 at 4-4.5 cm, exactly 1.000 from 10 cm, 0 mask on the lid. The planning probe said 0.40 at the edge, 0.67
-at 1 cm, 0.82 at 2 cm, 0.94 at 4 cm: close, except the edge, which is a mean over 5 mm here.
+When any term reads the mesh the product is padded 8 texels (`Bake.Pad`); past the padding it reads the product of the
+terms' neutrals. **"Neutral where `mesh_mask` has one"** is read as: past the padding a group, material or faces term
+reads 1, as `mesh_mask` does (`Past_the_padding_a_term_reads_its_neutral_as_mesh_mask_does`). A breakup alone that
+reads no mesh is left as evaluated (it tiles) and its key holds no mesh. Refusals are `LayerMaskException`.
 
-**Surprising / to decide:**
+**The key** (`LayerMaskBake.Key(model, mesh, material, layer, size, breakupFiles?)`): `"layer-mask"`, size, group,
+material, the faces flag, the map (kind, lo, hi, invert, rays, reach, width), the breakup files' hash and output; with
+a mesh-reading term, the mesh's surface through `GraphSlotBake.WriteMesh` (factored out of `GraphSlotBake.Key`, its
+bytes unchanged) and the layer's face ids on the mesh. `ReadsMesh(mask, breakupFiles?)` says which.
 
-- Within 2 cm of the box's upright corners the inverted mask falls to 0.44 within 1 cm of a band (more open air), so
-  the "above 0.5 within 1 cm" test leaves the corners out (said in the test). Away from them it is exactly 1.
-- "Neutral behaviour where `mesh_mask` has one" is read as: past the padding, a selection term reads 1 as `mesh_mask`
-  does (`Past_the_padding_a_term_reads_its_neutral_as_mesh_mask_does`).
-- A faces term with no ids on this mesh gives 0 (not a refusal).
-- `tools/Patina.SampleGraphs --canonical` rewrote every graph with LF endings; those were restored, only `breakup` kept.
+**Content:** `samples/graphs/breakup.texgraph`, `speckle` (85.1% cover at 128 or more, crisp) and `grime` (31.2%,
+soft), its PNGs written by `tools/Patina.SampleGraphs` and held by `PatternSamplesTests`; `check` by the existing
+`CheckSamplesTests` sweep. The sample is described in `guide/patina/samples.md`, not README: README only points
+samples at the guide pages.
 
-**Left:** CLAUDE.md Layout (`Carve.Graphs` gains `LayerMaskBake`; the Carve.Graphs.Tests line), the breakup sample in
-`guide/patina/samples.md` (README.md only points samples at the guide pages, so the spec's "README" lands there unless
-the person wants README itself), `### As built`, `cairn task T-266 verify`, commit, `cairn lint`, `finish`. No help
-text or tool description was touched, so `HelpToolTests` is not affected.
+**Tests:** `LayerMaskBakeTests` (unit, 7) and `LayerMaskBakeRegressionTests` (4, 256 and 1024 at every tile size).
+`tests.json`: `samples/crate-layered.carve` added to `graphs-unit` and `graphs-regression` inputs. No tool description
+or help text was touched.
+
+**Measured on the real sample** (occlusion 32 rays, reach 0.1, 256 and 512 agree; middle-row planks, by distance from a
+band, away from the upright corners): 0.55 mean at 0-5 mm (min 0.47), 0.64 at 5-10 mm, 0.71 at 1-1.5 cm, 0.83 at
+2-2.5 cm, 0.94 at 4-4.5 cm, exactly 1.000 from 10 cm, and the mask 0 on the lid. The planning probe (0.40 at the
+edge, 0.67 at 1 cm, 0.82 at 2 cm, 0.94 at 4 cm) agrees but at the edge, which is a mean over 5 mm here. Both band edges
+of a plank read alike (0.91 to 0.97 mean within 2 cm of each).
+
+**Upright corners (Waystone's filter's answer, 2026-12-15, for the person to confirm or overturn):** within 2 cm of the
+box's upright corners the inverted occlusion mask falls to **0.44** within 1 cm of a band: there the air is open on two
+sides, so fewer rays are blocked than on a plank's flat run. The filter's answer is that the corners stay out of the
+dirt check: the full check (above 0.5 within 1 cm of a band) holds on every other texel, and only texels within 2 cm of
+an upright corner are left out, named `NearAnUprightCorner` in the test. The range and threshold are unchanged. T-270's
+Notes say the frame review looks at the dirt there, and corner posts go back to the person if it reads too thin.
+
+**Mask images** (`artifacts/crate-paint-mask-512.png`, `crate-dirt-mask-512.png`, not tracked), reviewed by a subagent
+by eye: paint is 0 on the lid and bands, chipped to about 85% on the planks; dirt is 0 on the lid and mid-plank and
+lies along the band edges. Its findings, and what was done:
+
+- Paint is white-with-chips in empty atlas space past the padding: that is the neutral reading above, as specified.
+- Dirt's gradients are grainy: 32 occlusion rays, as the sample names; not a mask defect.
+- It saw no grime in dirt: measured, it is there (dirt over the map term where that is above 0.2 has quantiles
+  0 / 0.09 / 0.33 / 0.68 / 1, grime's own on the islands 0 / 0.08 / 0.33 / 0.62 / 1).
+- It saw dirt on one side of each strip only: measured, both band edges read alike (above).
+- Curved island borders in the atlas: the unwrap's, not this task's.
+
+`tools/Patina.SampleGraphs --canonical` rewrites every graph with LF endings; those were restored and only `breakup`
+kept.
