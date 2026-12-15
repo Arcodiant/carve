@@ -16,7 +16,7 @@ Content: the crate and M-9's sample vehicle bevelled, before and after, in Carve
 
 Plans against [D-5](../design/D-5-bevel-and-the-modifier-question.md).
 
-**Depends on:** M-3 (export normals: it exports every edge hard and leaves smoothing to a later milestone) and M-5 (cuts, which bevel builds on).
+**Depends on:** M-3 (export normals: it exports every edge hard and leaves smoothing to a later milestone), M-5 (cuts, which bevel builds on) and M-39 (the atomic edits and the one-segment bevel, `MeshBevel` and the `bevel` tool, which this milestone extends; added at planning, 2026-12-15).
 
 **Changed 2026-11-06.** Hard and smooth edges and `subdivide` arrive earlier, in [M-18](M-18-soft-characters.md). This milestone keeps bevel, and solidify and array as D-5 decides.
 
@@ -27,6 +27,98 @@ Plans against [D-5](../design/D-5-bevel-and-the-modifier-question.md).
 - Bevel segments and profile, and what happens at corners where three edges meet.
 - Which of subdivide, solidify and array belong here, and which later.
 
+**Decided at planning (2026-12-15).**
+
+Already settled before this planning:
+
+- **Bevel is a destructive edit.** The person ruled this at M-39's planning (2026-11-28), and T-258 writes it into D-5. M-39 builds the one-segment bevel on the atomic edits. Its rulings stand here: width is measured in each adjacent face's plane at right angles to the edge; no vertex moves; face values are kept where the neighbours agree; chamfers are unmapped; the rims inherit the edge's hard mark and seam; a too-large width is refused, naming the largest that fits.
+- **Hard and smooth edges and `subdivide` landed in M-18.**
+
+Put to the person with a recommendation. The person chose:
+
+- **Bevel and solidify** (recommended: bevel only). Array is not built, because part instances (M-9) and script loops (M-35) cover it. D-5 records why.
+- **`segments` 1 to 8, with no profile argument** (recommended). More than one segment makes a circular round tangent to both faces.
+- **Corners at any vertex** (recommended). This replaces M-39's 3-edge-only rule, which my probe showed refuses every crate corner (6 edges), the crate's inset rims (4) and 32 of the rover wheel's 64 vertices. Each unbevelled edge gets a point slid along it, and the corner closes with an n-gon at segments 1. At segments > 1, a rounded quad patch closes the corner where exactly 3 bevelled edges and no other edge meet, and n-gon rings close every other corner.
+- **The rims inherit the edge's mark at every segment count.** I recommended inherit at 1 segment and always hard at more; the person chose *inherit always*. A soft edge rounded on a smooth mesh bends its neighbours' shading, and the agent marks the edge hard first. (An earlier answer chose "hard rims"; this one, asked after correcting my wrong account of M-39's rule, replaces it.)
+- **Solidify takes thickness and offset -1 to 1** (recommended: a signed thickness). -1 is inward, 0 centred and 1 outward. The wall is even. It acts on the whole mesh, and a closed mesh becomes hollow.
+- **Solidify's layers: copy + hard lip** (recommended). The second shell copies face values, UVs, hard marks and seams. The rims take their face's values, are unmapped, and are hard along both long edges.
+- **Smoothing by angle is a recipe only** (recommended): `select edges where angle > 30`, then `mark_edges` hard. It goes in the guide and in `help`, with no new argument and no new file version.
+- **An acceptance round, yes** (recommended).
+- **The content as sketched** (below), agreed.
+
+Decided by me, each a stop if it proves wrong:
+
+- **The mudguard's z span is -0.11 to 0.18, not the sketch's -0.13 to 0.18.** At -0.13 its inner edge would sit at world z 0.59, cutting 1 cm into the chassis's z = 0.6 side. At -0.11 it clears it: world z 0.61 to 0.90.
+- **No new Carve file version.** Nothing ruled here needs one, so M-14 does not race M-30 for one.
+- **Scenarios.** Rounds, any-vertex corners and solidify are stages of scenario-cuts, beside M-39's `BevelStage`. The content gets a new scenario-finish with the viewer.
+- **The acceptance prop is a planter.** T-318 proposes its numbers and the plant to the person before T-319 runs.
+
+Checked at planning:
+
+- **The crate's corners have 6 edges and its inset rims 4.** I built it through the published carve (`define_mesh` cube, then `extrude` all faces with inset 0.12, then `extrude` -0.08, as `CrateBuild` steps 3 and 4) and ran `select vertices where edges != 3`: 32 of 56. On `samples/rover.carve`, 32 of `Wheel_FL`'s 64 vertices and 8 of `Cab`'s 16 have other than 3 edges. The `Chassis` box has 3 at every vertex.
+- **The rover's part tree** (`get_parts`): wheels of radius 0.4, local z -0.1 to 0.15, at axle z ±0.72; the chassis at z ±0.6 and y 0.4 to 0.8. The mudguard clearances above come from these.
+- **Not checked:** I measured no tool-description length. `bevel`'s description does not exist until M-39, so T-315 measures it. The published carve is behind `main` (its `select` has no `angle` or `sharp`), so I verified the recipe's grammar from the source (`MeshQuery.cs`), not by a call.
+
+Agreed sketch (2026-12-15):
+
+```
+SAMPLES (rover.carve and the crate build stay as they are)
+ samples/crate-bevelled.carve : CrateBuild's crate (72v 70f)
+   12 outer box edges  w 0.02 seg 2   (corners: 6 edges, 3 bevelled)
+   6 panel-mouth loops w 0.01 seg 1   (4-edge vertices, bevel passes through)
+ samples/rover-finished.carve : rover.carve +
+   Chassis 12 edges w 0.04 seg 3 (box corners: round patch)
+   Cab outer edges  w 0.03 seg 2 ; Wheel_FL both tread rims w 0.03 seg 3
+   Mudguard_FL (+3 instances, static) under each axle
+
+SIDE VIEW (+Z looking -Z), front at right
+                 __mast/lamp
+          ______|__   ____cab___
+   ______/ _____  \__/__________\__     <- rounded chassis
+  |  ___/       \   _/      \___   |
+  | /mudguard    \ /  mudguard   \ |    arc 15..165 deg, r 0.46
+  |(  wheel  )    (  wheel  )      |    t 0.03 outward, lip w0.008 s2
+   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+MUDGUARD (front, x-y of the part)     z: -0.11..0.18 (see above)
+        .-''''''-.
+      /            \   open strip, 8 quads
+     |   (wheel)    |  solidify: rims at the 4 open edges
+
+scenario-cuts (T-316): RoundsStage on M-39's block:
+  seg 3 front-right, back-right, top, wire, smooth;
+  AnyVertexStage: crate-like corner (6 edges) seg 1 & 2, close
+  SolidifyStage: the mudguard strip before/after, wire,
+  offset -1/0/+1 sections, smooth
+scenario-finish (T-317): crate & rover-finished
+  before/after pairs: front-right 3/4, back-left 3/4,
+  close on a corner (zoom 6), smooth+hard rims, wire;
+  export -> viewer front & angle; render_glb vs render
+```
+
+**Order.** M-39 lands first: T-311 depends on its last bevel task (T-257) and T-313 on its atoms (T-254).
+
+| Wave | Tasks | Why |
+|---|---|---|
+| 0 | M-39 lands | The atoms, `MeshBevel` and the `bevel` tool |
+| 1 | T-311 (any vertex), T-313 (solidify in Core) | Side by side, in separate Core files |
+| 2 | T-312 (rounds), T-314 (solidify tool and mudguard) | T-312 runs after T-311 (same file). T-314 is in the server |
+| 3 | T-315 (bevel segments, crate and rover samples, D-5, recipe) | Needs both tools |
+| 4 | T-316 (scenario-cuts), T-317 (scenario-finish), T-318 (acceptance round) | Separate files; anything they share only adds |
+| 5 | T-319 (the round run) | Last, on everything landed |
+
+Nine tasks, one more than the planning rule's rough eight. The run is split from its round, and the frames from the code they check, as the retrospectives ask. No sound, motion or feel is added, so no listening or real-time pass is planned. The goldens land on the review of the subagent that checks the frames of T-316 and T-317. The person sees the finished crate and rover in that frame review.
+
 ## Required tasks
+
+- [ ] [T-311](../tasks/T-311-bevel-at-any-vertex.md) — MeshBevel bevels at a vertex with any number of edges, any of them bevelled: each unbevelled edge gets a point slid along it by the width and the corner closes with an n-gon
+- [ ] [T-312](../tasks/T-312-rounded-bevels-in-the-core.md) — MeshBevel takes segments 1 to 8: more than one makes a quarter-circle round, with a quad patch where three bevelled edges meet and n-gon rings at other corners
+- [ ] [T-313](../tasks/T-313-solidify-in-the-core.md) — MeshSolidify gives a mesh an even wall by a thickness and an offset from -1 (inward) to 1 (outward), with rims at its open edges, written on the atomic edits
+- [ ] [T-314](../tasks/T-314-the-solidify-tool-and-the-mudguard.md) — solidify gives a mesh a wall by thickness and offset as an MCP edit tool, with its description, help entry, guide page and samples/mudguard.carve
+- [ ] [T-315](../tasks/T-315-bevel-takes-segments-and-the-bevelled-crate-and-finished-rover.md) — bevel takes segments and works at any vertex, with samples/crate-bevelled.carve, samples/rover-finished.carve and the smoothing-by-angle recipe in the guide
+- [ ] [T-316](../tasks/T-316-scenario-cuts-rounds-any-vertex-corners-and-solidify.md) — scenario-cuts gains rounds, any-vertex corner and solidify stages, every pixel worked from the geometry
+- [ ] [T-317](../tasks/T-317-scenario-finish-the-bevelled-crate-and-the-finished-rover.md) — scenario-finish shows the crate and the rover before and after finishing, exported and drawn by the viewer and render_glb, with its load checks
+- [ ] [T-318](../tasks/T-318-the-finishing-acceptance-round.md) — A finishing acceptance round folder, its brief, its checks by numbers and the negatives that break a reference round
+- [ ] [T-319](../tasks/T-319-run-the-finishing-acceptance-round.md) — A fresh agent on a pinned model finishes an unseen grey-box prop through carve alone, and the round is checked and its frames reviewed
 
 ## Retrospective

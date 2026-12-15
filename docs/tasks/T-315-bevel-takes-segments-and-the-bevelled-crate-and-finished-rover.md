@@ -1,0 +1,65 @@
+---
+description: >-
+  bevel takes segments and works at any vertex, with samples/crate-bevelled.carve, samples/rover-finished.carve and the smoothing-by-angle recipe in the guide
+---
+# T-315 — bevel takes segments, and the bevelled crate and finished rover
+
+**Status:** Open
+
+**Pri:** P1
+
+**Milestone:** M-14
+
+**Batch:** — (standalone)
+
+**Depends on:** T-312, T-314
+
+**Verify:** core-unit, server-unit, scenario-replay
+
+## Goal
+
+An agent rounds edges with `bevel segments` at any vertex, and the milestone's content exists as two committed samples: M-1's crate and M-9's rover, finished.
+
+## Scope
+
+- **Server, `src/Carve.Server/BevelTool.cs`** (M-39's, T-256): add `segments` (integer 1 to 8, default 1). It passes through to `MeshBevel.Bevel` (T-312). The answer adds each edge's strip faces in order and the corner patch or ring faces (T-312's `### As built`).
+- **Description**, re-measured at 3,686 characters or less (`HelpToolTests`):
+  - the vertex rule changes from "a vertex with 3 edges only" to any vertex (T-311);
+  - `segments` and what more than one makes;
+  - the rim rule as ruled: the rims inherit the edge's hard or soft mark at every segment count, so mark an edge hard before rounding it on a smooth mesh to keep its neighbours flat (the person's ruling, 2026-12-15, in those terms and no more).
+
+  The worked example stays M-39's block, with `segments` 3 added (keep `bevelled-block.carve` at segments 1 as it is). The corner cases at segments > 1 (the patch, the n-gon rings) go in `BevelTool.Reference`.
+- **Smoothing by angle, as a recipe only** (the person, 2026-12-15: no new argument): `select {"kind":"edges","where":"angle > 30"}`, then `mark_edges` hard with that list. Run it as written in a test. It goes in:
+  - the shading section of the guide (the page `set_shading` and `mark_edges` are on);
+  - `BevelTool.Reference`;
+  - `set_shading`'s `Reference`, only if one exists (do not add to its description).
+- **Sample, `samples/crate-bevelled.carve`** (the agreed sketch, 2026-12-15): the crate as `CrateBuild` makes it (72 vertices, 70 faces: its twelve calls, made again on `ToolHarness`), then:
+  - the 12 outer box edges marked hard and bevelled at width 0.02, segments 2 (corners: 6 edges, 3 bevelled);
+  - the 6 panel-mouth loops (where each rim meets its recess wall) marked hard and bevelled at width 0.01, segments 1 (4-edge vertices, the bevel passing through);
+  - `set_shading smooth`.
+
+  Edges found by `select`, not by hand-typed ids, so the calls read as an agent's would.
+- **Sample, `samples/rover-finished.carve`** (the agreed sketch): `samples/rover.carve` opened (left unchanged on disk), then:
+  - `Chassis`'s 12 edges at width 0.04, segments 3;
+  - `Cab`'s outer edges at 0.03, segments 2;
+  - `Wheel_FL`'s two tread rims at 0.03, segments 3 (the instances follow);
+  - a part `Mudguard_FL` under `Axle_F`, at translation [0, 0, 0.72], not `moves`, its geometry `samples/mudguard.carve`'s (T-314), its lip (the edges where its rims meet the two shells) bevelled at 0.008, segments 2;
+  - instances `Mudguard_FR` (under `Axle_F`, [0, 0, -0.72], turned half a turn about +Y as `Wheel_FR` is), `Mudguard_RL` and `Mudguard_RR` under `Axle_R` likewise;
+  - each bevelled edge marked hard first, and every mesh `set_shading smooth`;
+  - each kept level left as `rover.carve` has it (the finished geometry is the live one; whether to keep it as a level is not ruled, so ask before adding one).
+
+  Each mudguard's world bounds clear its wheel and the chassis (z 0.61 to 0.90 and -0.90 to -0.61; check this in the test).
+- Both samples are written by `CarveFile.Write` from the calls made in `tests/Carve.Server.Tests/FinishSamplesTests.cs` (`unit`, `ToolHarness`) and kept equal by content to them. Each has `check` with no problem. Its warnings are listed in the test and must be only what the source file already gave. A chamfer left unmapped on a mapped source is mapped with `project_uvs box` on that mesh, said in the test. Add their lines to CLAUDE.md's `samples/` row.
+- **D-5** (`docs/design/D-5-bevel-and-the-modifier-question.md`): record M-14's rulings under *Decision*, each with its certainty and strictness ([design-firmness](../design/)): segments with no profile; any vertex; inherit always; solidify by thickness and offset with *copy + hard lip*; array not built (instances and scripts cover it); smoothing by angle a recipe. Move the answered *Open questions* out. Leave T-258's destructive decision as it landed.
+- **User docs**: `bevel`'s row in `guide/tools.md` if its `help` pointer or summary changes, and the edit-tools guide page's bevel section (segments, any vertex, the recipe).
+- **Replay**: `EveryToolStage`'s `bevel` call gains `segments: 2`.
+- **Tests, `tests/Carve.Server.Tests/BevelToolTests.cs`**: the new worked example as written, `segments` refused outside 1 to 8 through the tool, the recipe as written, and the description's length.
+
+## Notes
+
+- **Bound by:** the rulings of 2026-12-15 and the agreed sketch, which is in M-14's file. A new number (a width, a segment count) not in the sketch goes back to the person.
+- Files owned: `BevelTool.cs`, `BevelToolTests.cs`, `FinishSamplesTests.cs`, the two samples, D-5, the bevel sections of `guide/`, and additions to CLAUDE.md and `EveryToolStage.cs`. A conflict that only adds keeps both sides.
+- The samples are the content; T-317 draws them. **Write down for T-316 and T-317**: the edge lists as ids for each mesh, each mesh's counts after each step, and the mudguards' world bounds.
+- If a pinned tools/list digest trips, name it and ask before re-taking it.
+- Not design-heavy, but long. If the samples push past about 60 tool calls, hand off after the tool and description, with the samples to a continuation.
+- Run `finish` from outside the worktree.
