@@ -4,7 +4,7 @@ description: >-
 ---
 # T-268 — Layered materials flattened for render and export
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
