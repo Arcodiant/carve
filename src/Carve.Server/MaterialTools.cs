@@ -131,7 +131,8 @@ public sealed class DefineMaterialTool(ModelStore store, ToolFolder toolFolder)
         + "double_sided, default false, draws the back of a face too; leave it false for a closed solid. "
         + "base_colour_texture and emissive_texture are sRGB colour. normal_texture is a tangent-space normal map and is linear: its pixels are directions, not colours. "
         + "metallic_roughness_texture is linear with roughness in the green channel and metallic in the blue channel (red is unused). occlusion_texture is linear with occlusion in the red channel. "
-        + "A face has either a colour (set_colour) or a material, and giving it one clears the other. ";
+        + "A face has either a colour (set_colour) or a material, and giving it one clears the other. "
+        + "Defining an existing material replaces only these fields, its base: its layers (and their face masks) are kept, and a layer is removed with delete_layer. ";
 
     private static readonly string[] Known =
     [
@@ -242,7 +243,8 @@ public sealed class DefineMaterialTool(ModelStore store, ToolFolder toolFolder)
         foreach (var (field, slot) in material.Textures)
             if (slot is MaterialGraph { } g && MaterialJson.ReadsMesh(g.Path) == true)
                 warnings.Add($"{field}: the graph reads the mesh, so it is baked onto each mesh that wears '{material.Name}' (its UVs, its groups and materials); set_material it on a mesh with UVs that do not overlap, and check lists what stops it");
-        return Quiet(Ok(new { replaced, material = MaterialJson.Of(material), warnings }), level);
+        var stored = snapshot.Model.FindMaterial(material.Name)!;
+        return Quiet(Ok(new { replaced, material = MaterialJson.Of(stored, snapshot.Model), warnings }), level);
     }
 
     /// <summary>Resolves (against <paramref name="baseDirectory"/>, the working directory when null), finds and reads one texture path; false with <paramref name="problem"/> (named by the argument) when it cannot.</summary>

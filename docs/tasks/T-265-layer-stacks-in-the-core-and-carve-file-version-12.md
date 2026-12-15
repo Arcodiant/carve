@@ -167,6 +167,19 @@ gains `face_masks`.
 describe version 14; `get_mesh`'s `Reference` (help) describes `layers` (its description is unchanged). README has no
 Carve file versions line to change (searched), so no README change.
 
-**Not done, for the person or T-267:** `define_material` naming an existing material replaces it whole, which today
-drops its layers (its masks are then not written); whether it should keep the stack is not settled here. Kept levels'
-face masks are carried with the level but not rewritten by the layer edits (the writer drops stale ones).
+**Waystone's filter answered the two open questions** (the filter's answers, not the person's; for the person to
+confirm or overturn), and the second pass, also by Claude Opus (claude-opus-5-5), built them:
+
+1. **The Carve file version is 14.** 12 and 13 were taken on main (T-283, T-289), so `CarveFile.LayersVersion = 14`
+   stands. CLAUDE.md's Carve file line already reads version 14 (version 13 plus a material's `layers` and a mesh's
+   `face_masks`); README has no Carve file versions line (searched again, and `guide/` has none either), so no change.
+   The task's title and file name still read 12.
+2. **`define_material` on an existing material keeps its layer stack.** `ModelStore.DefineMaterial` replaces only the
+   material's own fields (the base) and carries the old `Layers` across, so the meshes' face masks stay with layers that
+   still exist and stay consistent; a layer is removed with `delete_layer` (T-267). Its reply's `material` is now the
+   stored one through `MaterialJson.Of(m, model)`, so it shows the kept `layers`. `Model.WithMaterial` in Core still
+   replaces whole (bakes, export and scripts rely on that). The rule is in `define_material`'s `Reference` (help), not its
+   description, which is near the 3,686 cut. Test: `LayerStackTests.Define_material_on_a_layered_material_replaces_the_base_and_keeps_the_layers_and_undo_restores_it`.
+
+**Not done, for T-267:** kept levels' face masks are carried with the level but not rewritten by the layer edits (the
+writer drops stale ones).
