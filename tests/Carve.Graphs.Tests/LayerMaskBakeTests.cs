@@ -28,6 +28,11 @@ public class LayerMaskBakeTests(ITestOutputHelper output)
 
     private static bool Side(PolygonMesh m, int f) => MathF.Abs(m.FaceNormal(f).Y) < 0.5f;
 
+    // The texels left out of the band check (Waystone's filter, 2026-12-15): within 2 cm of the 0.6 m box's upright
+    // corners, where the air is open on two sides and the inverted mask falls to 0.44 within 1 cm of a band.
+    private static bool NearAnUprightCorner(System.Numerics.Vector3 p) =>
+        MathF.Max(0.3f - MathF.Abs(p.X), 0.3f - MathF.Abs(p.Z)) < 0.02f;
+
     [Fact]
     public void The_faces_term_is_exactly_1_on_the_masked_planks_texels_and_0_elsewhere()
     {
@@ -68,9 +73,7 @@ public class LayerMaskBakeTests(ITestOutputHelper output)
             // the middle row's planks, between the bands (0.08 to 0.52 up)
             if (!Side(mesh, t.Face) || mesh.FaceCentre(t.Face).Y is <= 0.1f or >= 0.5f) continue;
             if (y is > 0.25f and < 0.35f) { mid++; midMax = Math.Max(midMax, v); rawMid = Math.Max(rawMid, occlusion[t.X, t.Y]); }
-            // away from the box's upright corners, where the bands meet and the air is open on two sides (the mask falls to 0.44 there)
-            var corner = MathF.Max(0.3f - MathF.Abs(t.Position.X), 0.3f - MathF.Abs(t.Position.Z)) < 0.02f;
-            if (!corner && (y < 0.09f || y > 0.51f)) { near++; nearMin = Math.Min(nearMin, v); rawNear = Math.Min(rawNear, occlusion[t.X, t.Y]); }
+            if (!NearAnUprightCorner(t.Position) && (y < 0.09f || y > 0.51f)) { near++; nearMin = Math.Min(nearMin, v); rawNear = Math.Min(rawNear, occlusion[t.X, t.Y]); }
         }
         output.WriteLine($"at {size}: lid {lid} texels, mask at most {lidMax}; mid-plank {mid}, mask at most {midMax} (occlusion at most {rawMid}); within 1 cm of a band {near}, mask at least {nearMin} (occlusion at least {rawNear})");
         Assert.True(lid > 1000 && mid > 1000 && near > 500);

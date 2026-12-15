@@ -66,4 +66,7 @@ and the others are shown unchanged, then it is saved, reopened and exported. Sui
   needs is ruled by the person before it lands, in one question.
 - The crate layout is the filter's answer of 2026-12-01 (M-30's file), standing until the person confirms or
   overturns it. If the frames show the dirt too thin, corner posts go back to the person; they are not added here.
+- The frame review looks at the dirt at the box's upright corners: T-266 measured the dirt mask there at 0.44
+  within 1 cm of a band (open air on two sides), against above 0.5 elsewhere. If it reads too thin, corner posts go
+  back to the person (Waystone's filter, 2026-12-15).
 - `scenario-layered` is created by T-269; add it to this file's `**Verify:**` line once it is in `tests.json` here.
