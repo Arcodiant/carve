@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Globalization;
 
 namespace Carve.Core;
 
@@ -184,6 +185,99 @@ public sealed class Model
         var next = replaced ? (Material[])_materials.Clone() : [.. _materials, null!];
         next[replaced ? at : next.Length - 1] = material;
         return new Model(_meshes, Skeleton, _clips, next, _parts, _generated, _relationships);
+    }
+
+    /// <summary>
+    /// This model with <paramref name="layer"/> in the stack of the material <paramref name="material"/> (M-30, T-265): it
+    /// replaces the layer of that name, in its place unless <paramref name="index"/> moves it, or is added at
+    /// <paramref name="index"/> (default last, the top). For a layer whose mask has a <c>faces</c> term,
+    /// <paramref name="faces"/> (mesh name to face ids) replaces every mesh's face mask for it; null keeps the ones the layer
+    /// had. A layer with no <c>faces</c> term drops them. One change, so one undo step. Null with <paramref name="problem"/>
+    /// when the material is unknown, the layer has a problem, the index is out of range, or a mesh or face is unknown.
+    /// </summary>
+    public Model? WithLayer(string material, MaterialLayer layer, int? index, IReadOnlyDictionary<string, IReadOnlyList<int>>? faces, out string? problem)
+    {
+        ArgumentNullException.ThrowIfNull(layer);
+        problem = null;
+        if (LayerTarget(material, ref problem) is not { } m) return null;
+        if (layer.Problems() is [var (field, bad), ..]) { problem = $"{field}: {bad}"; return null; }
+        var layers = m.Layers.ToList();
+        var at = m.Layers.IndexOf(layer.Name);
+        if (at >= 0) layers.RemoveAt(at);
+        var to = index ?? (at >= 0 ? at : layers.Count);
+        if (to < 0 || to > layers.Count)
+        {
+            problem = string.Create(CultureInfo.InvariantCulture, $"index: {to} is outside 0 to {layers.Count}, the places in the layers of '{material}'");
+            return null;
+        }
+        if (faces is not null && !layer.Mask.Faces) { problem = "mask.faces: face ids are given, and the mask has no faces term"; return null; }
+        foreach (var (name, ids) in faces ?? new Dictionary<string, IReadOnlyList<int>>())
+        {
+            if (Find(name) is not { } mesh) { problem = $"mask.faces: no mesh named '{name}'; the meshes are {ListNames()}"; return null; }
+            if (ids.Select(mesh.FaceProblem).FirstOrDefault(p => p is not null) is { } badFace) { problem = $"mask.faces.{name}: {badFace}"; return null; }
+        }
+        layers.Insert(to, layer);
+        var next = WithLayers(m, layers);
+        return !layer.Mask.Faces ? next.WithFaceMasks(material, layer.Name, null)
+            : faces is null ? next : next.WithFaceMasks(material, layer.Name, faces);
+    }
+
+    /// <summary>This model with the layer <paramref name="name"/> of <paramref name="material"/> moved to <paramref name="index"/> (M-30, T-265), or null with <paramref name="problem"/>.</summary>
+    public Model? WithLayerMoved(string material, string name, int index, out string? problem)
+    {
+        problem = null;
+        if (LayerTarget(material, ref problem) is not { } m) return null;
+        var at = m.Layers.IndexOf(name);
+        if (at < 0) { problem = LayerUnknown(m, name); return null; }
+        if (index < 0 || index >= m.Layers.Count)
+        {
+            problem = string.Create(CultureInfo.InvariantCulture, $"index: {index} is outside 0 to {m.Layers.Count - 1}, the layers of '{material}'");
+            return null;
+        }
+        var layers = m.Layers.ToList();
+        var layer = layers[at];
+        layers.RemoveAt(at);
+        layers.Insert(index, layer);
+        return WithLayers(m, layers);
+    }
+
+    /// <summary>This model without the layer <paramref name="name"/> of <paramref name="material"/> and its face masks (M-30, T-265), or null with <paramref name="problem"/>.</summary>
+    public Model? WithoutLayer(string material, string name, out string? problem)
+    {
+        problem = null;
+        if (LayerTarget(material, ref problem) is not { } m) return null;
+        if (m.Layers.IndexOf(name) < 0) { problem = LayerUnknown(m, name); return null; }
+        return WithLayers(m, m.Layers.Where(l => l.Name != name)).WithFaceMasks(material, name, null);
+    }
+
+    private Material? LayerTarget(string material, ref string? problem)
+    {
+        if (FindMaterial(material) is { } m) return m;
+        problem = _materials.Length == 0 ? $"material: no material named '{material}'; the model has no materials"
+            : $"material: no material named '{material}'; the materials are {ListMaterialNames()}";
+        return null;
+    }
+
+    private static string LayerUnknown(Material m, string name) =>
+        m.Layers.Count == 0 ? $"name: '{m.Name}' has no layers" : $"name: '{m.Name}' has no layer named '{name}'; its layers are {NameList.Quoted(m.Layers.Select(l => l.Name))}";
+
+    private Model WithLayers(Material m, IEnumerable<MaterialLayer> layers)
+    {
+        var next = (Material[])_materials.Clone();
+        next[System.Array.IndexOf(_materials, m)] = m with { Layers = LayerStack.Of(layers) };
+        return new Model(_meshes, Skeleton, _clips, next, _parts, _generated);
+    }
+
+    /// <summary>This model with every mesh's face mask for the layer set to <paramref name="faces"/>' entry for it (none when null or absent).</summary>
+    private Model WithFaceMasks(string material, string layer, IReadOnlyDictionary<string, IReadOnlyList<int>>? faces)
+    {
+        var next = _meshes.Select(n =>
+        {
+            var given = faces?.GetValueOrDefault(n.Name) ?? [];
+            if (n.Mesh.Style?.FacesOfMask(material, layer) is null && given.Count == 0) return n;
+            return n with { Mesh = n.Mesh.WithStyle((n.Mesh.Style ?? FaceStyle.None).WithFaceMask(material, layer, given)) };
+        }).ToArray();
+        return new Model(next, Skeleton, _clips, _materials, _parts, _generated);
     }
 
     /// <summary>This model with <paramref name="source"/>'s part records, for a copy rebuilt mesh by mesh under the same names (<see cref="Skinning.Morphed"/>), so it is placed as its source is.</summary>

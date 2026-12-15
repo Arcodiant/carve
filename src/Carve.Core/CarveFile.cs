@@ -84,6 +84,12 @@ public sealed class CarveFileResult
 /// <c>{"name", "kind" (rests_on, centred_on, clear_of or symmetric), "a", "on" or "b" (when given), "axis", "axes", "at", "min" (each
 /// when its kind has it), "tolerance"}</c>, defaults written out. A relationship naming a part the file does not hold is kept. It is
 /// written only when the model has a relationship, so every other file is as before.
+/// Version 15 (M-30, T-265) is version 14 with layer stacks: a material may end in <c>"layers": [...]</c>, bottom to top, each
+/// <c>{"name", channels (base_colour, metallic, roughness, emissive, occlusion: a colour or number, or a graph slot; normal a
+/// graph slot), "mode", "opacity", "mask": {group | material | "faces": true, "map": {"occlusion": {"rays", "reach"} |
+/// "curvature": {"width"}, "range": [lo, hi], "invert": true}, "breakup": graph slot}}</c>; and a mesh (or level) may have,
+/// after <c>groups</c>, <c>face_masks</c>: one line each, <c>{"material", "layer", "faces": [ids]}</c>, for a layer whose mask
+/// has the faces term. It is written only when some material has a layer, so every other file is as before.
 /// Version 13 (T-289) is version 12 with, at the end of a part's record, <c>"keep": true</c> and <c>"uv_offset": [u, v]</c> (each only when set),
 /// and in a run of <c>generated</c>, after <c>meshes</c>, <c>placements</c> (only when the run has any): one line each,
 /// <c>{"name", "function", "args" (the arguments' JSON as a string), "call_key" (64 hex), "instance_of" (when an instance)}</c>.
@@ -115,7 +121,7 @@ public static class CarveFile
     public const int Version = 8;
 
     /// <summary>The versions <see cref="Read(string)"/> reads.</summary>
-    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
 
     /// <summary>The version that holds graph slots: version 9 with a slot naming a <c>.texgraph</c> output (M-29, T-160).</summary>
     public const int GraphSlotsVersion = 10;
@@ -132,14 +138,17 @@ public static class CarveFile
     /// <summary>The version that holds relationships: version 13 with a top-level <c>relationships</c> after <c>parts</c> (M-11, T-337).</summary>
     public const int RelationshipsVersion = 14;
 
+    /// <summary>The version that holds layer stacks: version 14 (relationships) with a material's <c>layers</c> and a mesh's <c>face_masks</c> (M-30, T-265).</summary>
+    public const int LayersVersion = 15;
+
     /// <summary>The version that holds a part tree and kept levels (M-9, T-92).</summary>
     public const int PartTreeVersion = 7;
 
     /// <summary>The version that holds a part tree and kept levels beside morph targets (M-9, T-132).</summary>
     public const int PartsAndTargetsVersion = 9;
 
-    /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7, 9, 10, 11 and 12.</summary>
-    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion or InteriorVersion or PlacementsVersion or RelationshipsVersion;
+    /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7 and 9 to 15.</summary>
+    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion or InteriorVersion or PlacementsVersion or RelationshipsVersion or LayersVersion;
 
     private const string VersionKey = "carve";
     private const string VerticesKey = "vertices";
@@ -177,6 +186,15 @@ public static class CarveFile
     private const string TilingKey = "tiling";
     private static readonly string[] MeshKeysV12 = [.. MeshKeysV9, InteriorKey, TilingKey];
     private static readonly string[] LevelKeysV9 = ["level", .. MeshKeysV8.Skip(1)];
+    // Version 14 (T-265): version 13 with "face_masks" after a mesh's (or a level's) "groups", and "layers" last in a material.
+    private const string FaceMasksKey = "face_masks";
+    private const string LayersKey = "layers";
+    private static readonly string[] MeshKeysV15 = [.. MeshKeysV12, FaceMasksKey];
+    private static readonly string[] LevelKeysV15 = [.. LevelKeysV9, FaceMasksKey];
+    private static readonly string[] FaceMaskKeys = ["material", "layer", "faces"];
+    private static readonly string[] LayerKeys = ["name", "base_colour", "metallic", "roughness", "emissive", "occlusion", "normal", "mode", "opacity", "mask"];
+    private static readonly string[] MaskKeys = ["group", "material", "faces", "map", "breakup"];
+    private static readonly string[] MapKeys = ["occlusion", "curvature", "range", "invert"];
     private static readonly string[] PartRecordKeys = ["name", "parent", "translation", "rotation", "scale", "envelope", "instance_of", "moves"];
     private static readonly string[] PartRecordKeysV13 = [.. PartRecordKeys, "keep", "uv_offset"];
     private static readonly string[] EnvelopeKeys = ["min", "max"];
@@ -185,6 +203,7 @@ public static class CarveFile
     private static readonly string[] MaterialUseKeys = ["material", "faces"];
     private static readonly string[] MaterialFactorKeys = ["base_colour", "metallic", "roughness", "emissive", "occlusion", "double_sided"];
     private static readonly string[] MaterialKeys = ["name", .. MaterialFactorKeys, .. new Material("m").Textures.Select(t => t.Field)];
+    private static readonly string[] MaterialKeysV15 = [.. MaterialKeys, LayersKey];
     private static readonly string[] UvKeys = ["face", "uv"];
     private static readonly string[] ColourKeys = ["colour", "faces"];
     private static readonly string[] GroupKeys = ["name", "faces"];
@@ -211,7 +230,7 @@ public static class CarveFile
     public static string Write(Model model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        if (model.Materials.Any(m => m.HasTexture))
+        if (model.Materials.Any(m => m.HasTexture || m.LayerGraphs.Any()))
             throw new ArgumentException("a material has a texture, and a texture's path is written relative to the file's folder; pass the folder", nameof(model));
         if (model.Generated.Count > 0)
             throw new ArgumentException("the model records generated meshes, and a script's path is written relative to the file's folder; pass the folder", nameof(model));
@@ -246,6 +265,11 @@ public static class CarveFile
                     var kind = texture is MaterialGraph ? "graph" : "texture";
                     return Invariant($"materials[{i}].{field}: the {kind} '{texture.Path}' of the material '{model.Materials[i].Name}' has no path relative to '{Path.GetFullPath(folder)}' (it is on another drive); save the file on the {kind}'s drive, or copy the {kind} there and define the material again");
                 }
+        // Version 14 (T-265): a layer's graphs are written relative to the folder too.
+        for (var i = 0; i < model.Materials.Count; i++)
+            for (var j = 0; j < model.Materials[i].Layers.Count; j++)
+                if (model.Materials[i].Layers[j].Graphs.FirstOrDefault(g => RelativePath(folder, g.Path) is null) is { } graph)
+                    return Invariant($"materials[{i}].layers[{j}]: the graph '{graph.Path}' of the layer '{model.Materials[i].Layers[j].Name}' of the material '{model.Materials[i].Name}' has no path relative to '{Path.GetFullPath(folder)}' (it is on another drive); save the file on the graph's drive, or copy the graph there and define the layer again");
         return null;
     }
 
@@ -273,7 +297,9 @@ public static class CarveFile
         // Version 12 for any model with an interior or tiling mesh (T-283, T-298): version 11's shape, with "generated" written even when empty.
         // Version 13 for any part with keep or uv_offset, or run with placements (M-36, T-289): version 12's shape.
         // Version 14 for any model with a relationship (M-11, T-337): version 13's shape.
-        var version = model.Relationships.Count > 0 ? RelationshipsVersion
+        // Version 15 for any model with a material that has a layer (M-30, T-265): version 14's shape (relationships written, if empty).
+        var version = model.Materials.Any(m => m.Layers.Count > 0) ? LayersVersion
+            : model.Relationships.Count > 0 ? RelationshipsVersion
             : model.Parts.Any(p => p.Keep || p.UvOffset != default) || model.Generated.Any(r => r.Placements.Count > 0) ? PlacementsVersion
             : model.Meshes.Any(m => m.Interior || m.Tiling) ? InteriorVersion
             : model.Generated.Count > 0 ? GeneratedVersion
@@ -285,12 +311,14 @@ public static class CarveFile
             : model.Meshes.Any(m => m.Mesh.HasTombstones || m.Mesh.Faces.Any(f => f.HasHoles)) ? 4
             : model.Meshes.Any(m => m.Mesh.Shade is not null) ? 3 : 2;
         w.Line(1, $"\"{VersionKey}\": {version.ToString(CultureInfo.InvariantCulture)},");
+        // Version 14 (T-265): a mesh's face masks are written for the layers that have a faces term only, so one left behind is not.
+        var faceLayers = model.Materials.SelectMany(m => m.Layers.Where(l => l.Mask.Faces).Select(l => (m.Name, l.Name))).ToHashSet();
         if (model.Materials.Count > 0)
             w.List(1, MaterialsKey, model.Materials.Count, i => MaterialText(model.Materials[i], folder), ",");
         w.Open(1, "\"meshes\": [", model.Meshes.Count == 0, ",");
         for (var i = 0; i < model.Meshes.Count; i++)
         {
-            WriteMesh(w, model.Meshes[i], model.Skeleton, version, HoldsParts(version) ? model.FindPart(model.Meshes[i].Name)!.Levels : []);
+            WriteMesh(w, model.Meshes[i], model.Skeleton, version, HoldsParts(version) ? model.FindPart(model.Meshes[i].Name)!.Levels : [], faceLayers);
             w.Line(2, i < model.Meshes.Count - 1 ? "}," : "}");
         }
         w.Close(1, "],", model.Meshes.Count == 0);
@@ -363,7 +391,7 @@ public static class CarveFile
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(w.ToString())));
     }
 
-    private static void WriteMesh(Writer w, NamedMesh named, Skeleton? skeleton, int version, IReadOnlyList<PartLevel> levels)
+    private static void WriteMesh(Writer w, NamedMesh named, Skeleton? skeleton, int version, IReadOnlyList<PartLevel> levels, HashSet<(string, string)>? faceLayers = null)
     {
         var (name, mesh) = named;
         w.Line(2, "{");
@@ -372,7 +400,7 @@ public static class CarveFile
         if (named.Interior) w.Line(3, $"\"{InteriorKey}\": true,");
         // Also version 12 (T-298): "tiling", only when true, after "interior" (or "name").
         if (named.Tiling) w.Line(3, $"\"{TilingKey}\": true,");
-        WriteMeshKeys(w, 3, mesh, skeleton, version, levels.Count > 0 ? "," : "");
+        WriteMeshKeys(w, 3, mesh, skeleton, version, levels.Count > 0 ? "," : "", faceLayers);
         if (levels.Count == 0) return;
         // Version 7 (T-92): "levels", after the mesh's last key, each kept level a whole mesh as version 6 writes one, but its name;
         // in version 9 (T-132) as version 8 writes one, so a level's targets are its last key.
@@ -381,14 +409,14 @@ public static class CarveFile
         {
             w.Line(4, "{");
             w.Line(5, $"\"level\": {levels[i].Number.ToString(CultureInfo.InvariantCulture)},");
-            WriteMeshKeys(w, 5, levels[i].Mesh, skeleton, version, "");
+            WriteMeshKeys(w, 5, levels[i].Mesh, skeleton, version, "", faceLayers);
             w.Line(4, i < levels.Count - 1 ? "}," : "}");
         }
         w.Line(3, "]");
     }
 
     /// <summary>A mesh's keys after its name, at <paramref name="depth"/>, the last followed by <paramref name="after"/>.</summary>
-    private static void WriteMeshKeys(Writer w, int depth, PolygonMesh mesh, Skeleton? skeleton, int version, string after)
+    private static void WriteMeshKeys(Writer w, int depth, PolygonMesh mesh, Skeleton? skeleton, int version, string after, HashSet<(string, string)>? faceLayers)
     {
         var d = depth;
         w.Line(d, $"\"{VerticesKey}\": [");
@@ -411,6 +439,10 @@ public static class CarveFile
             w.List(d, MaterialsKey, used.Length, i => $"{{\"material\": {Text(used[i].Material)}, \"faces\": {Ids(used[i].Faces)}}}", ",");
         var groups = style.Groups;
         w.List(d, "groups", groups.Count, i => $"{{\"name\": {Text(groups[i].Name)}, \"faces\": {Ids(groups[i].Faces)}}}", ",");
+        // Version 14 (T-265): "face_masks", left out when the mesh has none, one per line in the order they were set.
+        var masks = style.FaceMasks.Where(m => faceLayers?.Contains((m.Material, m.Layer)) == true).ToArray();
+        if (masks.Length > 0)
+            w.List(d, FaceMasksKey, masks.Length, i => $"{{\"material\": {Text(masks[i].Material)}, \"layer\": {Text(masks[i].Layer)}, \"faces\": {Ids(masks[i].Faces)}}}", ",");
 
         // A weighted mesh is only ever in a model with a skeleton (Model.Create, ModelStore.SetWeights).
         var weights = mesh.Weights ?? VertexWeights.None;
@@ -498,6 +530,40 @@ public static class CarveFile
             if (texture is MaterialGraph g)
                 parts.Add($"\"{field}\": {{\"graph\": {Text(RelativePath(folder!, g.Path)!)}, \"output\": {Text(g.Output)}, \"size\": {g.Size.ToString(CultureInfo.InvariantCulture)}}}");
             else if (texture is not null) parts.Add($"\"{field}\": {Text(RelativePath(folder!, texture.Path)!)}");
+        // Version 14 (T-265): the layers, bottom to top, on the material's line.
+        if (m.Layers.Count > 0) parts.Add($"\"{LayersKey}\": [{string.Join(", ", m.Layers.Select(l => LayerText(l, folder!)))}]");
+        return "{" + string.Join(", ", parts) + "}";
+    }
+
+    /// <summary>
+    /// A layer (T-265): its name, each channel given (a colour by its text, a factor by its bits, a graph as a slot is), its
+    /// mode and opacity always, then its mask: <c>group</c>, <c>material</c> or <c>"faces": true</c> (the ids are on the
+    /// meshes), <c>map</c> as <c>{"occlusion": {"rays", "reach"} | "curvature": {"width"}, "range": [lo, hi]}</c> with
+    /// <c>"invert": true</c> only when set, and <c>breakup</c> as a graph slot.
+    /// </summary>
+    private static string LayerText(MaterialLayer l, string folder)
+    {
+        string Graph(MaterialGraph g) =>
+            $"{{\"graph\": {Text(RelativePath(folder, g.Path)!)}, \"output\": {Text(g.Output)}, \"size\": {g.Size.ToString(CultureInfo.InvariantCulture)}}}";
+        var parts = new List<string> { $"\"name\": {Text(l.Name)}" };
+        foreach (var (field, c) in l.Channels)
+            if (c is not null)
+                parts.Add($"\"{field}\": {(c.Graph is { } g ? Graph(g) : c.Colour is { } hex ? Text(hex) : Number(c.Factor!.Value))}");
+        parts.Add($"\"mode\": {Text(MaterialLayer.ModeName(l.Mode))}");
+        parts.Add($"\"opacity\": {Number(l.Opacity)}");
+        var mask = new List<string>();
+        if (l.Mask.Group is { } group) mask.Add($"\"group\": {Text(group)}");
+        if (l.Mask.Material is { } material) mask.Add($"\"material\": {Text(material)}");
+        if (l.Mask.Faces) mask.Add("\"faces\": true");
+        if (l.Mask.Map is { } map)
+        {
+            var kind = map.Kind == MaskMapKind.Occlusion
+                ? $"\"occlusion\": {{\"rays\": {map.Rays.ToString(CultureInfo.InvariantCulture)}, \"reach\": {Number(map.Reach)}}}"
+                : $"\"curvature\": {{\"width\": {Number(map.Width)}}}";
+            mask.Add($"\"map\": {{{kind}, \"range\": [{Number(map.Lo)}, {Number(map.Hi)}]{(map.Invert ? ", \"invert\": true" : "")}}}");
+        }
+        if (l.Mask.Breakup is { } breakup) mask.Add($"\"breakup\": {Graph(breakup)}");
+        parts.Add($"\"mask\": {{{string.Join(", ", mask)}}}");
         return "{" + string.Join(", ", parts) + "}";
     }
 
@@ -828,6 +894,30 @@ public static class CarveFile
             }
         }
 
+        // Version 15 (T-265): a face mask names a layer of a material read here, whose mask has a faces term.
+        void CheckMasks(PolygonMesh mesh, string at)
+        {
+            var k = 0;
+            foreach (var (material, layer, _) in mesh.Style?.FaceMasks ?? [])
+            {
+                var e = Invariant($"{at}.{FaceMasksKey}[{k++}]");
+                if (materials.Find(x => x.Name == material) is not { } mat)
+                {
+                    if (used is null) errors.Add(new MeshError($"{e}.material", $"no material named '{material}'; the materials are {NameList.Quoted(materialNames)}"));
+                }
+                else if (mat.Layers.FirstOrDefault(l => l.Name == layer) is not { } found)
+                    errors.Add(new MeshError($"{e}.layer", mat.Layers.Count == 0 ? $"'{material}' has no layers" : $"'{material}' has no layer named '{layer}'; its layers are {NameList.Quoted(mat.Layers.Select(l => l.Name))}"));
+                else if (!found.Mask.Faces)
+                    errors.Add(new MeshError($"{e}.layer", $"the mask of the layer '{layer}' of '{material}' has no faces term"));
+            }
+        }
+        for (var i = 0; i < meshes.Count; i++)
+        {
+            CheckMasks(meshes[i].Mesh, Invariant($"meshes[{i}]"));
+            if (levels.TryGetValue(meshes[i].Name, out var own))
+                for (var j = 0; j < own.Length; j++) CheckMasks(own[j].Mesh, Invariant($"meshes[{i}].levels[{j}]"));
+        }
+
         if (errors.Count > 0) return Refused(errors);
         if (used is not null && meshes.Count(x => x.Name == only) == 1)
         {
@@ -932,7 +1022,7 @@ public static class CarveFile
         Dictionary<string, (MaterialTexture? Texture, string? Problem)> loaded, List<string> names, List<MeshError> errors)
     {
         var before = errors.Count;
-        if (Fields(item, at, "a material", MaterialKeys, errors) is not { } f) return null;
+        if (Fields(item, at, "a material", version >= LayersVersion ? MaterialKeysV15 : MaterialKeys, errors) is not { } f) return null;
         var name = Required(f, at, "name", "a material", errors) is { } n ? Str(n, $"{at}.name", errors) : null;
         if (name is not null)
         {
@@ -986,15 +1076,115 @@ public static class CarveFile
             if (read.Texture is { } texture) textures[field] = texture;
             else errors.Add(new MeshError($"{at}.{field}", $"cannot read '{given}' ({full}): {read.Problem}"));
         }
+        // Version 14 (T-265): the layers, each checked by Material.Problems below at materials[i].layers[j].<field>.
+        var layers = new List<MaterialLayer>();
+        if (f.TryGetValue(LayersKey, out var ls) && List(ls, $"{at}.{LayersKey}", errors) is { } layerList)
+        {
+            var j = 0;
+            foreach (var entry in layerList.EnumerateArray())
+                if (ReadLayer(entry, Invariant($"{at}.{LayersKey}[{j++}]"), folder, errors) is { } layer) layers.Add(layer);
+        }
         if (errors.Count > before || name is null) return null;
 
         var material = new Material(name, baseColour!, metallic!.Value, roughness!.Value, emissive!, occlusion!.Value, doubleSided,
             textures.GetValueOrDefault("base_colour_texture"), textures.GetValueOrDefault("metallic_roughness_texture"),
             textures.GetValueOrDefault("normal_texture"), textures.GetValueOrDefault("emissive_texture"),
-            textures.GetValueOrDefault("occlusion_texture"));
+            textures.GetValueOrDefault("occlusion_texture")) { Layers = LayerStack.Of(layers) };
         var problems = Material.Problems(material).Where(p => p.Field != "name").ToArray();
         errors.AddRange(problems.Select(p => new MeshError($"{at}.{p.Field}", p.Problem)));
         return problems.Length > 0 ? null : material;
+    }
+
+    /// <summary>
+    /// Version 14's layer (T-265): <c>name</c> and <c>mask</c> required, <c>mode</c> (default mix) and <c>opacity</c> (default
+    /// 1) as written; each channel a colour string (base_colour, emissive) or number (the factors), or a graph slot; normal a
+    /// graph slot only. The values' ranges are <see cref="MaterialLayer.Problems"/>' to check.
+    /// </summary>
+    private static MaterialLayer? ReadLayer(JsonElement item, string at, string? folder, List<MeshError> errors)
+    {
+        var before = errors.Count;
+        if (Fields(item, at, "a layer", LayerKeys, errors) is not { } f) return null;
+        var name = Required(f, at, "name", "a layer", errors) is { } n ? Str(n, $"{at}.name", errors) : null;
+        LayerChannel? Channel(string key)
+        {
+            if (!f.TryGetValue(key, out var c)) return null;
+            if (c.ValueKind == JsonValueKind.Object) return ReadGraphSlot(c, $"{at}.{key}", folder, errors) is { } g ? LayerChannel.Of(g) : null;
+            if (key is "normal")
+            {
+                errors.Add(new MeshError($"{at}.{key}", $"normal is {Describe(c)}, not a graph slot object"));
+                return null;
+            }
+            if (key is "base_colour" or "emissive")
+                return Str(c, $"{at}.{key}", errors, "a colour string or a graph slot object") is { } hex ? LayerChannel.Flat(hex) : null;
+            return c.ValueKind == JsonValueKind.Number ? Float(c, $"{at}.{key}", errors) is { } x ? LayerChannel.Flat(x) : null
+                : Fail<LayerChannel>(errors, $"{at}.{key}", $"{key} is {Describe(c)}, not a number or a graph slot object");
+        }
+        var channels = LayerKeys[1..7].ToDictionary(k => k, Channel);
+        var mode = BlendMode.Mix;
+        if (f.TryGetValue("mode", out var md) && Str(md, $"{at}.mode", errors) is { } modeName)
+        {
+            if (MaterialLayer.ModeOf(modeName) is { } known) mode = known;
+            else errors.Add(new MeshError($"{at}.mode", $"mode '{modeName}' is not one of {MaterialLayer.ModeNames}"));
+        }
+        var opacity = f.TryGetValue("opacity", out var op) ? Float(op, $"{at}.opacity", errors) : 1f;
+        var mask = Required(f, at, "mask", "a layer", errors) is { } mk ? ReadMask(mk, $"{at}.mask", folder, errors) : null;
+        if (errors.Count > before) return null;
+        return new MaterialLayer(name!, mask!, channels["base_colour"], channels["metallic"], channels["roughness"], channels["emissive"],
+            channels["occlusion"], channels["normal"]?.Graph, mode, opacity!.Value);
+    }
+
+    private static T? Fail<T>(List<MeshError> errors, string at, string message) where T : class
+    {
+        errors.Add(new MeshError(at, message));
+        return null;
+    }
+
+    /// <summary>Version 14's layer mask (T-265): <c>group</c>, <c>material</c> (strings), <c>faces</c> (true), <c>map</c> and <c>breakup</c> (a graph slot).</summary>
+    private static LayerMask? ReadMask(JsonElement item, string at, string? folder, List<MeshError> errors)
+    {
+        var before = errors.Count;
+        if (Fields(item, at, "a layer mask", MaskKeys, errors) is not { } f) return null;
+        var group = f.TryGetValue("group", out var g) ? Str(g, $"{at}.group", errors) : null;
+        var material = f.TryGetValue("material", out var m) ? Str(m, $"{at}.material", errors) : null;
+        var faces = false;
+        if (f.TryGetValue("faces", out var fs))
+        {
+            if (fs.ValueKind == JsonValueKind.True) faces = true;
+            else errors.Add(new MeshError($"{at}.faces", $"faces is {Describe(fs)}, not true (a face mask's ids are on each mesh, in its face_masks)"));
+        }
+        MaskMap? map = null;
+        if (f.TryGetValue("map", out var mp) && Fields(mp, $"{at}.map", "a mask map", MapKeys, errors) is { } mf)
+        {
+            var range = Required(mf, $"{at}.map", "range", "a mask map", errors) is { } r ? List(r, $"{at}.map.range", errors, "an array [lo, hi]") : null;
+            float? lo = null, hi = null;
+            if (range is { } rl)
+            {
+                if (rl.GetArrayLength() != 2) errors.Add(new MeshError($"{at}.map.range", "range is [lo, hi], two numbers"));
+                else { lo = Float(rl[0], $"{at}.map.range[0]", errors); hi = Float(rl[1], $"{at}.map.range[1]", errors); }
+            }
+            var invert = false;
+            if (mf.TryGetValue("invert", out var inv))
+            {
+                if (inv.ValueKind is JsonValueKind.True or JsonValueKind.False) invert = inv.GetBoolean();
+                else errors.Add(new MeshError($"{at}.map.invert", $"invert is {Describe(inv)}, not true or false"));
+            }
+            var occluded = mf.TryGetValue("occlusion", out var oc);
+            var curved = mf.TryGetValue("curvature", out var cv);
+            if (occluded == curved) errors.Add(new MeshError($"{at}.map", "a mask map is exactly one of occlusion and curvature"));
+            else if (occluded && Fields(oc, $"{at}.map.occlusion", "an occlusion map", ["rays", "reach"], errors) is { } of)
+            {
+                var rays = Required(of, $"{at}.map.occlusion", "rays", "an occlusion map", errors) is { } ry ? Int(ry, $"{at}.map.occlusion.rays", "rays", errors) : null;
+                var reach = Required(of, $"{at}.map.occlusion", "reach", "an occlusion map", errors) is { } rc ? Float(rc, $"{at}.map.occlusion.reach", errors) : null;
+                if (rays is not null && reach is not null && lo is not null && hi is not null) map = MaskMap.Occlusion(rays.Value, reach.Value, lo.Value, hi.Value, invert);
+            }
+            else if (curved && Fields(cv, $"{at}.map.curvature", "a curvature map", ["width"], errors) is { } cf)
+            {
+                var width = Required(cf, $"{at}.map.curvature", "width", "a curvature map", errors) is { } wd ? Float(wd, $"{at}.map.curvature.width", errors) : null;
+                if (width is not null && lo is not null && hi is not null) map = MaskMap.Curvature(width.Value, lo.Value, hi.Value, invert);
+            }
+        }
+        var breakup = f.TryGetValue("breakup", out var b) ? ReadGraphSlot(b, $"{at}.breakup", folder, errors) : null;
+        return errors.Count > before ? null : new LayerMask(group, material, faces, map, breakup);
     }
 
     /// <summary>Version 11's run (T-244): <c>{"script", "sha256", "params": {name: number, string or bool}, "meshes": [{"name", "hash"}]}</c>, all required.</summary>
@@ -1123,8 +1313,8 @@ public static class CarveFile
         Dictionary<string, PartLevel[]>? levels = null, bool level = false)
     {
         var before = errors.Count;
-        if (Fields(item, at, level ? "a level" : "a mesh", level ? version >= PartsAndTargetsVersion ? LevelKeysV9 : LevelKeys
-            : version >= InteriorVersion ? MeshKeysV12 : version >= PartsAndTargetsVersion ? MeshKeysV9 : version == PartTreeVersion ? MeshKeysV7 : version >= 8 ? MeshKeysV8 : version >= 6 ? MeshKeysV6 : version >= 5 ? MeshKeysV5 : version >= 3 ? MeshKeysV3 : MeshKeys, errors) is not { } f) return null;
+        if (Fields(item, at, level ? "a level" : "a mesh", level ? version >= LayersVersion ? LevelKeysV15 : version >= PartsAndTargetsVersion ? LevelKeysV9 : LevelKeys
+            : version >= LayersVersion ? MeshKeysV15 : version >= InteriorVersion ? MeshKeysV12 : version >= PartsAndTargetsVersion ? MeshKeysV9 : version == PartTreeVersion ? MeshKeysV7 : version >= 8 ? MeshKeysV8 : version >= 6 ? MeshKeysV6 : version >= 5 ? MeshKeysV5 : version >= 3 ? MeshKeysV3 : MeshKeys, errors) is not { } f) return null;
         var name = level ? "" : Required(f, at, "name", "a mesh", errors) is { } n ? Str(n, $"{at}.name", errors) : null;
         f.TryGetValue(VerticesKey, out var vs);
         f.TryGetValue(FacesKey, out var fs);
@@ -1203,6 +1393,23 @@ public static class CarveFile
                 else if (group is not null && !names.Add(group)) { errors.Add(new MeshError($"{e}.name", $"a group named '{group}' comes earlier; group names must be unique")); group = null; }
                 var ids = FaceList(gf, e, "a group", mesh, "nothing to group: list at least one face", errors);
                 if (group is not null && ids is not null) style = style.WithGroup(group, ids);
+            }
+        }
+        if (f.TryGetValue(FaceMasksKey, out var fms) && List(fms, $"{at}.{FaceMasksKey}", errors) is { } fml)
+        {
+            // Version 14 (T-265): a layer's face mask on this mesh; ReadVersion2 checks the layer is there with a faces term.
+            var i = 0;
+            foreach (var entry in fml.EnumerateArray())
+            {
+                var e = Invariant($"{at}.{FaceMasksKey}[{i++}]");
+                if (Fields(entry, e, "a face mask", FaceMaskKeys, errors) is not { } mf) continue;
+                var material = Required(mf, e, "material", "a face mask", errors) is { } mm ? Str(mm, $"{e}.material", errors) : null;
+                var layer = Required(mf, e, "layer", "a face mask", errors) is { } ll ? Str(ll, $"{e}.layer", errors) : null;
+                var ids = FaceList(mf, e, "a face mask", mesh, "nothing to mask: list at least one face", errors);
+                if (material is null || layer is null || ids is null) continue;
+                if (style.FacesOfMask(material, layer) is not null)
+                    errors.Add(new MeshError($"{e}.layer", $"a face mask of the layer '{layer}' of '{material}' comes earlier; give each layer one face mask a mesh"));
+                else style = style.WithFaceMask(material, layer, ids);
             }
         }
 

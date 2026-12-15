@@ -82,3 +82,91 @@ saved and opened as Carve file version 12. `samples/crate-layered.carve` is the 
   to take the next free one, so nothing changes there.
 - `mesh_mask` and the bake masks know only `group` and `material` today (`BakeMasks.cs`). Evaluating a `faces` mask
   is T-266's, not this task's.
+
+### As built
+
+Built by Claude Opus (claude-opus-5-5).
+
+**The file version is 14, not 12.** Versions 12 (T-283, interior and tiling) and 13 (T-289, keep and placements) were
+taken on `main` after M-30 was planned. M-30 records "Carve file version 12" as a decision that is a stop if it proves
+wrong, so the number is put back to the person; everything is built on one constant, `CarveFile.LayersVersion = 14`,
+the next free number, with version 13's shape.
+
+**The types** (`src/Carve.Core/MaterialLayer.cs`):
+
+- `MaterialLayer(Name, Mask, BaseColour?, Metallic?, Roughness?, Emissive?, Occlusion?, Normal?, Mode = Mix, Opacity = 1)`.
+  Each channel is a `LayerChannel(Colour?, Factor?, Graph?)`, exactly one set (a colour for `base_colour` and `emissive`,
+  a factor for the others, or a `MaterialGraph`); `Normal` is a `MaterialGraph?`. Null passes through. `Problems()` names
+  each field (`roughness`, `mask.map.range`).
+- `BlendMode { Mix, Multiply, Add, Subtract, Difference, Min, Max }`, lowercase in the file and tools
+  (`MaterialLayer.ModeName`/`ModeOf`).
+- `LayerMask(Group?, Material?, Faces bool, Map?, Breakup?)`: the product of its terms, at least one, at most one of
+  group/material/faces. `Breakup` is a `MaterialGraph` (`{graph, output, size}`).
+- `MaskMap(Kind, Lo, Hi, Invert, Rays, Reach, Width)`, made by `MaskMap.Occlusion(rays, reach, lo, hi, invert)` or
+  `MaskMap.Curvature(width, lo, hi, invert)`; the other kind's parameters are 0. Range is `0 <= lo < hi <= 1`, rays 1 to
+  1024, reach and width above 0.
+- `LayerStack`: immutable, equal by value. `Material.Layers` is an init property defaulting to `LayerStack.Empty`, so
+  `new Material("m")` equals what it was; `Material.Problems` adds `layers[i].<field>` and a repeated layer name.
+  `Material.LayerGraphs` is every graph the layers name (the base slots stay `Textures`; `HasGraph` is unchanged).
+
+**One layer in the file** (on the material's line, after its slots, bottom to top; `mode` and `opacity` always written,
+`invert` only when true, graph paths relative to the file):
+
+```
+"layers": [{"name": "dirt", "base_colour": "#3B2A1C", "roughness": 1, "mode": "multiply", "opacity": 1, "mask": {"map": {"occlusion": {"rays": 32, "reach": 0.1}, "range": [0.75, 0.98], "invert": true}, "breakup": {"graph": "graphs/breakup.texgraph", "output": "grime", "size": 1024}}}]
+```
+
+A faces mask is `"mask": {"faces": true, ...}` in the material; its ids are on the meshes.
+
+**One layer from `get_mesh`** (and `define_material`'s `material`, through `MaterialJson.Of(m, model)`, only when the
+material has layers): the same keys, graph paths absolute, `invert` always, and the face ids gathered from every mesh:
+
+```
+{"name":"paint","base_colour":"#2E5E3A","roughness":0.6,"mode":"mix","opacity":1,"mask":{"faces":{"crate":[...]},"breakup":{"graph":"D:\\...\\breakup.texgraph","output":"speckle","size":1024}}}
+```
+
+**Face masks on a mesh** live in `FaceStyle` beside groups: `FaceStyle.FaceMasks` (`(Material, Layer, Faces)` in the
+order set), `FacesOfMask(material, layer)`, `WithFaceMask(material, layer, faces)` (no faces removes it) and
+`WithFaceMasksWhere`. They are carried by the standard layer `StandardLayers.FaceMasks` (`"face_masks"`, after
+`groups`), by `CopyFromSourceFace` as groups are, and a mask left with no face goes. `FaceStyle.KeyOf` counts them, so
+flips and collapses do not join a masked face to an unmasked one. In the file, after a mesh's (or level's) `groups`:
+`"face_masks": [{"material": "crate-wood", "layer": "paint", "faces": [ids]}]`. The writer writes only the face masks
+of a layer that is there with a faces term, so one left behind (a material defined again, a mesh copied in) is never
+written and never breaks a read.
+
+**The Core calls T-267 uses** (each one `Model` change; through `ModelStore.Change(tool, m => (m.WithLayer(...,
+out var p), p), out problem)`, undo needs nothing new):
+
+- `Model.WithLayer(material, layer, int? index, IReadOnlyDictionary<string, IReadOnlyList<int>>? faces, out problem)`:
+  adds (at `index`, default top) or replaces by name (in place unless `index` moves it). With a faces term, `faces`
+  replaces every mesh's mask for it and null keeps the ones it had (so a paint-only change need not resend ids); without
+  one, its masks go. Problems start with the argument: `material:`, `index:`, `mask.faces:`, `mask.faces.<mesh>:`, or a
+  layer field (`roughness:`, `mask.map.range:`).
+- `Model.WithLayerMoved(material, name, index, out problem)` and `Model.WithoutLayer(material, name, out problem)` (its
+  face masks go too); `name:` problems list the layers.
+
+**Reading** refuses a bad layer at its path (`materials[0].layers[2].mask.map.range`, `...mode`, `...mask.faces`), and
+a face mask naming a missing material or layer, or a layer with no faces term (`meshes[0].face_masks[0].layer`). A
+version 13 file with `layers` or `face_masks` is refused at the key.
+
+**The sample** `samples/crate-layered.carve` is built by `MaterialLayerTests.CrateModel()` (rewrite with
+`CARVE_WRITE_LAYERED_SAMPLE=1`): a 0.6 m box on the ground, loop cut at quarters on x and z and at 8 cm from top and
+bottom on y, the top and bottom rows of side faces extruded 3 cm as two bands, then unwrapped (every face its own
+texels: `BakeLayout` at 1024 has no error). The x and z cuts cross the lid, so the lid is a 4 x 4 grid, not four
+strips as sketched. Every face wears `crate-wood` (base: `graphs/planks.texgraph` base_colour, roughness, normal,
+occlusion at 1024); `paint` (#2E5E3A, roughness 0.6, mix) is masked by faces (the middle row's 2nd and 4th planks of
+each side, 8 faces) times `breakup.texgraph:speckle`; `dirt` (#3B2A1C, roughness 1, multiply) by occlusion 32 rays,
+reach 0.1, 0.75 to 0.98 inverted times `breakup.texgraph:grime`.
+
+**Other changes:** `GeneratedFileTests`' "every sample is version 2 to 10" list leaves out `crate-layered.carve` as
+it leaves out stairs and stone-room (the byte-for-byte guard over every committed file still reads it). The version
+lists in `CarveFileTests` and `SaveOpenToolTests` gain 14, their "future" version becomes 15; the registry order test
+gains `face_masks`.
+
+**Docs:** CLAUDE.md's Carve file line gains version 14 and the samples row `crate-layered.carve`; `CarveFile`'s remarks
+describe version 14; `get_mesh`'s `Reference` (help) describes `layers` (its description is unchanged). README has no
+Carve file versions line to change (searched), so no README change.
+
+**Not done, for the person or T-267:** `define_material` naming an existing material replaces it whole, which today
+drops its layers (its masks are then not written); whether it should keep the stack is not settled here. Kept levels'
+face masks are carried with the level but not rewritten by the layer edits (the writer drops stale ones).

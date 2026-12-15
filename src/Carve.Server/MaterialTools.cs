@@ -13,7 +13,13 @@ namespace Carve.Server;
 /// <summary>A material as the tools report it: every field, each texture slot as a PNG's absolute path and size or a graph's absolute path, output and size, null where there is none.</summary>
 internal static class MaterialJson
 {
-    public static Dictionary<string, object?> Of(Material m)
+    public static Dictionary<string, object?> Of(Material m) => Of(m, null);
+
+    /// <summary>
+    /// <see cref="Of(Material)"/>, and, only when the material has layers, <c>layers</c> (M-30, T-265): each in the shape
+    /// define_layer takes, a face mask's ids as <c>faces: {mesh: [ids]}</c> from <paramref name="model"/>'s meshes.
+    /// </summary>
+    public static Dictionary<string, object?> Of(Material m, Model? model)
     {
         var body = new Dictionary<string, object?>
         {
@@ -32,6 +38,35 @@ internal static class MaterialJson
                 MaterialGraph graph => (object)new { graph = graph.Path, output = graph.Output, size = graph.Size, reads_mesh = ReadsMesh(graph.Path) },
                 _ => null,
             };
+        if (m.Layers.Count > 0) body["layers"] = m.Layers.Select(l => LayerOf(m, l, model)).ToArray();
+        return body;
+    }
+
+    /// <summary>One layer as define_layer takes it: name, each channel given (a colour, a number or {graph, output, size}), mode, opacity and mask.</summary>
+    public static Dictionary<string, object?> LayerOf(Material m, MaterialLayer l, Model? model)
+    {
+        static object Graph(MaterialGraph g) => new { graph = g.Path, output = g.Output, size = g.Size };
+        var body = new Dictionary<string, object?> { ["name"] = l.Name };
+        foreach (var (field, c) in l.Channels)
+            if (c is not null) body[field] = c.Graph is { } g ? Graph(g) : c.Colour is { } hex ? hex : c.Factor;
+        body["mode"] = MaterialLayer.ModeName(l.Mode);
+        body["opacity"] = l.Opacity;
+        var mask = new Dictionary<string, object?>();
+        if (l.Mask.Group is { } group) mask["group"] = group;
+        if (l.Mask.Material is { } material) mask["material"] = material;
+        if (l.Mask.Faces)
+            mask["faces"] = (model?.Meshes ?? []).Where(n => n.Mesh.Style?.FacesOfMask(m.Name, l.Name) is not null)
+                .ToDictionary(n => n.Name, n => n.Mesh.Style!.FacesOfMask(m.Name, l.Name));
+        if (l.Mask.Map is { } map)
+            mask["map"] = new Dictionary<string, object?>
+            {
+                [map.Kind == MaskMapKind.Occlusion ? "occlusion" : "curvature"] = map.Kind == MaskMapKind.Occlusion
+                    ? new { rays = map.Rays, reach = map.Reach } : new { width = map.Width },
+                ["range"] = new[] { map.Lo, map.Hi },
+                ["invert"] = map.Invert,
+            };
+        if (l.Mask.Breakup is { } breakup) mask["breakup"] = Graph(breakup);
+        body["mask"] = mask;
         return body;
     }
 
