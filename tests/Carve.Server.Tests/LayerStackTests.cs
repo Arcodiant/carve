@@ -50,6 +50,28 @@ public class LayerStackTests : FileToolTests
     }
 
     [Fact]
+    public void Define_material_on_a_layered_material_replaces_the_base_and_keeps_the_layers_and_undo_restores_it()
+    {
+        var store = new ModelStore();
+        store.DefineMaterial("define_material", new Material("m"), out _, out _);
+        store.Define("box", TestMeshes.Cube().WithStyle(FaceStyle.None.WithMaterial([0, 1, 2, 3, 4, 5], "m")), "define_mesh");
+        store.Change("define_layer", m => (m.WithLayer("m", Paint(), null, new Dictionary<string, IReadOnlyList<int>> { ["box"] = [1, 2] }, out var p), p), out _);
+        var before = store.Current.Model.FindMaterial("m")!;
+
+        Assert.NotNull(store.DefineMaterial("define_material", new Material("m", Roughness: 0.3f), out var replaced, out var problems));
+        Assert.True(replaced);
+        Assert.Empty(problems);
+        var after = store.Current.Model.FindMaterial("m")!;
+        Assert.Equal(0.3f, after.Roughness);
+        Assert.Equal(before.Layers, after.Layers);
+        Assert.Equal("m/paint:1,2", Masks(store));
+
+        Assert.Equal("define_material", store.Undo()!.Undone);
+        Assert.Equal(before, store.Current.Model.FindMaterial("m"));
+        Assert.Equal("m/paint:1,2", Masks(store));
+    }
+
+    [Fact]
     public async Task Get_mesh_lists_the_layered_crate_s_layers_in_define_layer_s_shape()
     {
         var crate = Path.Combine(Paths.RepoRoot, "samples", "crate-layered.carve");
