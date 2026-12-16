@@ -13,6 +13,10 @@ internal static class LayeredStages
 
     public static IReadOnlyList<ILayeredStage> All =>
     [
+        new BuildStage(),
+        new SeenStage(),
+        new SavedStage(),
+        new EditStage(),
         new LayerViewsStage(),
     ];
 

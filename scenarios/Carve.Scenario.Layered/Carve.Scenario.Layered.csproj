@@ -8,6 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="StbImageWriteSharp" Version="$(StbImageWriteSharpVersion)" />
+    <PackageReference Include="StbImageSharp" Version="$(StbImageSharpVersion)" />
     <ProjectReference Include="../../src/Carve.Extensibility/Carve.Extensibility.csproj" />
     <ProjectReference Include="../../extensions/Carve.Debug/Carve.Debug.csproj" />
   </ItemGroup>
@@ -17,6 +19,7 @@
     <Compile Include="../Carve.Scenario.Uvs/UvsScene.cs" Link="UvsScene.cs" />
     <Compile Include="../Carve.Scenario.Crate/CrateBuild.cs" Link="CrateBuild.cs" />
     <Compile Include="../Carve.Scenario.Crate/CameraPixels.cs" Link="CameraPixels.cs" />
+    <Compile Include="../Carve.Scenario.Orcward/ComparisonPng.cs" Link="ComparisonPng.cs" />
     <Content Include="../../samples/crate-layered.carve" Link="crate-layered.carve" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../samples/graphs/**" Link="graphs/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

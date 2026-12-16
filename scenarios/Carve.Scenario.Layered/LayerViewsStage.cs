@@ -70,7 +70,7 @@ internal sealed class LayerViewsStage : ILayeredStage
     }
 
     /// <summary>The texels of a set, with the frame's pixel at each, for those facing the camera and in its sight.</summary>
-    private static (Texel Texel, (byte R, byte G, byte B, byte A) Pixel)[] Seen(ScenarioFrame frame, Scene scene, SceneMesh mesh, ViewCamera camera, IEnumerable<Texel> texels)
+    internal static (Texel Texel, (byte R, byte G, byte B, byte A) Pixel)[] Seen(ScenarioFrame frame, Scene scene, SceneMesh mesh, ViewCamera camera, IEnumerable<Texel> texels)
     {
         var (min, max) = (mesh.BoundsMin, mesh.BoundsMax);
         var c = camera.Predicted(min, max);
