@@ -21,7 +21,7 @@ public sealed class VerbosityToolTests
 
     /// <summary>The tools with no <c>verbosity</c>, whose whole result is what was asked for (ruling 3).</summary>
     internal static readonly string[] Readers =
-        ["get_mesh", "get_parts", "get_skeleton", "get_weights", "get_clips", "select", "section", "render", "render_glb", "help"];
+        ["get_mesh", "get_parts", "get_skeleton", "get_weights", "get_clips", "select", "section", "measure", "cast_ray", "render", "render_glb", "help"];
 
     /// <summary>Each tool here: the calls that set it up, a call that succeeds, and a call that is a tool error.</summary>
     public static TheoryData<string, string[], string, string> Tools => new()

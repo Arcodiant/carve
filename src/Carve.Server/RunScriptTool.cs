@@ -27,7 +27,7 @@ public sealed partial class RunScriptTool(ModelStore store, ToolFolder toolFolde
     {
         ["undo"] = "a script's steps are taken back together, by undo after run_script",
         ["save"] = Nothing, ["save_script"] = Nothing, ["export"] = Nothing, ["bake"] = Nothing, ["render"] = Nothing,
-        ["render_glb"] = Nothing, ["select"] = Nothing, ["section"] = Nothing, ["check"] = Nothing, ["help"] = Nothing, ["get_mesh"] = Nothing,
+        ["render_glb"] = Nothing, ["select"] = Nothing, ["section"] = Nothing, ["measure"] = Nothing, ["cast_ray"] = Nothing, ["check"] = Nothing, ["help"] = Nothing, ["get_mesh"] = Nothing,
         ["get_parts"] = Nothing, ["get_skeleton"] = Nothing, ["get_weights"] = Nothing, ["get_clips"] = Nothing,
     };
 

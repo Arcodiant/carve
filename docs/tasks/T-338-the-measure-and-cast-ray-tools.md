@@ -73,3 +73,32 @@ T-336's Core queries.
 - The acceptance round (T-341) must not be led by these texts: keep table, leg and tabletop out of every
   description and help text.
 - A rule the spec does not settle, or a check this would loosen, goes back to the person rather than landing.
+
+### As built
+
+Built on Claude Sonnet 5.5, as one agent, no subagents, no captures (no images).
+
+- **Tools:** `MeasureTool.cs` (`measure {kind, a, b?, axis?}`) and `CastRayTool.cs` (`cast_ray {origin, direction, reach?, ignore?}`)
+  over T-335/T-336's `Measure.Distance/Gap/Overlap/Clearance/Ray`, results shaped as the agreed sketch. `Measure.GapToGround`
+  is not exposed (the spec has no kind for it). A gap that never meets answers `{gap:null, note}`, a lone part's clearance
+  `{nearest:null, note}`; a containment is `true`, `false` or `"not tested (open)"`. `crossing` is `count > 0`, exactly
+  as `Overlap` gives it (the sunk-cube question is untouched; no description promises otherwise). Core's `ArgumentException`
+  messages (which name the argument) come back as tool errors; the kind-specific ones (missing `b` or `axis`, `clearance`
+  with `b`, `distance` with `axis`) are checked in the tool.
+- **Registered** in `CarveServer.AddTools`, `HelpTool.Entries` (worked examples on the rover, run as written by a test),
+  `RunScriptTool.Refused` and `EveryToolStage.NotModelChanging`. Tool count 62 to 64 in `ToolHarnessTests` (re-taken pin,
+  only adds the two tools).
+- **Deviation for the person:** the spec lists `verbosity?` on both tools, but the project's rule (ruling 3,
+  `VerbosityToolTests.Readers`: a reader has no `verbosity`; its whole result is what was asked, and a test fails a read
+  tool that has one) makes them readers, so neither takes `verbosity` and they are in `Readers`. "Result shapes at each
+  verbosity" is therefore one shape each. Giving them `verbosity` would need the verbosity theory and journal test changed
+  for read tools; not done.
+- **Examples:** distance 0.02 prints as 0.01999998 (single precision, said in the description and guide). The gap example
+  is `-z` (the wheel sits 0.02 outside the chassis in z), because along `+y` the wheel never meets the chassis (that is the
+  `null` case). The ray example gives the Cab at 0.6, the Chassis top at 1.2 (with the Cab's underside at the same
+  distance), then the Chassis underside at 1.6.
+- **User docs:** a *Measuring* section in `guide/asking-the-mesh.md` (every kind's example) and two rows in `guide/tools.md`.
+- **Tests:** `MeasureToolTests` (unit, 25 cases): help examples as written, every kind on the rover, the instance `Wheel_RR`
+  through its source placed, a sunk Cab (crossing, negative gap, distance 0), open containment and a lone part, read-only
+  (same model, no journal entry), `reach` and `ignore`, and every error. `JournalToolTests` gained a reader call for each.
+- No engine need.

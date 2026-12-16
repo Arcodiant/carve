@@ -23,7 +23,7 @@ internal sealed class EveryToolStage : IReplayStage
     /// <summary>The tools that change nothing in the model, or that a script refuses (undo), so are no statement.</summary>
     public static readonly string[] NotModelChanging =
     [
-        "undo", "save", "save_script", "export", "bake", "check", "select", "section", "render", "render_glb", "help",
+        "undo", "save", "save_script", "export", "bake", "check", "select", "section", "measure", "cast_ray", "render", "render_glb", "help",
         "get_mesh", "get_parts", "get_skeleton", "get_weights", "get_clips",
     ];
 
