@@ -5,7 +5,7 @@ using Carve.Scenario.Uvs;
 
 namespace Carve.Scenario.Layered;
 
-/// <summary>The thresholds the scenario's own checks use. The green gap is T-269's, ruled; the others are proposed in T-270's hand-off and wait for the person's ruling.</summary>
+/// <summary>The thresholds the scenario's own checks use. The green gap is T-269's; the others were ruled by the person (M-30, T-270 round 2, 2026-12-15) as recommended.</summary>
 internal static class Thresholds
 {
     public const double GreenGap = 0.05;
@@ -43,7 +43,7 @@ internal sealed class SeenStage : ILayeredStage
         ("front", new ViewCamera(new Vector3(0, 0.35f, 1))),
         ("back", new ViewCamera(new Vector3(0, 0.35f, -1))),
         ("three-quarter", new ViewCamera(new Vector3(1.6f, 1.2f, 2.2f))),
-        ("top", new ViewCamera(new Vector3(0, 1, 0.05f))),
+        ("top", new ViewCamera(new Vector3(0, 1, 0))),
         ("close-bottom-band", new ViewCamera(new Vector3(1, 0.4f, 1.3f), 3, new Vector3(0.3f, 0.13f, 0.3f))),
     ];
 

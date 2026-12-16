@@ -102,7 +102,7 @@ internal sealed class LayerViewsStage : ILayeredStage
         }
 
         var index = texels.Select((t, i) => (t, i)).ToArray();
-        var cameras = new List<(string Name, string? Only, ViewCamera Camera)> { ("front", null, new ViewCamera(Front)), ("back", null, new ViewCamera(-Front)) };
+        var cameras = new List<(string Name, string? Only, ViewCamera Camera)> { ("front", null, new ViewCamera(new Vector3(0, 0.35f, 1))), ("back", null, new ViewCamera(new Vector3(0, 0.35f, -1))) };
         foreach (var layer in Layers)
         {
             // The close: the strongest cluster of the layer's mask (the sum of its values within 0.15 m), seen from the front or the back,
