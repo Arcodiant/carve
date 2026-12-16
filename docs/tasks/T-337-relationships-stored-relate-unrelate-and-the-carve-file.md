@@ -4,7 +4,7 @@ description: >-
 ---
 # T-337 — Relationships stored: relate, unrelate and the Carve file
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
