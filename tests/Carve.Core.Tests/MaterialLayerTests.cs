@@ -76,11 +76,40 @@ public class MaterialLayerTests
             .GroupBy(e => e.Edge).Where(g => g.Count() == 2 && Vector3.Dot(m.FaceNormal(g.First().Face), m.FaceNormal(g.Last().Face)) < MathF.Cos(30 * MathF.PI / 180))
             .Select(g => (A: g.Key.Lo, B: g.Key.Hi)).ToArray();
         m = m.WithUvs((m.Uvs ?? MeshUvs.None).WithSeams(sharp, true));
-        var (unwrapped, problems) = Unwrap.Run(m);
+        // The faces on the outer shell get metre-true UVs by CrateUvs (the planks' grooves continue across the edges); the 3 cm step walls are unwrapped into the right-hand strip.
+        Vector3[] Corners(int f) => m.Faces[f].Loop.Select(v => m.Vertices[v]).ToArray();
+        var outer = m.LiveFaces.Where(f => CrateUvs(Corners(f)) is not null).ToArray();
+        var (unwrapped, problems) = Unwrap.Run(m, m.LiveFaces.Except(outer).ToArray(), (0.875, 0, 1, 1), 0.0078125);
         Assert.True(unwrapped is not null, string.Join("; ", problems));
         m = unwrapped.Mesh;
+        m = m.WithUvs(m.Uvs!.WithFaces(outer.Select(f => KeyValuePair.Create(f, (IReadOnlyList<Vector2>?)CrateUvs(Corners(f))))));
         var paint = planks.Where((_, i) => i % 2 == 1).Order().ToArray();
         return (m.WithStyle(FaceStyle.None.WithMaterial(m.LiveFaces, "crate-wood")), paint);
+    }
+
+    /// <summary>UV units per metre of the crate's layout: ten grooves (of the planks graph's eight per unit) round the 2.64 m outer ring, so the four sides' phases close.</summary>
+    private const float UvScale = 0.3125f / 0.66f;
+
+    /// <summary>
+    /// A face of the crate's outer shell (a plane 29 cm or more out from the crate's centre): its UVs, metre-true and grain upright, in the group of its normal. Each group's u offset
+    /// is chosen so the planks' grooves (every 1/8 of u) continue round the four upright corners and across the lid's front and back edges; the sides sit in two rows
+    /// of two and the lid and the underside below. Null for any other face, the 3 cm walls of the bands and posts.
+    /// </summary>
+    internal static Vector2[]? CrateUvs(Vector3[] c)
+    {
+        var mid = c.Aggregate(Vector3.Zero, (s, p) => s + p) / c.Length;
+        var n = Vector3.Zero;
+        for (var i = 0; i < c.Length; i++) n += Vector3.Cross(c[i], c[(i + 1) % c.Length]);
+        n = Vector3.Normalize(n);
+        if (Vector3.Dot(n, mid - new Vector3(0, 0.3f, 0)) <= 0.29f) return null;
+        // the group by normal: u and v from the position, then the group's offset
+        return c.Select(p =>
+        {
+            var (a, b, u0, v0) = MathF.Abs(n.Z) > 0.5f ? (n.Z > 0 ? (p.X, -p.Y, 0.1875f, 0.686f) : (-p.X, -p.Y, 0.1875f, 0.984f))
+                : MathF.Abs(n.X) > 0.5f ? (n.X > 0 ? (-p.Z, -p.Y, 0.625f, 0.344f) : (p.Z, -p.Y, 0.625f, 0.644f))
+                : n.Y > 0 ? (p.X, p.Z, 0.1875f, 0.18f) : (p.X, -p.Z, 0.6875f, 0.82f);
+            return new Vector2(UvScale * a + u0, UvScale * b + v0);
+        }).ToArray();
     }
 
     internal static Model CrateModel()

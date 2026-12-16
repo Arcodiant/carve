@@ -55,7 +55,7 @@ public class LayerMaskBakeTests(ITestOutputHelper output)
     [Fact]
     public void An_inverted_occlusion_term_is_0_on_the_lid_and_mid_plank_and_above_half_within_1cm_of_a_band()
     {
-        const int size = 256;
+        const int size = 512; // metre-true UVs of the crate give about 120 texels a metre at 256, too few of them within 1 cm of a band for the count below
         var model = Crate();
         var mesh = model.Meshes[0].Mesh;
         var map = MaskMap.Occlusion(32, 0.1f, 0.75f, 0.98f, invert: true);

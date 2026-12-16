@@ -38,6 +38,26 @@ internal sealed class BuildStage : ILayeredStage
     private static async Task<int[]> SelectAsync(ScenarioDriver driver, string where) =>
         [.. (await CallJsonAsync(driver, "select", new { kind = "faces", where })).GetProperty("faces").EnumerateArray().Select(e => e.GetInt32())];
 
+    /// <summary>UV units per metre of the crate's layout: ten grooves (of the planks graph's eight per unit) round the 2.64 m outer ring, so the four sides' phases close. As Core's <c>MaterialLayerTests</c>.</summary>
+    private const float UvScale = 0.3125f / 0.66f;
+
+    /// <summary>The UVs of a face of the outer shell (a plane 29 cm or more out from the crate's centre), metre-true and grain upright, in the group of its normal; null for the 3 cm walls. As Core's <c>MaterialLayerTests.CrateUvs</c>.</summary>
+    private static Vector2[]? CrateUvs(Vector3[] c)
+    {
+        var mid = c.Aggregate(Vector3.Zero, (s, p) => s + p) / c.Length;
+        var n = Vector3.Zero;
+        for (var i = 0; i < c.Length; i++) n += Vector3.Cross(c[i], c[(i + 1) % c.Length]);
+        n = Vector3.Normalize(n);
+        if (Vector3.Dot(n, mid - new Vector3(0, 0.3f, 0)) <= 0.29f) return null;
+        return c.Select(p =>
+        {
+            var (a, b, u0, v0) = MathF.Abs(n.Z) > 0.5f ? (n.Z > 0 ? (p.X, -p.Y, 0.1875f, 0.686f) : (-p.X, -p.Y, 0.1875f, 0.984f))
+                : MathF.Abs(n.X) > 0.5f ? (n.X > 0 ? (-p.Z, -p.Y, 0.625f, 0.344f) : (p.Z, -p.Y, 0.625f, 0.644f))
+                : n.Y > 0 ? (p.X, p.Z, 0.1875f, 0.18f) : (p.X, -p.Z, 0.6875f, 0.82f);
+            return new Vector2(UvScale * a + u0, UvScale * b + v0);
+        }).ToArray();
+    }
+
     public async Task RunAsync(LayeredRun run)
     {
         var driver = run.Driver;
@@ -73,7 +93,11 @@ internal sealed class BuildStage : ILayeredStage
         // planks' island into a stretch of 13 and slanted the grain across the planks.
         var sharp = (await CallJsonAsync(driver, "select", new { kind = "edges", where = "sharp" })).GetProperty("edges");
         await CallJsonAsync(driver, "mark_edges", new { edges = sharp.EnumerateArray().Select(e => new[] { e[0].GetInt32(), e[1].GetInt32() }).ToArray(), seam = true });
-        await CallJsonAsync(driver, "unwrap", new { });
+        // Faces of the outer shell get metre-true UVs of their own, the planks' grooves continuing across the edges (CrateUvs); the 3 cm step walls are unwrapped into the right-hand strip.
+        var shell = await Scene.ReadOneAsync(driver, "crate");
+        var uvs = Enumerable.Range(0, shell.Faces.Length).Select(f => (Face: f, Uv: CrateUvs(shell.Faces[f].Select(v => shell.Vertices[v]).ToArray()))).ToArray();
+        await CallJsonAsync(driver, "unwrap", new { faces = uvs.Where(e => e.Uv is null).Select(e => e.Face).ToArray(), into = new[] { 0.875, 0, 1, 1 }, margin = 0.0078125 });
+        await CallJsonAsync(driver, "set_uvs", new { faces = uvs.Where(e => e.Uv is not null).Select(e => new { face = e.Face, uv = e.Uv!.Select(p => new[] { p.X, p.Y }).ToArray() }).ToArray() });
         object G(string graph, string output) => new { graph = run.InRun(Path.Combine("graphs", graph)), output, size = 1024 };
         var defined = await CallJsonAsync(driver, "define_material", new
         {
