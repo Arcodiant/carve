@@ -4,7 +4,7 @@ description: >-
 ---
 # T-336 — Measuring in the Core: gap along an axis and overlap
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
