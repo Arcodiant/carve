@@ -23,6 +23,8 @@ public sealed class RayCaster
     // Triangle corners, three per triangle in the tree's leaf order.
     private readonly Vector3[] _a, _e1, _e2;
     private readonly int[] _order;
+    // Where each triangle (in the order the meshes were given) sits in the leaf order: the inverse of _order.
+    private readonly int[] _slot;
     private readonly List<(int Mesh, int Face)> _owners;
 
     // Flattened nodes: a leaf has Count > 0 and its triangles at [First, First + Count) of the leaf order; an inner node has
@@ -70,6 +72,8 @@ public sealed class RayCaster
         if (count > 0) Build(index, 0, count, corners, centroid);
 
         _order = index;
+        _slot = new int[count];
+        for (var i = 0; i < count; i++) _slot[index[i]] = i;
         _a = new Vector3[count];
         _e1 = new Vector3[count];
         _e2 = new Vector3[count];
@@ -93,6 +97,19 @@ public sealed class RayCaster
 
     /// <summary>The mesh and face of triangle <paramref name="triangle"/> (an index in the order the meshes were given).</summary>
     public (int Mesh, int Face) OwnerOf(int triangle) => _owners[triangle];
+
+    /// <summary>The corners of triangle <paramref name="triangle"/> (an index in the order the meshes were given), in its winding.</summary>
+    public (Vector3 A, Vector3 B, Vector3 C) Corners(int triangle)
+    {
+        var i = _slot[triangle];
+        return (_a[i], _a[i] + _e1[i], _a[i] + _e2[i]);
+    }
+
+    // The tree for a walk outside the caster (Measuring's closest pair, T-335): node 0 is the root.
+    internal bool IsLeaf(int node) => _count[node] > 0;
+    internal (int Left, int Right) Children(int node) => (node + 1, _first[node]);
+    internal (Vector3 Min, Vector3 Max) BoundsOf(int node) => (_min[node], _max[node]);
+    internal IEnumerable<int> TrianglesOf(int node) => Enumerable.Range(_first[node], _count[node]).Select(i => _order[i]);
 
     private int Build(int[] index, int start, int end, List<(Vector3 A, Vector3 B, Vector3 C)> corners, Vector3[] centroid)
     {
@@ -190,6 +207,37 @@ public sealed class RayCaster
         var (mesh, face) = _owners[triangle];
         hit = new RayHit(best, mesh, face, triangle);
         return true;
+    }
+
+    /// <summary>
+    /// Every triangle the ray from <paramref name="origin"/> along the unit <paramref name="direction"/> meets at a distance over 0
+    /// and under <paramref name="reach"/>, either side, added to <paramref name="hits"/> in no set order (T-335).
+    /// </summary>
+    public void CastAll(Vector3 origin, Vector3 direction, float reach, List<RayHit> hits)
+    {
+        ArgumentNullException.ThrowIfNull(hits);
+        if (Triangles == 0) return;
+        static float Inverse(float d) => 1f / (d == 0 ? 1e-30f : d);
+        var inverse = new Vector3(Inverse(direction.X), Inverse(direction.Y), Inverse(direction.Z));
+        var stack = new Stack<int>();
+        stack.Push(0);
+        while (stack.Count > 0)
+        {
+            var node = stack.Pop();
+            if (!Box(_min[node], _max[node], origin, inverse, reach, out _)) continue;
+            if (_count[node] == 0)
+            {
+                stack.Push(_first[node]);
+                stack.Push(node + 1);
+                continue;
+            }
+            for (int i = _first[node], end = i + _count[node]; i < end; i++)
+            {
+                if (!Intersect(origin, direction, _a[i], _e1[i], _e2[i], out var t) || t >= reach) continue;
+                var (mesh, face) = _owners[_order[i]];
+                hits.Add(new RayHit(t, mesh, face, _order[i]));
+            }
+        }
     }
 
     /// <summary>

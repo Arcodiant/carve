@@ -665,7 +665,14 @@ public sealed class Model
     }
 
     /// <summary>One drawn occurrence: the part, the mesh it shows, and the matrix that places it in the model.</summary>
-    private readonly record struct Occurrence(Part Part, PolygonMesh Mesh, Matrix4x4 World);
+    public readonly record struct Occurrence(Part Part, PolygonMesh Mesh, Matrix4x4 World);
+
+    /// <summary>
+    /// Every drawn occurrence of the live geometry in pre-order, as <see cref="Combined"/> places it: each part with geometry
+    /// (<see cref="Shown"/>) at its <see cref="WorldTransform"/>, an instance as its source's; an empty is left out. Never a
+    /// kept level (T-335, for measuring).
+    /// </summary>
+    public IReadOnlyList<Occurrence> Occurrences() => LazyInitializer.EnsureInitialized(ref _live, () => Occurrences(null));
 
     /// <summary>
     /// Every drawn occurrence in pre-order (<see cref="Parts"/>): each part with geometry, and each instance as its source's,
