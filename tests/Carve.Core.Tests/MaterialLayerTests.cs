@@ -71,6 +71,11 @@ public class MaterialLayerTests
         Assert.Equal(16, planks.Length);
         // one region with the bands, so the frame is extruded as one piece
         m = Ok(MeshEdits.Extrude(m, top.Concat(bottom).Concat(posts).Order().ToArray(), 0.03f));
+        // Every sharp edge (the angle between its faces over 30 degrees) a seam, as the scenario does with select and mark_edges.
+        var sharp = m.LiveFaces.SelectMany(f => m.Faces[f].Loop.Select((a, i) => (Edge: (Lo: Math.Min(a, m.Faces[f].Loop[(i + 1) % m.Faces[f].Loop.Count]), Hi: Math.Max(a, m.Faces[f].Loop[(i + 1) % m.Faces[f].Loop.Count])), Face: f)))
+            .GroupBy(e => e.Edge).Where(g => g.Count() == 2 && Vector3.Dot(m.FaceNormal(g.First().Face), m.FaceNormal(g.Last().Face)) < MathF.Cos(30 * MathF.PI / 180))
+            .Select(g => (A: g.Key.Lo, B: g.Key.Hi)).ToArray();
+        m = m.WithUvs((m.Uvs ?? MeshUvs.None).WithSeams(sharp, true));
         var (unwrapped, problems) = Unwrap.Run(m);
         Assert.True(unwrapped is not null, string.Join("; ", problems));
         m = unwrapped.Mesh;

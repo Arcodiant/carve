@@ -60,11 +60,15 @@ internal sealed class EditStage : ILayeredStage
             }
         }
 
-        // 1. The paint again, a new colour. The edit-leaks break widens its mask by one plank that was not painted.
-        var leak = LayeredRun.Break == "edit-leaks" ? [.. run.Paint, others[0]] : run.Paint;
+        // 1. The paint again, a new colour. The edit-leaks break widens its mask by one front plank that was not painted (the frame the check reads sees the front).
+        var leak = LayeredRun.Break == "edit-leaks" ? [.. run.Paint, others.First(f => mesh.Centre(f).Z > 0.29f)] : run.Paint;
         await Paint(driver, run, "#B02020", leak);
         await CallTextAsync(driver, "save", new { path = run.InRun("crate-repainted.carve") });
         var repainted = await driver.CaptureAsync("layered-edit-repainted", shot);
+        // The cover is a 0.065 luma change a full frame hides: the same close on a painted front plank's lower end before the move and after it.
+        var front = run.Paint.First(f => mesh.Centre(f).Z > 0.29f);
+        var closeShot = new { direction = new[] { 0.2, 0.45, 1.0 }, zoom = 5.0, target = new[] { mesh.Centre(front).X, 0.1, 0.3 }, size = ViewCamera.Size };
+        await driver.CaptureAsync("layered-edit-repainted-close", closeShot);
         Untouched("edit paint", before, repainted);
         var (was, now) = (Look(before, run.Paint, null), Look(repainted, run.Paint, null));
         if (was.Length < 2) run.Note("edit paint: sees too few painted plank points");
@@ -73,6 +77,7 @@ internal sealed class EditStage : ILayeredStage
         // 2. The dirt moved under the paint: the paint covers it where they meet, beside the bands of the painted planks.
         if (LayeredRun.Break != "order-ignored") await CallJsonAsync(driver, "move_layer", new { material = Wood, name = "dirt", index = 0 });
         var moved = await driver.CaptureAsync("layered-edit-dirt-under-paint", shot);
+        await driver.CaptureAsync("layered-edit-dirt-under-paint-close", closeShot);
         Untouched("edit move_layer", repainted, moved);
         double Near(ScenarioFrame f) => new[] { 0.09f, 0.51f }.SelectMany(y => Look(f, run.Paint, y)).ToArray() is { Length: > 3 } l ? l.Average(Px.Luma) : double.NaN;
         run.AtLeast("edit move_layer: luma 1 cm from the bands on the painted planks, dirt under the paint minus over it", Near(moved), Near(repainted), Thresholds.CoverGap);
