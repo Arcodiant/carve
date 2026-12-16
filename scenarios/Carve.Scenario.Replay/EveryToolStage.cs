@@ -17,7 +17,7 @@ internal sealed class EveryToolStage : IReplayStage
         "define_mesh", "primitive", "wall", "prism", "sweep", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "knife", "align", "subdivide", "tessellate", "decimate",
         "displace", "unwrap", "project_uvs", "set_uvs", "set_colour", "define_material", "set_material", "set_shading", "mark_edges",
         "define_group", "define_part", "keep_level", "define_skeleton", "set_weights", "weigh", "define_clip", "delete_clip",
-        "define_target", "delete_target", "open", "clear", "run_script", "detach", "delete_mesh",
+        "define_target", "delete_target", "open", "clear", "run_script", "detach", "delete_mesh", "relate", "unrelate",
     ];
 
     /// <summary>The tools that change nothing in the model, or that a script refuses (undo), so are no statement.</summary>
@@ -152,6 +152,11 @@ internal sealed class EveryToolStage : IReplayStage
         // T-283: a mesh marked interior, a closed box wound inward, so the replay covers the flag.
         await Ok(d, "define_mesh", Json("""{"name":"niche","interior":true,"vertices":[[0,0,8],[1,0,8],[1,1,8],[0,1,8],[0,0,9],[1,0,9],[1,1,9],[0,1,9]],"faces":[[0,1,2,3],[4,7,6,5],[0,4,5,1],[3,2,6,7],[0,3,7,4],[1,5,6,2]]}"""));
         await Ok(d, "delete_mesh", new { mesh = "scratch" });
+        // relate and unrelate (T-337): relationships between parts, so the file's version 14 replays; one dropped again.
+        await Ok(d, "relate", new { name = "post-down", kind = "rests_on", a = "post" });
+        await Ok(d, "relate", new { name = "twin-clear", kind = "clear_of", a = "cube_twin", b = "post", min = 0.25, tolerance = 0.002 });
+        await Ok(d, "relate", new { name = "tmp", kind = "symmetric", a = "cube", b = "cube_twin", axis = "z", at = 1.5 });
+        await Ok(d, "unrelate", new { name = "tmp" });
 
         // Save A and look at the model from the front, then export, clear and replay.
         var a = FileA = await Save(d, Path.Combine(work, "a.carve"));

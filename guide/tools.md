@@ -100,6 +100,8 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | `define_part` | Places a part, or makes an empty part or an instance | **`part`**, `parent`, `translation`, `rotation`, `scale`, `instance_of`, `moves`, `keep`, `uv_offset`, `envelope` | [Parts and levels](parts.md), `help {"tool":"define_part"}` |
 | `get_parts` | Reads the part tree back | | [Parts and levels](parts.md) |
 | `keep_level` | Keeps the parts' geometry as a numbered level | **`level`**, `parts` | [Parts and levels](parts.md) |
+| `relate` | Declares, or replaces, a named relationship between parts | **`name`**, **`kind`**, **`a`**, `on`, `b`, `axis`, `axes`, `at`, `min`, `tolerance` | [Parts and levels](parts.md#relationships), `help {"tool":"relate"}` |
+| `unrelate` | Drops a relationship by name | **`name`** | [Parts and levels](parts.md#relationships), `help {"tool":"unrelate"}` |
 
 ### Characters and morph targets
 

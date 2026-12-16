@@ -9,3 +9,14 @@ The meshes of a model are the parts of a part tree, which places them as the gam
 - `keep_level` keeps the parts' geometry as a numbered level, so a blockout (level 0) stays while the parts are refined: `{"level":1}`. Edits change only the live geometry. `get_mesh` with `level` reads a level back, and `render` with `level` draws each part at its newest kept level at or below it: `{"level":0}`.
 - `render` with `part` draws that part and the parts under it, each where it is placed: `{"part":"Mast"}`.
 - `export` keeps a glTF node only for a part marked `moves` or `keep`: the rest are merged into the root node, each kept part is a child node under its nearest kept ancestor, and instances share one glTF mesh. `export` with `mode: "scene"` gives every part a node under its name (empties too, a `/` in a name kept) with its own local transform and nothing merged, for a game that reads it with `SplitParts`; a skeleton or morph targets are refused there. The root node is named after the file, so an export (either mode) of a file named like a part that gets its own node (a part that moves or is marked `keep`; every part in scene mode) is refused, naming the part: rename the file or the part. An instance whose `uv_offset` differs from the others' gets its own glTF mesh with its UVs shifted (the loader reads no `KHR_texture_transform`, engine need 9). `export`'s description works through the rover.
+
+## Relationships
+
+A model keeps named relationships between its parts (M-11), declared with `relate` and dropped with `unrelate`. They are kept through every edit and undo, written by `save_script` as statements and saved in the Carve file (version 14). Declaring one moves nothing; it records what should stay true.
+
+- `rests_on {a, on?, axis?}`: `a` sits on `on`, moving along `axis` (`-y` by default). With `on` left out, `a` rests on the ground, the plane y = 0.
+- `centred_on {a, on, axes}`: `a`'s centre is `on`'s along each of `axes` (`"z"`, `"xz"`).
+- `clear_of {a, b, min?}`: `a` keeps at least `min` metres from `b`.
+- `symmetric {a, b?, axis, at?}`: `a` mirrors `b` across the plane `axis = at`; with `b` left out, `a` is symmetric in itself.
+
+Every kind takes a `tolerance` in metres, 1 mm by default. A relationship with a name the model has replaces it in place. On the rover: `relate {"name":"cab-seat","kind":"rests_on","a":"Cab","on":"Chassis"}`, then `unrelate {"name":"cab-seat"}` drops it. The parts must exist when declared; a part deleted later leaves its relationship kept. A part function's body cannot relate: relate the placed parts at the script's top level.

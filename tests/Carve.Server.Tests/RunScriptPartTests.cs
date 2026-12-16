@@ -125,7 +125,7 @@ public sealed class RunScriptPartTests() : TempFolderTests("carve-run-parts")
     public static TheoryData<string, string> BodyRefusals() => new()
     {
         { "open", "open(path: \"x.carve\")" }, { "clear", "clear()" }, { "run_script", "run_script(path: \"x.carvescript\")" },
-        { "define_part", "define_part(part: \"x\")" }, { "delete_mesh", "delete_mesh(mesh: \"x\")" }, { "detach", "detach(meshes: [\"x\"])" },
+        { "define_part", "define_part(part: \"x\")" }, { "delete_mesh", "delete_mesh(mesh: \"x\")" }, { "relate", "relate(name: \"x\", kind: \"rests_on\", a: \"x\")" }, { "unrelate", "unrelate(name: \"x\")" }, { "detach", "detach(meshes: [\"x\"])" },
         { "keep_level", "keep_level(part: \"x\", level: 0)" }, { "define_skeleton", "define_skeleton(bones: [])" },
         { "set_weights", "set_weights(bone: \"x\")" }, { "weigh", "weigh()" }, { "define_clip", "define_clip(name: \"x\")" },
         { "delete_clip", "delete_clip(name: \"x\")" }, { "define_target", "define_target(name: \"x\")" }, { "delete_target", "delete_target(name: \"x\")" },
