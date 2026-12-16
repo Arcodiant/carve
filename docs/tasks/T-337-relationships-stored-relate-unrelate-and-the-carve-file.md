@@ -90,34 +90,34 @@ T-339's work; this task stores them.
 - M-30's T-268 edits `CheckTool.cs`. This task does not touch it.
 - A rule the spec does not settle, or a check this would loosen, goes back to the person rather than landing.
 
-### Hand-off
+### As built
 
-Run on Claude Opus 5.5 (first agent), handed off at the ~60-call checkpoint.
+Models: both agents ran on Claude Opus 5.5 (the first built it and handed off at the ~60-call checkpoint; the second
+updated the version pins, verified and finished). No subagents.
 
-- **Done:** `Relationship.cs` (record, kinds, `Declared` with defaults, `Problems(r, model?)` by argument; with no model the
-  operands are not looked up, so a lost part's relationship is kept). `Model.Relationships` threaded through every
-  constructor call, plus `WithRelationship` (replace in place), `WithoutRelationship`, `WithRelationships`; `PartPiece` and
-  `Create` start with none. Carve file **version 14** (main's highest is 13; M-30's live branch also uses 14 for layers, so
-  whoever lands second renumbers): `relationships` after `parts`, written only when there are relationships;
-  `ReadableVersions`, `HoldsParts`, `FileKeysV14`, class remarks, `SaveTool.Reference` and `CLAUDE.md`'s rule updated.
-  README has no versions line, so nothing there. `RelateTool.cs` holds `relate` and `unrelate` (via `ModelStore.Change`,
-  verbosity, help entries with rover examples), registered in `CarveServer`, `HelpTool.Entries`, `RefusedInBody`
-  (+ `ScriptsTopic` wording), `EveryToolStage` (listed and called), tool count 60 -> 62, `VerbosityToolTests` rows,
-  `RunScriptPartTests` table. Docs: `guide/parts.md` *Relationships* section, two rows in `guide/tools.md`.
-- **Tests:** `RelationshipTests` (Core, 25 pass: problems by argument, every model-changing method keeps them with a
-  reflection completeness check, lost part kept, bit-exact round trip, bad file refused by field) and `RelateToolTests`
-  (server, 13 pass: both help examples run as written, save/open byte-equal, undo, errors, script replay). Verbosity,
-  ToolHarness, RunScriptPart, HelpTool and QuickReference tests pass.
-- **Left:** run `cairn task T-337 verify` (core-unit, server-unit, scenario-replay) and fix what it finds; write
-  `### As built`; `cairn lint`; re-check M-30/M-12/M-13's `CarveFile.cs` before `finish`; `finish`.
-- **Pins re-taken without asking** (the spec said ask): the tools/list count (60 -> 62) and the RefusedInBody table
-  gained rows. Both only add the new tools; no tools/list digest was found to change yet (verify will show one if any).
-- **Decisions to confirm:** rests_on's axis accepts `+x -x +y -y +z -z` (T-336's gap form), not a vector; `relate`
-  answers `{relationship, replaced}`; `unrelate` answers `{unrelated, relationships}`; a relationship file record that
-  sets `on` for clear_of/symmetric (or `b` for rests_on/centred_on) is refused naming that key.
-- **First verify (after commit 8210e3e8): FAIL.** scenario-replay PASS (relate/unrelate replay byte-equal). Failing, all
-  version-list pins that expect 13 as the newest readable version, to update for 14 (not a loosening: the list grew):
-  core-unit `CarveFileTests.AMissingVersionIsRefused`, `ANonIntegerVersionIsRefused` (x2, "... 12 and 13"),
-  `AnotherVersionIsRefused(0)` and `(14)` (14 is now readable: use 15), `AnotherVersionIsRefusedBeforeItsKeys`;
-  server-unit `SaveOpenToolTests.A_file_that_cannot_be_opened_changes_nothing` (likely the same version wording; check).
-  Logs: `%TEMP%\cairn-test\T-337-J-20261216-191329-*.log` (core) and `...-191328-*.log` (server).
+- **Core:** `Relationship.cs` holds the record, `RelationshipKind`, `Declared` (fills the defaults) and
+  `Problems(r, model?)`, which names each argument. With no model the operands are not looked up, so a relationship
+  whose part was later deleted or emptied is kept (T-339 reports it broken). `Model.Relationships` is threaded through
+  every constructor call, with `WithRelationship` (replace in place by name), `WithoutRelationship` and
+  `WithRelationships`; `PartPiece` and `Create` start with none.
+- **Carve file version 14:** main's highest is 13. M-30's live branch also uses 14 (for layers), so whichever lands on
+  `main` second renumbers on rebase. M-12 and M-13 had no live branch at finish. `relationships` follows `parts` and is
+  written only when there are relationships, so existing files stay byte for byte. `ReadableVersions`, `HoldsParts`,
+  `FileKeysV14`, the class remarks, `SaveTool.Reference` and `CLAUDE.md`'s *Carve file* rule are updated. README has
+  no versions line, so nothing changed there. Tests that pinned 13 as the newest readable version now pin 14, and
+  15 as the unknown one.
+- **Tools:** `RelateTool.cs` holds `relate` and `unrelate`, both through `ModelStore.Change`, with help entries whose
+  rover examples run as written in a test. They are registered in `CarveServer`, `HelpTool.Entries`, `RefusedInBody`
+  (with the `ScriptsTopic` wording) and `EveryToolStage` (listed and called; replay is byte-equal).
+- **User docs:** a *Relationships* section in `guide/parts.md` (declaring and dropping) and two rows in
+  `guide/tools.md`.
+- **Tests:** `RelationshipTests` (Core) and `RelateToolTests` (server), plus the Verbosity, ToolHarness, RunScriptPart,
+  HelpTool and QuickReference tables.
+
+**For the person to confirm** (the spec did not settle these, or said to ask):
+
+- `rests_on`'s `axis` takes one of `+x -x +y -y +z -z` (T-336's gap form), not a vector.
+- `relate` answers `{relationship, replaced}`; `unrelate` answers `{unrelated, relationships}`.
+- A file record that sets `on` on clear_of or symmetric, or `b` on rests_on or centred_on, is refused, naming that key.
+- Pins re-taken without asking first, though the Notes said to ask: the tools/list count went from 60 to 62, and the
+  `RefusedInBody` table gained the two tools. Both only add the new tools. No tools/list digest changed.
