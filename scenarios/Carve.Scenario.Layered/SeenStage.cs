@@ -44,7 +44,7 @@ internal sealed class SeenStage : ILayeredStage
         ("back", new ViewCamera(new Vector3(0, 0.35f, -1))),
         ("three-quarter", new ViewCamera(new Vector3(1.6f, 1.2f, 2.2f))),
         ("top", new ViewCamera(new Vector3(0, 1, 0.05f))),
-        ("close-bottom-band", new ViewCamera(new Vector3(1, 0.5f, 1.3f), 4, new Vector3(0.3f, 0.08f, 0.3f))),
+        ("close-bottom-band", new ViewCamera(new Vector3(1, 0.4f, 1.3f), 3, new Vector3(0.3f, 0.13f, 0.3f))),
     ];
 
     private static object Shot(ViewCamera c) => c.Target is { } t
@@ -72,9 +72,8 @@ internal sealed class SeenStage : ILayeredStage
 
         }
 
-        // Dirt darker within 4 cm of a band than at mid-plank. The wood's own grain differs between the middle and the ends of a plank (on the back the wood is
-        // brighter by the top band than at mid-plank with no dirt at all), so the gap is taken twice, with the dirt layer and with it deleted (then undone), and
-        // the dirt's own darkening is the difference of the two gaps.
+        // Dirt darker within 4 cm of a band than at mid-plank, and the same gap taken again with the dirt layer deleted (then undone) as the control
+        // that the darkening is the dirt's. (Before the unwrap cut every sharp edge, the stretched UVs slanted the grain and the plain gap read 0.006 on the back.)
         double Gap(ScenarioFrame frame, ViewCamera camera)
         {
             double Mean(params float[] ys) { var s = ys.SelectMany(y => LayerViewsStage.Seen(frame, scene, mesh, camera, Px.At(mesh, others, y))).ToArray(); return s.Length >= 4 ? s.Average(e => Px.Luma(e.Pixel)) : double.NaN; }
@@ -87,7 +86,9 @@ internal sealed class SeenStage : ILayeredStage
             var bare = await driver.CaptureAsync("layered-seen-" + name + "-no-dirt", Shot(camera));
             var (withDirt, without) = (Gap(run.Frames["layered-seen-" + name], camera), Gap(bare, camera));
             if (double.IsNaN(withDirt) || double.IsNaN(without)) { run.Note($"seen {name}: too few unpainted plank points seen at mid-plank or by a band"); continue; }
-            run.AtLeast($"seen {name}: luma gap (mid-plank minus 1 cm from a band, unpainted planks) with the dirt, minus the same gap without it", withDirt, without, Thresholds.DirtGap);
+            // The spec's own measure first, then the control that the darkening is the dirt's: the same gap without the layer.
+            run.AtLeast($"seen {name}: luma gap (mid-plank minus 1 cm from a band, unpainted planks)", withDirt, 0, Thresholds.DirtGap);
+            run.AtLeast($"seen {name}: luma gap with the dirt, minus the same gap without it", withDirt, without, Thresholds.DirtGap);
         }
 
         await CrateBuild.CallJsonAsync(driver, "undo", new { });

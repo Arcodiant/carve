@@ -69,6 +69,10 @@ internal sealed class BuildStage : ILayeredStage
         var painted = LayeredRun.Break == "paint-everywhere" ? run.Planks : selected;
 
         await CallJsonAsync(driver, "extrude", new { faces = bands.Concat(posts).Order().ToArray(), distance = 0.03 });
+        // Every sharp edge a seam, so each flat plane and each wall is its own island: left joined, the walls of the bands and posts pulled the
+        // planks' island into a stretch of 13 and slanted the grain across the planks.
+        var sharp = (await CallJsonAsync(driver, "select", new { kind = "edges", where = "sharp" })).GetProperty("edges");
+        await CallJsonAsync(driver, "mark_edges", new { edges = sharp.EnumerateArray().Select(e => new[] { e[0].GetInt32(), e[1].GetInt32() }).ToArray(), seam = true });
         await CallJsonAsync(driver, "unwrap", new { });
         object G(string graph, string output) => new { graph = run.InRun(Path.Combine("graphs", graph)), output, size = 1024 };
         var defined = await CallJsonAsync(driver, "define_material", new
