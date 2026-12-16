@@ -4,7 +4,7 @@ description: >-
 ---
 # T-335 — Measuring in the Core: world-space parts, rays, distance and clearance
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
