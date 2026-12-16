@@ -59,7 +59,8 @@ public class LayerFlattenRegressionTests(ITestOutputHelper output)
             if (Moved(painted, i)) { paint++; Assert.True(masked.Contains(t.Face), $"paint on face {t.Face}, not a masked plank"); }
             var y = t.Position.Y;
             var isLid = t.FaceNormal.Y > 0.9f && y > 0.59f;
-            var midPlank = MathF.Abs(mesh.FaceNormal(t.Face).Y) < 0.5f && mesh.FaceCentre(t.Face).Y is > 0.1f and < 0.5f && y is > 0.18f and < 0.42f;
+            var midPlank = MathF.Abs(mesh.FaceNormal(t.Face).Y) < 0.5f && mesh.FaceCentre(t.Face).Y is > 0.1f and < 0.5f && y is > 0.18f and < 0.42f
+                && (MathF.Abs(t.FaceNormal.Z) > 0.5f ? MathF.Abs(t.Position.X) : MathF.Abs(t.Position.Z)) < 0.17f; // over 10 cm from a corner post (posts at 0.27 and out): dirt beside a post is the crevice
             if (isLid) lid++;
             if (midPlank) mid++;
             if (!Moved(dirty, i)) continue;
