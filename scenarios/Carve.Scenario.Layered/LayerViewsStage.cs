@@ -105,13 +105,17 @@ internal sealed class LayerViewsStage : ILayeredStage
         var cameras = new List<(string Name, string? Only, ViewCamera Camera)> { ("front", null, new ViewCamera(Front)), ("back", null, new ViewCamera(-Front)) };
         foreach (var layer in Layers)
         {
-            // The close: on the texel of the layer's mask that is on and faces the front most, seen from the front (zoom 4).
-            var eye = CameraPixels.Eye(mesh.BoundsMin, mesh.BoundsMax, Front);
-            var on = index.Where(e => masks[layer][e.i] > On(layer) && Vector3.Dot(mesh.Normal(e.t.Face), eye - e.t.P) > 0 && Geo.InSight(scene, mesh, e.t.Face, eye, e.t.P)).ToArray();
-            // the densest cluster of on texels within 0.15 m, so the close has more than the one
-            var cluster = on.MaxBy(e => on.Count(o => Vector3.Distance(o.t.P, e.t.P) < 0.15f));
-            cameras.Add(($"close-{layer}", layer, new ViewCamera(Front, 4, cluster.t.P)));
-            run.Log.Add($"close on {layer}: {on.Count(o => Vector3.Distance(o.t.P, cluster.t.P) < 0.15f)} on texels about face {cluster.t.Face} at {cluster.t.P}");
+            // The close: the strongest cluster of the layer's mask (the sum of its values within 0.15 m), seen from the front or the back,
+            // whichever holds more of it, so the close frames a band or island edge where the layer is dense, not one stray texel (zoom 4).
+            var best = new[] { Front, -Front }.Select(dir =>
+            {
+                var eye = CameraPixels.Eye(mesh.BoundsMin, mesh.BoundsMax, dir);
+                var on = index.Where(e => masks[layer][e.i] > On(layer) && Vector3.Dot(mesh.Normal(e.t.Face), eye - e.t.P) > 0 && Geo.InSight(scene, mesh, e.t.Face, eye, e.t.P)).ToArray();
+                var cluster = on.MaxBy(e => on.Where(o => Vector3.Distance(o.t.P, e.t.P) < 0.15f).Sum(o => masks[layer][o.i]));
+                return (dir, cluster, score: on.Where(o => Vector3.Distance(o.t.P, cluster.t.P) < 0.15f).Sum(o => masks[layer][o.i]));
+            }).MaxBy(e => e.score);
+            cameras.Add(($"close-{layer}", layer, new ViewCamera(best.dir, 4, best.cluster.t.P)));
+            run.Log.Add($"close on {layer} from {best.dir}: mask sum {best.score:F1} about face {best.cluster.t.Face} at {best.cluster.t.P}");
         }
 
         var expected = LayeredRun.Break == "mask-swap" ? new Dictionary<string, double[]> { ["paint"] = masks["dirt"], ["dirt"] = masks["paint"] } : masks;
@@ -134,7 +138,7 @@ internal sealed class LayerViewsStage : ILayeredStage
         var hiMask = seenMask.Where(e => e.M > On(layer)).Select(e => e.Pixel.R / 255.0).ToArray();
         var loMask = seenMask.Where(e => e.M < 0.1).Select(e => e.Pixel.R / 255.0).ToArray();
         run.Log.Add($"{what}: mask frame sees {seenMask.Length} texels, {hiMask.Length} at 1 and {loMask.Length} at 0");
-        var need = what.StartsWith("close") ? 1 : layer == "paint" ? 8 : 3; // the dirt's mask is speckle, a close holds one texel of it
+        var need = what.StartsWith("close") ? (layer == "dirt" ? 3 : 1) : layer == "paint" ? 8 : 3; // the dirt's mask is speckle, a close holds one texel of it
         if (hiMask.Length < need || loMask.Length < 8) { run.Note($"{what}: mask frame sees {hiMask.Length} texels on and {loMask.Length} at 0, at least {need} and 8 needed"); return; }
         run.AtLeast($"{what}: mask frame, grey where the mask is on (above {On(layer)}) minus where it is 0", hiMask.Average(), loMask.Average(), layer == "paint" ? 0.6 : 0.2);
         var error = seenMask.Average(e => Math.Abs(e.Pixel.R / 255.0 - e.M));
@@ -148,6 +152,15 @@ internal sealed class LayerViewsStage : ILayeredStage
         if (layer == "paint")
             run.AtLeast($"{what}: layer alone, green where the mask is 1 minus where it is 0 (G less the mean of R and B)", hi.Average(Green), lo.Average(Green), 0.05);
         else
+        {
+            // The person's decision (M-30, T-269): the dirt close must show visible dirt, so a share of what it sees is darker than the bare grey.
+            if (what.StartsWith("close"))
+            {
+                var bare = lo.Average(Luma);
+                var darkShare = seenAlone.Count(e => Luma(e.Pixel) < bare - 0.1) / (double)seenAlone.Length;
+                run.AtLeast($"{what}: layer alone, share of seen texels darker than the bare grey by 0.1", darkShare, 0, 0.1);
+            }
             run.AtMost($"{what}: layer alone, luma where the mask is 1 minus where it is 0 (dirt multiplies the grey darker)", hi.Average(Luma), lo.Average(Luma), -0.1);
+        }
     }
 }
