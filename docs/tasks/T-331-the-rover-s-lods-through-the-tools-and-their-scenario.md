@@ -1,0 +1,78 @@
+---
+description: >-
+  The rover refined to a third level through the tools, given three LODs within budget and its blockout as collision, and seen at every LOD and in comparison renders, saved as samples/rover-lods.carve
+---
+# T-331 — The rover's LODs through the tools and their scenario
+
+**Status:** Open
+
+**Pri:** P1
+
+**Milestone:** M-12
+
+**Batch:** — (standalone)
+
+**Depends on:** T-328, T-329
+
+**Verify:** core-unit, server-unit
+
+## Goal
+
+M-12's content: M-9's rover, refined one level further through the tools, with three LODs and a collision level,
+seen at every LOD and in the comparison render, every pixel worked from the geometry. It is saved as a sample.
+
+## Scope
+
+- **The agreed sample** (the person, 2026-12-15), typed once in a new `tests/Carve.Core.Tests/RoverLodsSpec.cs`
+  beside `RoverSpec.cs`, which it extends and does not edit:
+
+  ```
+  LEVEL 2 (new, live): Wheel_FL 24-sided, hub boss + lug ring (inset+extrude on the boss cap)
+                       Cab: side windows, inset + recess on +Z and -Z
+  LOD  cuts                               Chas Cab Mast Lamp Whl   tris~  budget
+  0    live                               L0   L2  L0   L1   L2    1,250  1,500
+  1    Axle_F, Axle_R → L1                L0   L2  L0   L1   L1      610    700
+  2    depth 0 → L0, Lamp dropped         L0   L0  L0   —    L0      148    200
+  COLLISION level 0: 8 convex nodes (Chassis, Cab, Mast, Lamp, 4 wheels), ≤ 16 points each
+  ```
+
+  - The triangle figures are the planner's estimates. Work the exact counts in `RoverLodsSpec` and hold them in a
+    `core-unit` test (`RoverLodsGeometry`), each by hand.
+  - **The budgets are the agreed numbers.** If an exact count passes its budget, ask; do not change either.
+  - The insets, depths and window sizes are numbers the sketch does not give. Choose them, name them once in the
+    spec, and keep the windows inside the cab's side faces.
+  - Collision at level 0 has 8 parts: the four wheel occurrences plus the Chassis, Cab, Mast and Lamp. Lamp is
+    collided even though LOD2 drops it, because collision does not follow LODs.
+- **A new scenario `scenarios/Carve.Scenario.Lods`**, joined to `Carve.Slnx`, with a `regression` suite
+  `scenario-lods` in `tests.json` and stages in a `LodsStages.cs`:
+  - **build.** Open `samples/rover.carve` (copied beside the scenario), refine to level 2 through `extrude`,
+    `define_mesh` and `set_colour`, then `keep_level 2`, then `define_lod` 0, 1 and 2 and `set_collision 0`. Hold
+    `get_parts`' triangles and budgets to the spec, and `check` silent.
+  - **frames** (512 unless noted), each LOD from the back left (`[-1, 0.6, -1]`, so the cab-forward, mast-back
+    layout shows which way x runs), from the front and from the top. Then a close frame on the mast at LOD1 and LOD2,
+    where the lamp is present and then gone. Then `compare` for LOD1 and LOD2, each at 512 and at 128 (the far
+    size).
+  - **Every pixel is worked from the geometry** `get_mesh` gives, placed by the spec: link `PartsWorld.cs`, the
+    Cuts ray test, the shed's camera and `ColourRule.cs`, as scenario-parts does.
+    - The difference panel is predicted pixel by pixel from two ray tests, counting only the sure pixels, by
+      scenario-parts' rule.
+    - The caption's counts must agree with the prediction within the boundary pixels that rule leaves out.
+    - The lamp's loss at LOD2 must show as red.
+  - **saved.** `save` as `samples/rover-lods.carve`, compared byte for byte. Reopen it, with the frames byte-identical.
+  - **Breaks** on the scenario side only, `CARVE_LODS_BREAK`: `cut-ignored`, `drop-ignored`, `lods-swapped` and
+    `mirror`. Each must fail the run. List them in a `breaks.tsv`.
+- **Docs:** the sample in `CLAUDE.md`'s *Layout* (`samples/` and the new scenario row), and the worked example in
+  `guide/parts.md`'s *LODs and collision* section.
+
+## Notes
+
+- **Content for M-12's mechanics, landing with them** (the planning rule). It draws many new frames: plan one agent
+  for the build and the checks, and a separate agent for the frame review from the start.
+- **M-9's lessons apply here.** The rover is mirror-symmetric about z = 0, so no frame may rest its proof on a probe
+  on that plane. The rear-right wheel is hidden from the front-left directions, so the top frame must show all four
+  wheels. Hold every shaded frame to a luma contrast check (M-42).
+- **Decided by Waystone's filter, for the person to confirm or overturn:** LOD2 drops the Lamp (148 triangles) and
+  LOD1 stays wheels → L1, so the LODs get steadily coarser.
+- **Pins:** `samples/rover.carve` and scenario-parts stay untouched. Ask before re-taking any baseline.
+- The export, the viewer and the game are T-332's.
+- **`scenario-lods` is not in `tests.json` at planning** (T-331 adds it), so it could not stand in `**Verify:**` then: add it to this task's `**Verify:**` line as soon as the suite exists.
