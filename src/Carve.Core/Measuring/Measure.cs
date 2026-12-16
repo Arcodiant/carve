@@ -11,7 +11,7 @@ namespace Carve.Core.Measuring;
 /// tree names its meshes, each at the identity. Never a kept level. Distances are absolute metres, surface to surface. A bad
 /// argument throws an <see cref="ArgumentException"/> whose message starts with the argument's name.
 /// </summary>
-public static class Measure
+public static partial class Measure
 {
     /// <summary>
     /// Every face the ray from <paramref name="origin"/> along <paramref name="direction"/> (normalised here; a zero vector is
@@ -60,10 +60,8 @@ public static class Measure
     public static PartDistance Distance(Model model, string a, string b)
     {
         ArgumentNullException.ThrowIfNull(model);
-        var first = Operand(model, a, nameof(a));
-        if (model.FindPart(b) is null) throw Unknown(model, nameof(b), b);
-        if (b == a) throw new ArgumentException($"b: '{b}' is a as well; a distance is between two different parts", nameof(b));
-        return Between(first, Operand(model, b, nameof(b)), float.PositiveInfinity)!;
+        var (first, second) = Pair(model, a, b);
+        return Between(first, second, float.PositiveInfinity)!;
     }
 
     /// <summary>

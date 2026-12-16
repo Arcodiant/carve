@@ -22,3 +22,25 @@ public sealed record SurfacePoint(string Part, int Face, Vector3 Point);
 /// 0 when they touch or cross, with the nearest point on each.
 /// </summary>
 public sealed record PartDistance(float Distance, SurfacePoint A, SurfacePoint B);
+
+/// <summary>
+/// How far part A moves along an axis before it touches part B (<see cref="Measure.Gap(Model, string, string, Vector3)"/>), in
+/// metres: 0 when they touch, negative when they already cross (by how far A must move against the axis until it meets B no
+/// more). <see cref="A"/> is the contact point on A where A is now, <see cref="B"/> the one on B, so B.Point - A.Point is
+/// <see cref="Gap"/> times the unit axis.
+/// </summary>
+public sealed record PartGap(float Gap, SurfacePoint A, SurfacePoint B);
+
+/// <summary>
+/// A face of A crossing a face of B (<see cref="Measure.Overlap"/>): A and B name the faces and one point where they cross (the
+/// same point on both); <see cref="Depth"/> is how far each pierces the other's plane, the lesser of the two, in metres (over 1e-6).
+/// </summary>
+public sealed record Crossing(SurfacePoint A, SurfacePoint B, float Depth);
+
+/// <summary>
+/// Whether two placed parts cross or one lies inside the other (<see cref="Measure.Overlap"/>). <see cref="Crossings"/> counts the
+/// crossing face pairs, <see cref="Pairs"/> lists the first 20 by A's face then B's, and <see cref="Deepest"/> is the deepest of all
+/// (null when none). <see cref="AInsideB"/> is null when B is not closed (inside was not tested, open), never false for that;
+/// likewise <see cref="BInsideA"/> for A. Touching (coplanar or along an edge) is not crossing.
+/// </summary>
+public sealed record PartOverlap(int Crossings, IReadOnlyList<Crossing> Pairs, Crossing? Deepest, bool? AInsideB, bool? BInsideA);
