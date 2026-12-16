@@ -599,7 +599,7 @@
       "requires": [
         "vulkan"
       ],
-      "est-seconds": 120
+      "est-seconds": 180
     },
     {
       "id": "scenario-planks",
@@ -719,7 +719,7 @@
       "id": "scenario-layered",
       "tier": "regression",
       "build": "solution",
-      "run": "pwsh -NoProfile -File scripts/run-scenario.ps1 layered -NoBuild",
+      "run": "pwsh -NoProfile -File scripts/run-layered-scenario.ps1 -NoBuild",
       "inputs": [
         {
           "dotnet-closure": "scenarios/Carve.Scenario.Layered/Carve.Scenario.Layered.csproj"
@@ -727,11 +727,17 @@
         {
           "dotnet-closure": "src/Carve.Server/Carve.Server.csproj"
         },
+        {
+          "dotnet-closure": "tests/Carve.LayeredLoad.Tests/Carve.LayeredLoad.Tests.csproj"
+        },
         "scenarios/Carve.Scenario.Uvs/UvsScene.cs",
         "scenarios/Carve.Scenario.Crate/CrateBuild.cs",
         "scenarios/Carve.Scenario.Crate/CameraPixels.cs",
         "samples/crate-layered.carve",
         "samples/graphs/**",
+        "scenarios/Carve.Scenario.Orcward/ComparisonPng.cs",
+        "tests/Carve.CharacterLoad.Tests/RunContent.cs",
+        "scripts/run-layered-scenario.ps1",
         "scripts/run-scenario.ps1",
         "scripts/bounded-run.ps1"
       ],
@@ -739,7 +745,7 @@
       "requires": [
         "vulkan"
       ],
-      "est-seconds": 120
+      "est-seconds": 180
     },
     {
       "id": "scenario-cuts",
@@ -868,7 +874,7 @@
       "requires": [
         "vulkan"
       ],
-      "est-seconds": 120
+      "est-seconds": 180
     },
     {
       "id": "scenario-replay",
@@ -1048,7 +1054,7 @@
       "requires": [
         "vulkan"
       ],
-      "est-seconds": 120
+      "est-seconds": 180
     },
     {
       "id": "scenario-patina",
@@ -1092,7 +1098,7 @@
       "requires": [
         "vulkan"
       ],
-      "est-seconds": 120
+      "est-seconds": 180
     },
     {
       "id": "scenario-patina-library-2",
@@ -1114,7 +1120,7 @@
       "requires": [
         "vulkan"
       ],
-      "est-seconds": 120
+      "est-seconds": 180
     },
     {
       "id": "scenario-bakes",

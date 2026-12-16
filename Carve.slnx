@@ -36,6 +36,7 @@
   <Project Path="tests/Carve.WeatheringAcceptance.Tests/Carve.WeatheringAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.PlanksLoad.Tests/Carve.PlanksLoad.Tests.csproj" />
   <Project Path="tests/Carve.WeatheredLoad.Tests/Carve.WeatheredLoad.Tests.csproj" />
+  <Project Path="tests/Carve.LayeredLoad.Tests/Carve.LayeredLoad.Tests.csproj" />
   <Project Path="tests/Carve.SoftLoad.Tests/Carve.SoftLoad.Tests.csproj" />
   <Project Path="tests/Carve.GatehouseLoad.Tests/Carve.GatehouseLoad.Tests.csproj" />
   <Project Path="tests/Carve.AcceptanceLoad.Tests/Carve.AcceptanceLoad.Tests.csproj" />

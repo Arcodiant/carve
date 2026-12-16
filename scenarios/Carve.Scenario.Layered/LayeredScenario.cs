@@ -64,6 +64,18 @@ internal sealed class LayeredRun(ScenarioDriver driver)
     /// <summary>The folder the scenario's own files were copied with it into: the crate and its graphs.</summary>
     public string Here { get; } = Path.GetDirectoryName(typeof(LayeredRun).Assembly.Location) ?? AppContext.BaseDirectory;
 
+    /// <summary>The crate's faces the build chose: the 16 planks (the middle row but for the posts) and the 8 painted.</summary>
+    public int[] Planks { get; set; } = [];
+
+    public int[] Paint { get; set; } = [];
+
+    public string InRun(string file) => Path.Combine(Driver.RunFolder, file);
+
+    /// <summary>The frames of the seen stage by name, and the arguments each was drawn with, for the later stages to compare with and draw again.</summary>
+    public Dictionary<string, ScenarioFrame> Frames { get; } = [];
+
+    public Dictionary<string, object> Shots { get; } = [];
+
     public void Note(string failure) => Failures.Add(failure);
 
     public void AtLeast(string what, double a, double b, double margin)

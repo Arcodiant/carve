@@ -47,28 +47,34 @@ public class MaterialLayerTests
 
     /// <summary>
     /// M-30's crate: a 0.6 m box on the ground, four planks a side (loop cuts at a quarter, a half and three quarters; the
-    /// cuts cross the lid too, so it is a 4 x 4 grid), a band 8 cm tall round the top and the bottom, extruded 3 cm proud,
+    /// cuts cross the lid too, so it is a 4 x 4 grid), a band 8 cm tall round the top and the bottom and a 5 cm post at each upright corner, extruded 3 cm proud together,
     /// and unwrapped. Every face wears crate-wood. The paint faces are the middle row's second and fourth planks of each side.
     /// </summary>
     internal static (PolygonMesh Mesh, int[] Paint) Crate()
     {
         var (box, errors) = Primitives.Build(Primitives.Box(new Vector3(0.6f, 0.6f, 0.6f), new Vector3(0, 0.3f, 0)));
         Assert.True(box is not null, string.Join("; ", errors));
-        var m = Cut(box, 0, 0.25, 0.5, 0.75);
-        m = Cut(m, 2, 0.25, 0.5, 0.75);
+        // The corner posts (the person's decision, T-269's frame review): a cut 5 cm from each upright corner, so a post is 5 cm wide
+        // and the planks keep their 15 cm (the two outer ones are 10 cm).
+        double[] at = [0.05 / 0.6, 0.25, 0.5, 0.75, 1 - 0.05 / 0.6];
+        var m = Cut(box, 0, at);
+        m = Cut(m, 2, at);
         m = Cut(m, 1, 0.08 / 0.6, 0.52 / 0.6);
         var top = m.LiveFaces.Where(f => Side(m, f) && m.FaceCentre(f).Y > 0.52f).ToArray();
         var bottom = m.LiveFaces.Where(f => Side(m, f) && m.FaceCentre(f).Y < 0.08f).ToArray();
-        Assert.Equal((16, 16), (top.Length, bottom.Length));
-        m = Ok(MeshEdits.Extrude(m, top, 0.03f));
-        m = Ok(MeshEdits.Extrude(m, bottom, 0.03f));
+        Assert.Equal((24, 24), (top.Length, bottom.Length));
+        var row = m.LiveFaces.Where(f => Side(m, f) && m.FaceCentre(f).Y is > 0.1f and < 0.5f).ToArray();
+        var posts = row.Where(f => MathF.Abs(m.FaceCentre(f).X) > 0.27f && MathF.Abs(m.FaceNormal(f).Z) > 0.5f
+            || MathF.Abs(m.FaceCentre(f).Z) > 0.27f && MathF.Abs(m.FaceNormal(f).X) > 0.5f).ToArray();
+        Assert.Equal(8, posts.Length);
+        var planks = row.Except(posts).OrderBy(f => MathF.Atan2(m.FaceCentre(f).Z, m.FaceCentre(f).X)).ToArray();
+        Assert.Equal(16, planks.Length);
+        // one region with the bands, so the frame is extruded as one piece
+        m = Ok(MeshEdits.Extrude(m, top.Concat(bottom).Concat(posts).Order().ToArray(), 0.03f));
         var (unwrapped, problems) = Unwrap.Run(m);
         Assert.True(unwrapped is not null, string.Join("; ", problems));
         m = unwrapped.Mesh;
-        var middle = m.LiveFaces.Where(f => Side(m, f) && m.FaceCentre(f).Y is > 0.1f and < 0.5f)
-            .OrderBy(f => MathF.Atan2(m.FaceCentre(f).Z, m.FaceCentre(f).X)).ToArray();
-        Assert.Equal(16, middle.Length);
-        var paint = middle.Where((_, i) => i % 2 == 1).Order().ToArray();
+        var paint = planks.Where((_, i) => i % 2 == 1).Order().ToArray();
         return (m.WithStyle(FaceStyle.None.WithMaterial(m.LiveFaces, "crate-wood")), paint);
     }
 
