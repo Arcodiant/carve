@@ -39,7 +39,8 @@ had a mesh node `Turret` holding empty child nodes `Muzzle` and `Seat`, with nod
   animation channel moves, and all of their ancestors"). The Geometry `AGENTS.md` also says "glTF node `extras` ...
   aren't read".
 
-So no export form reaches an Empyrean game's API today. T-322 records **engine need 11** in D-1.
+So no export form reaches an Empyrean game's API today. **Engine need 11** is in D-1, recorded at planning, and by the
+person's go filed as [Empyrean-Issues#95](https://github.com/Arcodiant/Empyrean-Issues/issues/95).
 
 **By the person, each put to them with a recommendation:**
 
@@ -114,7 +115,7 @@ The checker look uses the same hues among its columns, so the overlay is checked
 | Wave | Members | Model | Notes |
 |---|---|---|---|
 | 1 | T-320 | Opus 5.5, two agents | design-heavy: the types and the format the rest build on |
-| 2 | T-321, T-322, T-323 side by side | Sonnet; Opus; Opus with a frame-review agent | file owners: T-321 tools and scripts, T-322 export and D-1, T-323 render |
+| 2 | T-321, T-322, T-323 side by side | Sonnet; Opus; Opus with a frame-review agent | file owners: T-321 tools and scripts, T-322 export, T-323 render |
 | 3 | T-324, T-326 side by side | Sonnet, two agents each | the content scenario; the acceptance round |
 | 4 | T-325 | Sonnet | the viewer step, on T-324's run folder and script |
 
@@ -126,7 +127,7 @@ The checker look uses the same hues among its columns, so the overlay is checked
 
 - [ ] [T-320](../tasks/T-320-sockets-and-pivots-in-the-core-and-the-carve-file.md) — A part holds named sockets (a point and a rotation) and a pivot (an axis with optional limits), kept through edits and undo and saved in the next free Carve file version
 - [ ] [T-321](../tasks/T-321-define-socket-delete-socket-and-define-part-s-pivot.md) — define_socket and delete_socket mark and remove a part's sockets, define_part's pivot sets its axis and limits, get_parts lists both, and scripts replay them
-- [ ] [T-322](../tasks/T-322-sockets-and-pivots-exported-to-the-glb.md) — export writes each socket as an empty glTF node and each pivot as node extras, skipping both with a warning on skinned and piece exports, with engine need 11 recorded
+- [ ] [T-322](../tasks/T-322-sockets-and-pivots-exported-to-the-glb.md) — export writes each socket as an empty glTF node and each pivot as node extras, skipping both with a warning on skinned and piece exports, the interim for engine need 11
 - [ ] [T-323](../tasks/T-323-render-draws-sockets-and-pivots.md) — render's sockets argument draws each socket as a named RGB tripod and each pivot as a cyan axis with its limits arc, through the model
 - [ ] [T-324](../tasks/T-324-the-marked-rover-and-its-scenario.md) — The rover marked with its sockets and pivots through the tools, seen in the agreed frames, saved as samples/rover-marked.carve, exported and read back
 - [ ] [T-325](../tasks/T-325-the-viewer-shows-sockets-after-import.md) — The model viewer reads the exported rover's socket nodes and pivot extras from the .glb and draws them, the interim until engine need 11

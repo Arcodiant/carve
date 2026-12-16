@@ -1,6 +1,6 @@
 ---
 description: >-
-  export writes each socket as an empty glTF node and each pivot as node extras, skipping both with a warning on skinned and piece exports, with engine need 11 recorded
+  export writes each socket as an empty glTF node and each pivot as node extras, skipping both with a warning on skinned and piece exports, the interim for engine need 11
 ---
 # T-322 — Sockets and pivots exported to the .glb
 
@@ -40,12 +40,10 @@ game will read once the engine keeps them.
     left out (the person, 2026-12-15).
 - **`export`'s result** names the socket and pivot counts only when there are some. Its description stays at 3,686
   characters or less (about 296 under at planning). The rest goes in its `Reference`.
-- **Engine need 11**, as a row in D-1's *Engine needs* table: *the split load keeps empty leaf nodes and exposes node
-  `extras`*.
-  - It is found at planning (2026-12-15) by a probe on Empyrean 0.129.0 and 0.140.0. A `SplitParts` parse dropped
-    meshless leaf nodes `Muzzle` and `Seat` under a kept node, `FindNode` threw, and no parsed type carries extras.
-  - Priority Medium.
-  - Interim: a game, Carve's checks and the viewer read the `.glb`'s JSON chunk themselves.
+- **Engine need 11** is already in D-1's *Engine needs* table, recorded at planning (2026-12-15) and filed by the person's
+  go as [Empyrean-Issues#95](https://github.com/Arcodiant/Empyrean-Issues/issues/95): *the split load keeps empty leaf
+  nodes and exposes node `extras`*. Don't file anything more.
+  - If the export as built differs from the row's *Interim* column, update the row.
   - Cite it at the export site (`// Interim until engine need 11: ...`).
   - Add a regression test, `SocketNodeProbeTests`, that split-loads an exported file with a socket and asserts the
     socket node is absent. It fails, and so says the need is met, the day an engine keeps it.
@@ -69,4 +67,4 @@ game will read once the engine keeps them.
 - **Pins:** `ExportHashTests` must not be re-taken. Every existing `.glb` stays byte for byte. Ask before re-taking
   `PartToolsListTests`' digest; only `export`'s description may move.
 - **File ownership in its wave:** `GlbExport.cs`, `GlbParts.cs`, `GlbScene.cs`, `PieceExport.cs`, `SkinnedExport.cs`,
-  `ExportTool.cs` and D-1. It runs beside T-321 and T-323.
+  `ExportTool.cs`, and D-1's row 11 if its interim needs a correction. It runs beside T-321 and T-323.
