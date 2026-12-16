@@ -61,55 +61,28 @@ or `mask`, and the `uvs` look's `image` takes `{material, layer, mask: true, siz
 - This task creates suite `scenario-layered`; add it to this file's `**Verify:**` line in the commit that adds it to
   `tests.json`, as T-167 did.
 
-### Hand-off
+### As built
 
-Written by Claude Sonnet (claude-sonnet-5-5) at the checkpoint (about 60 tool calls); not finished.
+Written by Claude Sonnet (claude-sonnet-5-5).
 
-**Done and committed (server, commit `T-269: render shows one layer alone or its mask`):**
-
-- `render` `layer {material, name}` and `show` `layer`|`mask`: `GraphBakes.Resolve(model, cancel, LayerView?)` cuts the
-  flatten to one layer over `#808080` or to the mask (an unlit copy named `...~mask`, built by `PbrMaterials.Build` as the
-  layout material, textured by the mask PNG). Caption line via `RenderTool.LayerCaption`/`MaskTerms`. Refusals listed in
-  `RenderTool.ReadLayer`/`LayerRefusal`. `uvs` look: `image {material, layer, mask, size}` (`GraphBakes.LayerImage`,
-  `SheetVersions.Uvs`). Fix on the way: a layered material with no graph (flat channels only) gave its flatten PNGs a
-  non-absolute path, which `Model.WithMaterial` refused.
-- Tool text: render's description 3,609 -> 3,637 of the 3,686 limit (one clause added, the EMPTY sentence shortened;
-  the long forms are in `RenderTool.LayerText`, part of the Reference). `HelpToolTests` and `RenderDefinitionTests` passed.
-- Test `tests/Carve.Server.Tests/LayerViewRenderTests.cs` (regression): the refusals, the three draws' captions. Passed.
-
-**Done, not yet committed or checked in a full verify:** the scenario `scenarios/Carve.Scenario.Layered` (joins
-`Carve.slnx`; suite `scenario-layered` in `tests.json`, added to this file's Verify line; stage `LayerViewsStage.cs`,
-list `LayeredStages.cs`). It runs clean here (`pwsh scripts/run-scenario.ps1 layered`, frames in
-`artifacts/scenarios/layered/5/frames`: 14 frames, `layered-{front,back,close-paint,close-dirt}-{paint,dirt}-{alone,mask}`
-and `layered-uvs-{paint,dirt}-mask`), and each of `CARVE_LAYERED_BREAK=mask-swap|mirror|layer-off-by-one` fails it (9, 11, 13 checks).
-Checks: mask frame pixel R vs the uvs texel (mean distance <= 0.12; on minus off >= 0.6 paint, 0.2 dirt); paint alone
-green where its mask is 1; dirt alone darker where its mask is on. Dirt's mask is sparse (48 of 864 sample texels above
-0.15), so its "on" is above 0.3 and a dirt close holds one on texel (need 1 in a close, 3 in front/back, paint 8): my own
-choices, mentioned for the review.
-
-**Left:**
-
-1. `cairn task T-269 verify` (server-unit, server-regression, scenario-bakes, scenario-layered); fix what it shows.
-2. Frame review: a subagent opens every frame in `artifacts/scenarios/layered/<last>/frames` (contrast: dirt masks will be
-   nearly black by nature; check they are not blank), report per frame; fix defects. Then `mcp__waystone__review` with a
-   narrowed set (front/back/close paint alone, a paint mask, the dirt mask, a uvs mask) under
-   `G:\My Drive\artifacts\carve\M-30\T-269\round-1`, saying the look is agreed and what is judged. NO frames opened by me yet.
-3. Docs: `README.md` (`render`'s `layer` and `show`), `guide/` render page and `guide/tools.md` row, CLAUDE.md Layout row
-   for `scenarios/Carve.Scenario.Layered`.
-4. `### As built` (name Sonnet), `cairn lint`, `cairn task T-269 finish` from the worktree.
-
-**Surprising:** `#` is refused in a material name by `Model.WithMaterial`, so the mask copy's marker is `~mask` (a copy has
-an `@`, which no material name holds). `Peek`/`Drawn` are keyed by model, so a layer view and a plain render of one model
-replace each other's cached resolve (correct, one re-resolve; no stale frame).
-
-#### Hand-off update (Sonnet 5.5, second session)
-
-Rebased: already on origin/milestone/M-30. Docs done (README, guide/tools.md row, CLAUDE.md Layout row). verify failed only on
-`EditToolDefinitionTests` (exact `render` property list); added `layer`, `show` to it, passes alone; full verify not re-run.
-Frame review of run 5 (two subagents, 14 frames): paint alone/mask, back-dirt-mask, uvs masks, close-paint: clear.
-DEFECT: `front-dirt-alone` and `close-dirt-dirt-alone` show no visible dirt (the mask is sparse: thin strips under the lips;
-front close catches only a corner ramp at ~0.4-0.5); `back-dirt-alone` smudges are faint; `front-dirt-mask` marginal. The
-"on above 0.3 / one texel in a close" checks pass while the layer is invisible, so they are too lenient. Not sent to the person.
-Milestone line 73 allows adding corner posts to the dirt mask "only if the frames show the dirt too thin": a sample/plan change
-(T-270's sample) for the person to decide, or reframing the dirt close onto a vertical island edge plus a luminance-drop check
-on dirt-alone. Not done; waystone review not sent.
+- `render` takes `layer {material, name}` and `show` `layer`|`mask`: `GraphBakes.Resolve(model, cancel, LayerView?)` cuts the flatten to one
+  layer over `#808080` or to the mask (an unlit copy named `...~mask`; `#` is refused in a material name). Caption via
+  `RenderTool.LayerCaption`/`MaskTerms`; refusals in `RenderTool.ReadLayer`/`LayerRefusal`; long forms in `RenderTool.LayerText`
+  (render's description stays under the 3,686 limit). The `uvs` look takes `image {material, layer, mask, size}`
+  (`GraphBakes.LayerImage`). Also fixed: a layered material with no graph gave its flatten PNGs a non-absolute path.
+- Tests: `LayerViewRenderTests` (refusals, captions); `EditToolDefinitionTests` property list gained `layer`, `show`.
+  Scenario `scenarios/Carve.Scenario.Layered` (suite `scenario-layered`): 14 frames, each layer alone and mask from the front, back and
+  a close, plus the uvs masks; each of `CARVE_LAYERED_BREAK=mask-swap|mirror|layer-off-by-one` fails it.
+- The person's decision (their own answer, from the frame review): the crate's dirt layer was nearly invisible (`front-dirt-alone` and the old
+  dirt close showed none, `back-dirt-alone` was faint). The person chose both: (1) here, reframe the dirt close onto where the mask is strong and
+  add a check that dirt alone visibly darkens; (2) in T-270, add corner posts to the crate so dirt reads (noted in T-270's Notes; the sample is not changed here).
+- Dirt close now: the strongest cluster of the mask (sum of values within 0.15 m), seen from the front or back, whichever holds more
+  (it is the back, mask sum 4.4, vs. one texel before). New check on close dirt: at least 10% of seen texels darker than the bare grey by 0.1;
+  the on-minus-off luma check stays (-0.1). Old close measured against it: one on texel in 121 seen, so under 1% could be dark (bound from the mask,
+  the old frame itself was not re-measured); the new frame measures 12.7% (0.127), on minus off luma -0.287. The 12.7% is close to the 10% line.
+  The close dirt needs 3 on texels, not 1. No other check loosened.
+- Frame review (subagents, Sonnet): paint alone and masks clear; the reframed dirt close shows a soft dark gradient under the ledge lining up with the
+  mask, subtle but visible; no blank or misaligned frame. `uvs` dirt mask shows streaks along the strip edges.
+- Person's review (round-1, 5 frames, comment): returned `commented` with no notes and no objection; the result did not say whether it was the
+  person's or the filter's, so no claim is made beyond "no change asked".
+- Not checked: dirt-alone is still subtle on the crate until T-270's corner posts land; T-270 must re-check the dirt views and luma check.

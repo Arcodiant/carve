@@ -56,6 +56,7 @@ and the others are shown unchanged, then it is saved, reopened and exported. Sui
 
 ## Notes
 
+- The person decided (M-30, T-269's frame review): add corner posts to the crate so the dirt layer reads; the dirt-alone frames were too thin without them. T-269's dirt views and luminance check must still pass after the change; re-check them.
 - Read M-30's **Decided at planning (2026-12-01)** in `docs/milestones/M-30-layered-materials.md` first: every
   decision there binds this task. A rule it does not settle, or a check this task would loosen, goes back to the
   person rather than landing (CLAUDE.md, *Ask, don't land*).
