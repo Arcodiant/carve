@@ -64,6 +64,8 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | `check` | Lists what is wrong, by element id | `targets` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"check"}`, `help {"topic":"warnings"}` |
 | `select` | Returns the ids that match an expression | **`kind`**, **`where`** | [Asking the mesh](asking-the-mesh.md), `help {"tool":"select"}` |
 | `section` | Cuts with a plane and measures the cut's loops, area and length, changing nothing | **`point`**, **`normal`** | [Asking the mesh](asking-the-mesh.md) |
+| `measure` | Measures distance, gap along an axis, overlap or clearance between parts, in metres, with the surface points, changing nothing | **`kind`**, **`a`**, `b`, `axis` | [Asking the mesh](asking-the-mesh.md#measuring), `help {"tool":"measure"}` |
+| `cast_ray` | Lists what a ray through the model hits, nearest first, changing nothing | **`origin`**, **`direction`**, `reach`, `ignore` | [Asking the mesh](asking-the-mesh.md#measuring), `help {"tool":"cast_ray"}` |
 | `render` | Draws the model offscreen in a look (`mode`), view or sheet | `view`, `views`, `mode`, `labels`, `highlight`, `size`, `pose`, `clip`, `time`, `targets`, `bones`, `weights`, `part`, `level`, `image` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"render"}` |
 | `render_glb` | Draws an exported `.glb` as the game loads it | **`path`**, `clip`, `time`, `targets`, `view`, `size` | [Characters](characters.md) |
 | `help` | Serves the reference cut from a description, and topics | `tool`, `topic` | `help {}` |

@@ -12,3 +12,15 @@ An agent can question a mesh instead of reading every id out of `get_mesh`.
 - `render` with `labels` (`vertices`, `faces`, `both`) draws the ids on the image, and `highlight` marks named elements. With `views` (a list of the axis views `+x`, `-x`, `+y`, `-y`, `+z`, `-z`, or `front`, `back` and the rest) it returns one contact sheet, e.g. `{"views":["+x","-x","+y","-y","+z","-z"],"labels":"faces","mode":"normals"}`. `mode` also takes `wireframe`.
 
 `samples/leaky-shed.carve` is a broken shed to try them on.
+
+## Measuring
+
+`measure` and `cast_ray` answer in metres, in world space, on the parts (a mesh in a model with no parts), with the surface points the numbers come from. Both only read: they change nothing, are not undo steps and a script may not hold them. Numbers are single precision, so 0.02 reads 0.01999998. The examples are on `samples/rover.carve`.
+
+- `measure` `{"kind":"distance","a":"Wheel_FL","b":"Chassis"}` is the shortest surface-to-surface distance, 0 when the parts touch or cross: `{distance, a_point, b_point, a_face, b_face}`, here 0.02.
+- `{"kind":"gap","a":"Wheel_FL","b":"Chassis","axis":"-z"}` is how far `a` moves along `axis` (`+x -x +y -y +z -z`) before it touches `b`: `{gap, a_point, b_point}`, here 0.02. It is negative when they already cross, by how far `a` must back off, and `{gap: null, note}` when `a` would never meet `b` (the same wheel along `+y`).
+- `{"kind":"overlap","a":"Cab","b":"Chassis"}` lists where surfaces cross: `{crossing, pairs:[{a_face, b_face}], count, a_inside_b, b_inside_a}`, `pairs` the first 20. Touching is not crossing. Whether one lies inside the other is tested only where the container is a closed mesh; otherwise it says `"not tested (open)"`.
+- `{"kind":"clearance","a":"Wheel_FL"}` is the nearest other part and its distance: `{nearest, distance, a_point, b_point}`, here the Chassis at 0.02; `nearest` is null for a lone part.
+- `cast_ray` `{"origin":[0.5,2,0],"direction":[0,-1,0]}` lists what the ray meets, nearest first, `{hits:[{part, mesh, face, distance, point, normal, front}]}`: here the Cab at 0.6, then the Chassis at 1.2, then each one's underside. `front` is true when the ray meets the face from outside. `reach` limits how far it goes and `ignore` names parts it passes through.
+
+A part with no geometry, an unknown part, or an argument a kind does not take (`clearance` with a `b`) is a tool error naming the argument. `help {"tool":"measure"}` and `help {"tool":"cast_ray"}` give the worked examples.

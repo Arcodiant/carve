@@ -38,6 +38,8 @@ public sealed class HelpTool(Carve.Hosting.UpdateCheck? update = null)
         ("sweep", "the vertex and face order of the sweep and its UV layout in metres", SweepTool.Reference),
         ("relate", "the fields stored, the version 14 file and a worked example on the rover", RelateTool.Reference),
         ("unrelate", "a worked example on the rover", UnrelateTool.Reference),
+        ("measure", "what each point means and a worked example on the rover", MeasureTool.Reference),
+        ("cast_ray", "the ordering rules and a worked example on the rover", CastRayTool.Reference),
     ];
 
     /// <summary>
