@@ -38,6 +38,10 @@ Distance, gap, overlap, clearance and ray casts are tool calls with exact argume
 
 ## Open questions
 
+Each question below was ruled by the person at M-11's planning (2026-12-15); the rulings are in
+[M-11](../milestones/M-11-measure-and-constrain.md)'s *Decided at planning*. They stand as Leaning until M-11 is
+built and tried.
+
 - Which relationships come first, and how each is written as arguments.
 - Whether a broken relationship is a warning on the edit, or refuses the edit.
 - Tolerances: absolute in metres, or relative to the parts' size.

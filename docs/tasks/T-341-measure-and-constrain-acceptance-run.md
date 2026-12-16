@@ -1,0 +1,77 @@
+---
+description: >-
+  A fresh agent declares a part tree's relationships from a brief with carve's tools alone, and finds and fixes a planted part that floats 3 mm
+---
+# T-341 — Measure and constrain acceptance run
+
+**Status:** Open
+
+**Pri:** P2
+
+**Milestone:** M-11
+
+**Batch:** — (standalone)
+
+**Depends on:** T-338, T-339, T-340
+
+**Verify:** server-unit
+
+## Goal
+
+A fresh agent with only carve's tools and their descriptions finishes a model from a start file, declares its
+relationships, and finds and fixes a planted fault that only a measure can reveal.
+
+## Scope
+
+- **The round**: `scripts/prepare-measure-round.ps1` with its files in `scripts/measure-round/`, as T-287's
+  generators round does. The round folder gets:
+  - `start.carve`;
+  - `prompt.txt`;
+  - `.mcp.json` for carve published from this worktree;
+  - `run-session.cmd`, with `--model claude-sonnet-5-5` pinned, `--strict-mcp-config --mcp-config .mcp.json`,
+    `--tools ""` (carve only) and the prompt on stdin.
+
+  Its path is absolute; evidence goes in the milestone's evidence folder.
+- **The start file and the plant**: a table made as a part tree (a top and four legs as parts). One leg is 3 mm
+  short, so its foot sits at y = 0.003. That is too small to see in any render.
+- **The brief** asks the agent to:
+  - declare that every leg rests on the ground and the top rests on the legs;
+  - declare that the legs are mirrored left to right;
+  - make sure every relationship holds, and fix the model if one does not;
+  - save `table.carve`.
+
+  It names no number that reveals the plant.
+- **Checks** in `tests/Carve.MeasureAcceptance.Tests` by numbers on the round folder (`CARVE_MEASURE_RUN`, skipped
+  when it is unset):
+  - the saved file holds relationships of the kinds the brief asks for, naming the right parts;
+  - every relationship holds when evaluated by the real Core in a linked `ToolHarness`;
+  - every leg's foot is within 1 mm of y = 0;
+  - the model holds only the top and the legs;
+  - every file-tool path is under the session's folder;
+  - the init events name the pinned model and carve alone.
+
+  Whether the agent found the plant by a measure or by the relations block, and how it fixed it, goes to
+  `acceptance/plant.txt` and is not failed. M-4's lesson: judge recovery by the fault understood.
+- **`ReferenceRound`**: scripted calls that make a passing round. `scripts/run-measure-negatives.ps1` breaks it
+  four ways, each failing exactly the checks it names:
+  - the plant left;
+  - a relationship missing;
+  - one leg's relationship naming the wrong part;
+  - another MCP server.
+- **The guard fact**: no tool description or `help` text names table, tabletop or leg, as whole words and
+  case-insensitive. It always runs, in a suite `measure-unit` in `tests.json`, so it cannot pass vacuously (RV-136's
+  lesson: test the regex against a text that names one).
+- A layout row in `CLAUDE.md`.
+
+## Notes
+
+- **Decided at planning (2026-12-15), by the person:** a round, on Sonnet 5.5, with a plant.
+- **Planner's change, for the person to confirm before round 1:** the person agreed a cart with a floating wheel.
+  The rover's names (Wheel_FL, Axle_F, Chassis) are in the measure and relate worked examples, so a cart with
+  wheels would be led by them. The plan uses a table with a short leg instead: the same fault, 3 mm, with names
+  no description uses.
+- Put the plant and brief to the person before round 1; a round run on an unconfirmed plant is not the result.
+- Work the brief's own numbers for clashes before round 1. Call the tools once as a fresh agent would, and look at
+  result sizes.
+- Concrete: Sonnet for the build; the inner session is pinned as above.
+- A rule the spec does not settle, or a check this would loosen, goes back to the person rather than landing.
