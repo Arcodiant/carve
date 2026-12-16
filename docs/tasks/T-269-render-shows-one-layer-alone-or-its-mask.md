@@ -4,7 +4,7 @@ description: >-
 ---
 # T-269 — render shows one layer alone or its mask
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P2
 
