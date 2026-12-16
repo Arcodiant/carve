@@ -4,7 +4,7 @@ description: >-
 ---
 # M-11 — Measure and constrain
 
-**Status:** Planned
+**Status:** Active
 
 **One-liner:** *An agent measures distances, gaps and overlaps, and declares relationships between parts that are re-checked after every edit*
 
