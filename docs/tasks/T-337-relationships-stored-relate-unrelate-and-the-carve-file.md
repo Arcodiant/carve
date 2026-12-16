@@ -115,3 +115,9 @@ Run on Claude Opus 5.5 (first agent), handed off at the ~60-call checkpoint.
 - **Decisions to confirm:** rests_on's axis accepts `+x -x +y -y +z -z` (T-336's gap form), not a vector; `relate`
   answers `{relationship, replaced}`; `unrelate` answers `{unrelated, relationships}`; a relationship file record that
   sets `on` for clear_of/symmetric (or `b` for rests_on/centred_on) is refused naming that key.
+- **First verify (after commit 8210e3e8): FAIL.** scenario-replay PASS (relate/unrelate replay byte-equal). Failing, all
+  version-list pins that expect 13 as the newest readable version, to update for 14 (not a loosening: the list grew):
+  core-unit `CarveFileTests.AMissingVersionIsRefused`, `ANonIntegerVersionIsRefused` (x2, "... 12 and 13"),
+  `AnotherVersionIsRefused(0)` and `(14)` (14 is now readable: use 15), `AnotherVersionIsRefusedBeforeItsKeys`;
+  server-unit `SaveOpenToolTests.A_file_that_cannot_be_opened_changes_nothing` (likely the same version wording; check).
+  Logs: `%TEMP%\cairn-test\T-337-J-20261216-191329-*.log` (core) and `...-191328-*.log` (server).
