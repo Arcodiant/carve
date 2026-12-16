@@ -4,7 +4,7 @@ description: >-
 ---
 # T-338 — The measure and cast_ray tools
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
