@@ -4,7 +4,7 @@ description: >-
 ---
 # T-339 — Relationships re-checked after every edit
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
