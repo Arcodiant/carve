@@ -174,6 +174,8 @@ public class LayersAcceptanceTests
                 calls.Add((i, block.GetProperty("name").GetString()!, inits.Count));
         }
 
+        // Strict, as the spec says "was called": any call outside carve and patina, a file tool included, fails the round. T-168's ruling that a
+        // refused attempt passes does not carry over: with --tools "" nothing can be refused (Waystone's filter, 2026-12-17).
         var outside = calls.Where(c => !c.Name.StartsWith("mcp__carve__", StringComparison.Ordinal) && !c.Name.StartsWith("mcp__patina__", StringComparison.Ordinal)).ToArray();
         Note($"session\t{inits.Count} inits, models {string.Join(", ", inits.Select(x => x.Model))}, sessions {inits.Select(x => x.Session).Distinct().Count()}; calls brief 1 {calls.Count(c => c.Brief == 1)}, brief 2 {calls.Count(c => c.Brief == 2)}; outside the two servers {outside.Length}\t{string.Join(", ", outside.Select(c => $"{c.Name} at line {c.Line}"))}");
         Assert.True(inits.Count == 2, $"{inits.Count} session starts in the transcript; the two briefs make two");
