@@ -182,8 +182,9 @@ public class GeneratedFileTests : IDisposable
 
     // ---- Older files and every model without a record, as before -----------------------------------------------------
 
+    // rover-related.carve (T-339) is a version 14 file with relationships, held by content by RelationsTests.
     public static TheoryData<string> Samples() =>
-        [.. Directory.GetFiles(Path.Combine(RepoRoot(), "samples"), "*.carve").Select(f => Path.GetFileName(f)!).Where(n => n is not ("stairs.carve" or "stone-room.carve")).Order(StringComparer.Ordinal)];
+        [.. Directory.GetFiles(Path.Combine(RepoRoot(), "samples"), "*.carve").Select(f => Path.GetFileName(f)!).Where(n => n is not ("stairs.carve" or "stone-room.carve" or "rover-related.carve")).Order(StringComparer.Ordinal)];
 
     [Theory]
     [MemberData(nameof(Samples))]

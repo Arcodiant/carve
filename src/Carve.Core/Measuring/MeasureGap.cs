@@ -37,8 +37,12 @@ public static partial class Measure
         var (pa, pb) = Pair(model, a, b);
         if (!Finite(axis) || axis == Vector3.Zero)
             throw new ArgumentException($"axis: {Show(axis)} has no direction; give a vector that is not zero", nameof(axis));
-        var d = Vector3.Normalize(axis);
+        return Gap(pa, pb, Vector3.Normalize(axis));
+    }
 
+    /// <summary><see cref="Gap(Model, string, string, Vector3)"/> between two placed parts, along the unit axis <paramref name="d"/>.</summary>
+    internal static PartGap? Gap(Placed pa, Placed pb, Vector3 d)
+    {
         var start = 0f;
         if (Crosses(pa, pb))
         {
@@ -68,16 +72,28 @@ public static partial class Measure
     /// the would-be container is closed (every edge shared by two faces running opposite ways), by the generalised winding number
     /// of the other's vertices and triangle centres, a point on the container's surface (within 1e-6 m) deciding nothing; with no
     /// crossing pair and no point strictly outside, the part is inside. An open container gives null (not tested), never false.
+    /// The parts cross (<see cref="PartOverlap.Crosses"/>) when a face pair crosses or a vertex or triangle centre of one lies
+    /// strictly inside the other where that one is closed (the person's ruling, 2026-12-17), as <see cref="Gap(Model, string, string, Vector3)"/>
+    /// counts it: a cube sunk into one of the same footprint crosses it though no face pierces another.
     /// </summary>
     public static PartOverlap Overlap(Model model, string a, string b)
     {
         ArgumentNullException.ThrowIfNull(model);
         var (pa, pb) = Pair(model, a, b);
+        return Overlap(pa, pb);
+    }
+
+    /// <summary><see cref="Overlap(Model, string, string)"/> between two placed parts.</summary>
+    internal static PartOverlap Overlap(Placed pa, Placed pb)
+    {
         var pairs = Crossings(pa, pb, false).OrderBy(c => c.A.Face).ThenBy(c => c.B.Face).ToList();
         var deepest = pairs.Count == 0 ? null : pairs.MaxBy(c => c.Depth);
-        bool? aInB = Closed(pb) ? pairs.Count == 0 && Sides(pa, pb).All(s => s >= 0) : null;
-        bool? bInA = Closed(pa) ? pairs.Count == 0 && Sides(pb, pa).All(s => s >= 0) : null;
-        return new PartOverlap(pairs.Count, pairs.Take(ListedPairs).ToList(), deepest, aInB, bInA);
+        var aSides = Closed(pb) ? Sides(pa, pb).ToList() : null;
+        var bSides = Closed(pa) ? Sides(pb, pa).ToList() : null;
+        bool? aInB = aSides is null ? null : pairs.Count == 0 && aSides.All(s => s >= 0);
+        bool? bInA = bSides is null ? null : pairs.Count == 0 && bSides.All(s => s >= 0);
+        var crosses = pairs.Count > 0 || aSides?.Any(s => s > 0) == true || bSides?.Any(s => s > 0) == true;
+        return new PartOverlap(pairs.Count, pairs.Take(ListedPairs).ToList(), deepest, aInB, bInA, crosses);
     }
 
     private static (Placed A, Placed B) Pair(Model model, string a, string b)
@@ -88,7 +104,7 @@ public static partial class Measure
         return (first, Operand(model, b, nameof(b)));
     }
 
-    private static IEnumerable<Vector3> Points(Placed p)
+    internal static IEnumerable<Vector3> Points(Placed p)
     {
         for (var t = 0; t < p.Index.Triangles; t++)
         {

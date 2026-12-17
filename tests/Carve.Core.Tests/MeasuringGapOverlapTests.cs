@@ -71,6 +71,13 @@ public class MeasuringGapOverlapTests
         // A's bottom face lies 0.01 inside B, which the winding number of its centre finds. -0.01 along -y.
         var model = Model.Of("A", Cube(new Vector3(0, 0.99f, 0))).With("B", Cube(Vector3.Zero));
         Assert.Equal(-0.01f, Measure.Gap(model, "A", "B", "-y")!.Gap, Tol);
+
+        // Overlap agrees (the person's ruling, 2026-12-17): no face pair pierces, but A's bottom lies strictly inside closed B.
+        var overlap = Measure.Overlap(model, "A", "B");
+        Assert.Equal(0, overlap.Crossings);
+        Assert.True(overlap.Crosses);
+        Assert.False(overlap.AInsideB);
+        Assert.False(overlap.BInsideA);
     }
 
     [Fact]
@@ -166,6 +173,7 @@ public class MeasuringGapOverlapTests
             Assert.Equal(0, overlap.Crossings);
             Assert.True(overlap.AInsideB);
             Assert.False(overlap.BInsideA);
+            Assert.True(overlap.Crosses); // wholly inside counts as crossing, as gap's negative gap does
         }
 
         // A 0.1 cube at (0.6, 0, 0.6) lies within the bounds of a unit cube turned 45 degrees about y (x and z up to 0.70711) but
@@ -174,12 +182,14 @@ public class MeasuringGapOverlapTests
             "B", Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 4), Vector3.Zero);
         var beside = Measure.Overlap(turned, "A", "B");
         Assert.Equal(0, beside.Crossings);
+        Assert.False(beside.Crosses);
         Assert.False(beside.AInsideB);
 
         // One face of the box deleted: it is open, so inside is not tested (null), never false.
         var open = MeshDelete.Delete(box, null, [0]).Mesh!;
         var untested = Measure.Overlap(Model.Of("A", small).With("B", open), "A", "B");
         Assert.Equal(0, untested.Crossings);
+        Assert.False(untested.Crosses); // the inside-point test is not run against an open container
         Assert.Null(untested.AInsideB);
         Assert.False(untested.BInsideA);
     }

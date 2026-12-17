@@ -38,6 +38,9 @@ public sealed class ModelStore
     private readonly AsyncLocal<bool> _inBatch = new();
     private bool _batchRestarted;
 
+    /// <summary>Whether a batch (run_script) is under way on this flow: its statements carry no relations block of their own (T-339).</summary>
+    internal bool InBatch => _inBatch.Value;
+
     /// <summary>How many steps inside a batch restarted the journal (a clear or whole-model open): run_script tells a whole-model statement by it (T-247).</summary>
     internal int BatchRestarts { get; private set; }
 

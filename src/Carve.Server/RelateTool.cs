@@ -39,7 +39,27 @@ public sealed class RelateTool(ModelStore store)
         + "4. relate {\"name\":\"wheel-down\",\"kind\":\"rests_on\",\"a\":\"Wheel_FL\"}\n"
         + "5. relate {\"name\":\"cab-centre\",\"kind\":\"centred_on\",\"a\":\"Cab\",\"on\":\"Chassis\",\"axes\":\"z\"}\n"
         + "6. relate {\"name\":\"wheel-clear\",\"kind\":\"clear_of\",\"a\":\"Wheel_FL\",\"b\":\"Chassis\",\"min\":0.01}\n"
-        + "7. relate {\"name\":\"front-pair\",\"kind\":\"symmetric\",\"a\":\"Wheel_FL\",\"b\":\"Wheel_FR\",\"axis\":\"z\"}";
+        + "7. relate {\"name\":\"front-pair\",\"kind\":\"symmetric\",\"a\":\"Wheel_FL\",\"b\":\"Wheel_FR\",\"axis\":\"z\"}\n"
+        + "8. define_part {\"part\":\"Cab\",\"translation\":[0.5,0.85,0]}\n"
+        + RelationsText + "\n"
+        + "Step 8 lifts the Cab 0.05 off the chassis; its result ends:\n"
+        + Step8Relations;
+
+    /// <summary>What every model change reports of the relationships (T-339), in relate's help entry.</summary>
+    public const string RelationsText =
+        "After every call that changes the model (each edit, relate and unrelate, undo and open; a run_script once for the whole run, not per statement), "
+        + "while the model has a relationship, the result gains relations:{held, broken:[{name, kind, new, measured, tolerance, message}], fixed:[names]}, "
+        + "each relationship measured on the parts' live geometry (never a kept level): held counts those that hold; new marks one broken by this call (it held before); "
+        + "fixed lists those this call mended. A broken relationship is a warning, never a refusal: the edit lands. At verbosity silent there is no block, and a model with no relationship gets none. "
+        + "measured is {gap} for rests_on (null when a is not over on), {offset:{z}} for centred_on, {distance} for clear_of and {worst} for symmetric (the farthest a vertex lies from the mirror of its nearest partner), in metres. "
+        + "rests_on holds when the gap along axis is within the tolerance; centred_on when the world bounds' centres differ by at most the tolerance on each axis; "
+        + "clear_of when the surfaces do not cross (a point of one strictly inside the other, closed, counts as crossing), neither lies inside the other and the distance is at least min less the tolerance; "
+        + "symmetric when every vertex of each lies within the tolerance of the mirror of one of the other's. A part deleted or emptied breaks its relationship: \"part Cab does not exist\" or \"part Cab has no geometry\". "
+        + "check gives each broken one as a warning, and get_parts lists them all with their state.";
+
+    /// <summary>The relations block of step 8 of the worked example, as the result gives it; a test finds it in the real result.</summary>
+    public const string Step8Relations =
+        "\"relations\":" + """{"held":5,"broken":[{"name":"cab-seat","kind":"rests_on","new":true,"measured":{"gap":0.05},"tolerance":0.001,"message":"Cab is 0.05 m above Chassis along -y"}],"fixed":[]}""";
 
     public static McpServerTool Create() => MeshToolSupport.Create<RelateTool>("relate", Text, WithVerbosity(new JsonObject
     {

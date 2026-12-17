@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Carve.Core;
+using Carve.Core.Measuring;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using static Carve.Server.MeshToolSupport;
@@ -307,7 +308,8 @@ public sealed class GetPartsTool(ModelStore store)
         + "levels the kept level numbers it shows, ascending (keep_level; an instance shows its source's); local_bounds {min, max} of that geometry's vertices in the part's own space, the space mesh=<part> edits work in, "
         + "and world_bounds {min, max} of the same vertices placed in the model by the part and every ancestor, both null for an empty part; "
         + "warnings the part's envelope warnings: its geometry leaving its own envelope, or its envelope, placed in its parent, leaving the parent's (warnings only, never refused; check gives the same ones). "
-        + "world_bounds are placed in single precision, so 0.3 may read 0.29999998. "
+        + "world_bounds are placed in single precision, so 0.3 may read 0.29999998 "
+        + "A model with relationships (relate) also gets relationships:[{name, kind, a, on|b, axis, axes, at, min, tolerance (as relate stores them), holds, measured, message, note?}] beside parts, in declaration order, measured on the live geometry; note says what was not tested (clear_of against an open part). "
         + "Worked example on the rover after keep_level 0, the entry of the front right wheel, an instance of Wheel_FL turned half a turn about +Y:\n"
         + "Output entry: " + ExampleEntry;
 
@@ -319,8 +321,23 @@ public sealed class GetPartsTool(ModelStore store)
         if (errors.Count > 0) return Failed("get_parts", errors);
         var model = store.Current.Model;
         var warnings = model.EnvelopeWarnings();
-        return Ok(new { parts = model.Parts.Select(p => PartToolSupport.Entry(model, p, warnings)).ToArray() });
+        var parts = model.Parts.Select(p => PartToolSupport.Entry(model, p, warnings)).ToArray();
+        // T-339: relationships beside parts only when the model declares some, so every other result is as it was.
+        if (model.Relationships.Count == 0) return Ok(new { parts });
+        return Ok(new { parts, relationships = Relationships(model) });
     }
+
+    /// <summary><c>get_parts</c>' entries: each relationship as relate declares it, then holds, measured, message and note when there is one.</summary>
+    private static Dictionary<string, object>[] Relationships(Model model) =>
+        [.. Relations.Evaluate(model).Zip(model.Relationships).Select(x =>
+        {
+            var entry = RelateTool.Body(x.Second);
+            entry["holds"] = x.First.Holds;
+            entry["measured"] = x.First.Measured;
+            entry["message"] = x.First.Message;
+            if (x.First.Note is { } note) entry["note"] = note;
+            return entry;
+        })];
 }
 
 public sealed class KeepLevelTool(ModelStore store)
