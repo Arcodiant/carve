@@ -24,4 +24,7 @@ layer mask's `breakup` term: `speckle`, crisp chips that leave about 85% of the 
 or more), and `grime`, soft blotches over about 31%. It reads no mesh; on the crate the mask
 multiplies it with its other terms at the mask's size (`samples/crate-layered.carve`: paint is
 `faces` times `speckle`, dirt an inverted occlusion range times `grime`).
+`crate-planks` (T-270) is `planks` tuned for the layered crate: sixteen planks across the image (a 13.2 cm pitch at the crate's
+0.4735 UV per metre, so twenty grooves close round its 2.64 m ring), grooves about 1 cm wide in a darker wood tone (half the wood's value, not black) with a soft edge.
+`planks` itself is unchanged.
 `samples/graphs/faults/` holds two graphs that `check` finds faults in.

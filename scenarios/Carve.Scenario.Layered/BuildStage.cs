@@ -38,7 +38,7 @@ internal sealed class BuildStage : ILayeredStage
     private static async Task<int[]> SelectAsync(ScenarioDriver driver, string where) =>
         [.. (await CallJsonAsync(driver, "select", new { kind = "faces", where })).GetProperty("faces").EnumerateArray().Select(e => e.GetInt32())];
 
-    /// <summary>UV units per metre of the crate's layout: ten grooves (of the planks graph's eight per unit) round the 2.64 m outer ring, so the four sides' phases close. As Core's <c>MaterialLayerTests</c>.</summary>
+    /// <summary>UV units per metre of the crate's layout: twenty grooves (the crate-planks graph's sixteen per unit, a 13.2 cm pitch) round the 2.64 m outer ring, so the four sides' phases close. As Core's <c>MaterialLayerTests</c>.</summary>
     private const float UvScale = 0.3125f / 0.66f;
 
     /// <summary>The UVs of a face of the outer shell (a plane 29 cm or more out from the crate's centre), metre-true and grain upright, in the group of its normal; null for the 3 cm walls. As Core's <c>MaterialLayerTests.CrateUvs</c>.</summary>
@@ -102,8 +102,8 @@ internal sealed class BuildStage : ILayeredStage
         var defined = await CallJsonAsync(driver, "define_material", new
         {
             name = Wood,
-            base_colour_texture = G("planks.texgraph", "base_colour"), metallic_roughness_texture = G("planks.texgraph", "roughness"),
-            normal_texture = G("planks.texgraph", "normal"), occlusion_texture = G("planks.texgraph", "occlusion"),
+            base_colour_texture = G("crate-planks.texgraph", "base_colour"), metallic_roughness_texture = G("crate-planks.texgraph", "roughness"),
+            normal_texture = G("crate-planks.texgraph", "normal"), occlusion_texture = G("crate-planks.texgraph", "occlusion"),
         });
         if (defined.TryGetProperty("warnings", out var w) && w.EnumerateArray().Any(e => !e.GetString()!.Contains("reads the mesh", StringComparison.Ordinal))) run.Note($"define_material: warnings {w}");
         var faceCount = (await Scene.ReadOneAsync(driver, "crate")).Faces.Length;
