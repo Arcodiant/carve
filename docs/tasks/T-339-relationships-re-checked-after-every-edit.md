@@ -116,41 +116,59 @@ relationships is the sample it is shown on.
 - M-30's T-268 edits `CheckTool.cs`. A conflict there only adds, so keep both sides.
 - A rule the spec does not settle, or a check this would loosen, goes back to the person rather than landing.
 
-### Hand-off
+### As built
 
-Written by the first agent (Claude Opus 5.5) at the ~60-call checkpoint. No subagents, no images, no captures (none needed:
-no frame changes).
+Built on Claude Opus 5.5 by two agents in turn (the first stopped at the ~60-call checkpoint, the second finished). No
+subagents, no images, no captures (no frame changes).
 
-- **Done and committed:**
-  - The person's Overlap ruling (2026-12-17): `PartOverlap` gains `Crosses` (a crossing face pair, or a vertex or triangle
-    centre of one strictly inside the other where that one is closed, as `Gap` counts it; not run against an open part).
-    `measure`'s `crossing` now reads `Crosses`; its description and `guide/asking-the-mesh.md` say so. The sunk cube of the
-    same footprint is asserted in `MeasuringGapOverlapTests` (0 pairs, `Crosses` true), plus wholly-inside (true) and the
-    open container (false, not run).
-  - `src/Carve.Core/Measuring/Relations.cs`: `Relations.Evaluate(model)` -> `RelationState(Name, Holds, Measured, Message, Note?)`,
-    cached per model instance (`ConditionalWeakTable`); symmetric by a spatial hash (cells the tolerance wide). `Measure` gained
-    internal `Placed` overloads (`Gap`, `Overlap`, `Between`, `Placement`, `Points`); public behaviour unchanged.
-  - Hook in `JournalledTool.InvokeAsync` (`Journal.cs`): after a call that pushed a step, or `undo`, not inside a batch, not an
-    error, not at `silent`, `RelationsReport.Add` splices `,"relations":{...}` before the result's closing brace (so the rest is
-    byte for byte). `ModelStore.InBatch` added. `RelationsReport.cs` is linked into `Carve.Server.Tests.csproj` (it compiles
-    `Journal.cs` directly).
-  - `check` warnings `relation <name>: <message>` (one additive `.Concat` in `CheckTool.cs`); `get_parts` adds `relationships`
-    only when the model has some. Descriptions of check and get_parts gained one sentence each; relate's `Reference` gained
-    step 8 (define_part Cab to [0.5, 0.85, 0]), `RelationsText` and `Step8Relations`.
-  - `samples/rover-related.carve` written through Core by `RelationsTests` (`CARVE_WRITE_RELATED_SAMPLE=1`); all six hold,
-    `front-pair` checked by vertices. `GeneratedFileTests`' v2-10 sample theory excludes it (a v14 file, like stone-room).
-  - Docs: `guide/parts.md` *Whether they hold*; `CLAUDE.md` `samples/` row. `guide/tools.md` unchanged (no help pointer changed).
-  - Tests: `RelationsTests` (Core unit, 8), `RelationsTimingTests` (Core regression), `RelationsReportTests` (server unit, 5).
-- **Measured:** `Evaluate` on the stone room with 20 relationships (5 of each kind) on a fresh model instance: median 5.9 to
-  6.3 ms (Debug, this machine). No caching of placed parts needed.
-- **Checked:** the last `cairn task T-339 verify` (before the commit) passed server-unit, scenario-replay and the other suites;
-  core-unit failed only on `GeneratedFileTests` for the new sample (fixed since, passes locally); core-regression failed only
-  on `RefineTimingTests` (72.8 s under load, the known flake: rerun with `--fresh`, do not loosen).
-- **Left:**
-  - the break table in `D:\Repos\carve\branches\milestone\M-11\artifacts\T-339\` (each check shown failing against a wrong
-    rule: plant e.g. rests_on ignoring tolerance, centred_on on one axis only, clear_of on face pairs only (the sunk cube),
-    symmetric one way only, lost part dropped, `new` read as "broken now", block per statement in run_script, block at silent);
-  - `cairn task T-339 verify` clean, then `### As built`, commit, `cairn lint`, `cairn task T-339 finish`.
-- **For the person (spec did not settle; picked, not yet asked):** a relationship not declared before the call (just declared
-  by `relate`, or arriving with `open`) is neither `new` nor `fixed`; `rests_on`'s message says "above" only for axis `-y`,
-  "away from" for other axes; holding messages ("Wheel_FL is 0.02 m from Chassis") are this agent's wording.
+- **The person's Overlap ruling (2026-12-17).** `PartOverlap` gains `Crosses`: a crossing face pair, or a vertex or
+  triangle centre of one strictly inside the other where that one is closed, as `Gap` counts it; not run against an open
+  part. `measure`'s `crossing` reads `Crosses`; its description and `guide/asking-the-mesh.md` say so. The sunk cube of
+  the same footprint (0 pairs, `Crosses` true), wholly inside (true) and the open container (false, not run) are in
+  `MeasuringGapOverlapTests`. A part wholly inside a closed part is crossing for `gap` (kept, as ruled).
+- **Core** `src/Carve.Core/Measuring/Relations.cs`: `Relations.Evaluate(model)` gives
+  `RelationState(Name, Holds, Measured, Message, Note?)` per relationship, on live geometry, kept per model instance
+  (`ConditionalWeakTable`), so "before" is free. Symmetric uses a spatial hash, cells the tolerance wide; a point with no
+  match in its 27 cells falls back to its true nearest for the report. `Measure` gained internal `Placed` overloads
+  (`Gap`, `Overlap`, `Between`, `Placement`, `Points`); its public behaviour is unchanged.
+- **The hook** is one place, `JournalledTool.InvokeAsync` (`Journal.cs`): after a call that pushed an undo step (every
+  edit, `relate`, `unrelate`, `open`) or `undo`, not an error, not inside a batch, not at `silent`, `RelationsReport.Add`
+  splices `,"relations":{held, broken, fixed}` before the result's closing brace, so the rest is byte for byte. No block
+  when the model has no relationship. `ModelStore.InBatch` added; `RelationsReport.cs` is linked into
+  `Carve.Server.Tests.csproj` (that project compiles `Journal.cs` directly).
+- **check** gives `relation <name>: <message>` warnings (one additive `.Concat` in `CheckTool.cs`, and one added sentence
+  in its description, the line before it left as it was); **get_parts** adds `relationships` beside `parts` only when
+  the model has some.
+- **Sample** `samples/rover-related.carve`, written through Core by `RelationsTests` (`CARVE_WRITE_RELATED_SAMPLE=1`),
+  kept by content; all six hold; `front-pair` checked by vertices (worst 0). `samples/rover.carve` untouched.
+  `GeneratedFileTests`' versions-2-to-10 theory leaves it out, as it does stone-room (it is a version-14 file); it is held
+  by `RelationsTests.The_rovers_six_hold_and_the_sample_is_kept_by_content` instead.
+- **Worked example**: `relate`'s help gains step 8 (`define_part` Cab to [0.5, 0.85, 0]) and the block it gives
+  (`RelateTool.Step8Relations`: `cab-seat` broken, `new`, gap 0.05, five held); a server test runs all eight steps as
+  written and finds that block at the end of the real result.
+- **Re-check cost**: `Evaluate` on the stone room with 20 relationships (5 of each kind) on a fresh model instance,
+  median 5.9 to 6.3 ms (Debug, this machine), well within the 100 ms; held by `RelationsTimingTests` (regression tier).
+  No caching of placed parts needed.
+- **User docs**: `guide/parts.md` *Relationships* gains *Whether they hold* (the block, `check`, `get_parts`);
+  `guide/asking-the-mesh.md` the crossing rule; `CLAUDE.md`'s `samples/` row the new sample. `guide/tools.md` unchanged
+  (no help pointer moved). Tool descriptions of `check`, `get_parts` and `measure` each gained a sentence.
+- **Tests**: `RelationsTests` (Core unit, 8), `RelationsTimingTests` (Core regression), `RelationsReportTests` (server
+  unit, 5: the example as written, `new`/`fixed` across a break and its undo, one block for a three-statement
+  `run_script`, no block without relationships compared byte for byte and none at silent or on a reader, check and
+  get_parts; `open` of the sample asserted to give `{"held":6,"broken":[],"fixed":[]}`).
+- **Break table** (kept with its script in `D:\Repos\carve\branches\milestone\M-11\artifacts\T-339\`): 20 planted
+  wrong rules, 19 failing at least one test. The second agent added a case for symmetric measured one way only (the
+  first agent's case broke both ways, so the one-way plant passed) and the `open` assertion. The one that fails nothing
+  is the in-batch guard removed: a statement pushes no undo step and its result never reaches `run_script`'s answer, so
+  no per-statement block can be seen; the guard only spares the re-check per statement.
+- **Fixed on the way**: the first agent's description edits to `check` and `get_parts` had dropped a full stop before
+  the added sentence ("notes never make it false A model..."); restored, so `check`'s existing line is unchanged.
+- **Verify**: core-regression's `RefineTimingTests` failed once under full-verify load (75 s, the known flake); rerun
+  with `--fresh` for that reason, not loosened.
+- **For the person to confirm (the spec did not settle; picked, not asked):**
+  - a relationship not declared before the call (just declared by `relate`, or arriving with `open`) is neither `new`
+    nor `fixed`;
+  - `rests_on`'s message says "above" only for axis `-y` and "away from" for other axes ("Cab is 0.05 m away from
+    Chassis along +x"); "into" for any axis;
+  - the wording of messages when a relationship holds: "Wheel_FL is 0.02 m from Chassis", "Cab is centred on Chassis in
+    z", "Wheel_FR mirrors Wheel_FL across z = 0 within 0 m", "Cab is 0 m above Chassis along -y".
