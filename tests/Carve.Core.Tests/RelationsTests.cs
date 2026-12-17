@@ -135,9 +135,14 @@ public sealed class RelationsTests
         // Against the plane x = 0.005 the moved pair mirrors again.
         Assert.True(One(pair.With("B", Cube(new Vector3(1.01f, 0, 0))), R(RelationshipKind.Symmetric, "A", "B", axis: "x", at: 0.005)).Holds);
 
-        // A bigger B covers A's mirror but not the reverse: both ways are measured.
+        // A taller B: its top and bottom corners meet none of A's mirror.
         var bigger = One(pair.With("B", Box(new Vector3(1, 1.2f, 1), new Vector3(1, 0, 0))), R(RelationshipKind.Symmetric, "A", "B", axis: "x", at: 0));
         Assert.False(bigger.Holds);
+        // And the other way: A with one face extruded keeps every corner, so B's corners all meet A's mirror, but A's extruded ones meet none of B's.
+        var extruded = MeshEdits.Extrude(Cube(new Vector3(-1, 0, 0)), [0], 0.1f).Mesh!;
+        var more = One(pair.With("A", extruded), R(RelationshipKind.Symmetric, "A", "B", axis: "x", at: 0));
+        Assert.False(more.Holds);
+        Assert.Equal(0.1, (double)more.Measured["worst"]!, 5);
 
         Assert.True(One(Model.Of("A", Cube(Vector3.Zero)), R(RelationshipKind.Symmetric, "A", null, axis: "x", at: 0)).Holds);
         var self = One(Model.Of("A", Cube(new Vector3(0.1f, 0, 0))), R(RelationshipKind.Symmetric, "A", null, axis: "x", at: 0));

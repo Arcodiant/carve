@@ -308,7 +308,7 @@ public sealed class GetPartsTool(ModelStore store)
         + "levels the kept level numbers it shows, ascending (keep_level; an instance shows its source's); local_bounds {min, max} of that geometry's vertices in the part's own space, the space mesh=<part> edits work in, "
         + "and world_bounds {min, max} of the same vertices placed in the model by the part and every ancestor, both null for an empty part; "
         + "warnings the part's envelope warnings: its geometry leaving its own envelope, or its envelope, placed in its parent, leaving the parent's (warnings only, never refused; check gives the same ones). "
-        + "world_bounds are placed in single precision, so 0.3 may read 0.29999998 "
+        + "world_bounds are placed in single precision, so 0.3 may read 0.29999998. "
         + "A model with relationships (relate) also gets relationships:[{name, kind, a, on|b, axis, axes, at, min, tolerance (as relate stores them), holds, measured, message, note?}] beside parts, in declaration order, measured on the live geometry; note says what was not tested (clear_of against an open part). "
         + "Worked example on the rover after keep_level 0, the entry of the front right wheel, an instance of Wheel_FL turned half a turn about +Y:\n"
         + "Output entry: " + ExampleEntry;

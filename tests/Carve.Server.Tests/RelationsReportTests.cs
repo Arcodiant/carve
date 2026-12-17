@@ -18,7 +18,10 @@ public sealed class RelationsReportTests
     {
         var carve = new ToolHarness(workingDirectory: Paths.RepoRoot);
         await carve.InitializeAsync();
-        Json(await carve.CallToolAsync("open", JsonSerializer.Serialize(new { path = sample })));
+        var opened = Json(await carve.CallToolAsync("open", JsonSerializer.Serialize(new { path = sample })));
+        // open reports the relationships it brings, all held; none was declared before, so none is new or fixed.
+        if (sample == "samples/rover-related.carve")
+            Assert.Equal("""{"held":6,"broken":[],"fixed":[]}""", opened.GetProperty("relations").GetRawText());
         return carve;
     }
 
