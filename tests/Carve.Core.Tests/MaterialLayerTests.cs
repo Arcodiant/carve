@@ -87,12 +87,12 @@ public class MaterialLayerTests
         return (m.WithStyle(FaceStyle.None.WithMaterial(m.LiveFaces, "crate-wood")), paint);
     }
 
-    /// <summary>UV units per metre of the crate's layout: ten grooves (of the planks graph's eight per unit) round the 2.64 m outer ring, so the four sides' phases close.</summary>
+    /// <summary>UV units per metre of the crate's layout: twenty grooves (the crate-planks graph's sixteen per unit, a 13.2 cm pitch) round the 2.64 m outer ring, so the four sides' phases close.</summary>
     private const float UvScale = 0.3125f / 0.66f;
 
     /// <summary>
     /// A face of the crate's outer shell (a plane 29 cm or more out from the crate's centre): its UVs, metre-true and grain upright, in the group of its normal. Each group's u offset
-    /// is chosen so the planks' grooves (every 1/8 of u) continue round the four upright corners and across the lid's front and back edges; the sides sit in two rows
+    /// is chosen so the planks' grooves (every 1/16 of u; every group's u offset is a multiple of that, so a groove sits at the middle of each face) continue round the four upright corners and across the lid's front and back edges; the sides sit in two rows
     /// of two and the lid and the underside below. Null for any other face, the 3 cm walls of the bands and posts.
     /// </summary>
     internal static Vector2[]? CrateUvs(Vector3[] c)
@@ -116,8 +116,8 @@ public class MaterialLayerTests
     {
         var (crate, paint) = Crate();
         var wood = new Material("crate-wood",
-            BaseColourTexture: Graph("planks.texgraph", "base_colour"), MetallicRoughnessTexture: Graph("planks.texgraph", "roughness"),
-            NormalTexture: Graph("planks.texgraph", "normal"), OcclusionTexture: Graph("planks.texgraph", "occlusion"));
+            BaseColourTexture: Graph("crate-planks.texgraph", "base_colour"), MetallicRoughnessTexture: Graph("crate-planks.texgraph", "roughness"),
+            NormalTexture: Graph("crate-planks.texgraph", "normal"), OcclusionTexture: Graph("crate-planks.texgraph", "occlusion"));
         var model = Model.Empty.WithMaterial(wood).With("crate", crate);
         model = model.WithLayer("crate-wood", new MaterialLayer("paint",
             new LayerMask(Faces: true, Breakup: Graph("breakup.texgraph", "speckle")),
@@ -301,7 +301,7 @@ public class MaterialLayerTests
     {
         var model = Cube(out _).WithLayer("m", Faces("paint") with { Roughness = LayerChannel.Of(Graph("grime.texgraph", "roughness")), Opacity = 0.75f }, null, On(1, 2), out _)!;
         model = model.WithLayer("m", new MaterialLayer("edges", new LayerMask(Material: "m", Map: MaskMap.Curvature(0.01f, 0.6f, 0.95f)),
-            Emissive: LayerChannel.Flat("#101010"), Occlusion: LayerChannel.Flat(0.5f), Normal: Graph("planks.texgraph", "normal"), Mode: BlendMode.Difference), null, null, out _)!;
+            Emissive: LayerChannel.Flat("#101010"), Occlusion: LayerChannel.Flat(0.5f), Normal: Graph("crate-planks.texgraph", "normal"), Mode: BlendMode.Difference), null, null, out _)!;
         return model.WithLayer("m", new MaterialLayer("dirt", new LayerMask(Group: "g", Map: MaskMap.Occlusion(16, 0.05f, 0.5f, 1f, invert: true),
             Breakup: Graph("grime.texgraph", "base_colour")), Metallic: LayerChannel.Flat(0f), Mode: BlendMode.Max), null, null, out _)!;
     }
