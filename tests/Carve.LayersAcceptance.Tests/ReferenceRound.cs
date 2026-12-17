@@ -101,6 +101,8 @@ public sealed class ReferenceRound
             texts.Add(($"help tool {t}", Text(await carve.CallToolAsync("help", JsonSerializer.Serialize(new { tool = t })))));
         foreach (Match m in Regex.Matches(index, @"(?m)^topic (\S+?):"))
             texts.Add(($"help topic {m.Groups[1].Value}", Text(await carve.CallToolAsync("help", JsonSerializer.Serialize(new { topic = m.Groups[1].Value })))));
+        // Banned: the round's own names. Allowed: "wrench" and "steel", since the briefs themselves say both (and get_mesh's older B-10 examples
+        // use them), so a fresh agent learns nothing from them (Waystone's filter, 2026-12-17).
         var hits = texts.SelectMany(t => Regex.Matches(t.Item2, @"\b(square drive|grip|repaint\w*|wrench-layered)\b", RegexOptions.IgnoreCase).Select(m => $"{t.Item1}: {m.Value}")).ToList();
         Assert.True(hits.Count == 0, string.Join("; ", hits));
     }
