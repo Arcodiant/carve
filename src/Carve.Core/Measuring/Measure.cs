@@ -86,13 +86,22 @@ public static partial class Measure
     // ---- Placing and naming --------------------------------------------------------------------------------------------
 
     /// <summary>A part's live mesh placed in the model's space, and the tree over its triangles.</summary>
-    private sealed record Placed(string Name, string Source, PolygonMesh Mesh, RayCaster Index);
+    internal sealed record Placed(string Name, string Source, PolygonMesh Mesh, RayCaster Index);
 
     // shortcut: every call places and indexes its parts afresh; a caller re-measuring after every edit (T-339) caches by mesh content.
     private static Placed Place(Model.Occurrence o)
     {
         var mesh = Model.Join([(o.Mesh, o.World)])!;
         return new Placed(o.Part.Name, o.Part.InstanceOf ?? o.Part.Name, mesh, new RayCaster([mesh]));
+    }
+
+    /// <summary>Part <paramref name="name"/> placed, or null when the model has no such part or it has no geometry (T-339).</summary>
+    internal static Placed? Placement(Model model, string name)
+    {
+        if (model.FindPart(name) is null) return null;
+        var occurrence = model.Occurrences().FirstOrDefault(o => o.Part.Name == name);
+        var placed = occurrence.Part is null ? null : Place(occurrence);
+        return placed is null || placed.Index.Triangles == 0 ? null : placed;
     }
 
     private static Placed Operand(Model model, string name, string argument)
@@ -117,7 +126,7 @@ public static partial class Measure
     // ---- The closest pair ----------------------------------------------------------------------------------------------
 
     /// <summary>The closest pair between two placed parts if it is nearer than <paramref name="bound"/>, else null.</summary>
-    private static PartDistance? Between(Placed a, Placed b, float bound)
+    internal static PartDistance? Between(Placed a, Placed b, float bound)
     {
         var best = bound * bound;
         int bestA = -1, bestB = -1;

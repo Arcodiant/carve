@@ -41,6 +41,8 @@ public sealed record Crossing(SurfacePoint A, SurfacePoint B, float Depth);
 /// Whether two placed parts cross or one lies inside the other (<see cref="Measure.Overlap"/>). <see cref="Crossings"/> counts the
 /// crossing face pairs, <see cref="Pairs"/> lists the first 20 by A's face then B's, and <see cref="Deepest"/> is the deepest of all
 /// (null when none). <see cref="AInsideB"/> is null when B is not closed (inside was not tested, open), never false for that;
-/// likewise <see cref="BInsideA"/> for A. Touching (coplanar or along an edge) is not crossing.
+/// likewise <see cref="BInsideA"/> for A. Touching (coplanar or along an edge) is not crossing. <see cref="Crosses"/> is true when a
+/// face pair crosses or a point of one lies strictly inside the other where that one is closed (so also when one is wholly inside);
+/// where the would-be container is open that point test is not run.
 /// </summary>
-public sealed record PartOverlap(int Crossings, IReadOnlyList<Crossing> Pairs, Crossing? Deepest, bool? AInsideB, bool? BInsideA);
+public sealed record PartOverlap(int Crossings, IReadOnlyList<Crossing> Pairs, Crossing? Deepest, bool? AInsideB, bool? BInsideA, bool Crosses);

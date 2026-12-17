@@ -20,3 +20,25 @@ A model keeps named relationships between its parts (M-11), declared with `relat
 - `symmetric {a, b?, axis, at?}`: `a` mirrors `b` across the plane `axis = at`; with `b` left out, `a` is symmetric in itself.
 
 Every kind takes a `tolerance` in metres, 1 mm by default. A relationship with a name the model has replaces it in place. On the rover: `relate {"name":"cab-seat","kind":"rests_on","a":"Cab","on":"Chassis"}`, then `unrelate {"name":"cab-seat"}` drops it. The parts must exist when declared; a part deleted later leaves its relationship kept. A part function's body cannot relate: relate the placed parts at the script's top level.
+
+### Whether they hold
+
+After every call that changes the model (each edit, `relate` and `unrelate`, `undo` and `open`), while the model has a relationship, the result gains a `relations` block; a `run_script` carries one for the whole run, not one per statement. At verbosity `silent`, and on a model with no relationship, there is none, so every other result is unchanged. A broken relationship is a warning: the edit lands.
+
+```
+define_part {"part":"Cab","translation":[0.5,0.85,0]}   (on samples/rover-related.carve)
+-> { ...define_part's usual result...,
+     "relations": {"held":5,
+       "broken":[{"name":"cab-seat","kind":"rests_on","new":true,"measured":{"gap":0.05},"tolerance":0.001,
+                  "message":"Cab is 0.05 m above Chassis along -y"}],
+       "fixed":[]} }
+```
+
+`new` marks a relationship this call broke (it held before); `fixed` lists those it mended. Each is measured on the parts' live geometry, never a kept level:
+
+- `rests_on` holds when the gap along `axis` (`measure`'s gap; to the ground, the lowest vertex's height) is within the tolerance; `measured` is `{gap}`, null when `a` is not over `on`.
+- `centred_on` holds when the centres of the two parts' world bounds differ by at most the tolerance on each axis; `{offset:{z}}`.
+- `clear_of` holds when the surfaces do not cross (a point of one strictly inside the other, where that one is closed, counts as crossing), neither lies inside the other, and the distance is at least `min` less the tolerance; `{distance}`. Against an open part containment is not tested, which the state notes rather than breaks.
+- `symmetric` holds when every vertex of each part lies within the tolerance of the mirror of one of the other's; `{worst}`, the farthest any lies.
+
+A part deleted or emptied breaks its relationship (`"part Cab does not exist"`, `"part Cab has no geometry"`). `check` gives each broken one as a warning, `"relation cab-seat: Cab is 0.05 m above Chassis along -y"`, so `ok` is false, and `get_parts` lists them all beside `parts` as `relationships:[{...as declared, holds, measured, message, note?}]`. `samples/rover-related.carve` is the rover with six relationships, all holding: `cab-seat`, `mast-seat`, `wheel-down` (on the ground), `cab-centre` (in z), `wheel-clear` (min 0.01) and `front-pair` (symmetric across z = 0); `help {"tool":"relate"}` walks through them.

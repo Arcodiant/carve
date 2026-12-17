@@ -28,7 +28,7 @@ public sealed class MeasureTool(ModelStore store)
         + "Points are on the parts' surfaces: a_point is on a, b_point on b, each with the face it lies on where the kind gives one. "
         + "For gap, a_point is where a is now and b_point is where it would touch, so b_point - a_point is gap along the axis. "
         + "Contact is not crossing: faces cross only where one pierces the other by more than 1e-6 m. "
-        + "overlap's containment is tested only where the container is closed. count is the crossing face pairs; pairs lists the first 20.\n"
+        + "overlap's containment is tested only where the container is closed. count is the crossing face pairs; pairs lists the first 20. crossing is also true with no pair when a point of one lies strictly inside the other, closed (a cube sunk into one of the same footprint); against an open part that test is not run.\n"
         + "Worked example on the rover (answers in single precision: 0.02 reads 0.01999998); each line is a call:\n"
         + "1. open {\"path\":\"samples/rover.carve\"}\n"
         + "2. measure {\"kind\":\"distance\",\"a\":\"Wheel_FL\",\"b\":\"Chassis\"}\n"
@@ -98,7 +98,7 @@ public sealed class MeasureTool(ModelStore store)
         static object Inside(bool? x) => x is { } known ? known : "not tested (open)";
         return Ok(new Dictionary<string, object>
         {
-            ["crossing"] = o.Crossings > 0,
+            ["crossing"] = o.Crosses,
             ["pairs"] = o.Pairs.Select(p => new { a_face = p.A.Face, b_face = p.B.Face }).ToArray(),
             ["count"] = o.Crossings,
             ["a_inside_b"] = Inside(o.AInsideB),

@@ -115,3 +115,42 @@ relationships is the sample it is shown on.
   - `PartToolsListTests`' digest if a description changes.
 - M-30's T-268 edits `CheckTool.cs`. A conflict there only adds, so keep both sides.
 - A rule the spec does not settle, or a check this would loosen, goes back to the person rather than landing.
+
+### Hand-off
+
+Written by the first agent (Claude Opus 5.5) at the ~60-call checkpoint. No subagents, no images, no captures (none needed:
+no frame changes).
+
+- **Done and committed:**
+  - The person's Overlap ruling (2026-12-17): `PartOverlap` gains `Crosses` (a crossing face pair, or a vertex or triangle
+    centre of one strictly inside the other where that one is closed, as `Gap` counts it; not run against an open part).
+    `measure`'s `crossing` now reads `Crosses`; its description and `guide/asking-the-mesh.md` say so. The sunk cube of the
+    same footprint is asserted in `MeasuringGapOverlapTests` (0 pairs, `Crosses` true), plus wholly-inside (true) and the
+    open container (false, not run).
+  - `src/Carve.Core/Measuring/Relations.cs`: `Relations.Evaluate(model)` -> `RelationState(Name, Holds, Measured, Message, Note?)`,
+    cached per model instance (`ConditionalWeakTable`); symmetric by a spatial hash (cells the tolerance wide). `Measure` gained
+    internal `Placed` overloads (`Gap`, `Overlap`, `Between`, `Placement`, `Points`); public behaviour unchanged.
+  - Hook in `JournalledTool.InvokeAsync` (`Journal.cs`): after a call that pushed a step, or `undo`, not inside a batch, not an
+    error, not at `silent`, `RelationsReport.Add` splices `,"relations":{...}` before the result's closing brace (so the rest is
+    byte for byte). `ModelStore.InBatch` added. `RelationsReport.cs` is linked into `Carve.Server.Tests.csproj` (it compiles
+    `Journal.cs` directly).
+  - `check` warnings `relation <name>: <message>` (one additive `.Concat` in `CheckTool.cs`); `get_parts` adds `relationships`
+    only when the model has some. Descriptions of check and get_parts gained one sentence each; relate's `Reference` gained
+    step 8 (define_part Cab to [0.5, 0.85, 0]), `RelationsText` and `Step8Relations`.
+  - `samples/rover-related.carve` written through Core by `RelationsTests` (`CARVE_WRITE_RELATED_SAMPLE=1`); all six hold,
+    `front-pair` checked by vertices. `GeneratedFileTests`' v2-10 sample theory excludes it (a v14 file, like stone-room).
+  - Docs: `guide/parts.md` *Whether they hold*; `CLAUDE.md` `samples/` row. `guide/tools.md` unchanged (no help pointer changed).
+  - Tests: `RelationsTests` (Core unit, 8), `RelationsTimingTests` (Core regression), `RelationsReportTests` (server unit, 5).
+- **Measured:** `Evaluate` on the stone room with 20 relationships (5 of each kind) on a fresh model instance: median 5.9 to
+  6.3 ms (Debug, this machine). No caching of placed parts needed.
+- **Checked:** the last `cairn task T-339 verify` (before the commit) passed server-unit, scenario-replay and the other suites;
+  core-unit failed only on `GeneratedFileTests` for the new sample (fixed since, passes locally); core-regression failed only
+  on `RefineTimingTests` (72.8 s under load, the known flake: rerun with `--fresh`, do not loosen).
+- **Left:**
+  - the break table in `D:\Repos\carve\branches\milestone\M-11\artifacts\T-339\` (each check shown failing against a wrong
+    rule: plant e.g. rests_on ignoring tolerance, centred_on on one axis only, clear_of on face pairs only (the sunk cube),
+    symmetric one way only, lost part dropped, `new` read as "broken now", block per statement in run_script, block at silent);
+  - `cairn task T-339 verify` clean, then `### As built`, commit, `cairn lint`, `cairn task T-339 finish`.
+- **For the person (spec did not settle; picked, not yet asked):** a relationship not declared before the call (just declared
+  by `relate`, or arriving with `open`) is neither `new` nor `fixed`; `rests_on`'s message says "above" only for axis `-y`,
+  "away from" for other axes; holding messages ("Wheel_FL is 0.02 m from Chassis") are this agent's wording.
