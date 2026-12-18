@@ -74,9 +74,8 @@ T-168's refused-attempt rule does not carry over, since `--tools ""` leaves noth
 (cf170c3d). Also recorded: check 1 reads `CarveFile.LayersVersion` (14 on this branch, where the spec says 12). The format has moved on
 since planning, and the check is no looser.
 
-**Round 1 (done, all six checks pass):** G: is absent, so the folder is the worktree's ignored `artifacts\T-271ound-1`. It holds
-`acceptance
-umbers.tsv`, `transcript.jsonl` and `frames\`. The session exited 0 and the servers it started have exited.
+**Round 1 (done, all six checks pass):** G: is absent, so the folder is the worktree's ignored `artifacts\T-271\round-1`. It holds
+`acceptance\numbers.tsv`, `transcript.jsonl` and `frames\`. The session exited 0 and the servers it started have exited.
 - Numbers: both files version 14, 0 warnings; layers `paint (mix, faces)` and `dirt (mix, occlusion, breakup)` in both; changed layer
   `paint #1F4E8C -> #A3241C` only; flattened at 256: 26223 of 65536 texels outside the paint mask, 0 differ in either slot, 39313
   texel-slots changed inside; the grip (14 faces, colour-only) is equal in both files; 2 inits, both claude-opus-5-5, 1 session, 16 calls
@@ -88,7 +87,7 @@ umbers.tsv`, `transcript.jsonl` and `frames\`. The session exited 0 and the serv
   gets fresh server processes, so its first `define_layer` was refused ("the model has no materials"). It then opened
   `wrench-layered.carve`, read the layer back, redefined `paint` with only the colour changed (restating mode, opacity and mask) and saved.
   This is not a product fault: the servers restart with each `claude -p` invocation, and the refusal told the agent what was wrong.
-- Frames (`frames\`, made by `%TEMP%	271rames.py` against the round's carve.exe): shaded, paint alone and dirt mask for each file,
+- Frames (`frames\`, made by `%TEMP%\t271\frames.py` against the round's carve.exe): shaded, paint alone and dirt mask for each file,
   as a 2x2 sheet (front, back, then both zoomed 3x on the head). The two dirt-mask frames are byte-identical. Review agent: the paint
   covers the steel and leaves the drive bare; the grip is untouched; the dirt mask sits in the crevices with the breakup speckle; only the
   paint colour differs between the files. Caveat: the dirt is faint in the shaded views (the agent's narrow range). The bare disc and the
