@@ -234,7 +234,12 @@ Winding and unmirrored UVs are promised for generators and for a projection made
 
 **Certainty:** Leaning (M-39, 2026-12-18) · **Strictness:** Invariant
 
-The kernel names a small set of atomic edits (a vertex from a blend of sources or an offset; a face from a source face; an edge split into a chain; removal; a face's loop rewritten), each of which keeps the mesh valid and carries every attribute layer. Every edit tool is written as a sequence of them. T-71's `EditProvenance` is most of this set already.
+The kernel names a small set of atomic edits (a vertex from a blend of sources or an offset; a face from a source face; an edge split into a chain; removal; a face's loop rewritten), from which `Commit` builds one valid mesh, carrying every attribute layer from what the atoms recorded. Every edit tool is written as a sequence of them. T-71's `EditProvenance` is most of this set already.
+
+What is held without exception (narrowed by RV-164): a mesh edit builds its mesh only through `MeshEditor.Commit`, and the mesh is validated at the edit's last `Commit`. The claim does not cover:
+
+- validation atom by atom: the atoms do not validate one by one, and subdivide's inner levels commit with the internal `validate: false`, so only its last level is checked;
+- layers set after `Commit`, outside the carry: decimate (`Decimation.cs`) and displace's flip step (`HeightFlips.cs`) patch UVs with `WithUvs`, plane cut (`PlaneCut.cs`) marks its caps' edges with `WithShade`, and `MeshEdits.cs` remaps or trims morph targets with `WithTargets` (twice). These build no mesh, and the guard below does not see them.
 
 This is a C# API first. It is proved on one operation written on the atoms alone, in [M-39](../milestones/M-39-atomic-edits.md).
 
@@ -285,7 +290,7 @@ So atoms are about 5 percent of an edit's lines, before and after: 64 of 1,263 i
 
 **Was the bevel shorter and safer on them.** Shorter: there is no bevel without the atoms to compare, so not measured; the atoms are 9 of its 167 lines, and what they spared it (provenance records, id arithmetic, the layer carry) is the 2 percent the existing edits lost. Safer: by construction more than by catching. Every layer was carried right without the bevel naming any (the failure T-71's paper run of a hand-written bevel showed), and its tests found no layer wrong; but no atom check caught a bevel mistake. The trigger below is met in part: not clearly shorter, safer only in what it never had to write.
 
-**Enforced by:** `EditGoldenTests` (T-252: 180 cases of every edit on a corpus of fixtures, Carve file bytes and `EditResult` text, committed before any edit moved and unchanged since) and `AtomsOnlyGuardTests` (T-254: fails on a `.Edit(`, a new `EditProvenance` or `EditResult.From(` in any Core file but `MeshEditor.cs`, `PolygonMesh.cs` and `EditProvenance.cs`, and on `PolygonMesh.Create(` outside the file reader and the generators). `MeshEditorTests` (T-251) holds each atom to a valid mesh and the same bytes as the edit by hand; `BevelTests` holds the bevel to the atoms alone.
+**Enforced by:** `EditGoldenTests` (T-252: 180 cases of every edit on a corpus of fixtures, Carve file bytes and `EditResult` text, committed before any edit moved and unchanged since) and `AtomsOnlyGuardTests` (T-254: fails on a `.Edit(`, a new `EditProvenance` or `EditResult.From(` in any Core file but `MeshEditor.cs`, `PolygonMesh.cs` and `EditProvenance.cs`, and on `PolygonMesh.Create(` outside the file reader and the generators; widened by RV-164 in `61f91018` to `PolygonMesh.Assemble(` and `.WithVertices(` outside `Model.cs` and `Skinning.cs`, which join whole meshes unchecked, and `EditResult.Made(` outside the five files that re-wrap a finished result, `Align.cs`, `Displace.cs`, `HeightFlips.cs`, `MeshEdits.cs` and `PlaneCut.cs`). `MeshEditorTests` (T-251) holds each atom to a valid mesh and the same bytes as the edit by hand; `BevelTests` holds the bevel to the atoms alone.
 
 **Alternatives:** leave the edits as they are, each calling `EditProvenance` its own way.
 **Would change if:** M-39's operation is no shorter or safer on the atoms than without them (met in part, above); or M-14's operations written on the atoms (any-vertex corners, rounds, solidify) each need kernel additions as the bevel did, so the set does not settle.
