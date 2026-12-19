@@ -77,6 +77,7 @@ public sealed class MeshEditor
     /// <summary>A new face, <paramref name="face"/> (ids in the edited mesh, so it may use new vertices), from <paramref name="origin"/>. Returns its id.</summary>
     public int AddFace(Face face, FaceOrigin origin)
     {
+        ArgumentNullException.ThrowIfNull(origin);
         CheckFace(face, origin);
         var id = FaceCount;
         _addedFaces.Add(face);
@@ -86,13 +87,34 @@ public sealed class MeshEditor
     }
 
     /// <summary>Face <paramref name="face"/>'s loops rewritten as <paramref name="loop"/>, its corners from <paramref name="origin"/>; the face keeps its id. A face is rewritten once.</summary>
+    /// <summary>A new face from no face: it starts at the defaults (no colour, material, groups or corner values), as a
+    /// plane cut's cap or a bridge's quad. Its ids are handed out as <see cref="AddFace(Face, FaceOrigin)"/> does.</summary>
+    public int AddFace(Face face)
+    {
+        CheckFace(face, null);
+        var id = FaceCount;
+        _addedFaces.Add(face);
+        IndexFace(id, face, add: true);
+        return id;
+    }
+
     public void Rewrite(int face, Face loop, FaceOrigin origin)
+    {
+        ArgumentNullException.ThrowIfNull(origin);
+        RewriteCore(face, loop, origin);
+    }
+
+    /// <summary>A live face's loops replaced with no origin said: it keeps its id and what the layers' reshape rules keep
+    /// for an id that is no one's copy (decimate's collapsed triangles).</summary>
+    public void Rewrite(int face, Face loop) => RewriteCore(face, loop, null);
+
+    private void RewriteCore(int face, Face loop, FaceOrigin? origin)
     {
         LiveFace(face, nameof(face));
         CheckFace(loop, origin);
         if (!_rewritten.Add(face)) throw new ArgumentException($"faces[{face}] is rewritten already", nameof(face));
         SetFace(face, loop);
-        _provenance.Face(face, origin);
+        if (origin is not null) _provenance.Face(face, origin);
     }
 
     /// <summary>
@@ -241,13 +263,12 @@ public sealed class MeshEditor
     }
 
     /// <summary>A face's ids are live vertices now, and its origin's faces live faces of the mesh before the edit.</summary>
-    private void CheckFace(Face face, FaceOrigin origin)
+    private void CheckFace(Face face, FaceOrigin? origin)
     {
         ArgumentNullException.ThrowIfNull(face);
-        ArgumentNullException.ThrowIfNull(origin);
         if (face.IsDeleted) throw new ArgumentException("a face of no corners", nameof(face));
         foreach (var v in face.Corners) LiveVertex(v, nameof(face));
-        foreach (var f in (origin.Joined ?? []).Prepend(origin.Face))
+        foreach (var f in origin is null ? [] : (origin.Joined ?? []).Prepend(origin.Face))
             if (_source.FaceProblem(f) is { } problem) throw new ArgumentException($"faces[{f}]: {problem}", nameof(origin));
     }
 

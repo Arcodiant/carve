@@ -160,11 +160,13 @@ public static class FaceMerge
         var gone = listed.SelectMany(f => mesh.Faces[f].Corners).Where(v => !used.Contains(v)).Distinct().Order().ToArray();
         var others = listed.Where(f => f != survivor).ToArray();
 
-        var result = mesh.Edit(reshapedFaces: [KeyValuePair.Create(survivor, merged)], deletedVertices: gone, deletedFaces: others);
         var mergedUvs = MergedUvs(mesh, listed, merged);
         // The merged face keeps its own colour and groups, and its corners where the listed faces agree (T-71).
-        var provenance = new EditProvenance().Face(survivor, new FaceOrigin(survivor, CornerOriginKind.Agree) { Joined = [.. listed.Order()] });
-        var edit = EditResult.From(mesh, result, [], [], [], [], new DeletedElements(gone, others), provenance);
+        var editor = new MeshEditor(mesh);
+        editor.Rewrite(survivor, merged, new FaceOrigin(survivor, CornerOriginKind.Agree) { Joined = [.. listed.Order()] });
+        foreach (var f in others) editor.RemoveFace(f);
+        foreach (var v in gone) editor.RemoveVertex(v);
+        var edit = editor.Commit();
         if (edit.Succeeded) warnings = [.. FoldWarnings(mesh, listed, survivor, PolygonMesh.NewellVector(mesh.Vertices, merged.Loop)), .. ColourWarnings(mesh, survivor, others), .. UvWarnings(mesh, listed, survivor, mergedUvs)];
         return edit;
 

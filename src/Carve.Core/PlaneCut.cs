@@ -138,9 +138,12 @@ public static class PlaneCut
         var warnings = new List<string>();
         var caps = fill ? Caps(cut, border, above ? n * -1 : n, warnings) : [];
 
-        var result = cut.Edit(addedFaces: caps, deletedVertices: deleted.Vertices, deletedFaces: deleted.Faces);
+        var editor = new MeshEditor(cut);
+        foreach (var cap in caps) editor.AddFace(cap);
+        foreach (var f in deleted.Faces) editor.RemoveFace(f);
+        foreach (var v in deleted.Vertices) editor.RemoveVertex(v);
         var newFaceIds = Enumerable.Range(cut.Faces.Count, caps.Count).ToArray();
-        var made = EditResult.From(cut, result, [], [], newFaceIds, [], deleted);
+        var made = editor.Commit();
         if (!made.Succeeded) return new PlaneCutResult(made, [], []);
         var final = made.Mesh!;
         if (caps.Count > 0 && final.Shade is { Mode: ShadingMode.Smooth } shade)

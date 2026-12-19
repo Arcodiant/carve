@@ -229,19 +229,17 @@ public static class Tessellation
             foreach (var (key, t) in splits) cuts[key].Add(t);
         }
 
-        var result = mesh.Edit(reshapedFaces: reshaped, addedVertices: added, addedFaces: newFaces);
-        if (!result.Succeeded) return EditResult.Refused(result.Errors);
-
-        var provenance = new EditProvenance();
-        for (var k = 0; k < stencils.Count; k++) provenance.Vertex(verts.Count + k, VertexOrigin.Blend(stencils[k]));
-        foreach (var f in reshaped.Keys) provenance.Face(f, new FaceOrigin(f, CornerOriginKind.Vertex));
+        // The edge chains first (Split puts each into every face on its edge), then the interior points, then each selected
+        // face keeps its first triangle and the rest are added, all by vertex from the face (T-71).
+        var editor = new MeshEditor(mesh);
+        foreach (var ((lo, hi), chain) in chains)
+            editor.Split(lo, hi, chain.Select(id => (stencils[id - verts.Count], added[id - verts.Count])).ToArray());
+        for (var k = chains.Values.Sum(c => c.Count); k < stencils.Count; k++) editor.Blend(stencils[k], added[k]);
+        foreach (var (f, _) in made) editor.Rewrite(f, reshaped[f], new FaceOrigin(f, CornerOriginKind.Vertex));
         foreach (var (f, pieceIds) in made)
-            foreach (var piece in pieceIds) provenance.Face(piece, new FaceOrigin(f, CornerOriginKind.Vertex));
-        foreach (var ((lo, hi), chain) in chains) provenance.Split(lo, hi, chain);
+            foreach (var piece in pieceIds) editor.AddFace(newFaces[piece - mesh.Faces.Count], new FaceOrigin(f, CornerOriginKind.Vertex));
         var split = made.Where(m => m.Added.Length > 0).Select(m => new SplitFace(m.Face, [m.Face, .. m.Added])).ToList();
-        var edit = EditResult.From(mesh, result, [], Enumerable.Range(verts.Count, added.Count).ToArray(),
-            Enumerable.Range(mesh.Faces.Count, newFaces.Count).ToArray(), [], provenance: provenance);
-        return edit.WithSplit(split);
+        return editor.Commit(split: split);
     }
 
     /// <summary>
