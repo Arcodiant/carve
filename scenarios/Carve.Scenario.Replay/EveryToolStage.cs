@@ -14,7 +14,7 @@ internal sealed class EveryToolStage : IReplayStage
     /// <summary>The tools this stage calls: each must be a statement of the script it exports.</summary>
     public static readonly string[] ModelChanging =
     [
-        "define_mesh", "primitive", "wall", "prism", "sweep", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "bevel", "knife", "align", "subdivide", "tessellate", "decimate",
+        "define_mesh", "primitive", "wall", "prism", "sweep", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "bevel", "solidify", "knife", "align", "subdivide", "tessellate", "decimate",
         "displace", "unwrap", "project_uvs", "set_uvs", "set_colour", "define_material", "set_material", "set_shading", "mark_edges",
         "define_group", "define_part", "keep_level", "define_skeleton", "set_weights", "weigh", "define_clip", "delete_clip",
         "define_target", "delete_target", "open", "clear", "run_script", "detach", "delete_mesh", "relate", "unrelate",
@@ -60,6 +60,8 @@ internal sealed class EveryToolStage : IReplayStage
         await Ok(d, "scale", new { mesh = "cube", faces = new[] { 3 }, by = new[] { 0.5, 1, 0.5 } });
 
         // A plate: a quad extruded, coloured, grouped, smooth, an edge marked, UVs projected and one face's set.
+        await Ok(d, "define_mesh", Json("""{"name":"strip","vertices":[[0,0,0],[1,0,0],[1,1,0],[0,1,0]],"faces":[[0,1,2,3]]}"""));
+        await Ok(d, "solidify", new { mesh = "strip", thickness = 0.02 });
         await Ok(d, "define_mesh", Json("""{"name":"plate","vertices":[[3,0,0],[5,0,0],[5,0,2],[3,0,2]],"faces":[[0,3,2,1]]}"""));
         await Ok(d, "extrude", new { mesh = "plate", faces = new[] { 0 }, distance = 0.2 });
         await Ok(d, "set_colour", new { mesh = "plate", colour = "#C8503C", faces = new[] { 0 } });
