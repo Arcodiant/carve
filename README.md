@@ -12,8 +12,9 @@ as it is.
 nodes, looks at it on a swatch, measures it with `check`, and exports PNGs a
 carve material wears, or names the graph in a material directly.
 
-`bevel` chamfers edges by a width, for example the top and one vertical edge
-of a block, `bevel {"edges":[[3,2],[2,6],[6,7],[1,2]],"width":0.1}`, giving
+`bevel` chamfers edges by a width, for example the three top edges and the
+front-right vertical edge of a block, `bevel {"edges":[[3,2],[2,6],[6,7],[1,2]],"width":0.1}`,
+which on the coloured block with its top-front edge hard gives
 `samples/bevelled-block.carve`.
 
 ## Install
