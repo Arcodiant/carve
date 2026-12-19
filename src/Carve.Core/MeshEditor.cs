@@ -86,7 +86,6 @@ public sealed class MeshEditor
         return id;
     }
 
-    /// <summary>Face <paramref name="face"/>'s loops rewritten as <paramref name="loop"/>, its corners from <paramref name="origin"/>; the face keeps its id. A face is rewritten once.</summary>
     /// <summary>A new face from no face: it starts at the defaults (no colour, material, groups or corner values), as a
     /// plane cut's cap or a bridge's quad. Its ids are handed out as <see cref="AddFace(Face, FaceOrigin)"/> does.</summary>
     public int AddFace(Face face)
@@ -98,6 +97,7 @@ public sealed class MeshEditor
         return id;
     }
 
+    /// <summary>Face <paramref name="face"/>'s loops rewritten as <paramref name="loop"/>, its corners from <paramref name="origin"/>; the face keeps its id. A face is rewritten once.</summary>
     public void Rewrite(int face, Face loop, FaceOrigin origin)
     {
         ArgumentNullException.ThrowIfNull(origin);
