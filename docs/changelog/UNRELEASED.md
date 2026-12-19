@@ -4,3 +4,4 @@
 - T-337: A model keeps named relationships between parts (rests_on, centred_on, clear_of, symmetric), declared by relate and dropped by unrelate, kept through edits and undo and saved in the Carve file
 - T-336: The Core measures how far one part moves along an axis before it touches another (negative when they already cross) and whether two parts cross or one lies inside the other
 - T-338: measure gives the distance, gap, overlap or clearance between parts with the points they come from, and cast_ray lists what a ray through the model hits
+- T-339: Every model change reports which declared relationships are broken, which it broke and which it fixed; check and get_parts report them too, with the rover sample that declares six
