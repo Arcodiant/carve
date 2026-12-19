@@ -42,6 +42,7 @@ public sealed class HelpTool(Carve.Hosting.UpdateCheck? update = null)
         ("measure", "what each point means and a worked example on the rover", MeasureTool.Reference),
         ("cast_ray", "the ordering rules and a worked example on the rover", CastRayTool.Reference),
         ("bevel", "each corner case, every refusal and why the chamfers are unmapped", BevelTool.Reference),
+        ("solidify", "the placement rule, the ids of the second shell and the rims, and every refusal", SolidifyTool.Reference),
     ];
 
     /// <summary>
