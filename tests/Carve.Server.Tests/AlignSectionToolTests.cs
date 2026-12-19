@@ -30,7 +30,7 @@ public sealed class AlignSectionToolTests() : TempFolderTests("carve-align-secti
         using var carve = new ToolHarness(workingDirectory: Root);
         await carve.InitializeAsync();
         var tools = await carve.ListToolsAsync();
-        Ok(await carve.CallToolAsync("define_mesh", Box("table", -0.6f, 0, -0.4f, 1.2f, 0.73f, 0.8f)));
+        Ok(await carve.CallToolAsync("define_mesh", Box("shelf", -0.6f, 0, -0.4f, 1.2f, 0.73f, 0.8f)));
         Ok(await carve.CallToolAsync("define_mesh", Box("lamp", 2.1f, 1.3f, 0.2f, 0.3f, 0.5f, 0.3f)));
 
         var examples = ToolList.Examples(tools, "align").ToArray();
@@ -57,7 +57,7 @@ public sealed class AlignSectionToolTests() : TempFolderTests("carve-align-secti
             ("""{"mesh":"lamp","axis":"w","side":"top","to":"up"}""", "axis: expected x, y or z"),
             ("""{"mesh":"lamp","axis":"y","side":"top","to":0}""", "side: expected min, centre or max"),
             ("""{"mesh":"lamp","axis":"y","side":"min","to":"up"}""", "to: expected a number or {mesh, side}"),
-            ("""{"mesh":"lamp","axis":"y","side":"min","to":{"mesh":"table"}}""", "to.side: required but missing"),
+            ("""{"mesh":"lamp","axis":"y","side":"min","to":{"mesh":"shelf"}}""", "to.side: required but missing"),
             ("""{"mesh":"lamp","axis":"y","side":"min"}""", "to: required but missing"),
         })
         {

@@ -19,8 +19,8 @@ public sealed class AlignTool(ModelStore store)
         + "Returns JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], created:{vertices:[],faces:[]}, deleted:{vertices:[], faces:[]}, split:[], offset:[dx, dy, dz]}; created, deleted and split are always empty. "
         + "Bad input (an axis or side not in its list, to neither a number nor {mesh, side}, to naming the mesh being moved, an unknown mesh, a mesh with no faces, an argument align does not take) is a tool error naming the argument; the mesh is left unchanged and nothing is added to undo. "
         + "One undo step undoes it. Needs a mesh, from define_mesh or open, first; when the model has several meshes, mesh names the one to move. "
-        + "Worked example, resting the mesh lamp on the mesh table (lamp's lowest point on table's highest):\n"
-        + ExampleMarker + """{"mesh":"lamp","axis":"y","side":"min","to":{"mesh":"table","side":"max"}}""" + "\n"
+        + "Worked example, resting the mesh lamp on the mesh shelf (lamp's lowest point on shelf's highest):\n"
+        + ExampleMarker + """{"mesh":"lamp","axis":"y","side":"min","to":{"mesh":"shelf","side":"max"}}""" + "\n"
         + "Centring the mesh on x = 0, and hanging it 0.1 below y = 2:\n"
         + ExampleMarker + """{"axis":"x","side":"centre","to":0}""" + "\n"
         + ExampleMarker + """{"axis":"y","side":"max","to":2,"gap":-0.1}""";
