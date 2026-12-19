@@ -4,7 +4,7 @@ description: >-
 ---
 # B-25 — scenario-replay fails: the replay stage layers a material on a mesh with overlapping UVs
 
-**Status:** In Progress
+**Status:** Fixed
 
 **Severity:** Major
 
