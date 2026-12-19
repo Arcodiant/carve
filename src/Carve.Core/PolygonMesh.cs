@@ -385,7 +385,7 @@ public sealed class PolygonMesh
     /// this mesh does not have is refused as <c>vertices[n]</c> or <c>faces[n]</c>, beside whatever else is wrong; one
     /// already deleted is refused as <c>vertices[n]: deleted</c> or <c>faces[n]: deleted</c>. Tombstones carry: their
     /// slots stay, and added elements are appended after them, so no id is ever given out twice.</remarks>
-    public MeshResult Edit(
+    internal MeshResult Edit(
         IEnumerable<KeyValuePair<int, Vector3>>? movedVertices = null,
         IEnumerable<KeyValuePair<int, Face>>? reshapedFaces = null,
         IEnumerable<Vector3>? addedVertices = null,
