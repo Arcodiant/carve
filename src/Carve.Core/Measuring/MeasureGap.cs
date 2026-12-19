@@ -1,4 +1,5 @@
 using System.Numerics;
+using Carve.Core.Baking;
 
 namespace Carve.Core.Measuring;
 
@@ -54,7 +55,10 @@ public static partial class Measure
             var (bLo, _) = Extent(pb, d);
             start = -(aHi - bLo + 1);
         }
-        if (Sweep(pa, pb, d, start) is not { } hit) return null;
+        var swept = Sweep(pa, pb, d, start);
+        // Touching now is 0 in any direction (RV-161, the filter's ruling): sliding along a shared plane meets no ray or edge pair.
+        if (start == 0 && !(swept?.S <= Contact) && Between(pa, pb, Contact) is { } now) return new PartGap(0, now.A, now.B);
+        if (swept is not { } hit) return null;
         var gap = start + hit.S;
         if (start == 0) gap = MathF.Max(gap, 0); // a touch within the contact tolerance behind is a touch
         return new PartGap(gap,
@@ -72,7 +76,7 @@ public static partial class Measure
     /// <summary>
     /// Whether parts <paramref name="a"/> and <paramref name="b"/> cross or one lies inside the other. Crossing face pairs are found
     /// by triangle against triangle, pruned by the two trees, on any mesh; touching is not crossing. Inside is tested only where
-    /// the would-be container is closed (every edge shared by two faces running opposite ways), by the generalised winding number
+    /// the would-be container is closed (every edge shared by two faces running opposite ways), by ray parity
     /// of the other's vertices and triangle centres, a point on the container's surface (within 1e-6 m) deciding nothing; with no
     /// crossing pair and no point strictly outside, the part is inside. An open container gives null (not tested), never false.
     /// The parts cross (<see cref="PartOverlap.Crosses"/>) when a face pair crosses or a vertex or triangle centre of one lies
@@ -165,9 +169,12 @@ public static partial class Measure
                 }
                 continue;
             }
+            // The child pair that meets sooner is walked first, so the first touch found prunes the rest.
             var (left, right) = Split(a, b, na, nb, leafA, leafB);
-            stack.Push(right);
-            stack.Push(left);
+            var soonLeft = SweptBoxes(a.Index.BoundsOf(left.A), offset, b.Index.BoundsOf(left.B), d).Lo;
+            var soonRight = SweptBoxes(a.Index.BoundsOf(right.A), offset, b.Index.BoundsOf(right.B), d).Lo;
+            if (soonLeft <= soonRight) { stack.Push(right); stack.Push(left); }
+            else { stack.Push(left); stack.Push(right); }
         }
         return found;
     }
@@ -286,31 +293,73 @@ public static partial class Measure
     }
 
     /// <summary>
-    /// When the two triangles cross, by how much and where: the depth is how far each reaches past the other's plane on its
-    /// shorter side, the lesser of the two (0 for coplanar or edge-only contact), and it must be over <see cref="Contact"/>.
+    /// When the two triangles cross, by how much and where: the depth is the most any point of their intersection segment lies
+    /// inside both, its least in-plane distance to their six edges (0 for coplanar contact, or where they meet only at a border),
+    /// and it must be over <see cref="Contact"/> (RV-161: the planes alone let faces meeting at a corner cross deeply).
     /// </summary>
     private static (float Depth, Vector3 Point)? Cross(Vector3 a0, Vector3 a1, Vector3 a2, Vector3 b0, Vector3 b1, Vector3 b2)
     {
-        var depth = MathF.Min(Reach(a0, a1, a2, b0, b1, b2), Reach(b0, b1, b2, a0, a1, a2));
-        if (!(depth > Contact)) return null;
-        ReadOnlySpan<Vector3> a = [a0, a1, a2];
-        ReadOnlySpan<Vector3> b = [b0, b1, b2];
-        for (var i = 0; i < 3; i++)
+        Vector3 na = Vector3.Cross(a1 - a0, a2 - a0), nb = Vector3.Cross(b1 - b0, b2 - b0), line = Vector3.Cross(na, nb);
+        if (!(line.LengthSquared() > 1e-12f * na.LengthSquared() * nb.LengthSquared())) return null; // parallel, coplanar or no area
+        if (Span(a0, a1, a2, b0, nb, line) is not { } sa || Span(b0, b1, b2, a0, na, line) is not { } sb) return null;
+        var (lo, hi) = (sa.Lo.T >= sb.Lo.T ? sa.Lo.P : sb.Lo.P, sa.Hi.T <= sb.Hi.T ? sa.Hi.P : sb.Hi.P);
+        if (MathF.Max(sa.Lo.T, sb.Lo.T) > MathF.Min(sa.Hi.T, sb.Hi.T)) return null;
+
+        // Each edge's inward distance is linear along lo-hi, so their least is greatest at an end or where two of them meet.
+        Span<float> from = stackalloc float[6], to = stackalloc float[6];
+        Inward(a0, a1, a2, na, lo, hi, from[..3], to[..3]);
+        Inward(b0, b1, b2, nb, lo, hi, from[3..], to[3..]);
+        float Least(float t, ReadOnlySpan<float> f, ReadOnlySpan<float> g)
         {
-            if (Through(a[i], a[(i + 1) % 3], b0, b1, b2, out var p)) return (depth, p);
-            if (Through(b[i], b[(i + 1) % 3], a0, a1, a2, out p)) return (depth, p);
+            var least = float.PositiveInfinity;
+            for (var k = 0; k < 6; k++) least = MathF.Min(least, f[k] + t * (g[k] - f[k]));
+            return least;
         }
-        return null;
+        var (depth, at) = (Least(0, from, to), 0f);
+        if (Least(1, from, to) > depth) (depth, at) = (Least(1, from, to), 1);
+        for (var i = 0; i < 6; i++)
+            for (var j = i + 1; j < 6; j++)
+            {
+                var slope = (to[i] - from[i]) - (to[j] - from[j]);
+                if (slope == 0) continue;
+                var t = (from[j] - from[i]) / slope;
+                if (t > 0 && t < 1 && Least(t, from, to) > depth) (depth, at) = (Least(t, from, to), t);
+            }
+        return depth > Contact ? (depth, lo + (hi - lo) * at) : null;
     }
 
-    /// <summary>How far triangle (a0, a1, a2) reaches past the plane of (b0, b1, b2) on its shorter side; 0 when it stays on one side.</summary>
-    private static float Reach(Vector3 a0, Vector3 a1, Vector3 a2, Vector3 b0, Vector3 b1, Vector3 b2)
+    /// <summary>Where triangle (t0, t1, t2) meets the plane through <paramref name="p"/> with normal <paramref name="n"/>: its two ends along <paramref name="line"/>.</summary>
+    private static ((float T, Vector3 P) Lo, (float T, Vector3 P) Hi)? Span(Vector3 t0, Vector3 t1, Vector3 t2, Vector3 p, Vector3 n, Vector3 line)
     {
-        var n = Vector3.Cross(b1 - b0, b2 - b0);
-        if (n.LengthSquared() == 0) return 0;
-        n = Vector3.Normalize(n);
-        float d0 = Vector3.Dot(n, a0 - b0), d1 = Vector3.Dot(n, a1 - b0), d2 = Vector3.Dot(n, a2 - b0);
-        return MathF.Max(0, MathF.Min(MathF.Max(d0, MathF.Max(d1, d2)), -MathF.Min(d0, MathF.Min(d1, d2))));
+        ReadOnlySpan<Vector3> v = [t0, t1, t2];
+        Span<float> d = [Vector3.Dot(n, t0 - p), Vector3.Dot(n, t1 - p), Vector3.Dot(n, t2 - p)];
+        (float T, Vector3 P)? lo = null, hi = null;
+        void Add(Vector3 q)
+        {
+            var t = Vector3.Dot(q, line);
+            if (lo is null || t < lo.Value.T) lo = (t, q);
+            if (hi is null || t > hi.Value.T) hi = (t, q);
+        }
+        for (var i = 0; i < 3; i++)
+        {
+            var j = (i + 1) % 3;
+            if (d[i] == 0) Add(v[i]);
+            if ((d[i] < 0 && d[j] > 0) || (d[i] > 0 && d[j] < 0)) Add(v[i] + (v[j] - v[i]) * (d[i] / (d[i] - d[j])));
+        }
+        return lo is null ? null : (lo.Value, hi!.Value);
+    }
+
+    /// <summary>The in-plane distance inside each edge of triangle (t0, t1, t2), normal <paramref name="n"/>, at <paramref name="lo"/> and at <paramref name="hi"/>.</summary>
+    private static void Inward(Vector3 t0, Vector3 t1, Vector3 t2, Vector3 n, Vector3 lo, Vector3 hi, Span<float> from, Span<float> to)
+    {
+        ReadOnlySpan<Vector3> v = [t0, t1, t2];
+        for (var i = 0; i < 3; i++)
+        {
+            Vector3 corner = v[i], m = Vector3.Normalize(Vector3.Cross(n, v[(i + 1) % 3] - corner));
+            if (Vector3.Dot(m, v[(i + 2) % 3] - corner) < 0) m = -m;
+            from[i] = Vector3.Dot(lo - corner, m);
+            to[i] = Vector3.Dot(hi - corner, m);
+        }
     }
 
     /// <summary>Closed: it has edges, and every edge is shared by exactly two faces running opposite ways.</summary>
@@ -318,46 +367,84 @@ public static partial class Measure
 
     /// <summary>
     /// Each vertex and triangle centre of <paramref name="part"/> against closed <paramref name="container"/>: 1 strictly inside,
-    /// -1 strictly outside, 0 on its surface (within <see cref="Contact"/>), inside by the generalised winding number.
+    /// -1 strictly outside, 0 on its surface (within <see cref="Contact"/>), inside by ray parity. Pruned by the boxes and the
+    /// container's tree (RV-161); boxes apart answer a single -1.
     /// </summary>
     private static IEnumerable<int> Sides(Placed part, Placed container)
     {
+        if (part.Index.Triangles == 0) yield break;
+        var (min, max) = container.Index.BoundsOf(0);
+        (min, max) = (min - new Vector3(Contact), max + new Vector3(Contact));
+        if (BoxGap(part.Index.BoundsOf(0), (min, max)) > 0)
+        {
+            yield return -1;
+            yield break;
+        }
         var samples = new HashSet<Vector3>(Points(part));
         for (var t = 0; t < part.Index.Triangles; t++)
         {
             var (a, b, c) = part.Index.Corners(t);
             samples.Add((a + b + c) / 3);
         }
+        var nodes = new Stack<int>();
+        var hits = new List<RayHit>();
         foreach (var p in samples)
         {
-            if (OnSurface(container, p)) yield return 0;
-            else yield return Math.Abs(Winding(container, p)) >= 0.5 ? 1 : -1;
+            if (Vector3.Clamp(p, min, max) != p) yield return -1;
+            else if (OnSurface(container, p, nodes)) yield return 0;
+            else yield return Inside(container, p, hits) ? 1 : -1;
         }
     }
 
-    private static bool OnSurface(Placed container, Vector3 p)
+    /// <summary>Whether <paramref name="p"/> lies within <see cref="Contact"/> of the container's surface, down its tree.</summary>
+    private static bool OnSurface(Placed container, Vector3 p, Stack<int> nodes)
     {
-        for (var t = 0; t < container.Index.Triangles; t++)
+        nodes.Clear();
+        nodes.Push(0);
+        while (nodes.Count > 0)
         {
-            var (a, b, c) = container.Index.Corners(t);
-            if (Vector3.DistanceSquared(p, OnTriangle(p, a, b, c)) <= Contact * Contact) return true;
+            var node = nodes.Pop();
+            var (min, max) = container.Index.BoundsOf(node);
+            if (Vector3.DistanceSquared(p, Vector3.Clamp(p, min, max)) > Contact * Contact) continue;
+            if (!container.Index.IsLeaf(node))
+            {
+                var (left, right) = container.Index.Children(node);
+                nodes.Push(right);
+                nodes.Push(left);
+                continue;
+            }
+            foreach (var t in container.Index.TrianglesOf(node))
+            {
+                var (a, b, c) = container.Index.Corners(t);
+                if (Vector3.DistanceSquared(p, OnTriangle(p, a, b, c)) <= Contact * Contact) return true;
+            }
         }
         return false;
     }
 
-    /// <summary>The generalised winding number of the container's triangles about <paramref name="p"/> (van Oosterom and Strackee's solid angle).</summary>
-    private static double Winding(Placed container, Vector3 p)
+    // Three skewed directions; a ray grazing an edge or corner miscounts, and the other two outvote it.
+    private static readonly Vector3[] Rays =
+    [
+        Vector3.Normalize(new(0.5377f, 0.8326f, 0.1324f)),
+        Vector3.Normalize(new(-0.3124f, 0.2271f, 0.9224f)),
+        Vector3.Normalize(new(0.7071f, -0.5213f, -0.4778f)),
+    ];
+
+    /// <summary>
+    /// Whether <paramref name="p"/>, off the surface, is inside the closed container: an odd count of crossings along a ray, by
+    /// the majority of <see cref="Rays"/>. shortcut: parity, not the winding number, so a mesh of overlapping closed shells reads
+    /// their shared space as outside; upgrade to a tree-based fast winding number if such parts turn up.
+    /// </summary>
+    private static bool Inside(Placed container, Vector3 p, List<RayHit> hits)
     {
-        var total = 0.0;
-        for (var t = 0; t < container.Index.Triangles; t++)
+        var odd = 0;
+        for (var i = 0; i < Rays.Length; i++)
         {
-            var (x, y, z) = container.Index.Corners(t);
-            Vector3 a = x - p, b = y - p, c = z - p;
-            double la = a.Length(), lb = b.Length(), lc = c.Length();
-            double num = Triple(a, b, c);
-            var den = la * lb * lc + Vector3.Dot(a, b) * lc + Vector3.Dot(b, c) * la + Vector3.Dot(c, a) * lb;
-            total += 2 * Math.Atan2(num, den);
+            hits.Clear();
+            container.Index.CastAll(p, Rays[i], float.PositiveInfinity, hits);
+            if (hits.Count % 2 == 1) odd++;
+            if (odd == 2 || i + 1 - odd == 2) break;
         }
-        return total / (4 * Math.PI);
+        return odd >= 2;
     }
 }

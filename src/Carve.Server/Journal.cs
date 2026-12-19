@@ -95,6 +95,8 @@ public sealed class JournalledTool(McpServerTool inner, IReadOnlyList<string> re
         // T-339: a call that changed the model reports its relationships, once for a whole run_script and never at silent.
         if (store is null || store.InBatch || result.IsError == true || !(call.Pushed || ProtocolTool.Name == "undo")) return result;
         if (arguments.Any(a => a.Key == "verbosity" && a.Value.ValueKind == JsonValueKind.String && a.Value.GetString() == "silent")) return result;
-        return RelationsReport.Add(result, before!, store.Current.Model);
+        // A whole-model open has no "before": what arrives with the file is neither new nor fixed (T-339, RV-161).
+        var opened = ProtocolTool.Name == "open" && !arguments.Any(a => a.Key == "mesh");
+        return RelationsReport.Add(result, opened ? store.Current.Model.WithRelationships([]) : before!, store.Current.Model);
     }
 }

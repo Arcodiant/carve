@@ -70,6 +70,22 @@ public sealed class RelationsReportTests
     }
 
     [Fact]
+    public async Task Reopening_the_file_and_replacing_by_relate_are_neither_new_nor_fixed()
+    {
+        // RV-161: with the Cab lifted (cab-seat broken), a whole-model open has no "before", so the file's held cab-seat is not fixed.
+        await using var carve = await StartAsync();
+        Json(await carve.CallToolAsync("define_part", Lift));
+        var reopened = Json(await carve.CallToolAsync("open", """{"path":"samples/rover-related.carve"}""")).GetProperty("relations");
+        Assert.Equal("""{"held":6,"broken":[],"fixed":[]}""", reopened.GetRawText());
+
+        // Replaced by name with a definition that breaks at once: newly declared, so not new.
+        var replaced = Json(await carve.CallToolAsync("relate", """{"name":"cab-seat","kind":"rests_on","a":"Cab","on":"Mast"}""")).GetProperty("relations");
+        var cab = replaced.GetProperty("broken").EnumerateArray().Single();
+        Assert.Equal("cab-seat", cab.GetProperty("name").GetString());
+        Assert.False(cab.GetProperty("new").GetBoolean());
+    }
+
+    [Fact]
     public async Task A_run_script_of_three_breaking_statements_carries_one_block()
     {
         await using var carve = await StartAsync();

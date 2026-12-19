@@ -34,7 +34,7 @@ define_part {"part":"Cab","translation":[0.5,0.85,0]}   (on samples/rover-relate
        "fixed":[]} }
 ```
 
-`new` marks a relationship this call broke (it held before); `fixed` lists those it mended. Each is measured on the parts' live geometry, never a kept level:
+`new` marks a relationship this call broke (it held before); `fixed` lists those it mended. One the call declares anew (with `relate`, also replacing one by name, or arriving with a whole-model `open`) is neither. Each is measured on the parts' live geometry, never a kept level:
 
 - `rests_on` holds when the gap along `axis` (`measure`'s gap; to the ground, the lowest vertex's height) is within the tolerance; `measured` is `{gap}`, null when `a` is not over `on`.
 - `centred_on` holds when the centres of the two parts' world bounds differ by at most the tolerance on each axis; `{offset:{z}}`.

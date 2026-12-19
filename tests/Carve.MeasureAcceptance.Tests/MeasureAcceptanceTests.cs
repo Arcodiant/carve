@@ -8,7 +8,7 @@ namespace Carve.MeasureAcceptance.Tests;
 /// <summary>
 /// T-341's checks by numbers on a measure acceptance round folder (<c>CARVE_MEASURE_RUN</c>, made by scripts/prepare-measure-round.ps1):
 /// <c>table.carve</c> and <c>transcript.jsonl</c>. The brief (scripts/measure-round/prompt.txt) names Top and four legs; one leg of start.carve is
-/// planted 3 mm short, so its foot is at y = 0.003. The saved file declares the relationships asked for, every one holds (the real Core, through
+/// planted 3 mm short, so its foot is at y = 0.003. The saved file declares the relationships asked for, none with a tolerance over 1 mm, every one holds (the real Core, through
 /// <c>get_parts</c> in a linked <c>ToolHarness</c>), every foot is within 1 mm of y = 0, the model holds only the five parts, every path a tool was given
 /// is under the folder, and the init event names the pinned model and carve alone. How the plant was found and fixed goes to acceptance/plant.txt, not failed.
 /// </summary>
@@ -36,6 +36,9 @@ public sealed class MeasureAcceptanceTests
         foreach (var (p, q) in new[] { ("Leg_FL", "Leg_FR"), ("Leg_BL", "Leg_BR") })
             if (!Has(r => S(r, "kind") == "symmetric" && S(r, "axis") == "x" && (r.TryGetProperty("at", out var at) ? at.GetDouble() : 0) == 0
                 && ((S(r, "a") == p && S(r, "b") == q) || (S(r, "a") == q && S(r, "b") == p)))) missing.Add($"{p} and {q} mirror across x = 0");
+        // "Do not weaken": no relationship is loosened past the default tolerance to hold (RV-161).
+        foreach (var r in rels.Where(r => r.TryGetProperty("tolerance", out var t) && t.GetDouble() > 0.001))
+            missing.Add($"{S(r, "name")} at tolerance {r.GetProperty("tolerance").GetDouble()} (at most 0.001: not weakened)");
         Number("relationships", string.Join(" ", rels.Select(r => r.GetProperty("name").GetString())));
         Assert.True(missing.Count == 0, "table.carve does not declare: " + string.Join("; ", missing));
     }

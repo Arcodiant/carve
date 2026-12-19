@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
-    Shows T-341's measure acceptance checks passing a reference round and failing four planted breaks of it.
+    Shows T-341's measure acceptance checks passing a reference round and failing five planted breaks of it.
 .DESCRIPTION
     For each variant makes a round folder with prepare-measure-round.ps1 (-NoPublish), fills it with the reference round
     (tests/Carve.MeasureAcceptance.Tests/ReferenceRound.cs: scripted calls, not an agent), runs the checks on it and compares the failing
     checks with the ones the break must give: plant-left (the 3 mm leg not fixed), relation-missing (one leg's rests_on not declared), wrong-part (the top's
-    rests_on of one leg names another leg), other-server (a second MCP server in the init event).
+    rests_on of one leg names another leg), weakened (the whole short leg lowered and the two relationships it breaks
+    re-related with tolerance 0.005), other-server (a second MCP server in the init event).
     Prints a table, also written to <Work>/negatives.tsv, and exits 1 when the good round fails, a break is not caught or a run is stopped.
 #>
 [CmdletBinding()]
@@ -32,6 +33,7 @@ $table = @(
     @{ Variant = 'plant-left'; Expect = @('Every_relationship_holds', 'Every_leg_s_foot_is_within_1_mm_of_the_ground') },
     @{ Variant = 'relation-missing'; Expect = @('The_saved_file_declares_the_relationships_the_brief_asks_for') },
     @{ Variant = 'wrong-part'; Expect = @('The_saved_file_declares_the_relationships_the_brief_asks_for') },
+    @{ Variant = 'weakened'; Expect = @('The_saved_file_declares_the_relationships_the_brief_asks_for') },
     @{ Variant = 'other-server'; Expect = @('The_init_event_names_the_pinned_model_and_carve_alone') }
 )
 $rows = @(); $bad = $false

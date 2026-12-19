@@ -163,6 +163,15 @@ public sealed class RelationsTests
     }
 
     [Fact]
+    public void A_name_used_twice_or_a_null_entry_is_refused_as_the_reader_refuses_it()
+    {
+        var model = Two(new Vector3(3, 0, 0));
+        Assert.StartsWith("relationships[1].name: a relationship named 'r' comes earlier; relationship names must be unique",
+            Assert.Throws<ArgumentException>(() => model.WithRelationships([R(RelationshipKind.ClearOf, "A", "B"), R(RelationshipKind.RestsOn, "A", "B")])).Message);
+        Assert.StartsWith("relationships[0]: is null", Assert.Throws<ArgumentException>(() => model.WithRelationships([null!])).Message);
+    }
+
+    [Fact]
     public void States_are_kept_against_the_model_instance()
     {
         var model = Two(new Vector3(0, 1, 0)).WithRelationships([R(RelationshipKind.RestsOn, "A", "B")]);
@@ -220,6 +229,34 @@ public sealed class RelationsTimingTests(ITestOutputHelper output)
         }
         times.Sort();
         output.WriteLine($"T-339 re-check, 20 relationships on the stone room: median {times[2]:F1} ms, all {string.Join(", ", times.Select(t => t.ToString("F1")))}");
+        Assert.True(times[2] < 100, $"median {times[2]:F1} ms over the ruled 100 ms; ask the person before caching or narrowing");
+    }
+
+    [Fact]
+    public void Rests_on_and_clear_of_between_two_dense_spheres_re_check_within_100_ms()
+    {
+        // RV-161: two 2,048-face UV spheres, one resting on the other at the poles; the stone room's parts are too light to show
+        // the inside test's cost.
+        static PolygonMesh Sphere(Vector3 centre) => Primitives.Build(Primitives.Sphere(1, 64, 32, centre)).Mesh!;
+        var dense = Sphere(Vector3.Zero);
+        Assert.Equal(2048, dense.LiveFaceCount);
+        var spheres = Model.Of("A", Sphere(new Vector3(0, 2, 0))).With("B", dense);
+        IReadOnlyList<Relationship> relationships =
+        [
+            Relationship.Declared("seat", RelationshipKind.RestsOn, "A", "B", null, null, null, null, null),
+            Relationship.Declared("apart", RelationshipKind.ClearOf, "A", "B", null, null, null, null, null),
+        ];
+        Assert.All(Relations.Evaluate(spheres.WithRelationships(relationships)), s => Assert.True(s.Holds, s.Message)); // and warm the JIT
+        var times = new List<double>();
+        for (var run = 0; run < 5; run++)
+        {
+            var edited = spheres.WithRelationships(relationships);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            Assert.Equal(2, Relations.Evaluate(edited).Count);
+            times.Add(clock.Elapsed.TotalMilliseconds);
+        }
+        times.Sort();
+        output.WriteLine($"RV-161 re-check, two 2,048-face spheres: median {times[2]:F1} ms, all {string.Join(", ", times.Select(t => t.ToString("F1")))}");
         Assert.True(times[2] < 100, $"median {times[2]:F1} ms over the ruled 100 ms; ask the person before caching or narrowing");
     }
 }
