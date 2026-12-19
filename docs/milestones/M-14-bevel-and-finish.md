@@ -18,11 +18,15 @@ Plans against [D-5](../design/D-5-bevel-and-the-modifier-question.md).
 
 **Depends on:** M-3 (export normals: it exports every edge hard and leaves smoothing to a later milestone), M-5 (cuts, which bevel builds on) and M-39 (the atomic edits and the one-segment bevel, `MeshBevel` and the `bevel` tool, which this milestone extends; added at planning, 2026-12-15).
 
+**Landed in M-39 (2026-12-18, T-258).** The one-segment bevel landed in M-39 (`MeshBevel`, T-255; the `bevel` tool and `samples/bevelled-block.carve`, T-256), with its corner rules (a vertex with 3 edges, 1, 2 or 3 of them bevelled; other vertices refused, which T-311 replaces with corners at any vertex) and its layer rules (face values where the neighbours agree, chamfers unmapped, rims inheriting the edge's hard mark and seam). D-5 now records the bevel as a destructive edit. This milestone keeps segments (1 to 8, a circular round with no profile argument, as ruled below), smoothing by angle (a recipe), solidify, and its content, the crate and the rover. Two facts from M-39's tasks it needs:
+
+- `Split` marks both pieces of a split edge hard or seam, so M-39's bevel makes its split points as blends instead (`Blend`, then `EdgeFrom` for each remnant side), and `Split` followed by `RemoveVertex` leaves a stale edge mark (T-255).
+- A hard rim does not crease in smooth shading: `Shading.Corners` in `src/Carve.Core/Shading.cs` splits a vertex's fan only at two hard edges, so a rim end with one hard edge stays joined (T-257). The rule is Carve's own, not the engine's, and this milestone can change it.
+
 **Changed 2026-11-06.** Hard and smooth edges and `subdivide` arrive earlier, in [M-18](M-18-soft-characters.md). This milestone keeps bevel, and solidify and array as D-5 decides.
 
 ## Open at planning
 
-- Whether bevel is a destructive edit or a modifier kept in the file (D-5).
 - Smoothing control: by angle, by edges marked with a tool, or both.
 - Bevel segments and profile, and what happens at corners where three edges meet.
 - Which of subdivide, solidify and array belong here, and which later.
