@@ -4,7 +4,7 @@ description: >-
 ---
 # T-341 — Measure and constrain acceptance run
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P2
 
