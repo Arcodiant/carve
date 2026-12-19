@@ -87,8 +87,8 @@ face's incoming edge so each side runs opposite its chamfer's end. Split points 
   optional `CreateRule` (`create:`); `LayerRules.AgreeAcrossEdges` gives a value only where every source has one and
   they are equal; `StandardLayers.Hard` and `Seams` use it. A rim has one source (its bevelled edge), a remnant of a
   split side its old side, a triangle edge the two rims it continues. The atom refuses a dead vertex, `a == b`, no
-  sources, and a source that is not an edge of the mesh before the edit. Mirror's `CopyEdge` is untouched (it still has
-  no atom; T-254's call).
+  sources, and a source that is not an edge of the mesh before the edit. Mirror's `CopyEdge` was left to T-254, which
+  moved mirror onto `EdgeFrom`; the refactor pass (`6cf41c86`) then removed `CopyEdge` and `EdgeCopies`.
 - **Face values where several faces agree.** `FaceOrigin.ValuesFrom` (init, copied like `Joined`). `LayerRules.AgreeAcrossFaces`
   (colour, material) and `LayerRules.SharedGroups` (groups, intersected in the first face's order) fall back to
   `CopyFromSourceFace` when it is null, so every existing edit gives the same result: core-unit, with the T-252 edit

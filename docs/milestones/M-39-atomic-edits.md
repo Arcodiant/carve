@@ -149,6 +149,7 @@ Written 2026-12-19, before the person's go. The rebase onto `main`, the refactor
 - **Subdivide crossed T-253's 1.5x line**: 1.75x on `arms-cage.carve` at 2 levels. The person chose one optimisation pass, then accept what it reached. It reached about 1.3x (spread about 15%), by an internal split that does not write into faces about to be rewritten, and by skipping validation on every level but the last (the old code validated only the last level).
 - **A hard rim does not crease when shaded smooth.** `Shading.Corners` (`src/Carve.Core/Shading.cs`, about lines 151 to 161) splits a vertex's fan only at two hard edges, and a rim end has one. The person approved asserting what the code does ("no rim creases", plus the hard-edge list) and leaving it to M-14. T-257's first agent called this an engine need; it is Carve's own rule, and no engine-need file was written.
 - **`Split` marks both pieces of an edge hard or seam**, so the bevel makes its split points as blends instead. This is passed to M-14 in D-5 and in M-14's note.
+- **Mirror's edge copy now needs a `create:` rule.** On `EdgeFrom`, a copied edge takes a value only on an edge layer with a `create:` rule; `CopyEdge` gave one on every edge layer. Hard and Seams, today's only edge layers, both have one, so no golden moved; a new edge layer without one would lose mirror's copy (noted on `EdgeLayer.Create`, RV-164).
 - **Rulings from Waystone's filter, not the person, for the person to confirm or overturn:**
   - running M-39 before M-14, as above;
   - T-251: `Place(vertex, position, Stencil? remade = null)`, so that subdivide's re-made points fit;
@@ -157,7 +158,6 @@ Written 2026-12-19, before the person's go. The rebase onto `main`, the refactor
   - T-255: a corner triangle's edge is hard or seamed only where both rims it continues agree.
 - **Departures from the spec, for the review:**
   - `EditResult.Made` stays `internal`, where T-254's spec said removed or private to `MeshEditor`. Three edits still use it to wrap a finished result.
-  - `EditProvenance.CopyEdge` is unused since mirror moved onto `EdgeFrom`, and is still there. It is a refactor-pass item.
   - `PolygonMesh.Edit` stays public because `AttributeLayerTests` calls it.
 - **`core-regression`'s refine timing test (B-23) failed** in the milestone verify: 91.9 s against its 60 s bound, under load. One `--fresh` rerun passed, the whole suite in 62.3 s. B-23 already records 92 to 100 s under load on `main`, so this is not evidence that the atoms slowed refine. Refine's time was not measured against `main` on a quiet machine.
 
@@ -171,7 +171,7 @@ Written 2026-12-19, before the person's go. The rebase onto `main`, the refactor
 **Known and left.**
 
 - The hard-rim crease and the `Split` marks, for M-14.
-- `EditProvenance.CopyEdge` and `EditResult.Made`, for the refactor pass.
+- `EditResult.Made`, for the refactor pass.
 - Each member's `finish` left its task folder behind (`branches/task/T-251` to `T-257`), because cairn refuses `finish` from outside the worktree and the folder was the shell's working directory. They are unregistered from git. T-255's mutation script was lost with its folder; its table is in its `### As built`.
 
 **For the next plan.**
