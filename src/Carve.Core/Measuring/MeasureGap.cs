@@ -15,13 +15,16 @@ public static partial class Measure
     private const int ListedPairs = 20;
 
     /// <summary><see cref="Gap(Model, string, string, Vector3)"/> along one of <c>+x -x +y -y +z -z</c>.</summary>
-    public static PartGap? Gap(Model model, string a, string b, string axis) => Gap(model, a, b, axis switch
+    public static PartGap? Gap(Model model, string a, string b, string axis) => Gap(model, a, b, Direction(axis));
+
+    /// <summary>The unit vector of a signed axis, one of <c>+x -x +y -y +z -z</c> (gap's, and rests_on's).</summary>
+    internal static Vector3 Direction(string axis) => axis switch
     {
         "+x" => Vector3.UnitX, "-x" => -Vector3.UnitX,
         "+y" => Vector3.UnitY, "-y" => -Vector3.UnitY,
         "+z" => Vector3.UnitZ, "-z" => -Vector3.UnitZ,
         _ => throw new ArgumentException($"axis: '{axis}' is not one of +x -x +y -y +z -z; give one of those or a vector", nameof(axis)),
-    });
+    };
 
     /// <summary>
     /// How far part <paramref name="a"/> moves along <paramref name="axis"/> (normalised here; a zero vector is refused) before it
@@ -162,10 +165,9 @@ public static partial class Measure
                 }
                 continue;
             }
-            var splitB = leafA || (!leafB && Volume(b.Index.BoundsOf(nb)) > Volume(a.Index.BoundsOf(na)));
-            var (left, right) = splitB ? b.Index.Children(nb) : a.Index.Children(na);
-            stack.Push(splitB ? (na, right) : (right, nb));
-            stack.Push(splitB ? (na, left) : (left, nb));
+            var (left, right) = Split(a, b, na, nb, leafA, leafB);
+            stack.Push(right);
+            stack.Push(left);
         }
         return found;
     }
@@ -276,10 +278,9 @@ public static partial class Measure
                 }
                 continue;
             }
-            var splitB = leafA || (!leafB && Volume(b.Index.BoundsOf(nb)) > Volume(a.Index.BoundsOf(na)));
-            var (left, right) = splitB ? b.Index.Children(nb) : a.Index.Children(na);
-            stack.Push(splitB ? (na, right) : (right, nb));
-            stack.Push(splitB ? (na, left) : (left, nb));
+            var (left, right) = Split(a, b, na, nb, leafA, leafB);
+            stack.Push(right);
+            stack.Push(left);
         }
         return [.. faces.Values];
     }
