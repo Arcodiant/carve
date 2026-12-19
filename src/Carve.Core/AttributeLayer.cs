@@ -131,7 +131,8 @@ public sealed class EdgeLayer<T> : AttributeLayer
     public SplitRule Split { get; }
     public ReshapeRule Reshape { get; }
 
-    /// <summary>The rule for an edge made from others (T-255); null leaves such an edge at the default.</summary>
+    /// <summary>The rule for an edge made from others (T-255); null leaves such an edge at the default. Mirror's copied
+    /// edges are made this way too, so a layer without this rule loses its value on a mirrored edge (RV-164).</summary>
     public CreateRule? Create { get; }
     public override Type ValueType => typeof(T);
 
