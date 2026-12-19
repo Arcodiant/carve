@@ -4,7 +4,7 @@ description: >-
 ---
 # T-258 — D-8's answer on atomic edits
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
