@@ -21,7 +21,7 @@ public sealed class RelateTool(ModelStore store)
         + "Operands are part names (or mesh names, in a model with no part tree) and must exist when declared; a and on (or b) are two parts. "
         + "A part later deleted or emptied leaves its relationship kept. Declaring does not move anything. "
         + "One step for undo and a statement a script may run at its top level (a part function's body refuses it: relationships belong to the model). "
-        + "Returns JSON {relationship:{name, kind, a, on|b, axis, axes, at, min, tolerance, each its kind has, defaults filled in}, replaced} Like every call that changes the model, it also gives a relations block (held, broken, fixed) while the model has relationships; help gives its fields. "
+        + "Returns JSON {relationship:{name, kind, a, on|b, axis, axes, at, min, tolerance, each its kind has, defaults filled in}, replaced}. Like every call that changes the model, it also gives a relations block (held, broken, fixed) while the model has relationships; help gives its fields. "
         + "Errors, changing nothing, each naming its argument: a missing or unknown kind, an argument the kind does not take, a value out of range, an unknown part, a and on the same part. "
         + ExampleMarker + """{"name":"cab-seat","kind":"rests_on","a":"Cab","on":"Chassis"}""" + "\n"
         + """More: help {"tool":"relate"} gives a worked example on the rover, declaring six relationships.""";

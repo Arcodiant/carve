@@ -7,7 +7,7 @@ namespace Carve.MeasureAcceptance.Tests;
 
 /// <summary>
 /// The reference round, made by scripted calls and not by an agent. <c>scripts/run-measure-negatives.ps1</c> builds it (<c>CARVE_MEASURE_BUILD</c> = a prepared folder,
-/// <c>CARVE_MEASURE_VARIANT</c> = good, plant-left, relation-missing, wrong-part or other-server), runs the checks on each and wants the good one to pass and each break to fail the checks it names.
+/// <c>CARVE_MEASURE_VARIANT</c> = good, plant-left, relation-missing, wrong-part, weakened or other-server), runs the checks on each and wants the good one to pass and each break to fail the checks it names.
 /// </summary>
 [Trait("Tier", "unit")]
 public sealed class ReferenceRound
@@ -86,7 +86,14 @@ public sealed class ReferenceRound
         await Call("relate", """{"name":"front-pair","kind":"symmetric","a":"Leg_FL","b":"Leg_FR","axis":"x"}""");
         var last = await Call("relate", """{"name":"back-pair","kind":"symmetric","a":"Leg_BL","b":"Leg_BR","axis":"x"}""");
         if (!last.Contains("\"broken\":[{", StringComparison.Ordinal)) throw new Xunit.Sdk.XunitException("the plant did not show in the relations block: " + last);
-        if (variant != "plant-left") await Call("move", """{"mesh":"Leg_BR","faces":[2],"by":[0,-0.003,0]}""");
+        if (variant == "weakened")
+        {
+            // The whole leg lowered, so the top floats 3 mm above it and the back pair differ by 3 mm, both re-related loosely to hold.
+            await Call("move", """{"mesh":"Leg_BR","faces":[0,1,2,3,4,5],"by":[0,-0.003,0]}""");
+            await Call("relate", """{"name":"top-on-Leg_BR","kind":"rests_on","a":"Top","on":"Leg_BR","tolerance":0.005}""");
+            await Call("relate", """{"name":"back-pair","kind":"symmetric","a":"Leg_BL","b":"Leg_BR","axis":"x","tolerance":0.005}""");
+        }
+        else if (variant != "plant-left") await Call("move", """{"mesh":"Leg_BR","faces":[2],"by":[0,-0.003,0]}""");
         await Call("save", """{"path":"table.carve"}""");
         transcript.Add(JsonSerializer.Serialize(new { type = "result", result = "Declared the relationships; Leg_BR floated 3 mm, I lowered its foot face and every relationship holds. Saved table.carve." }));
         File.WriteAllLines(Path.Combine(round, "transcript.jsonl"), transcript);

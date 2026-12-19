@@ -26,11 +26,13 @@ internal static class RelationsReport
 
     /// <summary>
     /// <c>{held, broken:[{name, kind, new, measured, tolerance, message}], fixed:[names]}</c>. <c>new</c> marks one broken now
-    /// that held before; <c>fixed</c> lists those that hold now and did not before. One not declared before is neither.
+    /// that held before; <c>fixed</c> lists those that hold now and did not before. One not declared before, or declared anew
+    /// (replaced by <c>relate</c>, or arriving with a whole-model <c>open</c>, which passes no "before"), is neither.
     /// </summary>
     public static Dictionary<string, object> Block(Model before, Model after)
     {
-        var was = Relations.Evaluate(before).ToDictionary(s => s.Name, s => s.Holds);
+        // Matched by name and definition, so one replaced by relate is newly declared (RV-161).
+        var was = Relations.Evaluate(before).Zip(before.Relationships).ToDictionary(x => x.First.Name, x => (x.First.Holds, Declared: x.Second));
         var now = Relations.Evaluate(after);
         return new Dictionary<string, object>
         {
@@ -39,12 +41,13 @@ internal static class RelationsReport
             {
                 ["name"] = x.First.Name,
                 ["kind"] = Relationship.KindName(x.Second.Kind),
-                ["new"] = was.TryGetValue(x.First.Name, out var held) && held,
+                ["new"] = was.TryGetValue(x.First.Name, out var held) && held.Holds && held.Declared == x.Second,
                 ["measured"] = x.First.Measured,
                 ["tolerance"] = x.Second.Tolerance,
                 ["message"] = x.First.Message,
             }).ToArray(),
-            ["fixed"] = now.Where(s => s.Holds && was.TryGetValue(s.Name, out var held) && !held).Select(s => s.Name).ToArray(),
+            ["fixed"] = now.Zip(after.Relationships).Where(x => x.First.Holds && was.TryGetValue(x.First.Name, out var held) && !held.Holds && held.Declared == x.Second)
+                .Select(x => x.First.Name).ToArray(),
         };
     }
 

@@ -131,6 +131,21 @@ public class MeasuringGapOverlapTests
         Assert.Equal(0f, Measure.Gap(rover, "Cab", "Chassis", "+y")!.Gap, Tol);
     }
 
+    [Fact]
+    public void A_box_resting_inside_or_over_the_edge_of_a_slab_touches_now_so_slides_with_gap_0()
+    {
+        // RV-161: a unit cube on a 2x1x2 slab, inside its footprint (0.4, 1, 0.2) or overhanging its +x edge (0.9, 1, 0.2). The
+        // contact is coplanar; sliding along it, every ray and edge pair is parallel, but they touch now: 0 in any direction, and
+        // never a crossing (the overhang once backed off -2.4 along +x).
+        foreach (var at in new[] { new Vector3(0.4f, 1, 0.2f), new Vector3(0.9f, 1, 0.2f) })
+        {
+            var model = Model.Of("A", Cube(at)).With("B", Box(new Vector3(2, 1, 2), Vector3.Zero));
+            Assert.False(Measure.Overlap(model, "A", "B").Crosses);
+            foreach (var axis in new[] { "+x", "-x", "+z", "-y" })
+                Assert.Equal(0f, Measure.Gap(model, "A", "B", axis)!.Gap, Tol);
+        }
+    }
+
     // ---- Overlap ------------------------------------------------------------------------------------------------------
 
     [Fact]
@@ -144,6 +159,20 @@ public class MeasuringGapOverlapTests
             Assert.False(overlap.AInsideB);
             Assert.False(overlap.BInsideA);
         }
+    }
+
+    [Fact]
+    public void Offset_stacked_cubes_touch_at_a_border_point_and_do_not_cross()
+    {
+        // RV-161: B at (0.3, 1, 0.2) rests on A and overhangs it. B's z = -0.3 face meets A's +x face only at (0.5, 0.5, -0.3),
+        // on the border of both, though each reaches 0.2 past the other's plane: contact, not crossing.
+        var overlap = Measure.Overlap(Two(new Vector3(0.3f, 1, 0.2f)), "B", "A");
+        Assert.Equal(0, overlap.Crossings);
+        Assert.False(overlap.Crosses);
+        Assert.Equal(0f, Measure.Gap(Two(new Vector3(0.3f, 1, 0.2f)), "B", "A", "-y")!.Gap, Tol);
+        var clear = Relations.Evaluate(Two(new Vector3(0.3f, 1, 0.2f)).WithRelationships(
+            [Relationship.Declared("r", RelationshipKind.ClearOf, "B", "A", null, null, null, null, null)])).Single();
+        Assert.True(clear.Holds, clear.Message);
     }
 
     [Fact]

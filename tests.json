@@ -186,7 +186,8 @@
       "inputs": [
         {
           "dotnet-closure": "tests/Carve.MeasureAcceptance.Tests/Carve.MeasureAcceptance.Tests.csproj"
-        }
+        },
+        "scripts/measure-round/*"
       ],
       "resources": "cpu",
       "est-seconds": 10

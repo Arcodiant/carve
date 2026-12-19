@@ -80,10 +80,19 @@ public sealed class Model
     /// <summary>The model without the relationship named <paramref name="name"/> (unchanged when it has none).</summary>
     public Model WithoutRelationship(string name) => WithRelationships(System.Array.FindAll(_relationships, r => r.Name != name));
 
-    /// <summary>The model with <paramref name="relationships"/> as its relationships (the Carve file's), its meshes unchanged.</summary>
+    /// <summary>
+    /// The model with <paramref name="relationships"/> as its relationships (the Carve file's), its meshes unchanged. A null entry
+    /// or a name used twice is refused, as the Carve file's reader refuses it (RV-161).
+    /// </summary>
     public Model WithRelationships(IReadOnlyList<Relationship> relationships)
     {
         ArgumentNullException.ThrowIfNull(relationships);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < relationships.Count; i++)
+        {
+            if (relationships[i] is not { } r) throw new ArgumentException($"relationships[{i}]: is null; give a relationship", nameof(relationships));
+            if (!names.Add(r.Name)) throw new ArgumentException($"relationships[{i}].name: a relationship named '{r.Name}' comes earlier; relationship names must be unique", nameof(relationships));
+        }
         return new Model(_meshes, Skeleton, _clips, _materials, _parts, _generated, [.. relationships]);
     }
 
