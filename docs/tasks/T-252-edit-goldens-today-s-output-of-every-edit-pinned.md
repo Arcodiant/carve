@@ -4,7 +4,7 @@ description: >-
 ---
 # T-252 — Edit goldens: today's output of every edit pinned
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
