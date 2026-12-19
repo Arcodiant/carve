@@ -56,10 +56,6 @@ public sealed class FaceStyle
         return new FaceStyle(_colours, _groups, _materials, masks);
     }
 
-    /// <summary>This style with only the face masks <paramref name="keep"/> says yes to.</summary>
-    public FaceStyle WithFaceMasksWhere(Func<string, string, bool> keep) =>
-        new(_colours, _groups, _materials, _masks.Where(m => keep(m.Material, m.Layer)).ToList());
-
     /// <summary>Face id to the name of its material (one of the model's), for the faces given one only, in id order (T-74).</summary>
     public IReadOnlyDictionary<int, string> Materials => _materials;
 
