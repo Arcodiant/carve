@@ -2,8 +2,8 @@
 
 Carve is a 3D modelling tool for Claude agents, served over MCP. An agent
 defines meshes by coordinates, from primitives or with generators (`wall`,
-`prism`, `sweep`), edits them with tools (move, extrude, cut, bevel, mirror,
-subdivide, displace), asks the mesh questions (`check`, `select`, `section`,
+`prism`, `sweep`), edits them with tools (move, extrude, cut, bevel, solidify,
+mirror, subdivide, displace), asks the mesh questions (`check`, `select`, `section`,
 `measure`), looks at it through offscreen renders, gives it UVs, materials
 (layered, or from texture graphs), baked maps, parts and relationships between
 them, a skeleton, clips and morph targets, records and replays its work as
