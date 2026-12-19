@@ -1,0 +1,141 @@
+extern alias carve;
+using System.Text.Json;
+using Carve.Core.Tests;
+using static Carve.Server.Tests.CarveProcess;
+using static Carve.Server.Tests.ToolList;
+
+namespace Carve.Server.Tests;
+
+/// <summary>T-256: bevel through the tools, on the in-process harness.</summary>
+[Trait("Tier", "unit")]
+public sealed class BevelToolTests() : TempFolderTests("carve-bevel")
+{
+    private static readonly string[] Colours = ["#D94C3D", "#3D7FD9", "#4CC94C", "#E0C03C", "#A04CD9", "#3CC9C9"];
+
+    private static string SamplePath()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(dir.FullName, "samples", "gatehouse.carve"))) dir = dir.Parent!;
+        return Path.Combine(dir.FullName, "samples", "bevelled-block.carve");
+    }
+
+    private static JsonElement Ok(JsonElement result)
+    {
+        Assert.False(IsError(result), TextOf(result));
+        return JsonDocument.Parse(TextOf(result)).RootElement;
+    }
+
+    private async Task<(ToolHarness Carve, JsonElement Tools)> StartAsync()
+    {
+        var carve = new ToolHarness(workingDirectory: Root);
+        try
+        {
+            await carve.InitializeAsync();
+            var tools = await carve.ListToolsAsync();
+            Ok(await carve.CallToolAsync("define_mesh", carve::Carve.Server.BevelTool.Block));
+            return (carve, tools);
+        }
+        catch
+        {
+            await carve.DisposeAsync();
+            throw;
+        }
+    }
+
+    [Fact]
+    public async Task The_description_fits_and_its_example_is_the_one_the_tool_holds()
+    {
+        var (carve, tools) = await StartAsync();
+        using var _ = carve;
+        var text = Description(tools, "bevel");
+        Assert.True(text.Length <= 3686, $"{text.Length} characters");
+        Assert.Equal([carve::Carve.Server.BevelTool.Example], Examples(text));
+        Assert.Contains(carve::Carve.Server.BevelTool.Block, text);
+        Assert.Contains("bevel " + carve::Carve.Server.BevelTool.Example, File.ReadAllText(Path.Combine(Path.GetDirectoryName(SamplePath())!, "..", "README.md")));
+        Assert.Contains("""More: help {"tool":"bevel"}""", text);
+        Assert.Equal([carve::Carve.Server.BevelTool.Example], Examples(carve::Carve.Server.HelpTool.Entry("bevel")!));
+    }
+
+    /// <summary>The worked example on the coloured, hard-edged block is samples/bevelled-block.carve, as the Core builds it.</summary>
+    [Fact]
+    public async Task The_example_makes_the_sample_and_one_undo_restores_the_mesh_byte_for_byte()
+    {
+        var (carve, tools) = await StartAsync();
+        using var _ = carve;
+        for (var f = 0; f < 6; f++)
+            Ok(await carve.CallToolAsync("set_colour", $$"""{"colour":"{{Colours[f]}}","faces":[{{f}}]}"""));
+        Ok(await carve.CallToolAsync("set_shading", """{"shading":"smooth"}"""));
+        Ok(await carve.CallToolAsync("mark_edges", """{"edges":[[3,2]],"hard":true}"""));
+        var before = TextOf(await carve.CallToolAsync("get_mesh", "{}"));
+
+        var body = Ok(await carve.CallToolAsync("bevel", Examples(tools, "bevel").Single()));
+
+        Assert.True(body.GetProperty("closed").GetBoolean());
+        Assert.Empty(body.GetProperty("warnings").EnumerateArray());
+        Assert.Equal(11, body.GetProperty("faces").GetInt32());
+        var created = body.GetProperty("created");
+        Assert.Equal(Enumerable.Range(8, 11), created.GetProperty("vertices").EnumerateArray().Select(i => i.GetInt32()));
+        Assert.Equal(Enumerable.Range(6, 5), created.GetProperty("faces").EnumerateArray().Select(i => i.GetInt32()));
+        Assert.Equal([1, 2, 3, 6, 7], body.GetProperty("deleted").GetProperty("vertices").EnumerateArray().Select(i => i.GetInt32()));
+        var chamfers = body.GetProperty("chamfers").GetProperty("first").EnumerateArray().ToArray();
+        Assert.Equal([[1, 2], [2, 3], [2, 6], [6, 7]], chamfers.Select(c => c.GetProperty("edge").EnumerateArray().Select(i => i.GetInt32()).ToArray()));
+        Assert.Equal([6, 7, 8, 9], chamfers.Select(c => c.GetProperty("face").GetInt32()));
+        var corner = body.GetProperty("corners").GetProperty("first").EnumerateArray().Single();
+        Assert.Equal((2, 10), (corner.GetProperty("vertex").GetInt32(), corner.GetProperty("face").GetInt32()));
+
+        var after = TextOf(await carve.CallToolAsync("get_mesh", "{}"));
+        Assert.NotEqual(before, after);
+        Assert.False(IsError(await carve.CallToolAsync("save", """{"path":"bevelled-block.carve"}""")));
+        var made = File.ReadAllText(Path.Combine(Root, "bevelled-block.carve")).ReplaceLineEndings("\n");
+        Assert.Equal(File.ReadAllText(SamplePath()).ReplaceLineEndings("\n"), made);
+
+        var undone = Ok(await carve.CallToolAsync("undo", "{}"));
+        Assert.Equal("bevel", undone.GetProperty("undone").GetString());
+        Assert.Equal(before, TextOf(await carve.CallToolAsync("get_mesh", "{}")));
+    }
+
+    [Fact]
+    public async Task Verbosity_silent_says_only_ok_and_full_lists_every_chamfer()
+    {
+        var (carve, _) = await StartAsync();
+        using var _c = carve;
+        Assert.Equal("""{"ok":true}""", TextOf(await carve.CallToolAsync("bevel", """{"edges":[[3,2]],"width":0.1,"verbosity":"silent"}""")));
+        Ok(await carve.CallToolAsync("undo", "{}"));
+        var body = Ok(await carve.CallToolAsync("bevel", """{"edges":[[3,2],[2,6],[6,7],[1,2]],"width":0.1,"verbosity":"full"}"""));
+        Assert.Equal(4, body.GetProperty("chamfers").GetArrayLength());
+    }
+
+    [Theory]
+    [InlineData("""{"width":0.1}""", "edges: required but missing")]
+    [InlineData("""{"edges":[[3,2]]}""", "width: required but missing")]
+    [InlineData("""{"edges":[[3,2]],"width":"x"}""", "width: expected a number")]
+    [InlineData("""{"edges":[[3]],"width":0.1}""", "edges[0]: expected a pair")]
+    [InlineData("""{"edges":[[3,2]],"width":0}""", "0 is not a width")]
+    [InlineData("""{"edges":[[3,2]],"width":-1}""", "-1 is not a width")]
+    [InlineData("""{"edges":[[0,2]],"width":0.1}""", "edges[0]: [0, 2] is not an edge of the mesh")]
+    [InlineData("""{"edges":[[3,2],[2,3]],"width":0.1}""", "[2, 3] is listed already, at edges[0]")]
+    [InlineData("""{"edges":[[3,2]],"width":0.1,"extra":1}""", "extra")]
+    [InlineData("""{"edges":[[3,2]],"width":0.1,"mesh":"nope"}""", "nope")]
+    [InlineData("""{"edges":[[3,2]],"width":0.7}""", "too large")]
+    public async Task A_bad_call_is_a_tool_error_and_changes_nothing(string arguments, string expected)
+    {
+        var (carve, _) = await StartAsync();
+        using var _c = carve;
+        var before = TextOf(await carve.CallToolAsync("get_mesh", "{}"));
+        var result = await carve.CallToolAsync("bevel", arguments);
+        Assert.True(IsError(result));
+        Assert.Contains(expected, TextOf(result));
+        Assert.Equal(before, TextOf(await carve.CallToolAsync("get_mesh", "{}")));
+    }
+
+    [Fact]
+    public async Task A_vertex_without_three_edges_and_an_open_edge_are_refused_naming_their_element()
+    {
+        var (carve, _) = await StartAsync();
+        using var _c = carve;
+        Ok(await carve.CallToolAsync("define_mesh", """{"name":"pyramid","vertices":[[0,0,0],[1,0,0],[1,0,1],[0,0,1],[0.5,1,0.5]],"faces":[[0,1,2,3],[0,4,1],[1,4,2],[2,4,3],[3,4,0]]}"""));
+        Assert.Contains("vertices[4]: has 4 edges", TextOf(await carve.CallToolAsync("bevel", """{"mesh":"pyramid","edges":[[0,4]],"width":0.1}""")));
+        Ok(await carve.CallToolAsync("define_mesh", """{"vertices":[[0,0,0],[1,0,0],[1,1,0],[0,1,0]],"faces":[[0,1,2,3]],"name":"quad"}"""));
+        Assert.Contains("is on 1 face", TextOf(await carve.CallToolAsync("bevel", """{"mesh":"quad","edges":[[0,1]],"width":0.1}""")));
+    }
+}

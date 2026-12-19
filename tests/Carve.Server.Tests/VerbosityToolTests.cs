@@ -42,6 +42,7 @@ public sealed class VerbosityToolTests
         { "mirror", ["define_mesh " + Cube, """delete {"faces":[4]}"""], """{"axis":"x"}""", """{"axis":"w"}""" },
         { "plane_cut", ["define_mesh " + Cube], """{"point":[0,0.5,0],"normal":[0,1,0],"keep":"below"}""", """{"point":[0,5,0],"normal":[0,1,0],"keep":"below"}""" },
         { "loop_cut", ["define_mesh " + Cube], """{"edge":[0,3],"at":[0.5]}""", """{"edge":[0,6],"at":[0.5]}""" },
+        { "bevel", ["define_mesh " + Cube], """{"edges":[[0,3]],"width":0.1}""", """{"edges":[[0,6]],"width":0.1}""" },
         { "knife", ["define_mesh " + Cube], """{"points":[[0.35,0,1],[0.35,0.7,1],[0.65,0.7,1],[0.65,0,1]]}""", """{"points":[[0.35,0,9],[0.35,0.7,9]]}""" },
         { "subdivide", ["define_mesh " + Cube], """{"levels":1}""", """{"levels":9}""" },
         { "undo", ["define_mesh " + Cube, """move {"faces":[3],"by":[0,0.5,0]}"""], "{}", """{"steps":2}""" },
