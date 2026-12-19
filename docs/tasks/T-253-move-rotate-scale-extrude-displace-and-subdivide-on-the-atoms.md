@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-251, T-252
 
-**Verify:** core-unit, server-unit, scenario-crate, scenario-shed, scenario-soft, scenario-morph, scenario-parts, scenario-cuts, scenario-uvs, scenario-weathered, scenario-replay
+**Verify:** core-unit, graphs-unit, model-script-unit, parts-functions-unit, server-unit, scenario-crate, scenario-shed, scenario-soft, scenario-morph, scenario-parts, scenario-cuts, scenario-uvs, scenario-weathered, scenario-replay, scenario-shapes, scenario-character, scenario-export, scenario-materials, scenario-planks
 
 ## Goal
 
