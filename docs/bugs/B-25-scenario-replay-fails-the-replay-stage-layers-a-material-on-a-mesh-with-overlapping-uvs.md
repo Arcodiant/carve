@@ -19,10 +19,18 @@ error: `materials['iron'].layers['paint'].mask: mesh 'plate': the UVs overlap, s
 
 ## Cause
 
-Suspected, to be confirmed: T-267 added `define_layer` on `iron` to `EveryToolStage` (the replay stage), and its own
+Confirmed: T-267 added `define_layer` on `iron` to `EveryToolStage` (the replay stage), and its own
 verify passed `scenario-replay` before T-268 landed. T-268 made `render` flatten a layered material and refuse a mesh
 whose UVs overlap; T-268's `**Verify:**` did not name `scenario-replay`, so nothing ran the two together.
 
 ## Fix
 
+Model: Sonnet. The replay stage (`EveryToolStage.cs`) now calls `unwrap` on `plate` right after its box `project_uvs` and
+`set_uvs`, so the mask's mesh has non-overlapping UVs before `render` flattens `iron`'s layers. All three layer tools
+are still called. `render`'s refusal (T-268) is unchanged. The replay has no stored goldens, so no frames moved.
+A later member's verify should name `scenario-replay` when it changes what `render` accepts.
+
 ## Verified by
+
+Model: Sonnet. `cairn bug B-25 verify`: `scenario-replay` ran and passed (it failed at `replay-before` before the
+change); `server-unit` carried.
