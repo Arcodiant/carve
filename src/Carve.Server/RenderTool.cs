@@ -301,7 +301,7 @@ internal static class RenderTool
 
     /// <summary>The text of render's <c>image</c> (T-121).</summary>
     internal const string ImageArgumentText =
-        "A PNG path, or a graph output {graph, output, size} evaluated on the mesh; mode 'uvs' only (refused with any other mode): draws that image under the layout, to see a bake or a texture where it lands on the mesh's UVs. "
+        "A PNG path, a graph output {graph, output, size} evaluated on the mesh, or a layer {material, layer, mask, size} (mask false: the layer alone); mode 'uvs' only (refused with any other mode): draws that image under the layout, to see a bake or a texture where it lands on the mesh's UVs. "
         + "Resolved as define_material's texture paths are (relative to the working directory) and read under its rules: a PNG of 1 to 4096 pixels on each side. A missing file lists the .png files in its folder.";
 
     [McpServerTool(Name = "render"), Description(Text)]

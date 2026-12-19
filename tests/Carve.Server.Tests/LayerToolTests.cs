@@ -36,7 +36,12 @@ public class LayerToolTests : FileToolTests
     {
         var (carve, tools) = await StartAsync(mesh: null);
         using var scope = carve;
+        var graphs = Directory.CreateDirectory(Path.Combine(Root, "graphs")).FullName;
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(Paths.RepoRoot, "samples", "graphs")))
+            File.Copy(file, Path.Combine(graphs, Path.GetFileName(file)));
         Ok(await carve.CallToolAsync("open", JsonSerializer.Serialize(new { path = Path.Combine(Paths.RepoRoot, "samples", "crate-layered.carve") })));
+        var sample = carve.Store.Current.Model.FindMaterial("crate-wood")!.Layers.Single(l => l.Name == "paint");
+        var sampleFaces = carve.Store.Current.Model.Find("crate")!.Style!.FacesOfMask("crate-wood", "paint")!.Order().ToArray();
         Assert.Equal(["dirt", "paint"], Layers(Body(Ok(await carve.CallToolAsync("move_layer", ToolList.Examples(tools, "move_layer").Single())))));
         var deleted = Body(Ok(await carve.CallToolAsync("delete_layer", ToolList.Examples(tools, "delete_layer").Single())));
         Assert.Equal(["paint"], Layers(deleted));
@@ -45,7 +50,15 @@ public class LayerToolTests : FileToolTests
         Assert.Equal(["paint"], Layers(defined));
         var paint = carve.Store.Current.Model.FindMaterial("crate-wood")!.Layers.Single();
         Assert.Equal(0.6f, paint.Roughness!.Factor);
-        Assert.Equal(8, carve.Store.Current.Model.Find("crate")!.Style!.FacesOfMask("crate-wood", "paint")!.Count);
+        // The example is the sample's own paint: its faces, breakup, colour and roughness (a later change to the sample fails here).
+        Assert.Equal(sampleFaces, carve.Store.Current.Model.Find("crate")!.Style!.FacesOfMask("crate-wood", "paint")!.Order().ToArray());
+        Assert.Equal([106, 110, 114, 118, 124, 128, 136, 140], sampleFaces);
+        Assert.Equal(sample.Mask.Breakup!.Output, paint.Mask.Breakup!.Output);
+        Assert.Equal("speckle", paint.Mask.Breakup.Output);
+        Assert.Equal(sample.Mask.Breakup.Size, paint.Mask.Breakup.Size);
+        Assert.Equal(Path.GetFileName(sample.Mask.Breakup.Path), Path.GetFileName(paint.Mask.Breakup.Path));
+        Assert.Equal(sample.BaseColour, paint.BaseColour);
+        Assert.Equal(sample.Roughness, paint.Roughness);
     }
 
     [Fact]
@@ -89,6 +102,43 @@ public class LayerToolTests : FileToolTests
         Assert.Equal(["a"], Layers(body));
     }
 
+    [Fact]
+    public async Task A_faces_mask_that_covers_none_of_the_materials_faces_warns_and_is_kept()
+    {
+        var (carve, _) = await Start();
+        using var scope = carve;
+        Ok(await carve.CallToolAsync("define_material", """{"name":"other"}"""));
+        Ok(await carve.CallToolAsync("set_material", """{"material":"other","faces":[4,5]}"""));
+        async Task<string[]> Warned(string name, string faces)
+        {
+            var body = Body(Ok(await carve.CallToolAsync("define_layer", """{"material":"m","name":"NAME","mask":{"faces":{"mesh":FACES}}}""".Replace("NAME", name).Replace("FACES", faces))));
+            Assert.Contains(name, Layers(body));
+            return [.. body.GetProperty("warnings").EnumerateArray().Select(x => x.GetString()!).Where(w => w.StartsWith("mask.faces", StringComparison.Ordinal))];
+        }
+        Assert.Contains("mask.faces.mesh: no faces", Assert.Single(await Warned("none", "[]")));
+        Assert.Contains("mask.faces.mesh: none of its faces wears 'm'", Assert.Single(await Warned("elsewhere", "[4,5]")));
+        Assert.Empty(await Warned("some", "[0,4]"));
+    }
+
+    [Fact]
+    public async Task A_script_saved_in_a_subfolder_writes_the_nested_breakup_path_relative_to_it_and_runs_again()
+    {
+        var (carve, _) = await Start();
+        using var scope = carve;
+        File.Copy(Planks, Path.Combine(Root, "planks.texgraph"));
+        Directory.CreateDirectory(Path.Combine(Root, "sub"));
+        Ok(await carve.CallToolAsync("define_layer", """{"material":"m","name":"b","mask":{"breakup":{"graph":"planks.texgraph","output":"occlusion"}}}"""));
+        var expected = State(carve);
+        var materials = carve.Store.Current.Model.Materials.ToArray();
+        Ok(await carve.CallToolAsync("save_script", """{"path":"sub/layers.carvescript"}"""));
+        var script = File.ReadAllText(Path.Combine(Root, "sub", "layers.carvescript"));
+        Assert.Contains("\"graph\":\"../planks.texgraph\"", script.Replace(" ", ""));
+        Ok(await carve.CallToolAsync("clear", "{}"));
+        Ok(await carve.CallToolAsync("run_script", """{"path":"sub/layers.carvescript"}"""));
+        Assert.Equal(expected, State(carve));
+        Assert.Equal(materials, carve.Store.Current.Model.Materials.ToArray());
+    }
+
     [Theory]
     [InlineData("define_layer", """{"material":"x","name":"a","mask":{"group":"g"}}""", "material: no material named 'x'; the materials are 'm'")]
     [InlineData("move_layer", """{"material":"x","name":"a","index":0}""", "material: no material named 'x'")]
@@ -115,6 +165,17 @@ public class LayerToolTests : FileToolTests
     [InlineData("define_layer", """{"material":"m","name":"n","index":-1,"mask":{"group":"g"}}""", "index: ")]
     [InlineData("move_layer", """{"material":"m","name":"a","index":2}""", "index: 2 is outside 0 to 1")]
     [InlineData("define_layer", """{"material":"m","name":"n","colour":"#fff","mask":{"group":"g"}}""", "colour")]
+    [InlineData("define_layer", """{"material":"m","name":"n","mask":{"foo":1,"group":"g"}}""", "mask.foo: a mask takes only faces, group, material, map, breakup")]
+    [InlineData("define_layer", """{"material":"m","name":"n","mask":{"breakup":"PLANKS"}}""", "mask.breakup: expected {graph, output, size}")]
+    [InlineData("define_layer", """{"material":"m","name":"n","mask":{"map":3}}""", "mask.map: expected an object")]
+    [InlineData("define_layer", """{"material":"m","name":"n","mask":{"map":{"foo":1,"occlusion":{"rays":8,"reach":0.1},"range":[0,1]}}}""", "mask.map.foo: a map takes only occlusion, curvature, range, invert")]
+    [InlineData("define_layer", """{"material":"m","name":"n","mask":{"map":{"occlusion":{"rays":8,"reach":0.1},"curvature":{"width":0.1},"range":[0,1]}}}""", "mask.map: give one of occlusion {rays, reach} or curvature {width}")]
+    [InlineData("define_layer", """{"material":"m","name":"n","mask":{"map":{"range":[0,1]}}}""", "mask.map: give one of occlusion {rays, reach} or curvature {width}")]
+    [InlineData("define_layer", """{"material":"m","name":"n","mask":{"map":{"occlusion":{"rays":8.5,"reach":0.1},"range":[0,1]}}}""", "mask.map.occlusion.rays: 8.5 is not a whole number")]
+    [InlineData("define_layer", """{"material":"m","name":"n","mask":{"map":{"occlusion":{"rays":8,"reach":0.1},"range":[0,1],"invert":"yes"}}}""", "mask.map.invert: expected true or false")]
+    [InlineData("define_layer", """{"material":"m","name":"n","mask":{"map":{"occlusion":{"rays":8,"reach":0.1},"range":[0.5]}}}""", "mask.map.range: expected [lo, hi]")]
+    [InlineData("define_layer", """{"material":"m","name":"n","mask":{"map":{"occlusion":{"rays":8,"reach":0.1},"range":0.5}}}""", "mask.map.range: expected [lo, hi]")]
+    [InlineData("define_layer", """{"material":"m","name":"n","mask":{"map":{"occlusion":{"rays":8,"reach":0.1},"range":["a","b"]}}}""", "mask.map.range[0]: ")]
     public async Task Each_refusal_names_its_argument_and_changes_nothing(string tool, string args, string expected)
     {
         var (carve, _) = await Start();
