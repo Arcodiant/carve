@@ -1,0 +1,10 @@
+Finish a model with carve's tools. Use only carve's tools' own descriptions. All numbers are metres, y up, the ground is y = 0.
+
+Open start.carve in this folder. It holds five parts: Top, Leg_FL, Leg_FR, Leg_BL and Leg_BR. Then:
+
+1. Declare that every leg rests on the ground and that the top rests on the legs.
+2. Declare that the legs are mirrored left to right (x), the two front legs as a pair and the two back legs as a pair, about x = 0.
+3. Make sure every relationship holds. If one does not, fix the model so that it does; do not weaken or drop the relationship.
+4. Save the model as table.carve.
+
+The model must hold only the top and the four legs. When you are done, tell me briefly what you did, whether anything did not hold and what you did about it, and anything in the tools' descriptions that was unclear, missing or wrong.

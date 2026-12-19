@@ -80,6 +80,10 @@ public sealed class CarveFileResult
 /// <c>{"graph": "graphs/iron.texgraph", "output": "base_colour", "size": 1024}</c>, the path relative to the file's folder with
 /// <c>/</c> separators and <c>size</c> always written. It is written for every model with a graph slot, whatever else it has,
 /// and for no other. Reading does not open the graph file (the Core holds no graph content): a missing one is the tools' warning.
+/// Version 14 (M-11, T-337) is version 13 with, after <c>parts</c>, <c>relationships</c>: one per line in declaration order,
+/// <c>{"name", "kind" (rests_on, centred_on, clear_of or symmetric), "a", "on" or "b" (when given), "axis", "axes", "at", "min" (each
+/// when its kind has it), "tolerance"}</c>, defaults written out. A relationship naming a part the file does not hold is kept. It is
+/// written only when the model has a relationship, so every other file is as before.
 /// Version 13 (T-289) is version 12 with, at the end of a part's record, <c>"keep": true</c> and <c>"uv_offset": [u, v]</c> (each only when set),
 /// and in a run of <c>generated</c>, after <c>meshes</c>, <c>placements</c> (only when the run has any): one line each,
 /// <c>{"name", "function", "args" (the arguments' JSON as a string), "call_key" (64 hex), "instance_of" (when an instance)}</c>.
@@ -111,7 +115,7 @@ public static class CarveFile
     public const int Version = 8;
 
     /// <summary>The versions <see cref="Read(string)"/> reads.</summary>
-    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
 
     /// <summary>The version that holds graph slots: version 9 with a slot naming a <c>.texgraph</c> output (M-29, T-160).</summary>
     public const int GraphSlotsVersion = 10;
@@ -125,6 +129,9 @@ public static class CarveFile
     /// <summary>The version that holds <c>keep</c> and <c>uv_offset</c> on a part and <c>placements</c> in a run (M-36, T-289): version 12's shape.</summary>
     public const int PlacementsVersion = 13;
 
+    /// <summary>The version that holds relationships: version 13 with a top-level <c>relationships</c> after <c>parts</c> (M-11, T-337).</summary>
+    public const int RelationshipsVersion = 14;
+
     /// <summary>The version that holds a part tree and kept levels (M-9, T-92).</summary>
     public const int PartTreeVersion = 7;
 
@@ -132,7 +139,7 @@ public static class CarveFile
     public const int PartsAndTargetsVersion = 9;
 
     /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7, 9, 10, 11 and 12.</summary>
-    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion or InteriorVersion or PlacementsVersion;
+    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion or InteriorVersion or PlacementsVersion or RelationshipsVersion;
 
     private const string VersionKey = "carve";
     private const string VerticesKey = "vertices";
@@ -154,6 +161,10 @@ public static class CarveFile
     private const string GeneratedKey = "generated";
     // Version 11 (T-244): version 10 with "generated" after "parts".
     private static readonly string[] FileKeysV11 = [VersionKey, MaterialsKey, "meshes", PartsKey, GeneratedKey, "skeleton", "clips"];
+    // Version 14 (T-337): version 13 with "relationships" after "parts", one per line in declaration order.
+    private const string RelationshipsKey = "relationships";
+    private static readonly string[] FileKeysV14 = [VersionKey, MaterialsKey, "meshes", PartsKey, RelationshipsKey, GeneratedKey, "skeleton", "clips"];
+    private static readonly string[] RelationshipKeys = ["name", "kind", "a", "on", "b", "axis", "axes", "at", "min", "tolerance"];
     private static readonly string[] RunKeys = ["script", "sha256", "params", "meshes"];
     private static readonly string[] RunKeysV13 = [.. RunKeys, "placements"];
     private static readonly string[] PlacementKeys = ["name", "function", "args", "call_key", "instance_of"];
@@ -261,7 +272,9 @@ public static class CarveFile
         // Version 10 for any model with a graph slot, whatever else it has (T-160); version 11 for any model with a record of generated meshes (T-244).
         // Version 12 for any model with an interior or tiling mesh (T-283, T-298): version 11's shape, with "generated" written even when empty.
         // Version 13 for any part with keep or uv_offset, or run with placements (M-36, T-289): version 12's shape.
-        var version = model.Parts.Any(p => p.Keep || p.UvOffset != default) || model.Generated.Any(r => r.Placements.Count > 0) ? PlacementsVersion
+        // Version 14 for any model with a relationship (M-11, T-337): version 13's shape.
+        var version = model.Relationships.Count > 0 ? RelationshipsVersion
+            : model.Parts.Any(p => p.Keep || p.UvOffset != default) || model.Generated.Any(r => r.Placements.Count > 0) ? PlacementsVersion
             : model.Meshes.Any(m => m.Interior || m.Tiling) ? InteriorVersion
             : model.Generated.Count > 0 ? GeneratedVersion
             : model.Materials.Any(m => m.HasGraph) ? GraphSlotsVersion
@@ -283,6 +296,8 @@ public static class CarveFile
         w.Close(1, "],", model.Meshes.Count == 0);
         // Version 7 (T-92) and 9 (T-132): every part's record, one per line in pre-order, so the tree and its order come back as they were.
         if (HoldsParts(version)) w.List(1, PartsKey, model.Parts.Count, i => PartText(model.Parts[i]), ",");
+        // Version 14 (T-337): the relationships, one per line in declaration order.
+        if (version >= RelationshipsVersion) w.List(1, RelationshipsKey, model.Relationships.Count, i => RelationshipText(model.Relationships[i]), ",");
         // Version 11 (T-244): the record of generated meshes, a run per object, a mesh per line.
         if (version >= GeneratedVersion)
         {
@@ -432,6 +447,20 @@ public static class CarveFile
     {
         ArgumentNullException.ThrowIfNull(model);
         return model.Parts.Any(p => !p.IsPlain) || !model.Parts.Select(p => p.Name).SequenceEqual(model.Names);
+    }
+
+    /// <summary>A relationship (T-337): name, kind and a, then each other field its kind has, the second operand as <c>on</c> or <c>b</c>.</summary>
+    private static string RelationshipText(Relationship r)
+    {
+        static string D(double x) => x.ToString("R", CultureInfo.InvariantCulture);
+        var parts = new List<string> { $"\"name\": {Text(r.Name)}", $"\"kind\": {Text(Relationship.KindName(r.Kind))}", $"\"a\": {Text(r.A)}" };
+        if (r.B is not null) parts.Add($"\"{Relationship.SecondName(r.Kind)}\": {Text(r.B)}");
+        if (r.Axis is not null) parts.Add($"\"axis\": {Text(r.Axis)}");
+        if (r.Axes is not null) parts.Add($"\"axes\": {Text(r.Axes)}");
+        if (r.At is { } at) parts.Add($"\"at\": {D(at)}");
+        if (r.Min is { } min) parts.Add($"\"min\": {D(min)}");
+        parts.Add($"\"tolerance\": {D(r.Tolerance)}");
+        return "{" + string.Join(", ", parts) + "}";
     }
 
     private static string PlacementText(GeneratedPlacement p) =>
@@ -606,7 +635,7 @@ public static class CarveFile
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
                 return Refused(new MeshError("file", $"the file is a JSON {Kind(root)}; a Carve file is a JSON object"));
-            return VersionOf(root) is (2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13) and { } version ? ReadVersion2(root, version, folder, mesh) : ReadVersion1(root);
+            return VersionOf(root) is (2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14) and { } version ? ReadVersion2(root, version, folder, mesh) : ReadVersion1(root);
         }
     }
 
@@ -696,7 +725,7 @@ public static class CarveFile
     private static CarveFileResult ReadVersion2(JsonElement root, int version, string? folder, string? only)
     {
         var errors = new List<MeshError>();
-        var fields = Fields(root, "", Invariant($"a version {version} Carve file"), version >= GeneratedVersion ? FileKeysV11 : HoldsParts(version) ? FileKeysV7 : version >= 6 ? FileKeysV6 : FileKeys, errors)!;
+        var fields = Fields(root, "", Invariant($"a version {version} Carve file"), version >= RelationshipsVersion ? FileKeysV14 : version >= GeneratedVersion ? FileKeysV11 : HoldsParts(version) ? FileKeysV7 : version >= 6 ? FileKeysV6 : FileKeys, errors)!;
         var used = only is null || version < 6 ? null : MaterialsUsedBy(fields, only);
 
         // The materials first, since faces name them (T-74); a name is known even when the rest of its material is not.
@@ -784,6 +813,21 @@ public static class CarveFile
                 if (ReadRun(item, Invariant($"{GeneratedKey}[{i++}]"), version, folder, errors) is { } run) generated.Add(run);
         }
 
+        // Version 14 (T-337): the relationships; one naming a part the file does not hold is kept (the person's ruling).
+        var relationships = new List<Relationship>();
+        if (version >= RelationshipsVersion && Required(fields, "", RelationshipsKey, Invariant($"a version {version} Carve file"), errors) is { } rs && List(rs, RelationshipsKey, errors) is { } relList)
+        {
+            var i = 0;
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var item in relList.EnumerateArray())
+            {
+                var at = Invariant($"{RelationshipsKey}[{i++}]");
+                if (ReadRelationship(item, at, errors) is not { } r) continue;
+                if (!names.Add(r.Name)) errors.Add(new MeshError($"{at}.name", $"a relationship named '{r.Name}' comes earlier; relationship names must be unique"));
+                else relationships.Add(r);
+            }
+        }
+
         if (errors.Count > 0) return Refused(errors);
         if (used is not null && meshes.Count(x => x.Name == only) == 1)
         {
@@ -801,7 +845,51 @@ public static class CarveFile
         var (model, problems) = Model.Create(meshes, skeleton, clips, materials, parts);
         if (model is null) return Refused(problems);
         if (generated.Count > 0) model = model.WithGenerated(generated);
+        if (relationships.Count > 0 && used is null) model = model.WithRelationships(relationships);
         return new CarveFileResult(model, [], model.Meshes.SelectMany(x => MeshReport.Create(x.Mesh).Warnings).ToArray(), version);
+    }
+
+    /// <summary>
+    /// A relationship's record (T-337), or null with each problem added by where it is (<c>relationships[0].tolerance</c>): a key
+    /// it does not take, a value of the wrong type, and every problem <see cref="Relationship.Problems"/> finds without a model.
+    /// </summary>
+    private static Relationship? ReadRelationship(JsonElement item, string at, List<MeshError> errors)
+    {
+        if (Fields(item, at, "a relationship", RelationshipKeys, errors) is not { } f) return null;
+        var before = errors.Count;
+        string? Str(string key)
+        {
+            if (!f.TryGetValue(key, out var e)) return null;
+            if (e.ValueKind == JsonValueKind.String) return e.GetString();
+            errors.Add(new MeshError($"{at}.{key}", $"{key} is {Describe(e)}, not a string"));
+            return null;
+        }
+        double? Num(string key)
+        {
+            if (!f.TryGetValue(key, out var e)) return null;
+            if (e.ValueKind == JsonValueKind.Number && e.TryGetDouble(out var x)) return x;
+            errors.Add(new MeshError($"{at}.{key}", $"{key} is {Describe(e)}, not a number"));
+            return null;
+        }
+        var name = Required(f, at, "name", "a relationship", errors) is not null ? Str("name") : null;
+        var kindName = Required(f, at, "kind", "a relationship", errors) is not null ? Str("kind") : null;
+        var a = Required(f, at, "a", "a relationship", errors) is not null ? Str("a") : null;
+        var kind = Relationship.KindOf(kindName);
+        if (kindName is not null && kind is null) errors.Add(new MeshError($"{at}.kind", $"'{kindName}' is not a kind; the kinds are {Relationship.KindNames}"));
+        var (on, b, axis, axes, atPlane, min) = (Str("on"), Str("b"), Str("axis"), Str("axes"), Num("at"), Num("min"));
+        var tolerance = Required(f, at, "tolerance", "a relationship", errors) is not null ? Num("tolerance") : null;
+        if (errors.Count > before || kind is not { } k) return null;
+        // The second operand is on for rests_on and centred_on and b for the others; the other key is one the kind does not take.
+        var second = Relationship.SecondName(k);
+        if ((second == "on" ? b : on) is not null)
+        {
+            errors.Add(new MeshError($"{at}.{(second == "on" ? "b" : "on")}", $"{Relationship.KindName(k)} takes no {(second == "on" ? "b" : "on")}"));
+            return null;
+        }
+        // Written as declared, defaults filled in, so nothing is defaulted on reading.
+        var r = new Relationship(name!, k, a!, second == "on" ? on : b, axis, axes, atPlane, min, tolerance!.Value);
+        errors.AddRange(Relationship.Problems(r).Select(p => new MeshError($"{at}.{p.Field}", p.Problem)));
+        return errors.Count > before ? null : r;
     }
 
     /// <summary>A JSON object's <c>name</c> string, or null.</summary>

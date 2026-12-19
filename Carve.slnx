@@ -15,6 +15,7 @@
   <Project Path="scenarios/Carve.Scenario.Acceptance/Carve.Scenario.Acceptance.csproj" />
   <Project Path="scenarios/Carve.Scenario.Orcward/Carve.Scenario.Orcward.csproj" />
   <Project Path="scenarios/Carve.Scenario.Replay/Carve.Scenario.Replay.csproj" />
+  <Project Path="scenarios/Carve.Scenario.Measure/Carve.Scenario.Measure.csproj" />
   <Project Path="scenarios/Carve.Scenario.Rig/Carve.Scenario.Rig.csproj" />
   <Project Path="scenarios/Carve.Scenario.Cuts/Carve.Scenario.Cuts.csproj" />
   <Project Path="scenarios/Carve.Scenario.Shapes/Carve.Scenario.Shapes.csproj" />
@@ -40,6 +41,7 @@
   <Project Path="tests/Carve.ScriptAcceptance.Tests/Carve.ScriptAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.ShapesAcceptance.Tests/Carve.ShapesAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.GeneratorsAcceptance.Tests/Carve.GeneratorsAcceptance.Tests.csproj" />
+  <Project Path="tests/Carve.MeasureAcceptance.Tests/Carve.MeasureAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.ModelScriptAcceptance.Tests/Carve.ModelScriptAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.PartsFunctionsAcceptance.Tests/Carve.PartsFunctionsAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.OrcwardLoad.Tests/Carve.OrcwardLoad.Tests.csproj" />

@@ -9,3 +9,36 @@ The meshes of a model are the parts of a part tree, which places them as the gam
 - `keep_level` keeps the parts' geometry as a numbered level, so a blockout (level 0) stays while the parts are refined: `{"level":1}`. Edits change only the live geometry. `get_mesh` with `level` reads a level back, and `render` with `level` draws each part at its newest kept level at or below it: `{"level":0}`.
 - `render` with `part` draws that part and the parts under it, each where it is placed: `{"part":"Mast"}`.
 - `export` keeps a glTF node only for a part marked `moves` or `keep`: the rest are merged into the root node, each kept part is a child node under its nearest kept ancestor, and instances share one glTF mesh. `export` with `mode: "scene"` gives every part a node under its name (empties too, a `/` in a name kept) with its own local transform and nothing merged, for a game that reads it with `SplitParts`; a skeleton or morph targets are refused there. The root node is named after the file, so an export (either mode) of a file named like a part that gets its own node (a part that moves or is marked `keep`; every part in scene mode) is refused, naming the part: rename the file or the part. An instance whose `uv_offset` differs from the others' gets its own glTF mesh with its UVs shifted (the loader reads no `KHR_texture_transform`, engine need 9). `export`'s description works through the rover.
+
+## Relationships
+
+A model keeps named relationships between its parts (M-11), declared with `relate` and dropped with `unrelate`. They are kept through every edit and undo, written by `save_script` as statements and saved in the Carve file (version 14). Declaring one moves nothing; it records what should stay true.
+
+- `rests_on {a, on?, axis?}`: `a` sits on `on`, moving along `axis` (`-y` by default). With `on` left out, `a` rests on the ground, the plane y = 0.
+- `centred_on {a, on, axes}`: `a`'s centre is `on`'s along each of `axes` (`"z"`, `"xz"`).
+- `clear_of {a, b, min?}`: `a` keeps at least `min` metres from `b`.
+- `symmetric {a, b?, axis, at?}`: `a` mirrors `b` across the plane `axis = at`; with `b` left out, `a` is symmetric in itself.
+
+Every kind takes a `tolerance` in metres, 1 mm by default. A relationship with a name the model has replaces it in place. On the rover: `relate {"name":"cab-seat","kind":"rests_on","a":"Cab","on":"Chassis"}`, then `unrelate {"name":"cab-seat"}` drops it. The parts must exist when declared; a part deleted later leaves its relationship kept. A part function's body cannot relate: relate the placed parts at the script's top level.
+
+### Whether they hold
+
+After every call that changes the model (each edit, `relate` and `unrelate`, `undo` and `open`), while the model has a relationship, the result gains a `relations` block; a `run_script` carries one for the whole run, not one per statement. At verbosity `silent`, and on a model with no relationship, there is none, so every other result is unchanged. A broken relationship is a warning: the edit lands.
+
+```
+define_part {"part":"Cab","translation":[0.5,0.85,0]}   (on samples/rover-related.carve)
+-> { ...define_part's usual result...,
+     "relations": {"held":5,
+       "broken":[{"name":"cab-seat","kind":"rests_on","new":true,"measured":{"gap":0.05},"tolerance":0.001,
+                  "message":"Cab is 0.05 m above Chassis along -y"}],
+       "fixed":[]} }
+```
+
+`new` marks a relationship this call broke (it held before); `fixed` lists those it mended. One the call declares anew (with `relate`, also replacing one by name, or arriving with a whole-model `open`) is neither. Each is measured on the parts' live geometry, never a kept level:
+
+- `rests_on` holds when the gap along `axis` is within the tolerance: how far `a` moves along `axis` before it meets a face of `on` that faces against `axis` (one it can sit on), or to the ground the lowest vertex's height; `measured` is `{gap}`, null when `a` is not over `on`. Unlike `measure`'s gap, touching is not enough: `a` touching `on` from the side or hanging under it does not rest on it.
+- `centred_on` holds when the centres of the two parts' world bounds differ by at most the tolerance on each axis; `{offset:{z}}`.
+- `clear_of` holds when the surfaces do not cross (a point of one strictly inside the other, where that one is closed, counts as crossing), neither lies inside the other, and the distance is at least `min` less the tolerance; `{distance}`, null when one lies inside the other and they are farther apart than `min` plus the tolerance. Against an open part containment is not tested, which the state notes rather than breaks.
+- `symmetric` holds when every vertex of each part lies within the tolerance of the mirror of one of the other's; `{worst}`, the farthest any lies.
+
+A part deleted or emptied breaks its relationship (`"part Cab does not exist"`, `"part Cab has no geometry"`). `check` gives each broken one as a warning, `"relation cab-seat: Cab is 0.05 m above Chassis along -y"`, so `ok` is false, and `get_parts` lists them all beside `parts` as `relationships:[{...as declared, holds, measured, message, note?}]`. `samples/rover-related.carve` is the rover with six relationships, all holding: `cab-seat`, `mast-seat`, `wheel-down` (on the ground), `cab-centre` (in z), `wheel-clear` (min 0.01) and `front-pair` (symmetric across z = 0); `help {"tool":"relate"}` walks through them.

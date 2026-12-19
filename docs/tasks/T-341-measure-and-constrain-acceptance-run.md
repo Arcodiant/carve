@@ -4,7 +4,7 @@ description: >-
 ---
 # T-341 — Measure and constrain acceptance run
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P2
 
@@ -75,3 +75,32 @@ relationships, and finds and fixes a planted fault that only a measure can revea
   result sizes.
 - Concrete: Sonnet for the build; the inner session is pinned as above.
 - A rule the spec does not settle, or a check this would loosen, goes back to the person rather than landing.
+
+### As built
+
+Built on Claude Sonnet 5.5 (one agent, no subagents, no images: numbers only). The inner round ran on `claude-sonnet-5-5`, pinned.
+
+- **Round**: `scripts/prepare-measure-round.ps1` (after `prepare-generators-round.ps1`) with `scripts/measure-round/{prompt.txt,start.carve}`;
+  `run-session.cmd` pins the model, `--tools ""`, `--strict-mcp-config`, prompt on stdin. Evidence:
+  `D:\Repos\carve\branches\milestone\M-11\artifacts\T-341\round-1\` (outside this worktree).
+- **Plant**: Top plus Leg_FL/FR/BL/BR (0.06 square, tops at y = 0.70); Leg_BR's foot at y = 0.003. Working the numbers found a trap the
+  brief leaves open: lowering the whole Leg_BR fixes the ground and mirror relationships but breaks "top rests on Leg_BR"; only the foot may move.
+- **Person confirmed the plant and the brief** (Waystone review, approved by the person, not the filter) before round 1.
+- **Checks**: `tests/Carve.MeasureAcceptance.Tests` (six checks and the recorded plant; `GuardTests` always run, suite `measure-unit`).
+  `scripts/run-measure-negatives.ps1`: good passes; plant-left fails the holds and feet checks; relation-missing and wrong-part fail the
+  declared-relationships check; other-server fails the init check; each exactly as named.
+- **Guard fact**: tested against texts that name one (theory), counts the texts read (tools x2 + index + topics), and failed on the real
+  texts first, which is the negative: `align`'s worked example used a mesh named "table" and `render`'s reference said "colour and hue tables".
+  Both reworded (`shelf`, `lists`; the align test renamed to match, same length). Nothing else names table, tabletop or leg.
+- **Round 1 result**: all checks pass (18 of 18, nothing led). The agent declared ten relationships (four ground, four top-on-leg, two
+  mirrors), saw `br-ground` and `back-mirror` broken in the `relations` block of its last `relate` (no `measure` call), moved Leg_BR's four
+  bottom vertices down 0.003 (the right fix, not the whole leg), the next result reported both fixed and ten held, saved `table.carve`
+  (15 calls). Feet within 1e-8 of 0.
+- **Description gaps the round showed**:
+  - `rests_on` takes one `on`, so the top on four legs needs four relationships; the description did not say so. Fixed in `relate`'s text.
+  - `relate`'s description did not say it returns a `relations` block (only help did). Fixed, one clause pointing at help.
+  - The agent said `check` errors without `mesh` on a model with several meshes and called its description wrong; the description says
+    `mesh` may be left out only while the model has one mesh, so it is right. Not changed.
+  No second round (the first was not led; the person did not ask for one). `relate`'s text stays far under the 3,686-character cap.
+- **User docs**: none changed (the two wording fixes are in tool descriptions); `CLAUDE.md` gained two layout rows.
+- No engine need.

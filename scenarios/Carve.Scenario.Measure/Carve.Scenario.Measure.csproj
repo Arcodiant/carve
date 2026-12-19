@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Measure (T-340): the rover's relationships declared, measured, broken and saved, through the tools; numbers only, no frames. -->
+  <PropertyGroup>
+    <RootNamespace>Carve.Scenario.Measure</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Carve.Extensibility/Carve.Extensibility.csproj" />
+    <ProjectReference Include="../../extensions/Carve.Debug/Carve.Debug.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="../../samples/rover.carve" Link="rover.carve" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/rover-related.carve" Link="rover-related.carve" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

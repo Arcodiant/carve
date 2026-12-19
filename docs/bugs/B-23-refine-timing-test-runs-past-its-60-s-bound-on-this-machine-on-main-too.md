@@ -28,8 +28,14 @@ Measured times:
 | 2026-12-09 | M-36, alone, `--fresh` | 71.9 s, 80.1 s |
 | 2026-12-09 | `main` at 0.26.5 (`354604c4`), alone, `--fresh` | 76.7 s |
 | 2026-12-10 | M-36 after its rebase onto main, under load | 94.0 s, 119 s |
+| 2026-12-17 | M-11's T-339, full verify, then twice `--fresh` | 75 s, 60 s, over |
+| 2026-12-17 | `milestone/M-11` at `294dc7ce` (no T-339), alone | 82.4 s |
+| 2026-12-17 | T-339, `--fresh`, no test run beside it (CPU 8-55%) | 64.0 s |
 
 A lone `--fresh` rerun no longer clears it, so every `finish` that requires `core-regression` fails on it.
+
+**2026-12-18:** the person had the test skipped (`[Fact(Skip = ...)]`, citing B-23) during M-11. Fixing
+this bug includes taking the skip out.
 
 ## Cause
 

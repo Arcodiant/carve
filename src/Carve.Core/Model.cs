@@ -26,7 +26,7 @@ public sealed class Model
     public const string DefaultName = "mesh";
 
     /// <summary>The model with no meshes.</summary>
-    public static readonly Model Empty = new([], null, [], [], [], []);
+    public static readonly Model Empty = new([], null, [], [], [], [], []);
 
     private readonly NamedMesh[] _meshes;
     private readonly Part[] _parts;
@@ -37,11 +37,14 @@ public sealed class Model
     private readonly Clip[] _clips;
     private readonly Material[] _materials;
     private readonly GeneratedRun[] _generated;
+    private readonly Relationship[] _relationships;
 
-    private Model(NamedMesh[] meshes, Skeleton? skeleton, Clip[] clips, Material[] materials, Part[] parts, GeneratedRun[] generated)
+    private Model(NamedMesh[] meshes, Skeleton? skeleton, Clip[] clips, Material[] materials, Part[] parts, GeneratedRun[] generated, Relationship[] relationships)
     {
         _generated = generated;
         Generated = Array.AsReadOnly(generated);
+        _relationships = relationships;
+        Relationships = Array.AsReadOnly(relationships);
         _meshes = meshes;
         _parts = parts;
         Skeleton = skeleton;
@@ -59,12 +62,47 @@ public sealed class Model
     public IReadOnlyList<GeneratedRun> Generated { get; }
 
     /// <summary>
+    /// The relationships declared between parts, in declaration order (M-11, T-337): kept by every change, so a snapshot and undo
+    /// carry them, and kept when a part they name is deleted or emptied (the person's ruling: T-339 reports it broken).
+    /// </summary>
+    public IReadOnlyList<Relationship> Relationships { get; }
+
+    /// <summary>The model with <paramref name="relationship"/>: it replaces the one of its name in place, or is added after the others.</summary>
+    public Model WithRelationship(Relationship relationship)
+    {
+        ArgumentNullException.ThrowIfNull(relationship);
+        var at = System.Array.FindIndex(_relationships, r => r.Name == relationship.Name);
+        var next = at >= 0 ? (Relationship[])_relationships.Clone() : [.. _relationships, relationship];
+        next[at >= 0 ? at : next.Length - 1] = relationship;
+        return WithRelationships(next);
+    }
+
+    /// <summary>The model without the relationship named <paramref name="name"/> (unchanged when it has none).</summary>
+    public Model WithoutRelationship(string name) => WithRelationships(System.Array.FindAll(_relationships, r => r.Name != name));
+
+    /// <summary>
+    /// The model with <paramref name="relationships"/> as its relationships (the Carve file's), its meshes unchanged. A null entry
+    /// or a name used twice is refused, as the Carve file's reader refuses it (RV-161).
+    /// </summary>
+    public Model WithRelationships(IReadOnlyList<Relationship> relationships)
+    {
+        ArgumentNullException.ThrowIfNull(relationships);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < relationships.Count; i++)
+        {
+            if (relationships[i] is not { } r) throw new ArgumentException($"relationships[{i}]: is null; give a relationship", nameof(relationships));
+            if (!names.Add(r.Name)) throw new ArgumentException($"relationships[{i}].name: a relationship named '{r.Name}' comes earlier; relationship names must be unique", nameof(relationships));
+        }
+        return new Model(_meshes, Skeleton, _clips, _materials, _parts, _generated, [.. relationships]);
+    }
+
+    /// <summary>
     /// The model without the meshes named in <paramref name="names"/> and their own parts (T-247: a rerun removes what it did not
     /// make again); the record unchanged. The caller refuses first when another part is an instance or a child of one.
     /// </summary>
     public Model WithoutMeshes(IReadOnlyCollection<string> names) =>
         new(System.Array.FindAll(_meshes, m => !names.Contains(m.Name)), Skeleton, _clips, _materials,
-            System.Array.FindAll(_parts, p => !names.Contains(p.Name)), _generated);
+            System.Array.FindAll(_parts, p => !names.Contains(p.Name)), _generated, _relationships);
 
     /// <summary>
     /// The model with the meshes and parts named in <paramref name="order"/> put into that order among the slots they already
@@ -89,7 +127,7 @@ public sealed class Model
         }
         var ranks = Ranks(order);
         return new(Sorted(_meshes, m => m.Name, ranks), Skeleton, _clips, Sorted(_materials, m => m.Name, Ranks(materials ?? [])),
-            Sorted(_parts, p => p.Name, ranks), _generated);
+            Sorted(_parts, p => p.Name, ranks), _generated, _relationships);
     }
 
     /// <summary>
@@ -110,7 +148,7 @@ public sealed class Model
             return [.. next];
         }
         return new(Moved(_meshes, System.Array.FindIndex(earlier._meshes, m => m.Name == name), m => m.Name == name), Skeleton, _clips, _materials,
-            Moved(_parts, System.Array.FindIndex(earlier._parts, p => p.Name == name), p => p.Name == name), _generated);
+            Moved(_parts, System.Array.FindIndex(earlier._parts, p => p.Name == name), p => p.Name == name), _generated, _relationships);
     }
 
     /// <summary>The model with <paramref name="runs"/> as its record of generated meshes (T-244), its meshes unchanged.</summary>
@@ -119,7 +157,7 @@ public sealed class Model
     {
         ArgumentNullException.ThrowIfNull(runs);
         if (runs.Any(r => r is null)) throw new ArgumentException("a run is null", nameof(runs));
-        return new Model(_meshes, Skeleton, _clips, _materials, _parts, [.. runs]);
+        return new Model(_meshes, Skeleton, _clips, _materials, _parts, [.. runs], _relationships);
     }
 
     /// <summary>The model with the meshes <paramref name="drop"/> picks taken out of its record (T-247, T-261), a run left with none dropped; its meshes unchanged.</summary>
@@ -145,14 +183,14 @@ public sealed class Model
         replaced = at >= 0;
         var next = replaced ? (Material[])_materials.Clone() : [.. _materials, null!];
         next[replaced ? at : next.Length - 1] = material;
-        return new Model(_meshes, Skeleton, _clips, next, _parts, _generated);
+        return new Model(_meshes, Skeleton, _clips, next, _parts, _generated, _relationships);
     }
 
     /// <summary>This model with <paramref name="source"/>'s part records, for a copy rebuilt mesh by mesh under the same names (<see cref="Skinning.Morphed"/>), so it is placed as its source is.</summary>
-    internal Model WithPartsFrom(Model source) => new(_meshes, Skeleton, _clips, _materials, source._parts, _generated);
+    internal Model WithPartsFrom(Model source) => new(_meshes, Skeleton, _clips, _materials, source._parts, _generated, _relationships);
 
     /// <summary>The empty model's meshes with these materials, for a model rebuilt mesh by mesh (<see cref="Skinning.Morphed"/>).</summary>
-    internal Model WithMaterials(IReadOnlyList<Material> materials) => new(_meshes, Skeleton, _clips, [.. materials], _parts, _generated);
+    internal Model WithMaterials(IReadOnlyList<Material> materials) => new(_meshes, Skeleton, _clips, [.. materials], _parts, _generated, _relationships);
 
     /// <summary>The material names, quoted and comma-separated, in definition order.</summary>
     public string ListMaterialNames() => NameList.Quoted(_materials.Select(m => m.Name));
@@ -173,7 +211,7 @@ public sealed class Model
         var at = System.Array.FindIndex(_clips, c => c.Name == clip.Name);
         var next = at >= 0 ? (Clip[])_clips.Clone() : [.. _clips, null!];
         next[at >= 0 ? at : next.Length - 1] = clip;
-        return new Model(_meshes, Skeleton, next, _materials, _parts, _generated);
+        return new Model(_meshes, Skeleton, next, _materials, _parts, _generated, _relationships);
     }
 
     /// <summary>The model with <paramref name="clips"/> in place of its clips.</summary>
@@ -183,11 +221,11 @@ public sealed class Model
         ArgumentNullException.ThrowIfNull(clips);
         if (clips.GroupBy(c => c.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)
             throw new ArgumentException($"two clips are named '{twice.Key}'; clip names must be unique", nameof(clips));
-        return new Model(_meshes, Skeleton, [.. clips], _materials, _parts, _generated);
+        return new Model(_meshes, Skeleton, [.. clips], _materials, _parts, _generated, _relationships);
     }
 
     /// <summary>The model without the clip called <paramref name="name"/> (unchanged when there is none).</summary>
-    public Model WithoutClip(string name) => new(_meshes, Skeleton, System.Array.FindAll(_clips, c => c.Name != name), _materials, _parts, _generated);
+    public Model WithoutClip(string name) => new(_meshes, Skeleton, System.Array.FindAll(_clips, c => c.Name != name), _materials, _parts, _generated, _relationships);
 
     /// <summary>The meshes in definition order.</summary>
     public IReadOnlyList<NamedMesh> Meshes { get; }
@@ -199,7 +237,7 @@ public sealed class Model
     public Model WithSkeleton(Skeleton skeleton)
     {
         ArgumentNullException.ThrowIfNull(skeleton);
-        return new Model(_meshes, skeleton, _clips, _materials, _parts, _generated);
+        return new Model(_meshes, skeleton, _clips, _materials, _parts, _generated, _relationships);
     }
 
     /// <summary>The names in definition order.</summary>
@@ -231,7 +269,7 @@ public sealed class Model
         var next = at >= 0 ? (NamedMesh[])_meshes.Clone() : [.. _meshes, null!];
         next[at >= 0 ? at : next.Length - 1] = new NamedMesh(name, mesh, at >= 0 && _meshes[at].Interior, at >= 0 && _meshes[at].Tiling);
         // A mesh with no part record yet is a top-level part at the origin (M-9: every mesh is a part).
-        return new Model(next, Skeleton, _clips, _materials, FindPart(name) is null ? [.. _parts, Part.Of(name)] : _parts, _generated);
+        return new Model(next, Skeleton, _clips, _materials, FindPart(name) is null ? [.. _parts, Part.Of(name)] : _parts, _generated, _relationships);
     }
 
     /// <summary>The model with the mesh <paramref name="name"/> marked interior or not (T-283); the same model when it has no such mesh.</summary>
@@ -241,7 +279,7 @@ public sealed class Model
         if (at < 0 || _meshes[at].Interior == interior) return this;
         var next = (NamedMesh[])_meshes.Clone();
         next[at] = next[at] with { Interior = interior };
-        return new Model(next, Skeleton, _clips, _materials, _parts, _generated);
+        return new Model(next, Skeleton, _clips, _materials, _parts, _generated, _relationships);
     }
 
     /// <summary>The model with the mesh <paramref name="name"/> marked tiling or not (T-298); the same model when it has no such mesh.</summary>
@@ -251,7 +289,7 @@ public sealed class Model
         if (at < 0 || _meshes[at].Tiling == tiling) return this;
         var next = (NamedMesh[])_meshes.Clone();
         next[at] = next[at] with { Tiling = tiling };
-        return new Model(next, Skeleton, _clips, _materials, _parts, _generated);
+        return new Model(next, Skeleton, _clips, _materials, _parts, _generated, _relationships);
     }
 
     /// <summary>Whether the mesh <paramref name="name"/>, or the source of the instance of that name, is marked tiling (T-298).</summary>
@@ -343,7 +381,7 @@ public sealed class Model
                 errors.AddRange(Placement(parts[i], n => byName.GetValueOrDefault(n), owners.Contains, () => NameList.Quoted(all.Select(p => p.Name)), materialNames.Contains)
                     .Select(p => new MeshError(at + p.Field, p.Problem)));
         }
-        return errors.Count > 0 ? (null, errors) : (new Model([.. meshes], skeleton, [.. clips], [.. materials], all, []), errors);
+        return errors.Count > 0 ? (null, errors) : (new Model([.. meshes], skeleton, [.. clips], [.. materials], all, [], []), errors);
     }
 
     /// <summary>
@@ -577,7 +615,7 @@ public sealed class Model
         var at = System.Array.FindIndex(_parts, p => p.Name == part.Name);
         var next = at >= 0 ? (Part[])_parts.Clone() : [.. _parts, null!];
         next[at >= 0 ? at : next.Length - 1] = part;
-        return new Model(_meshes, Skeleton, _clips, _materials, next, _generated);
+        return new Model(_meshes, Skeleton, _clips, _materials, next, _generated, _relationships);
     }
 
     /// <summary>The model with the part <paramref name="name"/>'s live mesh kept as level <paramref name="level"/> (as <see cref="WithLevel(string, int, out string?)"/>).</summary>
@@ -665,7 +703,14 @@ public sealed class Model
     }
 
     /// <summary>One drawn occurrence: the part, the mesh it shows, and the matrix that places it in the model.</summary>
-    private readonly record struct Occurrence(Part Part, PolygonMesh Mesh, Matrix4x4 World);
+    public readonly record struct Occurrence(Part Part, PolygonMesh Mesh, Matrix4x4 World);
+
+    /// <summary>
+    /// Every drawn occurrence of the live geometry in pre-order, as <see cref="Combined"/> places it: each part with geometry
+    /// (<see cref="Shown"/>) at its <see cref="WorldTransform"/>, an instance as its source's; an empty is left out. Never a
+    /// kept level (T-335, for measuring).
+    /// </summary>
+    public IReadOnlyList<Occurrence> Occurrences() => LazyInitializer.EnsureInitialized(ref _live, () => Occurrences(null));
 
     /// <summary>
     /// Every drawn occurrence in pre-order (<see cref="Parts"/>): each part with geometry, and each instance as its source's,
@@ -888,7 +933,7 @@ public sealed class Model
         var used = all.SelectMany(MaterialsUsedBy).ToHashSet(StringComparer.Ordinal);
         var materials = System.Array.FindAll(_materials, m => used.Contains(m.Name));
         Part[] part = [Part.Of(name) with { Levels = levels }];
-        return all.All(m => m.Weights is null) ? new Model([found], null, [], materials, part, []) : new Model([found], Skeleton, _clips, materials, part, []);
+        return all.All(m => m.Weights is null) ? new Model([found], null, [], materials, part, [], []) : new Model([found], Skeleton, _clips, materials, part, [], []);
     }
 
     /// <summary>

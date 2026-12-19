@@ -87,8 +87,16 @@ public sealed class JournalledTool(McpServerTool inner, IReadOnlyList<string> re
         var arguments = (request.Params?.Arguments ?? new Dictionary<string, JsonElement>())
             .Select(a => KeyValuePair.Create(a.Key, a.Value.Clone())).ToArray();
         // Set inside this async method, so it is seen by the call and gone again when it returns.
-        JournalCall.Current = new JournalCall(ProtocolTool.Name, arguments, reads, fillsMesh);
+        var call = JournalCall.Current = new JournalCall(ProtocolTool.Name, arguments, reads, fillsMesh);
         if (prepare?.Invoke(request) is { } refused) return refused;
-        return await base.InvokeAsync(request, cancellationToken);
+        var store = request.Services?.GetService(typeof(ModelStore)) as ModelStore;
+        var before = store?.Current.Model;
+        var result = await base.InvokeAsync(request, cancellationToken);
+        // T-339: a call that changed the model reports its relationships, once for a whole run_script and never at silent.
+        if (store is null || store.InBatch || result.IsError == true || !(call.Pushed || ProtocolTool.Name == "undo")) return result;
+        if (arguments.Any(a => a.Key == "verbosity" && a.Value.ValueKind == JsonValueKind.String && a.Value.GetString() == "silent")) return result;
+        // A whole-model open has no "before": what arrives with the file is neither new nor fixed (T-339, RV-161).
+        var opened = ProtocolTool.Name == "open" && !arguments.Any(a => a.Key == "mesh");
+        return RelationsReport.Add(result, opened ? store.Current.Model.WithRelationships([]) : before!, store.Current.Model);
     }
 }

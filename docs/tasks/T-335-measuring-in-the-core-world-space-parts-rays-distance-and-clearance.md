@@ -4,7 +4,7 @@ description: >-
 ---
 # T-335 — Measuring in the Core: world-space parts, rays, distance and clearance
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -70,3 +70,52 @@ are the queries T-336, T-338 and T-339 build on.
 - `RayCaster` is used by `bake` and `Carve.Graphs`: every bake must stay byte for byte (`core-unit` and
   `graphs-unit` hold them); ask before changing any expected bake.
 - A rule the spec does not settle, or a check this would loosen, goes back to the person rather than landing.
+
+### As built
+
+Built on Claude Opus 5.5, as one agent (no hand-off needed).
+
+- **Placed geometry.** `Model.Occurrence` is now public, and `Model.Occurrences()` (public, no arguments) returns the
+  cached live walk `Combined` uses: pre-order, each part with geometry at its world transform, an instance as its
+  source's, empties left out, never a kept level. `Measure` places each operand with `Model.Join([(mesh, world)])` and
+  indexes it with a `RayCaster` of its own. A model without a part tree needs nothing extra: every mesh is already a
+  plain part at the identity. Mirroring scales are refused by `Model.WithPart`, so no winding flip is needed.
+- **Records** (`src/Carve.Core/Measuring/MeasureResults.cs`), immutable, `System.Numerics` only:
+  `CastHit(string Part, string Mesh, int Face, float Distance, Vector3 Point, Vector3 Normal, bool Front)`,
+  `SurfacePoint(string Part, int Face, Vector3 Point)` and `PartDistance(float Distance, SurfacePoint A, SurfacePoint B)`.
+  `Clearance` returns a `PartDistance?` whose `B.Part` is the neighbour, rather than a fourth record.
+- **API** (`src/Carve.Core/Measuring/Measure.cs`): `Measure.Ray(model, origin, direction, reach, ignore?)`,
+  `Measure.Distance(model, a, b)` and `Measure.Clearance(model, a)`. Refusals are `ArgumentException`s whose message
+  starts with the argument: `a: no part named 'Q'; the parts are ...`, `a: part Axle_F has no geometry`,
+  `b: 'A' is a as well; a distance is between two different parts`, `ignore: no part named ...`,
+  `direction: [0, 0, 0] has no direction; ...`. Two more that the spec does not list but that guard the boundary:
+  `reach` must be above 0, and `origin` must be finite. A face met twice by one ray, on the diagonal between its own
+  triangles, is listed once (same part, same face, within 1e-6 m). The normal is the hit triangle's, placed; `Front` is
+  the ray running against it. Equal ray distances order by part order, then face id.
+- **Distance** walks the two parts' trees together (box-to-box gap prunes against the best so far; the bigger box splits;
+  the nearer child pair first) and, per triangle pair: 0 when an edge of either passes through the other; else the least
+  of each corner to the other triangle (Ericson 5.1.5) and the nine edge pairs (Ericson 5.1.9). Float throughout. Of
+  equal pairs, the first met is kept, so "the points on the facing faces" of two parallel faces are one valid pair, not
+  a set.
+- **`RayCaster` changes**, additive only: `CastAll` (every hit within reach, unsorted), `Corners(triangle)` (by the
+  original triangle index, through a new inverse of the leaf order), and four `internal` tree accessors (`IsLeaf`,
+  `Children`, `BoundsOf`, `TrianglesOf`) for the closest-pair walk. `Cast`, `Intersect` and the build are untouched;
+  `core-unit` and `graphs-unit` pass, so every bake stays byte for byte.
+- **Cost on the stone room** (116 parts, 111 drawn, 1,428 triangles; a throwaway timing test, not kept): placing and
+  indexing every part takes 7 to 9 ms, one `Clearance` 7 to 9 ms (it places every part), 20 `Distance` calls 5 ms in
+  all. So T-339's 20 relationships fit well within 100 ms without caching, if each relationship measures only its own two parts.
+  If a relationship needs a whole-model query (a `Clearance` each), 20 of those would be about 160 ms, and the indexes
+  should then be cached by mesh content and world transform.
+- **Tests**: `tests/Carve.Core.Tests/MeasuringTests.cs` (`unit`, 16 cases): the spec's list, plus a corner-to-face
+  case (a cube on its corner over the inside of a face, off its diagonals: an edge-to-face case alone is also found by
+  the edge pairs through the face's diagonal) and a rod through a cube (crossing where no corner or edge meets, which
+  the corner and edge cases alone miss).
+- **Break table** (kept, with the script that plants each break, in
+  `D:\Repos\carve\branches\milestone\M-11\artifacts\T-335\`): every one of 13 planted breaks fails at least one test:
+  vertices only; no corner-to-triangle; no edge pairs; no edge-through-triangle; world transform ignored; ray hits not
+  de-duplicated; not sorted; `ignore` not applied; front flipped; clearance ties kept last; same part allowed; empty
+  part not refused; over-eager box pruning.
+- **Not covered**: a mesh whose faces are all deleted (placed with no triangles) is refused by the same branch as an
+  empty part, but no test builds one.
+- **User docs**: nothing needed to change. No tool, argument or output reaches a user until T-338.
+- No engine need.
