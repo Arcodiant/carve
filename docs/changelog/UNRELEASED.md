@@ -4,3 +4,4 @@
 - T-251: Carve.Core names the atomic edits (a vertex blended or offset, a vertex placed, a face from a source face, an edge split into a chain, removal, a face's loop rewritten) in MeshEditor, each keeping the mesh valid and carrying every layer
 - T-255: MeshBevel chamfers edges by a width on the atomic edits alone, with mitres and triangle corners at three-edged vertices and hard rims from a hard edge
 - T-253: Move, rotate, scale, extrude, displace and subdivide are sequences of atomic edits, every edit golden unchanged
+- T-256: bevel chamfers listed edges by a width, with its description, worked example, help entry and samples/bevelled-block.carve

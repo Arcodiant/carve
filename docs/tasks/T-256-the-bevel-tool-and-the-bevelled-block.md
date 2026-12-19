@@ -4,7 +4,7 @@ description: >-
 ---
 # T-256 — The bevel tool and the bevelled block
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
