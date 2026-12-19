@@ -37,3 +37,7 @@ name, 4096 included.
   is with a line in the guide; this task is the follow-up.
 - T-194 (carve's graph bakes evaluate in strips, M-40) is where `LayerMaskBake` would join M-40. Adding it to T-194 is
   the person's call when M-40 starts; T-194 is not changed by filing this.
+- RV-165 (Graphs 3, "A layer's mask is neither cached nor shared") gives a concrete cause: `LayerMaskBake.Image`
+  builds a new `MeshBakeSource` per call and mask images are cached only inside the whole flatten, so a paint-only edit
+  traces occlusion again and two layers of the same rays trace it twice. Share one source per mesh and size across
+  layers, and cache mask images by `LayerMaskBake.Key`.
