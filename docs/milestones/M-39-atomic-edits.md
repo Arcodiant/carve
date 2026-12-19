@@ -4,7 +4,7 @@ description: >-
 ---
 # M-39 — Atomic edits
 
-**Status:** Planned
+**Status:** Active
 
 **One-liner:** *Every mesh edit is a sequence of a small set of atomic operations in the kernel, proved by a bevel written on them alone*
 
