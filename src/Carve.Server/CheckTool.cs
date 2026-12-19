@@ -76,11 +76,13 @@ public sealed class CheckTool(ModelStore store)
 
     /// <summary>
     /// What stops <paramref name="m"/>'s layer stack flattening (T-268), as a graph slot's are warned of: each layer's graph that
-    /// cannot be read as its channel, and on <paramref name="mesh"/> a mask's group or material it lacks and a UV layout refused at the flatten size.
+    /// cannot be read as its channel, a base PNG a layer touches that cannot be decoded (RV-165), and on <paramref name="mesh"/> a mask's group or material it lacks and a UV layout refused at the flatten size.
     /// </summary>
     private static IEnumerable<string> LayerWarnings(Model model, Material m, string? mesh)
     {
         if (m.Layers.Count == 0) yield break;
+        foreach (var (slot, problem) in LayerFlatten.PngProblems(m))
+            yield return $"materials['{m.Name}'].{slot}: {problem}, so render and export refuse '{m.Name}' once a layer touches it; define the material again with a PNG that can be read";
         var source = mesh is null ? null : new MeshBakeSource(model, mesh);
         foreach (var layer in m.Layers)
         {

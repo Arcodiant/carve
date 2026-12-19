@@ -115,7 +115,7 @@ internal static class SheetVersions
                 {
                     var (texture, bake) = await Task.Run(() => bakes.LayerImage(current.Model, mesh!, layerImage, layerSize, cancel), cancel);
                     shown = texture;
-                    baked.Add(bake!);
+                    if (bake is not null) baked.Add(bake); // null on a cache hit (RV-165: LayerImage caches)
                 }
                 catch (GraphSlotProblemException e)
                 {

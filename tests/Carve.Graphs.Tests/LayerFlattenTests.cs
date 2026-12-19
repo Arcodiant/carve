@@ -108,12 +108,19 @@ public class LayerFlattenTests(ITestOutputHelper output)
     [Fact]
     public void A_one_layer_stack_with_a_full_mask_equals_the_layers_values()
     {
-        var flat = Flatten(Flat(Over(BlendMode.Mix, 1f)));
+        var model = Flat(Over(BlendMode.Mix, 1f));
+        var flat = Flatten(model);
         Assert.Equal([Bc, Mr], flat.Keys.Order());
+        // the islands and their padding; past it the material term reads 0 (the person's rule, 2026-12-19, RV-165) and the base stays
+        var layout = BakeLayout.Create(model.Find("crate")!, Size).Layout!;
+        var reach = layout.NewImage(1);
+        foreach (var t in layout.Texels()) reach[t.X, t.Y] = 1f;
+        reach = Bake.Pad(reach, layout, MeshBakeSource.Padding);
         for (var i = 0; i < Size * Size; i++)
         {
-            Assert.Equal([0x40, 0x40, 0x40, 255], flat[Bc][(i * 4)..(i * 4 + 4)]);
-            Assert.Equal([255, 191, 0, 255], flat[Mr][(i * 4)..(i * 4 + 4)]);
+            var on = reach.Values[i] == 1f;
+            Assert.Equal(on ? [0x40, 0x40, 0x40, 255] : [0xC0, 0xC0, 0xC0, 255], flat[Bc][(i * 4)..(i * 4 + 4)]);
+            Assert.Equal(on ? [255, 191, 0, 255] : [255, 64, 0, 255], flat[Mr][(i * 4)..(i * 4 + 4)]);
         }
     }
 
@@ -132,10 +139,16 @@ public class LayerFlattenTests(ITestOutputHelper output)
     [InlineData(BlendMode.Max, 192, 128)]
     public void Each_mode_lays_blends_formula_on_hand_worked_texels(BlendMode mode, int colour, int roughness)
     {
-        var flat = Flatten(Flat(Over(mode)), 64);
-        Assert.Equal([(byte)colour, (byte)colour, (byte)colour, 255], flat[Bc][..4]);
-        Assert.Equal([255, (byte)roughness, 0, 255], flat[Mr][..4]);
-        Assert.True(flat[Bc].AsSpan(0, 4).SequenceEqual(flat[Bc].AsSpan(flat[Bc].Length - 4)));
+        var model = Flat(Over(mode));
+        var flat = Flatten(model, 64);
+        var t = BakeLayout.Create(model.Find("crate")!, 64).Layout!.Texels().First();
+        var i = (t.Y * 64 + t.X) * 4;
+        Assert.Equal([(byte)colour, (byte)colour, (byte)colour, 255], flat[Bc][i..(i + 4)]);
+        Assert.Equal([255, (byte)roughness, 0, 255], flat[Mr][i..(i + 4)]);
+        // every texel is laid, or past the padding, where the material term reads 0 (the person's rule, 2026-12-19, RV-165), keeps the base
+        var values = Enumerable.Range(0, 64 * 64).Select(k => flat[Bc][k * 4]).ToHashSet();
+        Assert.Subset(new HashSet<byte> { (byte)colour, 192 }, values);
+        Assert.Contains((byte)colour, values);
     }
 
     [Theory]
@@ -167,7 +180,7 @@ public class LayerFlattenTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void The_size_is_the_largest_any_graph_of_the_stack_names_else_1024()
+    public void The_size_is_the_largest_any_graph_of_the_stack_names_or_base_png_is_wide_else_1024()
     {
         var crate = Crate().FindMaterial(Wood)!;
         Assert.Equal(1024, LayerFlatten.SizeOf(new Material("m") { Layers = LayerStack.Of([Over(BlendMode.Mix)]) }));
@@ -177,6 +190,41 @@ public class LayerFlattenTests(ITestOutputHelper output)
         Assert.Equal(2048, LayerFlatten.SizeOf(new Material("m", BaseColourTexture: new MaterialGraph(Sample("planks.texgraph"), "base_colour", 512)) { Layers = LayerStack.Of([Over(BlendMode.Mix, 1, new LayerMask(Breakup: breakup))]) }));
         var channel = Over(BlendMode.Mix) with { Roughness = LayerChannel.Of(breakup with { Size = 4096 }) };
         Assert.Equal(4096, LayerFlatten.SizeOf(crate with { Layers = LayerStack.Of([.. crate.Layers, channel]) }));
+        // the person's rule (2026-12-19, RV-165): a base PNG slot's width counts too, so a layer does not shrink it
+        var png = new MaterialTexture(Sample("wide.png"), [], 2048, 512);
+        Assert.Equal(2048, LayerFlatten.SizeOf(new Material("m", BaseColourTexture: png) { Layers = LayerStack.Of([Over(BlendMode.Mix)]) }));
+        Assert.Equal(2048, LayerFlatten.SizeOf(new Material("m", OcclusionTexture: png, BaseColourTexture: new MaterialGraph(Sample("planks.texgraph"), "base_colour", 256)) { Layers = LayerStack.Of([Over(BlendMode.Mix)]) }));
+        Assert.Equal(4096, LayerFlatten.SizeOf(crate with { BaseColourTexture = png, Layers = LayerStack.Of([.. crate.Layers, channel]) }));
+    }
+
+    [Fact]
+    public void A_base_png_it_cannot_read_is_refused_naming_the_slot_and_the_file()
+    {
+        var png = Patina.Graphs.Imaging.Png.Encode(new byte[4 * 4 * 4], 4, 4);
+        png[24] = 16; // a 16-bit PNG: IHDR's bit depth, then the chunk's CRC again
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(png.AsSpan(29), Crc32(png.AsSpan(12, 17)));
+        var path = Path.Combine(Path.GetTempPath(), "sixteen-bit.png");
+        var texture = MaterialTexture.FromPng(path, png, out var problem);
+        Assert.Null(problem); // the Core takes it, as the engine draws it
+        var model = Flat(Over(BlendMode.Mix));
+        var m = model.FindMaterial(Wood)! with { BaseColourTexture = texture };
+        var e = Assert.Throws<LayerFlattenException>(() => LayerFlatten.Rgba(model.WithMaterial(m), "crate", m, 16, cancel: TestContext.Current.CancellationToken));
+        Assert.Equal(Bc, e.Where);
+        Assert.Contains(path, e.Message);
+        Assert.Contains("16-bit", e.Message);
+        Assert.Equal([(Bc, e.InnerException!.Message)], LayerFlatten.PngProblems(m));
+        Assert.Empty(LayerFlatten.PngProblems(m with { BaseColourTexture = null }));
+    }
+
+    private static uint Crc32(ReadOnlySpan<byte> data)
+    {
+        var c = 0xFFFFFFFFu;
+        foreach (var b in data)
+        {
+            c ^= b;
+            for (var k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+        }
+        return c ^ 0xFFFFFFFFu;
     }
 
     [Fact]

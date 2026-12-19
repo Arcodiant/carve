@@ -31,9 +31,30 @@ public static class LayerFlatten
     public static readonly IReadOnlyList<string> AllSlots =
         [GraphSlotBake.BaseColour, GraphSlotBake.MetallicRoughness, GraphSlotBake.Normal, GraphSlotBake.Emissive, GraphSlotBake.Occlusion];
 
-    /// <summary>The flatten size (M-30): the largest <c>size</c> any graph of the material names (its slots, its layers' channels and masks), else <see cref="DefaultSize"/>.</summary>
+    /// <summary>
+    /// The flatten size (M-30; base PNGs by the person's rule, 2026-12-19, RV-165): the largest <c>size</c> any graph of the
+    /// material names (its slots, its layers' channels and masks) and the width of each base slot that is a PNG, else <see cref="DefaultSize"/>.
+    /// </summary>
     public static int SizeOf(Material m) =>
-        m.Textures.Select(t => t.Texture).OfType<MaterialGraph>().Concat(m.LayerGraphs).Select(g => g.Size).DefaultIfEmpty(DefaultSize).Max();
+        m.Textures.Select(t => t.Texture).OfType<MaterialGraph>().Concat(m.LayerGraphs).Select(g => g.Size)
+            .Concat(m.Textures.Select(t => t.Texture).OfType<MaterialTexture>().Select(t => t.Width)).DefaultIfEmpty(DefaultSize).Max();
+
+    /// <summary>
+    /// Each base PNG the flatten reads (a slot of <see cref="SlotsOf"/>) that <see cref="PngReader"/> cannot decode, as
+    /// <c>(slot, cause)</c>, the cause naming the file (RV-165): what <see cref="Rgba"/> refuses, for check to warn of.
+    /// </summary>
+    public static IEnumerable<(string Slot, string Problem)> PngProblems(Material m)
+    {
+        foreach (var slot in SlotsOf(m))
+            if (BaseSlot(m, slot) is MaterialTexture png)
+            {
+                // shortcut: decodes the whole PNG to find out; a header check would do for every refusal but a damaged body.
+                string? problem = null;
+                try { Read(png); }
+                catch (PngReadException e) { problem = e.Message; }
+                if (problem is not null) yield return (slot, problem);
+            }
+    }
 
     /// <summary>The slots the flatten writes: each the base fills with a graph, and each a layer sets a channel of. A base PNG no layer touches is left as it is.</summary>
     public static IReadOnlyList<string> SlotsOf(Material m) =>
@@ -242,7 +263,7 @@ public static class LayerFlatten
     /// <summary>A base PNG slot in texel units, sampled at the flatten size by the nearest texel.</summary>
     private static float[] Decoded(MaterialTexture png, string slot, int ch, int size) => At(slot, () =>
     {
-        var image = PngReader.Decode([.. png.Png]);
+        var image = Read(png);
         var t = new float[(long)size * size * ch];
         // Which bytes of a texel each channel reads: metallic-roughness G and B, occlusion R.
         int[] from = slot switch { GraphSlotBake.MetallicRoughness => [1, 2], GraphSlotBake.Occlusion => [0], _ => [0, 1, 2] };
@@ -254,6 +275,19 @@ public static class LayerFlatten
             }
         return t;
     });
+
+    /// <summary>The decoded PNG; its refusal names the file.</summary>
+    private static PngImage Read(MaterialTexture png)
+    {
+        try
+        {
+            return PngReader.Decode([.. png.Png]);
+        }
+        catch (PngReadException e)
+        {
+            throw new PngReadException($"the PNG {png.Path} cannot be read: {e.Message}");
+        }
+    }
 
     /// <summary>Lays <paramref name="b"/> (flat when one texel long) over channels <paramref name="offset"/>.. of <paramref name="into"/> by <c>blend</c>'s formula, k the opacity times the mask.</summary>
     private static void Lay(float[] into, int offset, float[] b, int width, float[] k, string mode)
@@ -350,7 +384,7 @@ public static class LayerFlatten
         {
             return make();
         }
-        catch (Exception e) when (e is GraphSlotException or GraphFaultException or MeshMapsException or LayerMaskException or ArgumentException or IOException
+        catch (Exception e) when (e is GraphSlotException or GraphFaultException or MeshMapsException or LayerMaskException or ArgumentException or IOException or PngReadException
                                   && (only is null || only(e)))
         {
             throw new LayerFlattenException(where, e);
