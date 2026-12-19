@@ -157,9 +157,11 @@ Written 2026-12-19, before the person's go. The rebase onto `main`, the refactor
   - T-255: a face whose angle at a bevelled vertex is 180 degrees or more is refused;
   - T-255: a corner triangle's edge is hard or seamed only where both rims it continues agree.
 - **Departures from the spec, for the review:**
-  - `EditResult.Made` stays `internal`, where T-254's spec said removed or private to `MeshEditor`. Three edits still use it to wrap a finished result.
-  - `PolygonMesh.Edit` stays public because `AttributeLayerTests` calls it.
+  - `EditResult.Made` stays `internal`, where T-254's spec said removed or private to `MeshEditor`. It has seven callers in five files besides `MeshEditor` (`Align`, `Displace`, `HeightFlips`, `MeshEdits` twice and `PlaneCut` twice), each wrapping a finished result.
+  - `PolygonMesh.Edit` stayed public because `AttributeLayerTests` calls it; the refactor pass made it `internal` (below).
 - **`core-regression`'s refine timing test (B-23) failed** in the milestone verify: 91.9 s against its 60 s bound, under load. One `--fresh` rerun passed, the whole suite in 62.3 s. B-23 already records 92 to 100 s under load on `main`, so this is not evidence that the atoms slowed refine. Refine's time was not measured against `main` on a quiet machine.
+- **RV-164's code fixes** (2026-12-19): a stencil naming a new vertex lost its weights and morph deltas, and now carries them, as T-251's `### As built` allows (`d4343ec4`); the atoms-only guard was widened to `PolygonMesh.Assemble(`, `.WithVertices(` and `EditResult.Made(` outside named files (`61f91018`); 6 new edit goldens pin decimate and displace's refine (`7b96d432`); FaceSplit and tessellate check the editor's ids against their planned ids (`c6327187`); and an unchecked commit refuses a removal instead of reporting it (`0f5f1e27`).
+- **The refactor pass** (2026-12-19, after this was written): `6cf41c86` removed `EditProvenance.CopyEdge` and `EdgeCopies`, `f0a4c8ca` made `PolygonMesh.Edit` `internal`, and `7cf529ae` made `Split` take its vertices and record from `SplitVertices`.
 
 **Never verified.**
 
@@ -171,7 +173,7 @@ Written 2026-12-19, before the person's go. The rebase onto `main`, the refactor
 **Known and left.**
 
 - The hard-rim crease and the `Split` marks, for M-14.
-- `EditResult.Made`, for the refactor pass.
+- `EditResult.Made`, still `internal`: seven callers in five files, each re-wrapping a finished result, which the guard now names. The refactor pass left it.
 - Each member's `finish` left its task folder behind (`branches/task/T-251` to `T-257`), because cairn refuses `finish` from outside the worktree and the folder was the shell's working directory. They are unregistered from git. T-255's mutation script was lost with its folder; its table is in its `### As built`.
 
 **For the next plan.**
