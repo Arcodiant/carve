@@ -72,10 +72,12 @@ internal sealed class EveryToolStage : IReplayStage
         await Ok(d, "unwrap", new { mesh = "plate" });
         await Ok(d, "define_material", new { name = "iron", roughness = 0.25, base_colour_texture = Path.Combine(inputs, "iron-base.png") });
         await Ok(d, "set_material", new { mesh = "plate", material = "iron", faces = new[] { 1 } });
-        // Layers (M-30, T-267): two on iron, the second moved under the first, the first replaced, a third added and removed.
+        // Layers (M-30, T-267): two on iron, the second moved under the first, the first replaced (by name, to index 1), a third added and removed.
         await Ok(d, "define_layer", new { material = "iron", name = "rust", base_colour = "#8B4A22", roughness = 1, mode = "multiply", mask = new { faces = new Dictionary<string, int[]> { ["plate"] = [1] } } });
         await Ok(d, "define_layer", new { material = "iron", name = "paint", base_colour = "#2E5E3A", opacity = 0.8, mask = new { group = "top", map = new { occlusion = new { rays = 16, reach = 0.1 }, range = new[] { 0.5, 0.9 }, invert = true } } });
         await Ok(d, "move_layer", new { material = "iron", name = "paint", index = 0 });
+        // paint replaced by name with an index: define_layer's replace and index paths are journalled and replayed.
+        await Ok(d, "define_layer", new { material = "iron", name = "paint", base_colour = "#2E5E3A", opacity = 0.5, index = 1, mask = new { group = "top" } });
         await Ok(d, "define_layer", new { material = "iron", name = "scratch", metallic = 1, mask = new { material = "iron" } });
         await Ok(d, "delete_layer", new { material = "iron", name = "scratch" });
 

@@ -25,9 +25,15 @@ internal static class LayerReply
     /// For each mesh wearing <paramref name="material"/> that cannot feed the layer's mask: no UVs (or UVs that overlap), a group or
     /// material it lacks. The layer is stored all the same, as set_material stores a material on bare faces.
     /// </summary>
-    public static List<string> Warnings(Model model, string material, MaterialLayer layer)
+    public static List<string> Warnings(Model model, string material, MaterialLayer layer, IReadOnlyDictionary<string, IReadOnlyList<int>>? faces = null)
     {
         var warnings = new List<string>();
+        foreach (var (mesh, ids) in faces ?? new Dictionary<string, IReadOnlyList<int>>())
+        {
+            var style = model.Find(mesh)?.Style;
+            if (ids.Count == 0) warnings.Add($"mask.faces.{mesh}: no faces, so '{layer.Name}' shows nowhere on '{mesh}'");
+            else if (!ids.Any(f => style?.MaterialOf(f) == material)) warnings.Add($"mask.faces.{mesh}: none of its faces wears '{material}', so '{layer.Name}' shows nowhere on '{mesh}'");
+        }
         var size = layer.Graphs.Select(g => g.Size).DefaultIfEmpty(1024).Max();
         foreach (var n in model.Meshes.Where(n => Model.MaterialsUsedBy(n.Mesh).Contains(material)))
         {
@@ -52,11 +58,11 @@ public sealed class DefineLayerTool(ModelStore store, ToolFolder toolFolder)
         + "mode is mix (default), multiply, add, subtract, difference, min or max; opacity 0 to 1, default 1. "
         + "mask is the product of its terms, at least one: faces {mesh: [ids]}, group or material (give one of the three), map, breakup {graph, output, size}. "
         + "A new name goes on top; an existing one is replaced whole, in its place. index (0 is just over the base) puts it elsewhere. Faces named in a faces term replace the layer's earlier ones. "
-        + "One undo step, one script statement. It renders nothing: it warns of each mesh wearing the material that cannot feed the mask (no UVs, overlapping UVs, a group or material it lacks). "
+        + "One undo step, one script statement. It renders nothing: it warns of each mesh wearing the material that cannot feed the mask (no UVs, overlapping UVs, a group or material it lacks, a faces term whose faces are none or wear another material). "
         + "Returns JSON {replaced, layer, layers:[names, bottom to top], warnings:[]}. "
         + "Errors, each naming its argument and changing nothing: an unknown material (the names are listed), an empty name, a mode that is not listed, an opacity or factor outside 0 to 1, a channel the slot refuses, a mask with no term or with two of faces, group and material, an unknown mesh or face id, an index outside the stack, an argument not taken. "
         + "Worked example, the crate's green paint on eight planks:\n"
-        + ExampleMarker + """{"material":"crate-wood","name":"paint","base_colour":"#2E5E3A","roughness":0.6,"mask":{"faces":{"crate":[50,52,56,60,64,70,74,78]}}}"""
+        + ExampleMarker + """{"material":"crate-wood","name":"paint","base_colour":"#2E5E3A","roughness":0.6,"mask":{"faces":{"crate":[106,110,114,118,124,128,136,140]},"breakup":{"graph":"graphs/breakup.texgraph","output":"speckle","size":1024}}}"""
         + "\n"
         + """More: help {"tool":"define_layer"} gives the map term, the breakup, the faces rule and every error.""";
 
@@ -177,7 +183,7 @@ public sealed class DefineLayerTool(ModelStore store, ToolFolder toolFolder)
             return (m.WithLayer(materialName!, layer, at, faces, out var problem), problem);
         }, out var refused);
         if (snapshot is null) return Failed("define_layer", [refused!]);
-        return LayerReply.Of("define_layer", snapshot, materialName!, layer.Name, level, replaced, LayerReply.Warnings(snapshot.Model, materialName!, layer));
+        return LayerReply.Of("define_layer", snapshot, materialName!, layer.Name, level, replaced, LayerReply.Warnings(snapshot.Model, materialName!, layer, faces));
     }
 
     private LayerChannel? ParseChannel(string field, JsonElement? value, List<string> errors)

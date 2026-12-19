@@ -40,7 +40,7 @@ or `mask`, and the `uvs` look's `image` takes `{material, layer, mask: true, siz
   - Create `scenarios/Carve.Scenario.Layered` (suite `scenario-layered`) with its first stage,
     `LayerViewsStage.cs`: it opens `samples/crate-layered.carve` with the graphs beside it and draws each layer
     alone and each mask, from `front`, `back` and close on a band (zoom 4), plus the `uvs` mask of `dirt`.
-  - Every pixel is worked from the geometry and the flattened texels, as the Weathered scenario does.
+  - Every pixel is worked from the geometry and the mask values the product's own `uvs` mask frame shows (not from an independent evaluation of the masks: that is held by the Graphs tests, `LayerMaskBakeTests`, and the Seen stage's dirt gap and lid).
   - Each positive check is shown failing on a break made on the scenario side (`CARVE_LAYERED_BREAK`: `mask-swap`,
     `mirror`, `layer-off-by-one`).
   - Add a `uvs` mask frame to the Bakes scenario's `GraphImageStage.cs` only if no Layered frame covers it.

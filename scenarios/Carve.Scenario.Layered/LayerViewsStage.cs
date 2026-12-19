@@ -29,6 +29,9 @@ internal sealed record ViewCamera(Vector3 Direction, float Zoom = 1, Vector3? Ta
 /// Every pixel is worked from <c>get_mesh</c>'s geometry and UVs and the mask texels read through <c>render mode=uvs</c>: a mask frame must show
 /// the texel's grey at each seen point, white where the mask is 1 and black where it is 0; the paint alone must be green where its mask is 1
 /// and the grey it was laid on where it is 0; the dirt alone darker where its mask is 1 than where it is 0.
+/// The mask values come from the product's own <c>uvs</c> mask frame, so this stage holds <c>render layer/show</c> to that frame (and to the geometry),
+/// not the masks to an independent value: a wrong occlusion range, a breakup offset or an ignored <c>invert</c> shared by both draw paths passes here.
+/// The flatten's and the masks' correctness is held independently by the Graphs tests (<c>LayerMaskBakeTests</c>) and by the Seen stage's dirt gap and lid.
 /// </summary>
 internal sealed class LayerViewsStage : ILayeredStage
 {
