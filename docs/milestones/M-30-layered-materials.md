@@ -209,3 +209,72 @@ reached from a plain launch of `carve` (and `patina` for graphs), through their 
 - [ ] [T-271](../tasks/T-271-layered-materials-acceptance-run.md) — Fresh agents layer the wrench's material from the tool descriptions alone, then change one layer without touching the others
 
 ## Retrospective
+
+Written 2026-12-18 by the orchestrator (Claude Opus 5.5), before the go to `main`.
+
+**Who ran what.** T-265, T-266, T-268 and T-271 on Opus 5.5; T-267, T-269, T-270 and B-25 on Sonnet 5.5. Hand-offs:
+T-265 1 (then a stop on the file version), T-266 1, T-268 1, T-269 2, T-270 6, T-271 2. Sonnet held on T-267 (no
+hand-off, one rule left for the person) and on B-25; on T-270 it needed six agents, most of them on look and content
+problems found by frame review, not on code.
+
+**What went as planned.**
+- The order held: no member had to wait on an unrelated slow one, and no rebase conflicted.
+- The stack, the masks, the tools, the flatten and the one-layer look landed as sketched at planning, and `render` and
+  `render_glb` agree to the pixel on the crate.
+- Acceptance passed in round 1: a fresh Opus 5.5 session, carve and patina only, layered the wrench (paint by
+  `select`, dirt from occlusion) and, resumed, changed only the paint colour; 0 of 26,223 texels outside the paint
+  mask moved. The person approved the frames (2026-12-18). No bug came out of the round.
+
+**What did not.**
+- **Carve file version 12 was taken** (T-283, T-289 had 12 and 13 on `main`). The stack is version 14. Planning read
+  the next free number from a stale note.
+- **The crate's dirt was too thin.** Planning probed occlusion on the side planks only; T-266 measured 0.44 at the
+  upright corners, and T-269's frames showed the dirt invisible. The person chose corner posts (T-270) and a stricter
+  dirt view in T-269.
+- **`unwrap` stretched the crate's islands** (sides joined to the band walls, stretch 13.7), slanting the planks'
+  grain into streaks that hid the dirt; every sharp edge is now a seam. The person then asked for grooves that line up
+  across edges (metre-true planar UVs with phase offsets per face group), then rejected the shared planks graph's 3 cm
+  black grooves: the crate now has its own `crate-planks.texgraph` (1 cm soft brown grooves every 13.2 cm; 15 cm
+  cannot close round the 2.64 m ring). This is most of T-270's six agents.
+- **A cross-member regression reached the milestone verify:** T-267 layered the replay stage's `iron` on `plate`,
+  whose UVs overlap; T-268 then made `render` refuse that, and T-268's `**Verify:**` did not name `scenario-replay`.
+  B-25 fixed the stage (an `unwrap` before the layer).
+- **The flatten is slow:** 0.8 s at 256, 9.7 s at 1024, 148 s and 2.2 GiB at 4096 (mostly the masks), past a client's
+  120 s wait. Documented as a limit (filter's answer); speed filed as T-310, linked to M-40.
+
+**Decisions taken by Waystone's filter, standing until the person confirms or overturns them:** file version 14;
+`define_material` keeps a material's layers; the crate's upright corners left out of T-266's first dirt check (since
+re-aimed by T-270 to plank texels); the 4096 flatten as a documented limit with no cap; T-266's inverted-occlusion test
+baked at 512 with its floor of 500 kept; round folders in the worktree while drive `G:` is absent; T-271's "square
+drive" for the spec's "jaws", check 6 strict, and "wrench"/"steel" allowed in help text. Landed by members without
+a ruling: T-267's grey-slot rule for `metallic`, `roughness` and `breakup` graphs, and `map` terms with no defaults.
+
+**Never verified.**
+- No live MCP session exercised `define_material` keeping layers (unit tests only).
+- The flatten times were measured once, on one machine; no profile of the masks.
+- A kept level's stale face mask could reappear if a deleted layer's name is reused (T-267, untested).
+- A base PNG slot under a layer, emissive layers, a mesh that is a part's level (T-268, T-267).
+- The 28 T-270 frames no reviewer opened (masks, uvs, variants); the `.glb` frames are pixel-identical to `render`
+  but were not looked at.
+- Whether the crate's streaks predated the posts (the published carve cannot read version 14).
+
+**Known and left.**
+- T-310: layer masks and the flatten made faster (M-40's call).
+- `RefineTimingTests` fails under load on `main` as on the milestone (60-70 s against a 60 s budget, measured A/B
+  2026-12-18); not loosened.
+- `scenario-patina` crashed once in the Vulkan driver (access violation creating a pipeline at engine start) on the
+  runner; it passed on the same inputs earlier.
+- The new crate graph's normal is exempt from the wrap-seam test (a groove sits on the wrap); its other slots are held.
+- The layers round's scripts are not inputs of any suite, as the weathering round's are not.
+- Stale worktree folders under `branches/task/` and `branches/bug/B-25` that `finish` could not remove.
+
+**For the next plan.**
+- **Read the free Carve file version from `CarveFile` on `main` at planning,** not from a note.
+- **Probe content where the eye will look,** not only where a mask is easy to measure: corners, junctions, the views
+  the frames will take. Both the thin dirt and the streaks would have shown in one planning render of the crate.
+- **Name `scenario-replay` in the `**Verify:**` of any member that changes what `render` or another replayed tool
+  accepts.** A sibling's stage can depend on the old rule.
+- **Plan a content member as a look loop with the person, not as one frame review.** T-270 took four person rounds;
+  budget for them, and show the person a first frame early, before thresholds and breaks are built around it.
+- **Measure tool and flatten time at planning for any bake a render now triggers,** as M-42's retrospective asked.
+- **Give each Sonnet brief a scratch folder,** and tell it so: two agents wrote into the container root.
