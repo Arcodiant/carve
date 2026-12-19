@@ -107,11 +107,7 @@ public static partial class Measure
     private static Placed Operand(Model model, string name, string argument)
     {
         if (model.FindPart(name) is null) throw Unknown(model, argument, name);
-        var occurrence = model.Occurrences().FirstOrDefault(o => o.Part.Name == name);
-        var placed = occurrence.Part is null ? null : Place(occurrence);
-        if (placed is null || placed.Index.Triangles == 0)
-            throw new ArgumentException($"{argument}: part {name} has no geometry", argument);
-        return placed;
+        return Placement(model, name) ?? throw new ArgumentException($"{argument}: part {name} has no geometry", argument);
     }
 
     private static ArgumentException Unknown(Model model, string argument, string? name) =>
@@ -155,10 +151,8 @@ public static partial class Measure
                 continue;
             }
 
-            // Split the side that is not a leaf, or the bigger box; the nearer child pair is walked first.
-            var splitB = leafA || (!leafB && Volume(b.Index.BoundsOf(nb)) > Volume(a.Index.BoundsOf(na)));
-            var (left, right) = splitB ? b.Index.Children(nb) : a.Index.Children(na);
-            (int, int) l = splitB ? (na, left) : (left, nb), r = splitB ? (na, right) : (right, nb);
+            // The nearer child pair is walked first.
+            var (l, r) = Split(a, b, na, nb, leafA, leafB);
             var nearLeft = BoxGap(a.Index.BoundsOf(l.Item1), b.Index.BoundsOf(l.Item2));
             var nearRight = BoxGap(a.Index.BoundsOf(r.Item1), b.Index.BoundsOf(r.Item2));
             if (nearLeft <= nearRight) { stack.Push(r); stack.Push(l); }
@@ -169,6 +163,14 @@ public static partial class Measure
         return new PartDistance(MathF.Sqrt(best),
             new SurfacePoint(a.Name, a.Index.OwnerOf(bestA).Face, pointA),
             new SurfacePoint(b.Name, b.Index.OwnerOf(bestB).Face, pointB));
+    }
+
+    /// <summary>The two child node pairs of (na, nb), splitting the side that is not a leaf, or the bigger box: left, then right.</summary>
+    private static ((int A, int B) Left, (int A, int B) Right) Split(Placed a, Placed b, int na, int nb, bool leafA, bool leafB)
+    {
+        var splitB = leafA || (!leafB && Volume(b.Index.BoundsOf(nb)) > Volume(a.Index.BoundsOf(na)));
+        var (left, right) = splitB ? b.Index.Children(nb) : a.Index.Children(na);
+        return splitB ? ((na, left), (na, right)) : ((left, nb), (right, nb));
     }
 
     private static float BoxGap((Vector3 Min, Vector3 Max) a, (Vector3 Min, Vector3 Max) b)

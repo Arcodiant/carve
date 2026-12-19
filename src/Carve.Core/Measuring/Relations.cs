@@ -60,7 +60,7 @@ public static class Relations
         var along = on is null ? "" : $" along {r.Axis}";
         float? gap = on is null
             ? Measure.Points(a).Min(p => p.Y)
-            : Measure.Gap(a, on, Axis(r.Axis!))?.Gap;
+            : Measure.Gap(a, on, Measure.Direction(r.Axis!))?.Gap;
         var measured = new Dictionary<string, object?> { ["gap"] = gap is { } g ? Round(g) : null };
         if (gap is not { } x) return new RelationState(r.Name, false, measured, $"{a.Name} is not over {where}{along}");
         var message = x < 0
@@ -165,13 +165,6 @@ public static class Relations
     }
 
     private static float Component(Vector3 v, char axis) => axis switch { 'x' => v.X, 'y' => v.Y, _ => v.Z };
-
-    private static Vector3 Axis(string axis) => axis switch
-    {
-        "+x" => Vector3.UnitX, "-x" => -Vector3.UnitX,
-        "+y" => Vector3.UnitY, "-y" => -Vector3.UnitY,
-        "+z" => Vector3.UnitZ, _ => -Vector3.UnitZ,
-    };
 
     private static double Round(float x) => Math.Round((double)x, 6) + 0.0; // + 0.0 turns -0 into 0
 
