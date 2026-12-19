@@ -232,9 +232,13 @@ public static class Tessellation
         // The edge chains first (Split puts each into every face on its edge), then the interior points, then each selected
         // face keeps its first triangle and the rest are added, all by vertex from the face (T-71).
         var editor = new MeshEditor(mesh);
+        // The pieces were built from the planned ids: a different id from the editor is a bug, never a quiet misplacement (RV-164).
         foreach (var ((lo, hi), chain) in chains)
-            editor.Split(lo, hi, chain.Select(id => (stencils[id - verts.Count], added[id - verts.Count])).ToArray());
-        for (var k = chains.Values.Sum(c => c.Count); k < stencils.Count; k++) editor.Blend(stencils[k], added[k]);
+            if (!editor.Split(lo, hi, chain.Select(id => (stencils[id - verts.Count], added[id - verts.Count])).ToArray()).SequenceEqual(chain))
+                throw new InvalidOperationException($"the split of {lo}-{hi} was given other ids than planned");
+        for (var k = chains.Values.Sum(c => c.Count); k < stencils.Count; k++)
+            if (editor.Blend(stencils[k], added[k]) != verts.Count + k)
+                throw new InvalidOperationException($"interior point {k} was given another id than planned");
         foreach (var (f, _) in made) editor.Rewrite(f, reshaped[f], new FaceOrigin(f, CornerOriginKind.Vertex));
         foreach (var (f, pieceIds) in made)
             foreach (var piece in pieceIds) editor.AddFace(newFaces[piece - mesh.Faces.Count], new FaceOrigin(f, CornerOriginKind.Vertex));

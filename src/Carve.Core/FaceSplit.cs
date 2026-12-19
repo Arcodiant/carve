@@ -244,9 +244,13 @@ public static class FaceSplit
         // Every edge's chain goes in through Split (it puts the chain into each face on the edge), then the interior
         // points, then each cut face keeps its first piece and the rest are added (T-71: all by vertex from the face).
         var editor = new MeshEditor(mesh);
+        // The pieces were built from the planned ids: a different id from the editor is a bug, never a quiet misplacement (RV-164).
         foreach (var ((lo, hi), chain) in chains)
-            editor.Split(lo, hi, chain.Select(id => (stencils[id - verts.Count], added[id - verts.Count])).ToArray());
-        for (var k = stencils.Count - placed.Count; k < stencils.Count; k++) editor.Blend(stencils[k], added[k]);
+            if (!editor.Split(lo, hi, chain.Select(id => (stencils[id - verts.Count], added[id - verts.Count])).ToArray()).SequenceEqual(chain))
+                throw new InvalidOperationException($"the split of {lo}-{hi} was given other ids than planned");
+        for (var k = stencils.Count - placed.Count; k < stencils.Count; k++)
+            if (editor.Blend(stencils[k], added[k]) != verts.Count + k)
+                throw new InvalidOperationException($"interior point {k} was given another id than planned");
         foreach (var (f, face) in reshaped)
             if (f < mesh.Faces.Count && cutFaces.Contains(f)) editor.Rewrite(f, face, new FaceOrigin(f, CornerOriginKind.Vertex));
         foreach (var (f, pieceIds) in made)
