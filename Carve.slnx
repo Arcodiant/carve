@@ -15,6 +15,7 @@
   <Project Path="scenarios/Carve.Scenario.Acceptance/Carve.Scenario.Acceptance.csproj" />
   <Project Path="scenarios/Carve.Scenario.Orcward/Carve.Scenario.Orcward.csproj" />
   <Project Path="scenarios/Carve.Scenario.Replay/Carve.Scenario.Replay.csproj" />
+  <Project Path="scenarios/Carve.Scenario.Measure/Carve.Scenario.Measure.csproj" />
   <Project Path="scenarios/Carve.Scenario.Rig/Carve.Scenario.Rig.csproj" />
   <Project Path="scenarios/Carve.Scenario.Cuts/Carve.Scenario.Cuts.csproj" />
   <Project Path="scenarios/Carve.Scenario.Shapes/Carve.Scenario.Shapes.csproj" />
