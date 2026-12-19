@@ -45,3 +45,107 @@ One public API in `Carve.Core` through which a mesh edit says, in one call per e
 - If T-211 extended `EditProvenance` for edge layers, build on that. Do not add a second way to do it.
 - No tool, no README change: nothing an agent can reach changes. Say so in `### As built`.
 - Run `finish` from inside the worktree.
+
+### As built
+
+Run on Claude Opus 5.5 (`claude-opus-5-5`), one agent.
+
+**What is there.** `src/Carve.Core/MeshEditor.cs` (new, public, called by nothing yet) and
+`tests/Carve.Core.Tests/MeshEditorTests.cs` (`unit`, 251 cases). One change outside it: `EditResult.Made` (internal)
+takes an optional `extruded` list, so `Commit` can hand an extrude's records back; every existing caller is unchanged.
+`EditProvenance` is untouched. No tool, argument, help entry or README changes: nothing an agent can reach changes, so
+no user doc needed to.
+
+**The filter's ruling on `Place`.** The spec's `Place(int vertex, Vector3 position)` cannot carry subdivide's vertex
+points, which are existing vertices re-made with a `VertexOrigin.Blend` (`Subdivision.cs`, `provenance.Vertex(i,
+Blend(stencil))`), so the weights and morph-target move rules re-blend them. Put to review with option A recommended;
+**Waystone's filter answered, not the person**: A, `Place(int vertex, Vector3 position, Stencil? remade = null)`. With no
+stencil it is a plain move (no origin; the move rules keep); with one it records `VertexOrigin.Blend(remade)` for that
+id. Placing twice is refused either way, and so is a stencil naming an unknown or removed vertex. For the person to
+confirm or overturn. If T-253 finds the remade form still cannot keep subdivide byte-identical, that goes to the person.
+
+**For T-253, T-254 and T-255: the contract byte identity rests on.**
+
+- `new MeshEditor(PolygonMesh source, LayerRegistry? layers = null)`: `layers` defaults to `LayerRegistry.Standard`
+  (only the tests pass another).
+- `int Blend(Stencil sources, Vector3 position)`: new vertex, `VertexOrigin.Blend(sources)`.
+- `int Offset(int source, Vector3 position)`: new vertex, `VertexOrigin.Offset(source)`.
+- `void Place(int vertex, Vector3 position, Stencil? remade = null)`: a vertex of the source mesh moved (and re-made).
+- `int AddFace(Face face, FaceOrigin origin)`: new face; its ids are ids in the edited mesh, so it may use new vertices.
+- `void Rewrite(int face, Face loop, FaceOrigin origin)`: a live face's loops replaced, id kept, `origin` recorded.
+- `IReadOnlyList<int> Split(int a, int b, IReadOnlyList<(Stencil Sources, Vector3 Position)> chain)`: returns the
+  chain's ids from `a`.
+- `void RemoveFace(int face)`, `void RemoveVertex(int vertex)`: tombstones, exactly these, source elements only.
+- `EditResult Commit(IReadOnlyList<ExtrudedFace>? extruded = null, IReadOnlyList<SplitFace>? split = null,
+  Func<MeshError, MeshError>? remap = null)`.
+
+**Ids** are handed out in call order: every new vertex (`Blend`, `Offset`, and each vertex of a `Split` chain in chain
+order, from `a`) takes `source.Vertices.Count + (new vertices so far)`; every `AddFace` takes `source.Faces.Count + (new
+faces so far)`. Tombstone slots count, as in `PolygonMesh.Edit`. So an edit that today appends edge vertices before
+interior ones (FaceSplit, tessellate) calls its `Split`s first, then its `Blend`s.
+
+**What `Split` does to the faces.** The pair must be an edge (consecutive, either way round, in an outer loop or a hole)
+of a face live in the editor now: source faces as already rewritten or split, and faces added. The chain is put into
+every such face by `FaceSplit.Insert`, the same code FaceSplit and tessellate use: walking each loop from its own first
+corner, after corner `p` of edge `p`-`q` comes the chain in `p`-to-`q` order. The loop's first corner never changes.
+A source face with no origin yet gets `FaceOrigin(f, CornerOriginKind.Vertex)` (FaceSplit's); a face that has one
+(rewritten, or added) keeps it. The split is recorded with `EditProvenance.Split(a, b, chain)`, which stores it from
+the lower id. A second split of the same pair is refused (it is no longer an edge). Each chain vertex is a `Blend` of
+its stencil: a cut gives `Stencil.Lerp(lo, hi, t)`, subdivide its edge-point stencil.
+
+**Commit** runs `source.Edit(moved, reshaped, added vertices, added faces, removed vertices, removed faces)` once and
+carries the layers onto its mesh from the provenance the atoms built. `MovedVertices` are the placed ids,
+`NewVertices` and `NewFaces` the appended ranges, `Deleted` the removed ids (`DeletedElements.None` when nothing was
+removed, the same instance every other edit reports), all ascending. **Extras**: an extrude passes its `ExtrudedFace`
+records and a cut its `SplitFace` list to `Commit`. **Errors**: on refusal each of `Edit`'s errors goes through `remap`
+(as an extrude's `ToSourceFace`); an edit with refusals of its own puts them in front, as today
+(`EditResult.Refused([.. own, .. commit.Errors])`, internal to Core).
+
+**Refusals** (`ArgumentException`, at the atom): an id out of range; a source tombstone or an element removed in this
+editor; `Place`, `Split`'s ends, `RemoveVertex` and `RemoveFace` on an element the editor made; a vertex placed twice; a
+face rewritten twice; a split of a pair that is no edge, or with an empty chain; a face with an unknown or removed
+corner; an origin (or `Joined`) face that is not a live source face. A stencil may name a new vertex (a corner layer
+follows it through its origin), but not a removed one, so a bevel blends from a vertex before it removes it.
+
+**Not settled here, for T-254**: mirror's `EditProvenance.CopyEdge` has no atom. Mirror still needs it; adding an atom
+for it is T-254's call.
+
+**Tests.** Fixtures: a quad, a concave L, a holed face and a mesh with a vertex and a face tombstone, each with a quad
+neighbour on edge L1-L2 and every standard layer set (colour, material, groups, weights, a hard edge, UVs on every
+face, two seams, a morph target), each also turned 37 degrees about (1, 2, 3). Nine scenarios (blend, offset, add face
+with corner stencils, place, place remade, split, split of the shared edge from its higher end, remove, rewrite) on all
+eight: no new `MeshHealth` problem; byte-equal through `CarveFile.Write` to the same change by hand through
+`PolygonMesh.Edit` plus `EditProvenance` and `LayerRegistry.Standard.Carry`; the same bytes twice. A recording registry
+(`Standard` plus a vertex, edge, face and corner layer that log their rules) shows which rule ran on which element per
+atom; call order and results on the tombstone mesh; extras, removals and remap on `Commit`; one test per refusal.
+
+**Each check shown failing** (mutation of `MeshEditor.cs`, `dotnet test --filter MeshEditorTests`, reverted; script and
+raw rows in `artifacts/T-251/`):
+
+| Mutation | Result | Tests that failed |
+|---|---|---|
+| Split inserts the chain in one direction only | 18 failed | health, equivalence, rule log, ids, determinism |
+| Split inserts the chain into no face | 19 failed | equivalence, rule log, ids, split-already refusal |
+| Split gives touched faces no Vertex origin | 18 failed | equivalence, rule log |
+| Place drops the remade origin | 10 failed | remade-differs, equivalence, rule log |
+| Commit carries Standard, not the given layers | 8 failed | rule log |
+| new vertex id off by one | 126 failed | health, equivalence, rule log, ids, determinism |
+| positions drift per call | 80 failed | equivalence, determinism |
+| MovedVertices empty | 1 failed | ids |
+| Deleted always None | 1 failed | extras and removals |
+| remap ignored | 1 failed | remap |
+| placed-twice check removed | 1 failed | placed twice |
+| rewritten-twice check removed | 1 failed | rewritten twice |
+| not-an-edge check removed | 2 failed | not an edge, split already |
+| removed vertex not refused | 2 failed | tombstone source, removed source |
+| removed face not refused | 2 failed | tombstone face, rewrite of removed face |
+| vertex id range not checked | 4 failed | unknown source, unknown corner, unknown remade source, unknown place |
+| face id range not checked | 1 failed | unknown face |
+| origin face not checked | 1 failed | tombstone origin |
+| empty chain accepted | 1 failed | empty chain |
+| Place/Remove accept a new vertex | 2 failed | place new, remove new |
+| RemoveFace accepts a new face | 1 failed | remove new face |
+| remade stencil's sources not checked | 1 failed | unknown remade source |
+
+`RemoveVertex_refuses_an_unknown_vertex` is held by two checks (the range and the source-vertex check); each mutation
+alone leaves it passing, so it was not shown failing on its own.

@@ -85,8 +85,9 @@ public sealed class EditResult
 
     /// <summary>The result of an edit that has already carried colours, groups, weights and shading onto <paramref name="mesh"/>.</summary>
     internal static EditResult Made(PolygonMesh mesh, IReadOnlyList<int> movedVertices, IReadOnlyList<int> newVertices,
-        IReadOnlyList<int> newFaces, DeletedElements? deleted = null, IReadOnlyList<SplitFace>? split = null)
-        => new(mesh, [], movedVertices, newVertices, newFaces, [], deleted, split);
+        IReadOnlyList<int> newFaces, DeletedElements? deleted = null, IReadOnlyList<SplitFace>? split = null,
+        IReadOnlyList<ExtrudedFace>? extruded = null)
+        => new(mesh, [], movedVertices, newVertices, newFaces, extruded ?? [], deleted, split);
 
     /// <summary>
     /// The result of an edit of <paramref name="source"/> (T-71): every layer of <see cref="LayerRegistry.Standard"/> carried
