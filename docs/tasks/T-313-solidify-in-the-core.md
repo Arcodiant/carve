@@ -4,7 +4,7 @@ description: >-
 ---
 # T-313 — Solidify in the Core
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
