@@ -125,7 +125,7 @@ edge), `MovedVertices` empty, no face deleted. The refusal texts (element: messa
 MeshEditor`, `Blend`, `RemoveVertex`, `Rewrite`, `EdgeFrom` twice, `AddFace` twice, `Commit`); 20 are refusal text and its
 condition (10 `MeshError` lines and their guards); the other ~138 are geometric decision, planning and plumbing (the
 per-corner replacement, the offsets, the width limit, the chamfer and triangle loops). Beside it: `MeshEditor.cs` +18
-(`EdgeFrom`), `EditProvenance.cs` +23, `LayerRegistry.cs` +38, `AttributeLayer.cs` +7. **What the atoms caught while it was
+(`EdgeFrom`), `EditProvenance.cs` +23, `LayerRegistry.cs` +41, `AttributeLayer.cs` +10. **What the atoms caught while it was
 written: nothing.** No atom refusal and no `Commit` refusal fired; the two mistakes made (a hole test that matched the
 outer loop's default `EdgeUse`, and a face count worked wrong in a test) were caught by the tests. The atom design did
 steer it: the rule that a stencil may not name a removed vertex fixed the call order (blend, then remove), and the
