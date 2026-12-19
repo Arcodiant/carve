@@ -116,8 +116,8 @@ public class PatternSamplesTests(ITestOutputHelper output)
     [MemberData(nameof(Outputs))]
     public void NoSeamAcrossTheWrap(string name, OutputRole role)
     {
-        // crate-planks' groove sits on the wrap: the normal's kink there is each groove's, not a seam (its base colour, roughness and occlusion are held).
-        if (name == "crate-planks" && role == OutputRole.Normal) return;
+        // crate-planks' groove sits on the u wrap (gradient axis u): the normal's kink there is each groove's, not a seam; its v wrap is held (RV-165).
+        var grooveOnUWrap = name == "crate-planks" && role == OutputRole.Normal;
         var px = Committed(name, role);
         double At(int x, int y, int c) => px[(y * Size + x) * 4 + c];
         double wrapX = 0, interiorX = 0, wrapY = 0, interiorY = 0;
@@ -135,7 +135,7 @@ public class PatternSamplesTests(ITestOutputHelper output)
             }
         interiorX /= Size * (Size - 1) * 3; interiorY /= Size * (Size - 1) * 3; wrapX /= Size * 3; wrapY /= Size * 3;
         output.WriteLine($"{name}/{OutputRoles.Name(role)}: step across u wrap {wrapX:0.00} (interior {interiorX:0.00}), across v wrap {wrapY:0.00} (interior {interiorY:0.00})");
-        Assert.True(wrapX <= 2 * interiorX + 2, "a seam across the u wrap");
+        Assert.True(grooveOnUWrap || wrapX <= 2 * interiorX + 2, "a seam across the u wrap");
         Assert.True(wrapY <= 2 * interiorY + 2, "a seam across the v wrap");
     }
 

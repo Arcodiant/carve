@@ -147,7 +147,7 @@ public class LayerMaskBakeTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Past_the_padding_a_term_reads_its_neutral_as_mesh_mask_does()
+    public void Past_the_padding_a_selection_term_reads_0()
     {
         var model = Crate();
         var layout = BakeLayout.Create(model.Meshes[0].Mesh, 256).Layout!;
@@ -160,8 +160,9 @@ public class LayerMaskBakeTests(ITestOutputHelper output)
         Assert.NotEmpty(beyond);
         var faces = Image(model, With(new LayerMask(Faces: true)), 256);
         var lid = Image(model, With(new LayerMask(Material: Wood)), 256);
-        Assert.All(beyond, i => Assert.Equal(MeshMaskNode.Neutral, faces.Values[i]));
-        Assert.All(beyond, i => Assert.Equal(MeshMaskNode.Neutral, lid.Values[i]));
+        // the person's rule (2026-12-19, RV-165): a layer stays off the UV gutter, so a selection reads 0 there, not mesh_mask's neutral 1
+        Assert.All(beyond, i => Assert.Equal(0f, faces.Values[i]));
+        Assert.All(beyond, i => Assert.Equal(0f, lid.Values[i]));
         // and the padding carries the islands' values out: every covered-or-padded texel of the faces term is 0 or 1
         Assert.All(Enumerable.Range(0, 256 * 256), i => Assert.True(faces.Values[i] is 0f or 1f));
     }

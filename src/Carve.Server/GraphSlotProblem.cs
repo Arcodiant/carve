@@ -66,6 +66,7 @@ internal static class GraphSlotProblem
             MeshLayoutException => "",
             MeshMaskException { Kind: MaskSource.Group } k => $": give mesh '{k.Mesh}' a group '{k.Name}' (define_group), or name one of its groups in the graph",
             MeshMaskException k => $": give faces of mesh '{k.Mesh}' the material '{k.Name}' (set_material), or name one of its materials in the graph",
+            Patina.Graphs.Imaging.PngReadException => ": define the material again with a PNG that can be read (" + Patina.Graphs.Imaging.PngReader.Reads + ")",
             _ => ": define the material again with a graph that bakes, or restore the file",
         }, cause);
 
