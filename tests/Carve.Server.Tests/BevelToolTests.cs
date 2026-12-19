@@ -138,4 +138,26 @@ public sealed class BevelToolTests() : TempFolderTests("carve-bevel")
         Ok(await carve.CallToolAsync("define_mesh", """{"vertices":[[0,0,0],[1,0,0],[1,1,0],[0,1,0]],"faces":[[0,1,2,3]],"name":"quad"}"""));
         Assert.Contains("is on 1 face", TextOf(await carve.CallToolAsync("bevel", """{"mesh":"quad","edges":[[0,1]],"width":0.1}""")));
     }
+
+    private const string Skew = """{"vertices":[[0,0,0],[1,0,0],[0,0,1],[0.5,1,0],[1.5,1,0],[0.5,1,1]],"faces":[[0,1,2],[3,5,4],[0,3,4,1],[1,4,5,2],[2,5,3,0]]}""";
+
+    private const string LPrism = """{"vertices":[[0,0,0],[2,0,0],[2,0,1],[1,0,1],[1,0,2],[0,0,2],[0,1,0],[2,1,0],[2,1,1],[1,1,1],[1,1,2],[0,1,2]],"faces":[[0,1,2,3,4,5],[11,10,9,8,7,6],[1,0,6,7],[2,1,7,8],[3,2,8,9],[4,3,9,10],[5,4,10,11],[0,5,11,6]]}""";
+
+    [Theory]
+    [InlineData("""{"vertices":[[0,0,0],[0,1,0],[1,0,0],[1,1,0],[-1,0,0],[-1,1,0],[0,0,1],[0,1,1]],"faces":[[0,2,3,1],[1,5,4,0],[0,6,7,1]]}""", "[[0,1]]", "is on 3 faces")]
+    [InlineData("""{"vertices":[[0,0,0],[3,0,0],[3,3,0],[0,3,0],[1,1,0],[2,1,0],[2,2,0],[1,2,0]],"faces":[{"loop":[0,1,2,3],"holes":[[7,6,5,4]]},[4,5,6,7]]}""", "[[4,5]]", "is on a hole's loop of faces[0]")]
+    [InlineData(LPrism, "[[8,9],[9,10]]", "faces[1]: its corner at vertices[9] is 180 degrees or more")]
+    [InlineData(LPrism, "[[3,9]]", "faces[1]: its corner at vertices[9] is 180 degrees or more")]
+    [InlineData(Skew, "[[3,4],[3,5]]", "a mitre needs one point there")]
+    public async Task The_filter_and_edge_refusals_come_through_the_tool(string mesh, string edges, string expected)
+    {
+        var (carve, _) = await StartAsync();
+        using var _c = carve;
+        Ok(await carve.CallToolAsync("define_mesh", mesh.Replace("{\"vertices\"", "{\"name\":\"m\",\"vertices\"")));
+        var before = TextOf(await carve.CallToolAsync("get_mesh", """{"mesh":"m"}"""));
+        var result = await carve.CallToolAsync("bevel", $$"""{"mesh":"m","edges":{{edges}},"width":0.05}""");
+        Assert.True(IsError(result));
+        Assert.Contains(expected, TextOf(result));
+        Assert.Equal(before, TextOf(await carve.CallToolAsync("get_mesh", """{"mesh":"m"}""")));
+    }
 }
