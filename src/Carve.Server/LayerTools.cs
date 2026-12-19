@@ -77,15 +77,6 @@ public sealed class DefineLayerTool(ModelStore store, ToolFolder toolFolder)
 
     private static readonly string[] ChannelFields = ["base_colour", "metallic", "roughness", "emissive", "occlusion", "normal"];
 
-    // A layer channel's graph is checked as the slot that packs alike: colours as base colour, a normal as normal, factors as occlusion (a grey output).
-    private static string SlotOf(string field) => field switch
-    {
-        "base_colour" => GraphSlotBake.BaseColour,
-        "emissive" => GraphSlotBake.Emissive,
-        "normal" => GraphSlotBake.Normal,
-        _ => GraphSlotBake.Occlusion,
-    };
-
     private static JsonObject Str(string text) => new() { ["description"] = text, ["type"] = "string" };
 
     private static JsonObject GraphSchema(string text) => new()
@@ -211,7 +202,7 @@ public sealed class DefineLayerTool(ModelStore store, ToolFolder toolFolder)
     {
         try
         {
-            if (MaterialGraph.OutputProblem(graph.Output) is null) GraphSlotBake.Validate(graph, SlotOf(field));
+            if (MaterialGraph.OutputProblem(graph.Output) is null) GraphSlotBake.Validate(graph, LayerFlatten.GraphSlotOfChannel(field));
         }
         catch (Exception e) when (GraphSlotProblem.IsCause(e))
         {
