@@ -507,23 +507,31 @@ public static class MeshEdits
             return EditResult.Refused(holed.Select(f => new MeshError($"faces[{f}]",
                 "this face has holes, and subdivide does not take a face with holes")).ToList());
 
-        var level = Subdivision.Start(mesh);
-        for (var i = 0; i < levels; i++) level = Subdivision.Once(level);
+        var level = mesh;
+        for (var i = 0; i < levels; i++)
+        {
+            var once = Subdivision.Once(level);
+            if (!once.Succeeded) return once;
+            level = once.Mesh!;
+        }
 
-        // Tombstones stay tombstones: a deleted face's slot, and the face point each level makes for it, which no face uses.
-        var used = new bool[level.Vertices.Length];
-        foreach (var f in level.Faces) foreach (var v in f) used[v] = true;
-        var gone = Enumerable.Range(0, level.Vertices.Length)
-            .Where(v => mesh.IsVertexDeleted(v) || (v >= mesh.Vertices.Count && !used[v])).ToArray();
-        var result = PolygonMesh.Create(level.Vertices, level.Faces.Select(f => f.Length == 0 ? Face.Deleted : (Face)f), gone);
-        if (!result.Succeeded) return EditResult.Refused(result.Errors);
-        var carried = level.Mesh;
-        var made = result.Mesh!.WithStyle(carried.Style).WithWeights(carried.Weights).WithShade(carried.Shade).WithUvs(carried.Uvs)
-            .WithTargets(carried.Targets?.WithoutVertices(gone));
-        var moved = mesh.LiveVertices.Where(v => made.Vertices[v] != mesh.Vertices[v]).ToArray();
-        return EditResult.Made(made, moved,
-            Enumerable.Range(mesh.Vertices.Count, made.Vertices.Count - mesh.Vertices.Count).Where(v => !made.IsVertexDeleted(v)).ToArray(),
-            Enumerable.Range(mesh.Faces.Count, made.Faces.Count - mesh.Faces.Count).ToArray());
+        // Tombstones stay tombstones: the face point each level makes for a deleted face, which no face uses.
+        var used = new bool[level.Vertices.Count];
+        foreach (var f in level.LiveFaces) foreach (var v in level.Faces[f].Corners) used[v] = true;
+        var gone = Enumerable.Range(mesh.Vertices.Count, level.Vertices.Count - mesh.Vertices.Count)
+            .Where(v => !used[v] && !level.IsVertexDeleted(v)).ToArray();
+        if (gone.Length > 0)
+        {
+            var remover = new MeshEditor(level);
+            foreach (var v in gone) remover.RemoveVertex(v);
+            var removed = remover.Commit();
+            if (!removed.Succeeded) return removed;
+            level = removed.Mesh!.WithTargets(removed.Mesh.Targets?.WithoutVertices(gone));
+        }
+        var moved = mesh.LiveVertices.Where(v => level.Vertices[v] != mesh.Vertices[v]).ToArray();
+        return EditResult.Made(level, moved,
+            Enumerable.Range(mesh.Vertices.Count, level.Vertices.Count - mesh.Vertices.Count).Where(v => !level.IsVertexDeleted(v)).ToArray(),
+            Enumerable.Range(mesh.Faces.Count, level.Faces.Count - mesh.Faces.Count).ToArray());
     }
 
     /// <summary>Each listed element the mesh does not have, named by element and by its place in its list: what <c>move</c> and <c>render</c>'s highlight refuse.</summary>

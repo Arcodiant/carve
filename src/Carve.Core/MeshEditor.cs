@@ -27,6 +27,8 @@ public sealed class MeshEditor
     private readonly List<Face> _addedFaces = [];
     private readonly SortedSet<int> _removedVertices = [];
     private readonly SortedSet<int> _removedFaces = [];
+    // The live faces on each edge, kept from the first Split on so a split finds its faces without a scan of every face.
+    private Dictionary<(int, int), HashSet<int>>? _edgeFaces;
 
     /// <summary>An editor of <paramref name="source"/>, which is never changed. <paramref name="layers"/> are the layers
     /// <see cref="Commit"/> carries, <see cref="LayerRegistry.Standard"/> unless given (a test registers its own).</summary>
@@ -78,6 +80,7 @@ public sealed class MeshEditor
         CheckFace(face, origin);
         var id = FaceCount;
         _addedFaces.Add(face);
+        IndexFace(id, face, add: true);
         _provenance.Face(id, origin);
         return id;
     }
@@ -107,7 +110,8 @@ public sealed class MeshEditor
         SourceVertex(b, nameof(b));
         if (chain.Count == 0) throw new ArgumentException($"the split of {a}-{b} has no vertex", nameof(chain));
         var key = (Math.Min(a, b), Math.Max(a, b));
-        var faces = LiveFaceIds().Where(f => HasEdge(Current(f), a, b)).ToArray();
+        EdgeFaces();
+        var faces = _edgeFaces!.GetValueOrDefault(key)?.Order().ToArray() ?? [];
         if (faces.Length == 0)
             throw new ArgumentException($"{a}-{b} is not an edge of a live face", nameof(b));
 
@@ -130,6 +134,7 @@ public sealed class MeshEditor
     {
         if (face >= _source.Faces.Count) throw new ArgumentException($"faces[{face}] is not a face of the mesh before the edit", nameof(face));
         LiveFace(face, nameof(face));
+        IndexFace(face, Current(face), add: false);
         _removedFaces.Add(face);
     }
 
@@ -225,18 +230,30 @@ public sealed class MeshEditor
 
     private void SetFace(int f, Face face)
     {
+        IndexFace(f, Current(f), add: false);
+        IndexFace(f, face, add: true);
         if (f >= _source.Faces.Count) _addedFaces[f - _source.Faces.Count] = face;
         else _reshaped[f] = face;
     }
 
-    private static bool HasEdge(Face face, int a, int b)
+    private Dictionary<(int, int), HashSet<int>> EdgeFaces()
     {
+        if (_edgeFaces is not null) return _edgeFaces;
+        _edgeFaces = [];
+        foreach (var f in LiveFaceIds()) IndexFace(f, Current(f), add: true);
+        return _edgeFaces;
+    }
+
+    /// <summary>Puts face <paramref name="f"/> (as <paramref name="face"/>) on, or takes it off, every edge it has, once the index is made.</summary>
+    private void IndexFace(int f, Face face, bool add)
+    {
+        if (_edgeFaces is null) return;
         foreach (var loop in face.Holes.Prepend(face.Loop))
             for (var i = 0; i < loop.Count; i++)
             {
-                var (p, q) = (loop[i], loop[(i + 1) % loop.Count]);
-                if ((p == a && q == b) || (p == b && q == a)) return true;
+                var key = (Math.Min(loop[i], loop[(i + 1) % loop.Count]), Math.Max(loop[i], loop[(i + 1) % loop.Count]));
+                if (add) { if (!_edgeFaces.TryGetValue(key, out var on)) _edgeFaces[key] = on = []; on.Add(f); }
+                else if (_edgeFaces.TryGetValue(key, out var on)) on.Remove(f);
             }
-        return false;
     }
 }
