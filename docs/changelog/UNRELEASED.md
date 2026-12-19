@@ -7,3 +7,4 @@
 - T-256: bevel chamfers listed edges by a width, with its description, worked example, help entry and samples/bevelled-block.carve
 - T-254: Plane cut, loop cut, knife, tessellate, merge, bridge, delete and mirror are sequences of atomic edits, every edit golden unchanged, and no edit builds a mesh any other way
 - T-257: scenario-cuts gains a bevel stage: the bevelled block from four views, in the wireframe and smooth with its hard rims, undone and refused, every pixel worked from the geometry
+- T-258: D-8 records what M-39 measured: how much of each edit is atoms and how much geometric decision, and whether a language over the atoms is worth building
