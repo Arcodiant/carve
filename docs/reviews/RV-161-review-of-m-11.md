@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** —
 
-**Diff:** —
+**Diff:** ef1c055cdacccbd8f917c8dbd53348f8d5513158 against origin/main
 
 **Reviewer:** claude-opus-5-5 (the Core), claude-opus-5-5 (the whole diff)
 

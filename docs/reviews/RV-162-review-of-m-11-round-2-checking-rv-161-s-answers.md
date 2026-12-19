@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-162 — Review of M-11, round 2: checking RV-161's answers
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-11
 
@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** RV-161
 
-**Diff:** —
+**Diff:** a29d2f65d4648d293b156e7913c2c387c4f7fb83 against origin/main
 
 **Reviewer:** claude-opus-5-5
 
