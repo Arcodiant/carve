@@ -197,6 +197,16 @@ public sealed class MeshEditor
         _provenance.EdgeFrom(a, b, sources);
     }
 
+    /// <summary>Edge <paramref name="a"/>-<paramref name="b"/> of the edited mesh is marked (T-313: a solidify's rim lip,
+    /// hard whatever it was): each edge layer with a marked value gives it, after its other rules (<see cref="EditProvenance.Mark"/>).</summary>
+    public void MarkEdge(int a, int b)
+    {
+        LiveVertex(a, nameof(a));
+        LiveVertex(b, nameof(b));
+        if (a == b) throw new ArgumentException($"{a}-{b} is no edge", nameof(b));
+        _provenance.Mark(a, b);
+    }
+
     /// <summary>
     /// The edit: <see cref="PolygonMesh.Edit"/> run once on everything the atoms said, and every layer carried from their
     /// provenance. <c>MovedVertices</c>, <c>NewVertices</c>, <c>NewFaces</c> and <c>Deleted</c> come from the atoms,
