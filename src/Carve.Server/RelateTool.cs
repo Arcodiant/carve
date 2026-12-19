@@ -13,7 +13,7 @@ public sealed class RelateTool(ModelStore store)
     public const string Text =
         "Declares a named relationship between parts, kept by the model: by every edit and undo, in save_script's script and in the Carve file (version 14). "
         + "Arguments: name (required; a name the model has is replaced in place), kind (required), a (required), and by kind:\n"
-        + "- rests_on {a, on?, axis?}: a sits on the part on, moving along axis (+x -x +y -y +z -z, default -y). on left out is the ground, the plane y = 0, and then axis must be -y.\n"
+        + "- rests_on {a, on?, axis?}: a sits on the one part on (to rest on several parts, one relationship each), moving along axis (+x -x +y -y +z -z, default -y). on left out is the ground, the plane y = 0, and then axis must be -y.\n"
         + "- centred_on {a, on, axes}: a's centre is on's along each of axes, distinct letters from xyz (\"z\", \"xz\").\n"
         + "- clear_of {a, b, min?}: a keeps at least min metres (default 0) from b.\n"
         + "- symmetric {a, b?, axis, at?}: a mirrors b across the plane axis = at (axis x, y or z; at default 0); b left out, a is symmetric in itself.\n"
@@ -21,7 +21,7 @@ public sealed class RelateTool(ModelStore store)
         + "Operands are part names (or mesh names, in a model with no part tree) and must exist when declared; a and on (or b) are two parts. "
         + "A part later deleted or emptied leaves its relationship kept. Declaring does not move anything. "
         + "One step for undo and a statement a script may run at its top level (a part function's body refuses it: relationships belong to the model). "
-        + "Returns JSON {relationship:{name, kind, a, on|b, axis, axes, at, min, tolerance, each its kind has, defaults filled in}, replaced}. "
+        + "Returns JSON {relationship:{name, kind, a, on|b, axis, axes, at, min, tolerance, each its kind has, defaults filled in}, replaced} Like every call that changes the model, it also gives a relations block (held, broken, fixed) while the model has relationships; help gives its fields. "
         + "Errors, changing nothing, each naming its argument: a missing or unknown kind, an argument the kind does not take, a value out of range, an unknown part, a and on the same part. "
         + ExampleMarker + """{"name":"cab-seat","kind":"rests_on","a":"Cab","on":"Chassis"}""" + "\n"
         + """More: help {"tool":"relate"} gives a worked example on the rover, declaring six relationships.""";

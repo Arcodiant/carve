@@ -179,6 +179,19 @@
       "est-seconds": 10
     },
     {
+      "id": "measure-unit",
+      "tier": "unit",
+      "build": "solution",
+      "run": "dotnet test tests/Carve.MeasureAcceptance.Tests/Carve.MeasureAcceptance.Tests.csproj -c Debug --no-build --filter Tier!=regression",
+      "inputs": [
+        {
+          "dotnet-closure": "tests/Carve.MeasureAcceptance.Tests/Carve.MeasureAcceptance.Tests.csproj"
+        }
+      ],
+      "resources": "cpu",
+      "est-seconds": 10
+    },
+    {
       "id": "server-unit",
       "tier": "unit",
       "build": "solution",
@@ -213,6 +226,9 @@
         },
         {
           "dotnet-closure": "tests/Carve.GeneratorsAcceptance.Tests/Carve.GeneratorsAcceptance.Tests.csproj"
+        },
+        {
+          "dotnet-closure": "tests/Carve.MeasureAcceptance.Tests/Carve.MeasureAcceptance.Tests.csproj"
         },
         "tests/Carve.Server.Tests/Fixtures/*.png",
         "samples/gatehouse.*",
