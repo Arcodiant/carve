@@ -137,7 +137,7 @@ public sealed class MeshEditor
         if (faces.Length == 0)
             throw new ArgumentException($"{a}-{b} is not an edge of a live face", nameof(b));
 
-        var ids = chain.Select(c => Blend(c.Sources, c.Position)).ToArray();
+        var ids = SplitVertices(a, b, chain);
         var fromLo = a < b ? ids.ToList() : Enumerable.Reverse(ids).ToList();
         var chains = new Dictionary<(int Lo, int Hi), List<int>> { [key] = fromLo };
         foreach (var f in faces)
@@ -147,7 +147,6 @@ public sealed class MeshEditor
             SetFace(f, new Face(FaceSplit.Insert(face.Loop, chains, ref changed), face.Holes.Select(h => FaceSplit.Insert(h, chains, ref changed))));
             if (f < _source.Faces.Count && !_provenance.Faces.ContainsKey(f)) _provenance.Face(f, new FaceOrigin(f, CornerOriginKind.Vertex));
         }
-        _provenance.Split(a, b, ids);
         return ids;
     }
 
