@@ -105,11 +105,14 @@ public sealed class EdgeLayer<T> : AttributeLayer
     /// </summary>
     public delegate bool ReshapeRule((int Lo, int Hi) edge, T value, IReadOnlyList<int> facesBefore, IReadOnlyList<int> facesAfter, out T result);
 
+    /// <summary>A new edge's value from the edges it was made from (<see cref="EditProvenance.EdgeOrigins"/>) and the values before the edit; false leaves it at the default.</summary>
+    public delegate bool CreateRule(IReadOnlyList<(int Lo, int Hi)> sources, IReadOnlyDictionary<(int Lo, int Hi), T> before, out T result);
+
     private readonly LayerReader<(int Lo, int Hi), T> _read;
     private readonly LayerWriter<(int Lo, int Hi), T> _write;
 
     public EdgeLayer(string name, T defaultValue, LayerReader<(int Lo, int Hi), T> read, LayerWriter<(int Lo, int Hi), T> write,
-        SplitRule split, ReshapeRule? reshape = null)
+        SplitRule split, ReshapeRule? reshape = null, CreateRule? create = null)
         : base(name, LayerElement.Edge)
     {
         Default = defaultValue;
@@ -117,11 +120,15 @@ public sealed class EdgeLayer<T> : AttributeLayer
         _write = write ?? throw new ArgumentNullException(nameof(write));
         Split = split ?? throw new ArgumentNullException(nameof(split));
         Reshape = reshape ?? LayerRules.Keep;
+        Create = create;
     }
 
     public T Default { get; }
     public SplitRule Split { get; }
     public ReshapeRule Reshape { get; }
+
+    /// <summary>The rule for an edge made from others (T-255); null leaves such an edge at the default.</summary>
+    public CreateRule? Create { get; }
     public override Type ValueType => typeof(T);
 
     /// <summary>
@@ -147,6 +154,10 @@ public sealed class EdgeLayer<T> : AttributeLayer
         var before = _read(source);
         foreach (var (copy, from) in provenance.EdgeCopies)
             if (before.TryGetValue(from, out var value) && edited.Topology.TryGetEdge(copy.Lo, copy.Hi, out _)) after[copy] = value;
+        // A made edge (a bevel's rim) takes its create rule's value from its sources, when it is an edge of the edited mesh.
+        if (Create is not null)
+            foreach (var (edge, sources) in provenance.EdgeOrigins)
+                if (edited.Topology.TryGetEdge(edge.Lo, edge.Hi, out _) && Create(sources, before, out var made)) after[edge] = made;
         return after;
     }
 

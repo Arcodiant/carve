@@ -141,6 +141,24 @@ public sealed class MeshEditor
     }
 
     /// <summary>
+    /// Edge <paramref name="a"/>-<paramref name="b"/> of the edited mesh made from <paramref name="sources"/>, edges of the
+    /// mesh before the edit (T-255: a bevel's rim, a corner patch's edge): each edge layer's create rule gives its value
+    /// from theirs (<see cref="EditProvenance.EdgeFrom"/>). Said again, the later sources stand.
+    /// </summary>
+    public void EdgeFrom(int a, int b, IReadOnlyList<(int A, int B)> sources)
+    {
+        ArgumentNullException.ThrowIfNull(sources);
+        LiveVertex(a, nameof(a));
+        LiveVertex(b, nameof(b));
+        if (a == b) throw new ArgumentException($"{a}-{b} is no edge", nameof(b));
+        if (sources.Count == 0) throw new ArgumentException($"the edge {a}-{b} has no source", nameof(sources));
+        foreach (var (p, q) in sources)
+            if (!_source.Topology.TryGetEdge(p, q, out _))
+                throw new ArgumentException($"{p}-{q} is not an edge of the mesh before the edit", nameof(sources));
+        _provenance.EdgeFrom(a, b, sources);
+    }
+
+    /// <summary>
     /// The edit: <see cref="PolygonMesh.Edit"/> run once on everything the atoms said, and every layer carried from their
     /// provenance. <c>MovedVertices</c>, <c>NewVertices</c>, <c>NewFaces</c> and <c>Deleted</c> come from the atoms,
     /// ascending; <paramref name="extruded"/> and <paramref name="split"/> are the edit's own extras. On refusal each
