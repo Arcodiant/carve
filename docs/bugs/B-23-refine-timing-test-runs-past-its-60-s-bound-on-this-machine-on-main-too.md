@@ -34,6 +34,9 @@ Measured times:
 
 A lone `--fresh` rerun no longer clears it, so every `finish` that requires `core-regression` fails on it.
 
+**2026-12-18:** the person had the test skipped (`[Fact(Skip = ...)]`, citing B-23) during M-11. Fixing
+this bug includes taking the skip out.
+
 ## Cause
 
 Not known. Treat it first as a possible refine slowdown: find the commit where the time rose (bisect from T-282's 41 s),
