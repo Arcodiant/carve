@@ -367,7 +367,13 @@ public class BevelTests
     {
         var skewed = Prism([(0, 0), (1, 0), (0, 1)], new Vector3(0.5f, 1, 0));
         Has(Refused(skewed, [(3, 4), (3, 5)], 0.05f), "vertices[3]", "a mitre needs one point there");
-        Assert.True(MeshBevel.Bevel(Prism([(0, 0), (1, 0), (0, 1)], Vector3.UnitY), [(3, 4), (3, 5)], 0.05f).Succeeded);
+        var right = MeshBevel.Bevel(Prism([(0, 0), (1, 0), (0, 1)], Vector3.UnitY), [(3, 4), (3, 5)], 0.05f);
+        Assert.True(right.Succeeded);
+        // The 45-degree corners at 4 and 5: the point on the hypotenuse is w / sin 45 along it, w from the chamfered side.
+        var m = right.Mesh!;
+        var t = 0.05f / MathF.Sin(MathF.PI / 4) / MathF.Sqrt(2);
+        Assert.Equal(1, m.LiveVertices.Count(v => Vector3.Distance(m.Vertices[v], new Vector3(1 - t, 1, t)) < 1e-5f));
+        Assert.Equal(1, m.LiveVertices.Count(v => Vector3.Distance(m.Vertices[v], new Vector3(t, 1, 1 - t)) < 1e-5f));
     }
 
     [Fact]
