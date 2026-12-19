@@ -67,6 +67,8 @@ internal sealed class EveryToolStage : IReplayStage
         await Ok(d, "mark_edges", new { mesh = "plate", edges = new[] { new[] { 0, 1 } } });
         await Ok(d, "project_uvs", new { mesh = "plate", method = "box" });
         await Ok(d, "set_uvs", new { mesh = "plate", faces = new[] { new { face = 0, uv = new[] { new[] { 0, 0 }, new[] { 1, 0 }, new[] { 1, 1 }, new[] { 0, 1 } } } } });
+        // unwrap (B-25): render refuses a layered material on overlapping UVs, and the box projection overlaps.
+        await Ok(d, "unwrap", new { mesh = "plate" });
         await Ok(d, "define_material", new { name = "iron", roughness = 0.25, base_colour_texture = Path.Combine(inputs, "iron-base.png") });
         await Ok(d, "set_material", new { mesh = "plate", material = "iron", faces = new[] { 1 } });
         // Layers (M-30, T-267): two on iron, the second moved under the first, the first replaced, a third added and removed.
