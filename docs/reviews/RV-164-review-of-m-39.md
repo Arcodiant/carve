@@ -75,7 +75,7 @@ So the faces are correct only if (a) a `Dictionary`'s enumeration order equals i
 
 **Outcome:** fixed
 
-Fix: `ad0e3b8e` (and `c6327187`). Both throw `InvalidOperationException` when `Split`'s or `Blend`'s ids differ from the plan; no output changes.
+Fix: `c6327187`. Both throw `InvalidOperationException` when `Split`'s or `Blend`'s ids differ from the plan; no output changes.
 
 ### `Commit(validate: false)` reports removals it does not make
 `src/Carve.Core/MeshEditor.cs:211-230`. Rubric 1, minor (internal; only subdivide's inner levels call it, and they remove nothing).
@@ -100,49 +100,49 @@ Fix: `bed759ed`.
 
 **Outcome:** fixed
 
-Fix: `fd8cf6cc`. The right-triangle prism test asserts the hypotenuse's split points; `w * sin` at `MeshBevel.cs` fails it (shown, reverted).
+Fix: `c44f4a13`. The right-triangle prism test asserts the hypotenuse's split points; `w * sin` at `MeshBevel.cs` fails it (shown, reverted).
 
 ### Filter ruling (2) is narrower in code than in the record, and the gap is untested
 `src/Carve.Core/MeshBevel.cs:86-100`; the record is at `docs/tasks/T-255-*.md:104` and `docs/milestones/M-39-atomic-edits.md:156`. Rubric 1 and rubric 7. The ruling as recorded says "a face whose angle at a bevelled vertex is 180 degrees or more is refused". The code checks `sin` only for a corner with a bevelled side. When neither side of a corner is bevelled (lines 88-92: the third face at a 1-edge end), the corner is never measured. Here is a case: bevel the concave vertical edge at the inner corner of the L prism (`BevelTests.cs:376`, edge [3, 9]). The top face's corner at vertex 9 is 270 degrees, the bevel is accepted, and the top face is re-filled across the chord. The result may be geometrically right, but it is an outcome the person did not rule on: a chamfer on a concave edge (T-255 Notes: such outcomes "go back to the person"). No test covers it. Fix: either reword the ruling and the help text to "a corner with a bevelled side", or refuse it as recorded. In both cases add a test for the concave edge.
 
 **Outcome:** fixed
 
-Fix: `161fee0a`. The check runs for every face corner at a bevelled vertex, as the recorded ruling says; `A_reflex_third_face_on_a_concave_edge_is_refused`.
+Fix: `b682dbfc`. The check runs for every face corner at a bevelled vertex, as the recorded ruling says; `A_reflex_third_face_on_a_concave_edge_is_refused`.
 
 ### The "no rim creases" check can pass without measuring a rim
 `scenarios/Carve.Scenario.Cuts/BevelStage.cs:288-300`. Rubric 1. For each rim, a sample is skipped (`continue`) whenever `SeenNarrow` is not sure of the chamfer on one side and the neighbour on the other. Nothing counts the samples that were measured. If no sample on the top-front chamfer's two hard rims is sure (after a camera, frame-size or ray-test change), the person-approved check (limit 0.1) passes having asserted nothing about them, and the run log shows nothing, because `Equal` records only failures. `AcrossEdge` in the same file guards this with `sure > 0` (line 260). Fix: count the measured samples per rim and fail when either hard rim of chamfer 7 has none.
 
 **Outcome:** fixed
 
-Fix: `ec12ab7f`. It counts samples per rim and fails on a rim with none; the approved 0.1 limit is unchanged.
+Fix: `8bf09a2a`. It counts samples per rim and fails on a rim with none; the approved 0.1 limit is unchanged.
 
 ### The `CreaseStep` comment says the opposite of what the check asserts
 `scenarios/Carve.Scenario.Cuts/BevelStage.cs:44-48`. Rubric 1 and rubric 7. The comment says the threshold is "the luma (8-bit sRGB, Rec. 709 weights) step between the pixels 5 either side of a rim ... soft rims step less than `CreaseStep`, hard rims more". The approved check (lines 263-300, T-257 As built) does something else: it measures a green-over-albedo light ratio 3 pixels from the rim and asserts that every rim, hard ones included, is under 0.1. A reader of the constant would believe the hard rims are asserted to crease. Fix: rewrite the comment to state the approved rule ("no rim creases", ratio off 1 by less than 0.1, measured 0.059 at most).
 
 **Outcome:** fixed
 
-Fix: `ea034fc7`.
+Fix: `ff820474`.
 
 ### The description's refusal list omits two refusals that change a call
 `src/Carve.Server/BevelTool.cs:22, 28`. Rubric 1 (CLAUDE.md: a description gives "the rules that change a call"). The "Rules that change a call" sentence and the "Bad input (...)" list read as complete, but neither names the two refusals ruled by the filter: a corner of 180 degrees or more, and a mitre whose chamfers reach the unlisted edge at different distances. These two decide whether bevelling two edges of any non-box solid works at all (a slanted prism is refused). An agent learns them only from `help`. Fix: add both to the list, then re-measure against 3,686 characters.
 
 **Outcome:** fixed
 
-Fix: `8dfb449f`. Both refusals named; the description is still under 3,686 (`BevelToolTests` holds it).
+Fix: `7453dd69`. Both refusals named; the description is still under 3,686 (`BevelToolTests` holds it).
 
 ### Not every refusal is tested through the tool
 `tests/Carve.Server.Tests/BevelToolTests.cs:108-140`. Rubric 2. T-256's Scope asks for "each refusal through the tool". The tests cover not-an-edge, listed twice, bad widths, too large, a 4-edge vertex and an edge on one face. They do not cover an edge on three faces, a hole's loop, a reflex corner, or a mitre at two points. All four pass through the same `Edit` path, so the risk is small, but the Scope bullet is not met as written. Fix: add the four cases (the Core tests' meshes can be passed to `define_mesh`), or record the narrower coverage in T-256's As built.
 
 **Outcome:** fixed
 
-Fix: `08f20748`. A theory in `BevelToolTests` covers an edge on three faces, a hole's loop, a reflex corner, the concave edge and an unequal mitre, each with the mesh unchanged.
+Fix: `d73fbbc7`. A theory in `BevelToolTests` covers an edge on three faces, a hole's loop, a reflex corner, the concave edge and an unequal mitre, each with the mesh unchanged.
 
 ### README's bevel line misdescribes the call and the sample
 `README.md:15-17`. Rubric 1. The line says "the top and one vertical edge of a block". The call bevels three of the four top edges and one vertical edge. It also says the call alone gives `samples/bevelled-block.carve`, but the sample also has six face colours, a hard top-front edge and smooth shading (`BevelSampleTests.cs:36-37`); the bare call on the bare block does not give it. Separately, CLAUDE.md's working rule keeps `README.md` "only for install, build or what the servers are". The T-256 spec asked for this paragraph, so that is a conflict between the spec and the rule, for the person. Fix: "three top edges and the front-right vertical edge of the block", and "on the coloured block with its top-front edge hard, gives ...". Or move the paragraph to `guide/cutting.md`, which already has it.
 
 **Outcome:** fixed
 
-Fix: `667c7350`, the line now describes the call and the sample. The paragraph stays in `README.md`: every tool since M-42 has one there and `BevelToolTests` pins it, against `CLAUDE.md`'s rule for what README covers. Which should change is put to the person at M-39's finish.
+Fix: `d307a06c`, the line now describes the call and the sample. The paragraph stays in `README.md`: every tool since M-42 has one there and `BevelToolTests` pins it, against `CLAUDE.md`'s rule for what README covers. Which should change is put to the person at M-39's finish.
 
 ### The records say `CopyEdge` is still there; the diff removed it
 `docs/milestones/M-39-atomic-edits.md:160, 174`, `docs/tasks/T-255-*.md:90` (and T-254's "left in place"), against `src/Carve.Core/EditProvenance.cs:126-137`. Rubric 7. The diff replaces `EditProvenance.CopyEdge` and `EdgeCopies` with `EdgeFrom` and `EdgeOrigins`, and no `CopyEdge` is left in `src/`. The Retrospective lists it under "Departures" and "Known and left" as a refactor-pass item, and T-255's As built says mirror's `CopyEdge` is "untouched". There is a related behaviour change that the records do not mention either. A copied edge used to take its value on every edge layer (`EdgeCopies`, unconditionally). Now it takes a value only on a layer that has a `create:` rule (`AttributeLayer.cs:153-156`). Today that is Hard and Seams, the only two, so the goldens hold, but a future edge layer without `create:` would lose mirror's copy. Fix: drop the two Retrospective lines, correct the As built lines, and note the `create:` requirement on `EdgeLayer`.
@@ -181,7 +181,7 @@ Fix: add these to the two rows.
 
 **Outcome:** fixed
 
-Fix: `fa515059`.
+Fix: `798acf23`.
 
 ### "180 edit cases" is 179
 `docs/tasks/T-252-edit-goldens-today-s-output-of-every-edit-pinned.md:44`, `docs/design/D-8-scripts-the-call-journal-and-atomic-edits.md:288`, `docs/milestones/M-39-atomic-edits.md:127`. Rubric 7 (As built matches the diff). `EditGoldens/` holds 179 `*.result.txt` and 155 `*.carve` files. 24 of the cases are `refuse_*`, which write no `.carve`.

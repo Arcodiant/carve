@@ -59,8 +59,8 @@ public sealed class MeshEditor
 
     /// <summary>
     /// Existing vertex <paramref name="vertex"/> moved to <paramref name="position"/>: each layer's move rule runs on it.
-    /// With <paramref name="remade"/> it is also re-made as that blend of the vertices before the edit (subdivide's vertex
-    /// points), so a layer's move rule gets <see cref="VertexOrigin.Blend"/> of it. A vertex is placed once.
+    /// With <paramref name="remade"/> it is also re-made as that blend of live vertices, new ones included with their values as made
+    /// (subdivide's vertex points), so a layer's move rule gets <see cref="VertexOrigin.Blend"/> of it. A vertex is placed once.
     /// </summary>
     public void Place(int vertex, Vector3 position, Stencil? remade = null)
     {

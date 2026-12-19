@@ -14,7 +14,7 @@ carve material wears, or names the graph in a material directly.
 
 `bevel` chamfers edges by a width, for example the three top edges and the
 front-right vertical edge of a block, `bevel {"edges":[[3,2],[2,6],[6,7],[1,2]],"width":0.1}`,
-which on the coloured block with its top-front edge hard gives
+which on the coloured block, smooth with its top-front edge hard, gives
 `samples/bevelled-block.carve`.
 
 ## Install
