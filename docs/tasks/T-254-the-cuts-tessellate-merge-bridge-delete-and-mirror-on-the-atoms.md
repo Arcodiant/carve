@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-253
 
-**Verify:** core-unit, server-unit, scenario-cuts, scenario-gatehouse, scenario-uvs, scenario-parts, scenario-replay
+**Verify:** core-unit, server-unit, scenario-cuts, scenario-gatehouse, scenario-uvs, scenario-parts, scenario-replay, scenario-shapes
 
 ## Goal
 
