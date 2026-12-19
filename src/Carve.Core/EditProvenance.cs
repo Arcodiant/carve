@@ -127,6 +127,19 @@ public sealed class EditProvenance
     /// edges), lower id first, to those edges: an edge layer's create rule gives its value from theirs.</summary>
     public IReadOnlyDictionary<(int Lo, int Hi), IReadOnlyList<(int Lo, int Hi)>> EdgeOrigins => _edgeOrigins.AsReadOnly();
 
+    private readonly SortedSet<(int Lo, int Hi)> _edgeMarks = [];
+
+    /// <summary>Edges of the edited mesh, lower id first, that an edit marks (T-313: a solidify's rim lips): each edge layer
+    /// with a <see cref="EdgeLayer{T}.Marked"/> value gives them it, new edge or old.</summary>
+    public IReadOnlyCollection<(int Lo, int Hi)> EdgeMarks => _edgeMarks;
+
+    /// <summary>Marks edge <paramref name="a"/>-<paramref name="b"/> of the edited mesh.</summary>
+    public EditProvenance Mark(int a, int b)
+    {
+        _edgeMarks.Add((Math.Min(a, b), Math.Max(a, b)));
+        return this;
+    }
+
     /// <summary>New edge <paramref name="a"/>-<paramref name="b"/> made from <paramref name="sources"/>, edges of the mesh before the edit.</summary>
     public EditProvenance EdgeFrom(int a, int b, IEnumerable<(int A, int B)> sources)
     {

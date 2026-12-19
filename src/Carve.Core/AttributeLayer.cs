@@ -116,7 +116,7 @@ public sealed class EdgeLayer<T> : AttributeLayer
     private readonly LayerWriter<(int Lo, int Hi), T> _write;
 
     public EdgeLayer(string name, T defaultValue, LayerReader<(int Lo, int Hi), T> read, LayerWriter<(int Lo, int Hi), T> write,
-        SplitRule split, ReshapeRule? reshape = null, CreateRule? create = null)
+        SplitRule split, ReshapeRule? reshape = null, CreateRule? create = null, Func<T>? marked = null)
         : base(name, LayerElement.Edge)
     {
         Default = defaultValue;
@@ -125,7 +125,11 @@ public sealed class EdgeLayer<T> : AttributeLayer
         Split = split ?? throw new ArgumentNullException(nameof(split));
         Reshape = reshape ?? LayerRules.Keep;
         Create = create;
+        Marked = marked;
     }
+
+    /// <summary>The value an edge the edit marks (<see cref="EditProvenance.EdgeMarks"/>) takes; null: the layer ignores marks.</summary>
+    public Func<T>? Marked { get; }
 
     public T Default { get; }
     public SplitRule Split { get; }
@@ -160,6 +164,9 @@ public sealed class EdgeLayer<T> : AttributeLayer
         if (Create is not null)
             foreach (var (edge, sources) in provenance.EdgeOrigins)
                 if (edited.Topology.TryGetEdge(edge.Lo, edge.Hi, out _) && Create(sources, before, out var made)) after[edge] = made;
+        if (Marked is not null)
+            foreach (var edge in provenance.EdgeMarks)
+                if (edited.Topology.TryGetEdge(edge.Lo, edge.Hi, out _)) after[edge] = Marked();
         return after;
     }
 
