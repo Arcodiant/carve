@@ -60,7 +60,7 @@ public static class Relations
         var along = on is null ? "" : $" along {r.Axis}";
         float? gap = on is null
             ? Measure.Points(a).Min(p => p.Y)
-            : Measure.Gap(a, on, Measure.Direction(r.Axis!))?.Gap;
+            : Measure.Gap(a, on, Measure.Direction(r.Axis!), resting: true)?.Gap;
         var measured = new Dictionary<string, object?> { ["gap"] = gap is { } g ? Round(g) : null };
         if (gap is not { } x) return new RelationState(r.Name, false, measured, $"{a.Name} is not over {where}{along}");
         var message = x < 0
@@ -89,17 +89,20 @@ public static class Relations
     private static RelationState ClearOf(Relationship r, Measure.Placed a, Measure.Placed b, float tolerance)
     {
         var overlap = Measure.Overlap(a, b);
-        var distance = Measure.Between(a, b, float.PositiveInfinity)!.Distance;
-        var measured = new Dictionary<string, object?> { ["distance"] = Round(distance) };
+        var min = (float)r.Min!.Value;
+        // RV-162: inside already breaks it, so the closest pair is searched only to min + tolerance (null past it); a part that is
+        // not inside keeps its exact distance, which the message reports.
+        var inside = overlap.AInsideB == true || overlap.BInsideA == true;
+        var distance = Measure.Between(a, b, inside ? min + tolerance : float.PositiveInfinity)?.Distance;
+        var measured = new Dictionary<string, object?> { ["distance"] = distance is { } x ? Round(x) : null };
         var open = new[] { (overlap.AInsideB, b.Name), (overlap.BInsideA, a.Name) }.Where(x => x.Item1 is null).Select(x => x.Name).ToList();
         var note = open.Count == 0 ? null : $"containment not tested: {string.Join(" and ", open)} {(open.Count == 1 ? "is" : "are")} open";
-        var min = (float)r.Min!.Value;
         var (holds, message) =
             overlap.AInsideB == true ? (false, $"{a.Name} is inside {b.Name}")
             : overlap.BInsideA == true ? (false, $"{b.Name} is inside {a.Name}")
             : overlap.Crosses ? (false, $"{a.Name} crosses {b.Name}")
-            : distance < min - tolerance ? (false, $"{a.Name} is {Show(distance)} m from {b.Name}, under min {Show(min)}")
-            : (true, $"{a.Name} is {Show(distance)} m from {b.Name}");
+            : distance < min - tolerance ? (false, $"{a.Name} is {Show(distance!.Value)} m from {b.Name}, under min {Show(min)}")
+            : (true, $"{a.Name} is {Show(distance!.Value)} m from {b.Name}");
         return new RelationState(r.Name, holds, measured, message, note);
     }
 

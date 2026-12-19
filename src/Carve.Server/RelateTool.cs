@@ -51,8 +51,8 @@ public sealed class RelateTool(ModelStore store)
         + "while the model has a relationship, the result gains relations:{held, broken:[{name, kind, new, measured, tolerance, message}], fixed:[names]}, "
         + "each relationship measured on the parts' live geometry (never a kept level): held counts those that hold; new marks one broken by this call (it held before); "
         + "fixed lists those this call mended. A broken relationship is a warning, never a refusal: the edit lands. At verbosity silent there is no block, and a model with no relationship gets none. "
-        + "measured is {gap} for rests_on (null when a is not over on), {offset:{z}} for centred_on, {distance} for clear_of and {worst} for symmetric (the farthest a vertex lies from the mirror of its nearest partner), in metres. "
-        + "rests_on holds when the gap along axis is within the tolerance; centred_on when the world bounds' centres differ by at most the tolerance on each axis; "
+        + "measured is {gap} for rests_on (null when a is not over on), {offset:{z}} for centred_on, {distance} for clear_of (null when one is inside the other past min plus the tolerance) and {worst} for symmetric (the farthest a vertex lies from the mirror of its nearest partner), in metres. "
+        + "rests_on holds when the gap along axis to a face of on facing against axis is within the tolerance (touching from the side or from under is not resting); centred_on when the world bounds' centres differ by at most the tolerance on each axis; "
         + "clear_of when the surfaces do not cross (a point of one strictly inside the other, closed, counts as crossing), neither lies inside the other and the distance is at least min less the tolerance; "
         + "symmetric when every vertex of each lies within the tolerance of the mirror of one of the other's. A part deleted or emptied breaks its relationship: \"part Cab does not exist\" or \"part Cab has no geometry\". "
         + "check gives each broken one as a warning, and get_parts lists them all with their state.";

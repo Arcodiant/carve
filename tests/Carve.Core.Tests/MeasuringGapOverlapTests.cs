@@ -176,6 +176,23 @@ public class MeasuringGapOverlapTests
     }
 
     [Fact]
+    public void A_cube_tilted_a_micro_radian_on_a_slab_does_not_cross_and_a_rod_through_a_cube_does()
+    {
+        // RV-162: a unit cube on a 2x1x2 slab turned 1.2e-6 rad about z dips its corners 6e-7 m, under Contact, though the
+        // intersection segments lie deep inside both faces: no face pierces another's plane past Contact, so no crossing.
+        var slab = Model.Of("A", Cube(Vector3.Zero)).With("B", Box(new Vector3(2, 1, 2), Vector3.Zero));
+        var tilted = Turned(slab, "A", Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 1.2e-6f), new Vector3(0, 1, 0));
+        Assert.False(Measure.Overlap(tilted, "A", "B").Crosses);
+        var clear = Relations.Evaluate(tilted.WithRelationships(
+            [Relationship.Declared("r", RelationshipKind.ClearOf, "A", "B", null, null, null, null, null)])).Single();
+        Assert.True(clear.Holds, clear.Message);
+
+        // A 0.1 x 0.1 x 3 rod through a unit cube crosses it.
+        var rod = Model.Of("A", Box(new Vector3(0.1f, 0.1f, 3), Vector3.Zero)).With("B", Cube(Vector3.Zero));
+        Assert.True(Measure.Overlap(rod, "A", "B").Crosses);
+    }
+
+    [Fact]
     public void A_cube_sunk_into_a_wider_box_crosses_it_0_01_deep()
     {
         // A's four sides each pierce B's top face (y 0.5) by 0.01 at their bottom; B's top reaches 0.5 or more past each side's

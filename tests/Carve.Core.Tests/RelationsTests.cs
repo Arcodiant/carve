@@ -74,6 +74,20 @@ public sealed class RelationsTests
     }
 
     [Fact]
+    public void Rests_on_breaks_beside_and_under_though_they_touch()
+    {
+        // RV-162 (the filter's ruling): resting is meeting a face of B that faces against the axis, never side contact or hanging.
+        var chassis = Box(new Vector3(2, 1, 2), Vector3.Zero);
+        var beside = One(Model.Of("Cab", Cube(new Vector3(1.5f, 0.25f, 0))).With("Chassis", chassis), R(RelationshipKind.RestsOn, "Cab", "Chassis", "-y"));
+        Assert.False(beside.Holds, beside.Message);
+        var under = One(Model.Of("Cab", Cube(new Vector3(0, -1, 0))).With("Chassis", chassis), R(RelationshipKind.RestsOn, "Cab", "Chassis", "-y"));
+        Assert.False(under.Holds, under.Message);
+        Assert.Equal("Cab is not over Chassis along -y", under.Message);
+        // Gap keeps its rule: touching now is 0.
+        Assert.Equal(0f, Measure.Gap(Model.Of("Cab", Cube(new Vector3(1.5f, 0.25f, 0))).With("Chassis", chassis), "Cab", "Chassis", "-y")!.Gap, 1e-6f);
+    }
+
+    [Fact]
     public void Rests_on_the_ground_measures_the_lowest_vertex()
     {
         Assert.True(One(Model.Of("A", Cube(new Vector3(0, 0.5f, 0))), R(RelationshipKind.RestsOn, "A", null)).Holds);
@@ -196,7 +210,10 @@ public sealed class RelationsTests
     }
 }
 
-/// <summary>T-339's budget, ruled 100 ms: re-checking 20 relationships on the stone room after an edit.</summary>
+/// <summary>
+/// T-339's budget, ruled 100 ms: re-checking 20 relationships on the stone room after an edit. Run in Release by suite core-timing
+/// (RV-162, as T-159's timing figures are), on its own, and left out of core-regression's Debug run.
+/// </summary>
 [Trait("Tier", "regression")]
 public sealed class RelationsTimingTests(ITestOutputHelper output)
 {
@@ -232,21 +249,24 @@ public sealed class RelationsTimingTests(ITestOutputHelper output)
         Assert.True(times[2] < 100, $"median {times[2]:F1} ms over the ruled 100 ms; ask the person before caching or narrowing");
     }
 
-    [Fact]
-    public void Rests_on_and_clear_of_between_two_dense_spheres_re_check_within_100_ms()
+    [Theory]
+    [InlineData("touching")]
+    [InlineData("contained")]
+    public void Rests_on_and_clear_of_between_two_dense_spheres_re_check_within_100_ms(string layout)
     {
         // RV-161: two 2,048-face UV spheres, one resting on the other at the poles; the stone room's parts are too light to show
-        // the inside test's cost.
-        static PolygonMesh Sphere(Vector3 centre) => Primitives.Build(Primitives.Sphere(1, 64, 32, centre)).Mesh!;
-        var dense = Sphere(Vector3.Zero);
+        // the inside test's cost. RV-162: and a 0.5 m sphere inside a 2 m one, where every sample is inside the other's box.
+        static PolygonMesh Sphere(float radius, Vector3 centre) => Primitives.Build(Primitives.Sphere(radius, 64, 32, centre)).Mesh!;
+        var touching = layout == "touching";
+        var dense = Sphere(touching ? 1 : 2, Vector3.Zero);
         Assert.Equal(2048, dense.LiveFaceCount);
-        var spheres = Model.Of("A", Sphere(new Vector3(0, 2, 0))).With("B", dense);
+        var spheres = Model.Of("A", touching ? Sphere(1, new Vector3(0, 2, 0)) : Sphere(0.5f, Vector3.Zero)).With("B", dense);
         IReadOnlyList<Relationship> relationships =
         [
             Relationship.Declared("seat", RelationshipKind.RestsOn, "A", "B", null, null, null, null, null),
             Relationship.Declared("apart", RelationshipKind.ClearOf, "A", "B", null, null, null, null, null),
         ];
-        Assert.All(Relations.Evaluate(spheres.WithRelationships(relationships)), s => Assert.True(s.Holds, s.Message)); // and warm the JIT
+        Assert.All(Relations.Evaluate(spheres.WithRelationships(relationships)), s => Assert.Equal(touching, s.Holds)); // and warm the JIT
         var times = new List<double>();
         for (var run = 0; run < 5; run++)
         {
@@ -256,7 +276,7 @@ public sealed class RelationsTimingTests(ITestOutputHelper output)
             times.Add(clock.Elapsed.TotalMilliseconds);
         }
         times.Sort();
-        output.WriteLine($"RV-161 re-check, two 2,048-face spheres: median {times[2]:F1} ms, all {string.Join(", ", times.Select(t => t.ToString("F1")))}");
+        output.WriteLine($"RV-161 re-check, two 2,048-face spheres {layout}: median {times[2]:F1} ms, all {string.Join(", ", times.Select(t => t.ToString("F1")))}");
         Assert.True(times[2] < 100, $"median {times[2]:F1} ms over the ruled 100 ms; ask the person before caching or narrowing");
     }
 }
