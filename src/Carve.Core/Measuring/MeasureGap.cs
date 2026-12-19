@@ -44,8 +44,12 @@ public static partial class Measure
         return Gap(pa, pb, Vector3.Normalize(axis));
     }
 
-    /// <summary><see cref="Gap(Model, string, string, Vector3)"/> between two placed parts, along the unit axis <paramref name="d"/>.</summary>
-    internal static PartGap? Gap(Placed pa, Placed pb, Vector3 d)
+    /// <summary>
+    /// <see cref="Gap(Model, string, string, Vector3)"/> between two placed parts, along the unit axis <paramref name="d"/>. With
+    /// <paramref name="resting"/> (rests_on's, RV-162) only B's faces facing against the axis are met and touching now counts only
+    /// as the sweep finds it, so A beside or under B is not resting on it.
+    /// </summary>
+    internal static PartGap? Gap(Placed pa, Placed pb, Vector3 d, bool resting = false)
     {
         var start = 0f;
         if (Crosses(pa, pb))
@@ -55,9 +59,9 @@ public static partial class Measure
             var (bLo, _) = Extent(pb, d);
             start = -(aHi - bLo + 1);
         }
-        var swept = Sweep(pa, pb, d, start);
+        var swept = Sweep(pa, pb, d, start, resting);
         // Touching now is 0 in any direction (RV-161, the filter's ruling): sliding along a shared plane meets no ray or edge pair.
-        if (start == 0 && !(swept?.S <= Contact) && Between(pa, pb, Contact) is { } now) return new PartGap(0, now.A, now.B);
+        if (!resting && start == 0 && !(swept?.S <= Contact) && Between(pa, pb, Contact) is { } now) return new PartGap(0, now.A, now.B);
         if (swept is not { } hit) return null;
         var gap = start + hit.S;
         if (start == 0) gap = MathF.Max(gap, 0); // a touch within the contact tolerance behind is a touch
@@ -138,9 +142,10 @@ public static partial class Measure
 
     /// <summary>
     /// A, started at <paramref name="start"/> along <paramref name="d"/>, swept on: the least s &gt;= -<see cref="Contact"/> past
-    /// the start at which a triangle of A touches one of B, the two triangles and the point on B; null when none does.
+    /// the start at which a triangle of A touches one of B (with <paramref name="facing"/>, one whose normal faces against
+    /// <paramref name="d"/>), the two triangles and the point on B; null when none does.
     /// </summary>
-    private static (float S, int A, int B, Vector3 Point)? Sweep(Placed a, Placed b, Vector3 d, float start)
+    private static (float S, int A, int B, Vector3 Point)? Sweep(Placed a, Placed b, Vector3 d, float start, bool facing = false)
     {
         var offset = d * start;
         var best = float.PositiveInfinity;
@@ -162,6 +167,7 @@ public static partial class Measure
                     foreach (var tb in b.Index.TrianglesOf(nb))
                     {
                         var (b0, b1, b2) = b.Index.Corners(tb);
+                        if (facing && !(Vector3.Dot(Vector3.Cross(b1 - b0, b2 - b0), d) < 0)) continue;
                         if (Touch(a0 + offset, a1 + offset, a2 + offset, b0, b1, b2, d) is not { } t || t.S >= best) continue;
                         best = t.S;
                         found = (t.S, ta, tb, t.Point);
@@ -293,12 +299,15 @@ public static partial class Measure
     }
 
     /// <summary>
-    /// When the two triangles cross, by how much and where: the depth is the most any point of their intersection segment lies
-    /// inside both, its least in-plane distance to their six edges (0 for coplanar contact, or where they meet only at a border),
-    /// and it must be over <see cref="Contact"/> (RV-161: the planes alone let faces meeting at a corner cross deeply).
+    /// When the two triangles cross, by how much and where. They cross only when both measures are over <see cref="Contact"/>: how far
+    /// each pierces the other's plane (<see cref="Reach"/>, the lesser of the two, reported as the depth), and the most any point of
+    /// their intersection segment lies inside both, its least in-plane distance to their six edges (RV-161: the planes alone let
+    /// faces meeting at a corner cross; RV-162: the segment alone lets a sub-micrometre tilt cross). The point is the segment's deepest.
     /// </summary>
     private static (float Depth, Vector3 Point)? Cross(Vector3 a0, Vector3 a1, Vector3 a2, Vector3 b0, Vector3 b1, Vector3 b2)
     {
+        var reach = MathF.Min(Reach(a0, a1, a2, b0, b1, b2), Reach(b0, b1, b2, a0, a1, a2));
+        if (!(reach > Contact)) return null;
         Vector3 na = Vector3.Cross(a1 - a0, a2 - a0), nb = Vector3.Cross(b1 - b0, b2 - b0), line = Vector3.Cross(na, nb);
         if (!(line.LengthSquared() > 1e-12f * na.LengthSquared() * nb.LengthSquared())) return null; // parallel, coplanar or no area
         if (Span(a0, a1, a2, b0, nb, line) is not { } sa || Span(b0, b1, b2, a0, na, line) is not { } sb) return null;
@@ -325,7 +334,17 @@ public static partial class Measure
                 var t = (from[j] - from[i]) / slope;
                 if (t > 0 && t < 1 && Least(t, from, to) > depth) (depth, at) = (Least(t, from, to), t);
             }
-        return depth > Contact ? (depth, lo + (hi - lo) * at) : null;
+        return depth > Contact ? (reach, lo + (hi - lo) * at) : null;
+    }
+
+    /// <summary>How far triangle (a0, a1, a2) reaches past the plane of (b0, b1, b2) on its shorter side; 0 when it stays on one side.</summary>
+    private static float Reach(Vector3 a0, Vector3 a1, Vector3 a2, Vector3 b0, Vector3 b1, Vector3 b2)
+    {
+        var n = Vector3.Cross(b1 - b0, b2 - b0);
+        if (n.LengthSquared() == 0) return 0;
+        n = Vector3.Normalize(n);
+        float d0 = Vector3.Dot(n, a0 - b0), d1 = Vector3.Dot(n, a1 - b0), d2 = Vector3.Dot(n, a2 - b0);
+        return MathF.Max(0, MathF.Min(MathF.Max(d0, MathF.Max(d1, d2)), -MathF.Min(d0, MathF.Min(d1, d2))));
     }
 
     /// <summary>Where triangle (t0, t1, t2) meets the plane through <paramref name="p"/> with normal <paramref name="n"/>: its two ends along <paramref name="line"/>.</summary>
