@@ -248,19 +248,23 @@ public static class LayerRules
 /// </summary>
 public static class StandardLayers
 {
-    /// <summary>A face's colour, <c>#RRGGBB</c>: a new face copies its source face's.</summary>
+    /// <summary>A face's colour, <c>#RRGGBB</c>: a new face copies its source face's, or, when its origin names
+    /// <see cref="FaceOrigin.ValuesFrom"/>, takes the colour those faces all agree on and none where they differ
+    /// (<see cref="LayerRules.AgreeAcrossFaces{T}"/>, T-255).</summary>
     public static FaceLayer<string> Colour { get; } = new("colour", null!,
         m => m.Style?.Colours ?? Empty<int, string>(),
         (_, edited, values) => edited.WithStyle((edited.Style ?? FaceStyle.None).WithColours(values)),
         LayerRules.AgreeAcrossFaces);
 
-    /// <summary>A face's material name (T-74): a new face copies its source face's.</summary>
+    /// <summary>A face's material name (T-74): carried as <see cref="Colour"/> is (<see cref="LayerRules.AgreeAcrossFaces{T}"/>).</summary>
     public static FaceLayer<string> Material { get; } = new("material", null!,
         m => m.Style?.Materials ?? Empty<int, string>(),
         (_, edited, values) => edited.WithStyle((edited.Style ?? FaceStyle.None).WithMaterials(values)),
         LayerRules.AgreeAcrossFaces);
 
-    /// <summary>The groups a face is in, in the groups' definition order: a new face joins its source face's. A group left with no face goes.</summary>
+    /// <summary>The groups a face is in, in the groups' definition order: a new face joins its source face's, or, when its
+    /// origin names <see cref="FaceOrigin.ValuesFrom"/>, the groups those faces share (<see cref="LayerRules.SharedGroups"/>,
+    /// T-255). A group left with no face goes.</summary>
     public static FaceLayer<string[]> Groups { get; } = new("groups", [],
         m => GroupsByFace(m.Style),
         (source, edited, values) => edited.WithStyle((edited.Style ?? FaceStyle.None).WithGroups(
@@ -274,7 +278,9 @@ public static class StandardLayers
         (_, edited, values) => edited.WithWeights(VertexWeights.Of(values)),
         LayerRules.BlendWeights, LayerRules.ReblendWeights);
 
-    /// <summary>A hard edge (T-42): the pieces of a split hard edge are hard, a new edge is soft, and a pair that is no longer an edge drops its mark.</summary>
+    /// <summary>A hard edge (T-42): the pieces of a split hard edge are hard, and a pair that is no longer an edge drops
+    /// its mark. A new edge is soft unless it is made with <see cref="MeshEditor.EdgeFrom"/>: then it is hard where every
+    /// source edge is (<see cref="LayerRules.AgreeAcrossEdges{T}"/>, T-255; mirror's copied edges, a bevel's rims).</summary>
     public static EdgeLayer<bool> Hard { get; } = new("hard", false,
         m => m.HardEdges.ToDictionary(e => e, _ => true),
         (source, edited, values) => edited.WithShade(MeshShade.Of(source.ShadingMode, values.Where(p => p.Value).Select(p => p.Key))),
@@ -286,7 +292,7 @@ public static class StandardLayers
         (_, edited, values) => edited.WithUvs((edited.Uvs ?? MeshUvs.None).WithOnlyFaces(values)),
         LayerRules.Lerp, LayerRules.SameBits);
 
-    /// <summary>A seam (T-53): carried as a hard edge is.</summary>
+    /// <summary>A seam (T-53): carried as a hard edge is, <see cref="MeshEditor.EdgeFrom"/>'s edges included.</summary>
     public static EdgeLayer<bool> Seams { get; } = new("seams", false,
         m => m.Seams.ToDictionary(e => e, _ => true),
         (_, edited, values) => edited.WithUvs((edited.Uvs ?? MeshUvs.None).WithOnlySeams(values.Where(p => p.Value).Select(p => p.Key))),
