@@ -4,7 +4,7 @@ description: >-
 ---
 # T-340 — The measure scenario
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
