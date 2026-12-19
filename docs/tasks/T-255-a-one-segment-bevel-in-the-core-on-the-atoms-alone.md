@@ -4,7 +4,7 @@ description: >-
 ---
 # T-255 — A one-segment bevel in the Core, on the atoms alone
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
