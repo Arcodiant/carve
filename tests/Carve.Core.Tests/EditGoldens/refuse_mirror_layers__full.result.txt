@@ -1,0 +1,8 @@
+succeeded: false
+moved: 
+new_vertices: 
+new_faces: 
+deleted_vertices: 
+deleted_faces: 
+error: weights: the mesh has vertex weights: mirror neither swaps a bone for its opposite nor reflects weights, so mirror a mesh without weights
+error: targets: the mesh has morph targets: mirror does not reflect their deltas, so mirror a mesh without targets

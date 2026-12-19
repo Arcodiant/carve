@@ -1,0 +1,9 @@
+succeeded: false
+moved: 
+new_vertices: 
+new_faces: 
+deleted_vertices: 
+deleted_faces: 
+error: normal: must be a finite, non-zero vector
+warnings: 
+cut_edges: 

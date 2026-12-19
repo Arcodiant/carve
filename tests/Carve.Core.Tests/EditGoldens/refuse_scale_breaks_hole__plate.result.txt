@@ -1,0 +1,7 @@
+succeeded: false
+moved: 
+new_vertices: 
+new_faces: 
+deleted_vertices: 
+deleted_faces: 
+error: faces[0].holes[0]: hole is not strictly inside the outer loop of faces[0]: it crosses, touches or lies outside it

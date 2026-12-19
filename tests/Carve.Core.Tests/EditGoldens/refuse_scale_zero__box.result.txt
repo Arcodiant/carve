@@ -1,0 +1,7 @@
+succeeded: false
+moved: 
+new_vertices: 
+new_faces: 
+deleted_vertices: 
+deleted_faces: 
+error: by[0]: the x factor 0 is not above 0: scale takes factors above 0 only; to flip, use mirror

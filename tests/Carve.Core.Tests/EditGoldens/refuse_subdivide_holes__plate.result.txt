@@ -1,0 +1,7 @@
+succeeded: false
+moved: 
+new_vertices: 
+new_faces: 
+deleted_vertices: 
+deleted_faces: 
+error: faces[0]: this face has holes, and subdivide does not take a face with holes

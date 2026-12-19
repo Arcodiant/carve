@@ -1,0 +1,7 @@
+succeeded: false
+moved: 
+new_vertices: 
+new_faces: 
+deleted_vertices: 
+deleted_faces: 
+error: faces[0]: the inset 0.1 cannot be taken on this face: it has holes, and a holed face extrudes only straight, as a tube (inset 0)

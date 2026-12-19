@@ -1,0 +1,7 @@
+succeeded: true
+moved: 
+new_vertices: 42 43 44 45 46 47 48 49
+new_faces: 27 28 29 30 31 32 33 34
+deleted_vertices: 
+deleted_faces: 
+extruded: face 0 cap 0 walls [27 28 29 30 31 32 33 34] vertices [42 43 44 45 46 47 48 49]

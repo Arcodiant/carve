@@ -1,0 +1,8 @@
+succeeded: true
+moved: 
+new_vertices: 12 13
+new_faces: 6
+deleted_vertices: 
+deleted_faces: 
+split: face 0 pieces [0 6]
+edges: 12>13

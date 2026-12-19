@@ -1,0 +1,8 @@
+succeeded: false
+moved: 
+new_vertices: 
+new_faces: 
+deleted_vertices: 
+deleted_faces: 
+error: faces[2]: shares no edge, directly or through other listed faces, with faces[0]: the listed faces must be connected by shared edges
+warnings: 

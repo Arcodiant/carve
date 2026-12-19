@@ -1,0 +1,7 @@
+succeeded: true
+moved: 
+new_vertices: 8 9 10 11
+new_faces: 6 7 8 9
+deleted_vertices: 
+deleted_faces: 
+extruded: face 0 cap 0 walls [6 7 8 9] vertices [8 9 10 11]

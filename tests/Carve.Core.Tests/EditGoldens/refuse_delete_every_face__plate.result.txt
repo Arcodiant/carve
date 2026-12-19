@@ -1,0 +1,7 @@
+succeeded: false
+moved: 
+new_vertices: 
+new_faces: 
+deleted_vertices: 
+deleted_faces: 
+error: vertices, faces: this would delete every face, and a mesh keeps at least one face (as define_mesh requires)

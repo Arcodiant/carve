@@ -1,0 +1,10 @@
+succeeded: false
+moved: 
+new_vertices: 
+new_faces: 
+deleted_vertices: 
+deleted_faces: 
+error: vertices[0]: is in both loops: the two loops must share no vertex
+error: vertices[1]: is in both loops: the two loops must share no vertex
+error: vertices[2]: is in both loops: the two loops must share no vertex
+error: vertices[3]: is in both loops: the two loops must share no vertex
