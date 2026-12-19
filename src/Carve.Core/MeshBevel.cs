@@ -85,17 +85,17 @@ public static class MeshBevel
                     var (u, v, x) = (loop[(i + loop.Count - 1) % loop.Count], loop[i], loop[(i + 1) % loop.Count]);
                     if (!corners.Contains(v)) continue;
                     bool bin = bevelled.Contains(Key(u, v)), bout = bevelled.Contains(Key(v, x));
-                    if (!bin && !bout)
-                    {
-                        replaced[(f, v)] = [(-1, v, u), (-1, v, x)];
-                        continue;
-                    }
                     var (l1, l2) = ((verts[u] - verts[v]).Length(), (verts[x] - verts[v]).Length());
                     var (d1, d2) = ((verts[u] - verts[v]) / l1, (verts[x] - verts[v]) / l2);
                     var sin = (double)Vector3.Dot(Vector3.Cross(d2, d1), normal);
                     if (sin <= 1e-6)
                     {
                         errors.Add(new MeshError(MeshEdits.Invariant($"faces[{f}]"), MeshEdits.Invariant($"its corner at vertices[{v}] is 180 degrees or more: bevel's offsets meet only in a convex corner")));
+                        continue;
+                    }
+                    if (!bin && !bout)
+                    {
+                        replaced[(f, v)] = [(-1, v, u), (-1, v, x)];
                         continue;
                     }
                     var t = w / sin;

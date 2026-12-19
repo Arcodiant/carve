@@ -384,6 +384,13 @@ public class BevelTests
     }
 
     [Fact]
+    public void A_reflex_third_face_on_a_concave_edge_is_refused()
+    {
+        var l = Prism([(0, 0), (2, 0), (2, 1), (1, 1), (1, 2), (0, 2)], Vector3.UnitY);
+        Has(Refused(l, [(3, 9)]), "faces[1]", "its corner at vertices[9] is 180 degrees or more");
+    }
+
+    [Fact]
     public void The_agree_rules_give_a_value_only_where_every_source_has_the_same()
     {
         var edges = new Dictionary<(int Lo, int Hi), int> { [(0, 1)] = 7, [(1, 2)] = 7, [(2, 3)] = 8 };
