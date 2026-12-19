@@ -169,8 +169,9 @@ public static class Displacement
             moved.Add(KeyValuePair.Create(v, mesh.Vertices[v] + along * (float)offset));
         }
 
-        var result = mesh.Edit(movedVertices: moved);
-        var edited = EditResult.From(mesh, result, [.. selected], [], [], []);
+        var editor = new MeshEditor(mesh);
+        foreach (var (v, to) in moved) editor.Place(v, to);
+        var edited = editor.Commit();
         if (edited.Succeeded)
         {
             var warnings = new List<string>();
