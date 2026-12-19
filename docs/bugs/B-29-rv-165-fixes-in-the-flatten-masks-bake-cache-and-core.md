@@ -27,41 +27,50 @@ Two rules changed by the person (2026-12-19):
 
 ## Cause
 
+RV-165's findings in these areas, each its own small gap: the flatten threw a bare `PngReadException` on an unreadable
+base PNG; the bake cache counted decoded bytes it never held, so a layered flatten's slots evicted one another;
+`GraphBakes.LayerImage` cached nothing and lost the term in its error; the flatten size ignored base PNG widths; a
+selection mask term read 1 in the gutters; `Model` kept face masks for kept levels and for layers a new material lacks;
+render's layer view was checked only on its snapshot, not on the model baked; two comments and an exemption were wider
+than their facts.
+
 ## Fix
+
+By claude-opus-5-5 (Opus).
+
+- Graphs 1 (unreadable base PNG): fixed. `LayerFlatten.Decoded` names slot and file as a `LayerFlattenException`;
+  `LayerFlatten.PngProblems` and `check` warn of it; `GraphSlotProblem.Failed` hints at a readable PNG.
+- Graphs 2 (cache thrash): fixed. The cache counts the PNG bytes it holds only; cap injectable for a test. Also answers
+  part of T-222's "counts decoded bytes never held".
+- Graphs 3 (mask neither cached nor shared): handed to T-310, a line in its Notes naming the finding.
+- Graphs 4 (`LayerImage` not cached): fixed. It caches under `Viewed`'s keys, passes `read` and keeps
+  `layers['x'].<term>` in its error; `SheetVersions.Uvs` no longer adds a null `Baked` on a cache hit (the first
+  verify's scenario-layered caught it).
+- Graphs 5 (size rule): fixed by the person's rule. `LayerFlatten.SizeOf` takes every base PNG slot's width; the guide
+  and README say so.
+- Graphs 6 (gutter rule): fixed by the person's rule. A faces, group or material term reads 0 past the padding
+  (`LayerMaskBake.Image`); a breakup-only mask still tiles. T-266's neutral test and two `LayerFlattenTests` updated; the
+  guide says so.
+- Core 1 / Tools 5 (kept levels keep face masks): fixed. `Model.WithFaceMasks` drops kept levels' masks.
+- Core 2 (masks of layers a new material lacks): fixed. `WithMaterial` drops them, and those that lose their faces term.
+- Tools 1 (render's layer look on one model, bake of another): fixed. `GraphBakes.Resolve` and `LayerImage` refuse a
+  view whose layer the baked model lacks (`LayerRefusal` moved into `GraphBakes`).
+- Whole 4 (narrowed mid-plank sets): the `< 0.17` comment corrected; `LayerMaskBakeTests`' `< 0.15` follows T-270's
+  ruling and is unchanged.
+- Whole 5 (crate-planks normal's wrap exemption): narrowed to the u wrap only; the v-wrap check passes.
+- Left: render's caption (`LayerCaption(current.Model, ...)`) still reads the call's snapshot, so a layer edited (not
+  deleted) between snapshot and bake is captioned with the old stack. The fix needs `SheetVersions.Render` to hand back
+  the model it resolved, outside `RenderTool.cs`/`GraphBakes.cs`; not done here.
 
 ## Verified by
 
-### Hand-off
-
-By claude-opus-5-5 (Opus), at the 60-call checkpoint. Code and tests committed; `cairn bug B-29 verify` not yet run.
-
-**Done (code + tests, each passing alone):**
-- Graphs 1: `LayerFlatten.Decoded` names the slot and file on a `PngReadException` (now in `At`'s filter, so it is a
-  `LayerFlattenException` and render/export get a `GraphSlotProblemException`); `LayerFlatten.PngProblems` and
-  `CheckTool.LayerWarnings` warn of it; `GraphSlotProblem.Failed` hints at a readable PNG. Tests:
-  `LayerFlattenTests.A_base_png_it_cannot_read_...`, `LayeredBakesTests.A_base_png_the_flatten_cannot_read_...`. Reader not extended.
-- Graphs 2: the cache counts the PNG bytes it holds only (not decoded bytes it never holds); cap injectable for a test
-  (`LayeredBakesTests.A_flattens_slots_do_not_evict_one_another_...`).
-- Graphs 4: `GraphBakes.LayerImage` now caches under the keys `Viewed` uses, passes `read`, and keeps `layers['x'].<term>` in its error.
-- Graphs 5: `LayerFlatten.SizeOf` takes each base PNG slot's width (test extended).
-- Graphs 6: a selection (faces/group/material) mask reads 0 past the padding (`LayerMaskBake.Image`); T-266's
-  neutral test now holds 0; two `LayerFlattenTests` (full mask, each mode) now expect the base past the padding.
-- Core 1/Tools 5 + Core 2: `Model.WithFaceMasks` drops kept levels' masks; `WithMaterial` drops masks of layers the
-  new material lacks or that lose their faces term. Tests in `MaterialLayerTests` (reviewer's scenario, in memory and through save/reopen; level-mask round trip).
-- Tools 1: `GraphBakes.Resolve` and `LayerImage` refuse a view whose layer the model baked lacks (`LayerRefusal` moved
-  from `RenderTool` into `GraphBakes`, since the test project links GraphBakes alone). Test in `LayeredBakesTests`.
-- Whole 4: the `< 0.17` comment corrected. Whole 5: `PatternSamplesTests` skips only the u-wrap assert for crate-planks'
-  normal (not yet run).
-
-**Left:**
-- Graphs 3: add a line to T-310's Notes naming RV-165's "mask neither cached nor shared" finding.
-- Docs: `guide/materials.md` size-rule and gutter sentences, and any `Reference`/help text stating the size rule
-  (grep "largest" / "else 1024"); re-measure any tool description touched against the 3,686 cut.
-- Run Patina.Graphs PatternSamplesTests (v wrap) and the full `cairn bug B-29 verify`, including graphs-regression
-  (T-270's thresholds: report, don't change) and scenario-layered (frames may move in the gutters: hash-compare, subagent review).
-- Fill `## Cause`, `## Fix` (one line per finding; Whole 4 records that `LayerMaskBakeTests`' `< 0.15` follows T-270's
-  ruling; Graphs 2 also answers part of T-222's "counts decoded bytes never held"), `## Verified by`; lint; finish.
-
-**Surprising:** the selection mask's rule change moved two hand-worked `LayerFlattenTests` (their corner texels lie
-past the padding). render's caption (`LayerCaption(current.Model, ...)`) still reads the call's snapshot; with the
-refusal it cannot index a gone layer, but an edited (not deleted) layer can still caption the old stack.
+- New tests: `LayerFlattenTests.A_base_png_it_cannot_read_...`, `LayeredBakesTests` (unreadable base PNG, slots not
+  evicting one another, refused gone layer), `MaterialLayerTests` (kept levels and material change, in memory and
+  through save/reopen), size-rule and gutter assertions in `LayerFlattenTests` and `LayerMaskBakeTests`.
+- `PatternSamplesTests` 70/70, with crate-planks' v wrap checked.
+- `cairn bug B-29 verify`: VERIFY PASS (graphs-unit, graphs-regression with T-270's thresholds unchanged, core-unit,
+  server-unit, scenario-layered and the rest).
+- scenario-layered frames, hash-compared against `origin/milestone/M-30`: 20 of 104 changed. `layered-uvs-paint-mask`
+  goes black in the gutters (20.4% of pixels); the paint-mask and lit 3D frames move only at UV-seam texels (19-111 px,
+  max 2-77 of 255). A subagent review found each change gutter-only with no defect and no choice in it, so approved on
+  that review.
