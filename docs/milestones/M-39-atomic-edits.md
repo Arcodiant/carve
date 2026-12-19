@@ -113,3 +113,69 @@ No sound, motion or feel is added, so no listening or real-time pass is planned.
 - [ ] [T-258](../tasks/T-258-d-8-s-answer-on-atomic-edits.md) — D-8 records what M-39 measured: how much of each edit is atoms and how much geometric decision, and whether a language over the atoms is worth building
 
 ## Retrospective
+
+Written 2026-12-19, before the person's go. The rebase onto `main`, the refactor pass and the review come after it.
+
+**How it started.** M-39 was run as wave 0 of M-14 (Bevel and finish), whose nine members all wait on it. When M-14 was asked for, M-39 had not been started. Waystone's filter, not the person, ruled to run M-39 first and leave M-14 Planned until M-39 is on `main`. M-11 and M-30 were Active. They share only the tool registration files with M-39 (`CarveServer.cs`, `HelpTool.cs` and Replay's `EveryToolStage.cs`), which only grow, so M-39 started beside them.
+
+**As planned.**
+
+- **Every edit is on the atoms.**
+  - T-251 named the atoms in `MeshEditor`: `Blend`, `Offset`, `Place`, `AddFace`, `Rewrite`, `Split`, `RemoveFace`, `RemoveVertex` and `Commit`. T-255 added `EdgeFrom`.
+  - T-253 and T-254 moved every listed edit onto them, and also decimate and the height flips, which the spec did not name.
+  - `AtomsOnlyGuardTests` fails on any Core file outside `MeshEditor`, `PolygonMesh` and `EditProvenance` that builds a mesh another way. Whole-mesh builders (`CarveFile`, `Primitives`, `Prism`, `Sweep`, `Wall`) are named exceptions.
+- **The byte guard held.** T-252 pinned 180 edit cases, with 24 refusals, as Carve file bytes and `EditResult` text, and showed five mutations failing them. No golden was rewritten in M-39, and every moving member ran the scenario suites T-252 listed.
+- **The one-segment bevel** (T-255) is written on the atoms alone, as `MeshBevel`, 167 lines of code. It is exposed as the `bevel` tool (T-256), with its help entry, its docs (`README.md`, `guide/tools.md`, `guide/cutting.md`) and `samples/bevelled-block.carve`. scenario-cuts gained `BevelStage` (T-257): 8 frames, every pixel worked from the geometry, and two breaks each failing it.
+- **D-8's answer** (T-258): atoms are about 5% of an edit's lines, refusal text about 10% and geometric decision about 85%. The move saved 23 lines in all. The atoms caught nothing at run time; they made the bevel safe by construction. *Operations written by a consumer* stays Open, with a recommendation not to build a language over the atoms now. D-5 records that a bevel is a destructive edit. M-14's file gains a dated note and keeps every ruling it had.
+- **The order held**: T-251 beside T-252, T-253 beside T-255, T-254 beside T-256, then T-257 and T-258. No rebase conflict needed escalating.
+- **`cairn milestone M-39 verify`** (2026-12-19, at `f04d7704`): 8 of 8 members done and merged; 38 suites, 29 ran, 9 carried, 1 failed (`core-regression`, below); `review` waits for the go.
+- **Models:**
+
+  | Member | Model | Agents (calls) |
+  |---|---|---|
+  | T-251 | Opus 5.5 | 1 (48) |
+  | T-252 | Sonnet 5.5 | 1 (45) |
+  | T-253 | Sonnet 5.5 | 2 (39, 36): a hand-off on the person's subdivide decision |
+  | T-255 | Opus 5.5 | 1 (53) |
+  | T-256 | Sonnet 5.5 | 1 (47) |
+  | T-254 | Sonnet 5.5 | 1 (36) |
+  | T-257 | Sonnet 5.5, and Sonnet 5.5 for the frame review | 2 (65, 17): a hand-off at the call checkpoint |
+  | T-258 | Opus 5.5 | 1 (32) |
+
+  Sonnet held on every concrete member, with no rework. One agent ran 5 calls past the 60-call checkpoint.
+
+**Not as planned.**
+
+- **Subdivide crossed T-253's 1.5x line**: 1.75x on `arms-cage.carve` at 2 levels. The person chose one optimisation pass, then accept what it reached. It reached about 1.3x (spread about 15%), by an internal split that does not write into faces about to be rewritten, and by skipping validation on every level but the last (the old code validated only the last level).
+- **A hard rim does not crease when shaded smooth.** `Shading.Corners` (`src/Carve.Core/Shading.cs`, about lines 151 to 161) splits a vertex's fan only at two hard edges, and a rim end has one. The person approved asserting what the code does ("no rim creases", plus the hard-edge list) and leaving it to M-14. T-257's first agent called this an engine need; it is Carve's own rule, and no engine-need file was written.
+- **`Split` marks both pieces of an edge hard or seam**, so the bevel makes its split points as blends instead. This is passed to M-14 in D-5 and in M-14's note.
+- **Rulings from Waystone's filter, not the person, for the person to confirm or overturn:**
+  - running M-39 before M-14, as above;
+  - T-251: `Place(vertex, position, Stencil? remade = null)`, so that subdivide's re-made points fit;
+  - T-255: a 2-edge mitre is refused when its two rims reach the unbevelled edge at different distances;
+  - T-255: a face whose angle at a bevelled vertex is 180 degrees or more is refused;
+  - T-255: a corner triangle's edge is hard or seamed only where both rims it continues agree.
+- **Departures from the spec, for the review:**
+  - `EditResult.Made` stays `internal`, where T-254's spec said removed or private to `MeshEditor`. Three edits still use it to wrap a finished result.
+  - `EditProvenance.CopyEdge` is unused since mirror moved onto `EdgeFrom`, and is still there. It is a refactor-pass item.
+  - `PolygonMesh.Edit` stays public because `AttributeLayerTests` calls it.
+- **`core-regression`'s refine timing test (B-23) failed** in the milestone verify: 91.9 s against its 60 s bound, under load. One `--fresh` rerun passed, the whole suite in 62.3 s. B-23 already records 92 to 100 s under load on `main`, so this is not evidence that the atoms slowed refine. Refine's time was not measured against `main` on a quiet machine.
+
+**Never verified.**
+
+- The speed of every edit but subdivide, before and after the move.
+- The 37 existing Cuts frames after T-254's rebase. They were hash-compared only against a local folder that a queued run on another machine may not have refreshed. The scenario's own checks, worked from the geometry, passed.
+- The frames by pixel diff. A Sonnet subagent read the 8 bevel frames and found no defect. `bevel-left` is a front-left three-quarter, in which one end of the top-back chamfer is hidden. The person has seen only the smooth frame's crop.
+- The line-count script against a hand count.
+
+**Known and left.**
+
+- The hard-rim crease and the `Split` marks, for M-14.
+- `EditProvenance.CopyEdge` and `EditResult.Made`, for the refactor pass.
+- Each member's `finish` left its task folder behind (`branches/task/T-251` to `T-257`), because cairn refuses `finish` from outside the worktree and the folder was the shell's working directory. They are unregistered from git. T-255's mutation script was lost with its folder; its table is in its `### As built`.
+
+**For the next plan.**
+
+- Check a milestone's dependencies are on `main` when it is asked for, not at its first dispatch. M-14 was asked for while M-39 had not started.
+- A brief should name every byte-comparing suite up front. T-253 found eight missing from its Verify line in T-252's list.
+- `finish` should be run in a way that lets it remove the folder, or cairn should leave the shell's folder and remove it.
