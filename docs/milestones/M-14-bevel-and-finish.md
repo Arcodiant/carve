@@ -4,7 +4,7 @@ description: >-
 ---
 # M-14 — Bevel and finish
 
-**Status:** Planned
+**Status:** Active
 
 **One-liner:** *Bevel and the finishing edits the modifier design chooses, with hard and smooth edges*
 
