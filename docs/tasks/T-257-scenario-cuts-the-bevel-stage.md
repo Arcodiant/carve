@@ -4,7 +4,7 @@ description: >-
 ---
 # T-257 — scenario-cuts: the bevel stage
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
