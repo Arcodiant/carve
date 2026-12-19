@@ -36,19 +36,41 @@ The edits in `MeshEdits.cs`, `Subdivision.cs` and `Displace.cs` make their chang
 - No README change: nothing an agent can reach changes.
 - Run `finish` from inside the worktree.
 
-### Hand-off
+### As built
 
-Run on Sonnet 5.5 (`claude-sonnet-5-5`). Stopped at the spec's 1.5x rule for subdivide; the rest is done.
+Run on Sonnet 5.5 (`claude-sonnet-5-5`), over two sessions.
 
-**Done and committed on `task/T-253`** (`ccee913b`): `MeshEdits.Move`, `Rotate`, `Scale` (through `Reposition`: `Place` per vertex, then `Commit`), `Extrude` (`Offset` per ring vertex, `AddFace` per wall, `Rewrite` for the cap, `Commit(extruded, remap: ToSourceFace)`) and `Displacement` (`Place`, `Commit`) now change meshes only through `MeshEditor`. No direct `PolygonMesh.Edit` or `new EditProvenance` is left in them. Refusals and their text are unchanged. Every edit golden and the whole `core-unit` run (2506 tests) pass unchanged, with no golden touched. The Verify line gained `scenario-shapes` and the byte-comparing suites T-252 lists that were missing (graphs-unit, model-script-unit, parts-functions-unit, scenario-character, scenario-export, scenario-materials, scenario-planks).
+`MeshEdits.Move`, `Rotate`, `Scale` (through `Reposition`: `Place` per vertex, `Commit`), `Extrude` (`Offset` per ring vertex, `AddFace` per wall, `Rewrite` for the cap, `Commit(extruded, remap: ToSourceFace)`), `Displacement.Displace` (`Place`, `Commit`) and `Subdivide` (with `Subdivision.Once`) change meshes only through `MeshEditor`. No direct `PolygonMesh.Edit`, `Create` or `new EditProvenance` is left in them. Refusals and their text are unchanged. Every edit golden and the whole `core-unit` run pass unchanged; no golden was touched. Verify gained `scenario-shapes` and the byte-comparing suites T-252 lists that were missing.
 
-**Subdivide: not moved, needs the person (D-8's measurement).** Written on the atoms it passes every golden and all 2506 core-unit tests, but is slower than 1.5x. Per level: `Place(v, vertex point, remade: its stencil)` for each live vertex, `Blend` per face point, `Split(lo, hi, [edge point])` per edge in the edge table's order, `Rewrite` child 0 and `AddFace` children 1..n-1; each level is one `Commit`, and the face points of deleted faces are removed in a last `RemoveVertex` commit. Timing, `samples/arms-cage.carve`, 2 levels, Release, median of 21 in one process, three processes each:
+**Subdivide.** Per level: `Place(v, vertex point, remade: its stencil)` for each live vertex, `Blend` per face point, `SplitVertices(lo, hi, [edge point])` per edge in the edge table's order, then `Rewrite` child 0 and `AddFace` children 1..n-1 per face; one `Commit` per level. The face points of deleted faces go in a last `RemoveVertex` commit.
 
-| | median ms (3 runs) |
-|---|---|
-| today's `Subdivide` | 149, 167, 164 |
-| on the atoms | 272, 283, 288 |
+**Widenings of `MeshEditor`** (for T-254 and T-255):
+- `Split` finds a split edge's faces through an edge-to-live-faces index (a dictionary built at the first `Split` and kept up to date by `AddFace`, `Rewrite`, `RemoveFace`); without it a scan of every face per split made subdivide about 12x slower.
+- `internal SplitVertices(a, b, chain)`: the chain's vertices and the split's provenance without putting the chain into any face, for an edit that rewrites every face on the edge itself.
+- `internal Commit(..., validate: false)`: joins the mesh with `PolygonMesh.Assemble`, unchecked, with the layers carried; used only for subdivide's levels before the last, as the old code validated only the final level (and removals are not taken on that path).
 
-About 1.75x (a first, noisier set of 5-run medians gave 1.4 to 1.5x). Before a `MeshEditor.Split` face index (a dictionary of live faces per edge, instead of scanning every face) it was about 12x. Where the rest goes (level 1 to 2, ms): `Split` 20, rewriting and adding the quads 16, `Commit`'s `Edit` (validating the intermediate level) 21, the layer carry about 75 and shared with today's code. The extra is mostly the per-level `Create` validation and the split-then-rewrite of faces. The subdivide-on-atoms version is the second commit of local branch `task/T-253-subdivide-atoms` (not on `task/T-253`), with the `Split` index in `MeshEditor.cs`. Options: accept about 1.75x (it is only on subdivide), or keep `Subdivide` off the atoms, or add a whole-array tier for it (D-8).
+**The person's ruling (2026-12-18, via review, not the filter).** Subdivide on the atoms first measured about 1.75x today's time, past the spec's 1.5x line. The person chose one optimisation pass, then to accept what it reaches. The pass removed the per-level validation (`validate: false` on all but the last level) and the split-then-rewrite of the same faces (`SplitVertices`). No second pass was spent.
 
-**Not done:** the line counts (atoms against decision and refusal text, per edit) for `### As built`; the final `### As built`; `finish`. `cairn task T-253 verify` was started on `ccee913b`, with its result below if it finished.
+**Subdivide timing** (`samples/arms-cage.carve`, 2 levels, Release, median of 21 calls in one process, three processes each, today's code and the atoms built and run in turn on the same machine):
+
+| | median ms (3 processes) | ratio |
+|---|---|---|
+| today's `Subdivide` (`ccee913b`) | 192, 163, 172 | 1 |
+| on the atoms, first version | 272, 283, 288 | about 1.75 |
+| on the atoms, after the one pass | 220, 253, 226 | about 1.3 (median of medians 226 against 172) |
+
+It is under the 1.5x line on this measure; the run-to-run spread is about 15 percent, so read it as 1.3 to 1.5. The layer carry (about 75 ms of it) is shared with today's code and is the largest part of both.
+
+**Line counts** (non-blank, non-comment lines of each method's text; "atom" lines are those that call an atom or `Commit` (before the move: the lines that called `PolygonMesh.Edit`/`Create`, built `EditProvenance` or recorded in it); the rest are geometric decision and refusal text. Counted by a throwaway script over `git show 92cc880b` against the tree, not kept):
+
+| edit | lines before | lines after | atom lines before | atom lines after |
+|---|---|---|---|---|
+| `Move` / `Rotate` / `Scale` (the three wrappers) | 6 / 19 / 22 | 6 / 19 / 22 | 0 | 0 |
+| `Reposition` (what they share) | 69 | 71 | 1 | 2 |
+| `Extrude` | 79 | 66 | 5 | 4 |
+| `Displace` | 74 | 75 | 1 | 2 |
+| `Subdivide` + `Subdivision.Once` | 24 + 125 = 149 | 32 + 105 = 137 | 4 | 8 |
+
+So in these edits atoms are a small share of the lines (2 to 8 of 66 to 137): the rest is the geometric decision, the refusal text and, for subdivide, the stencils. Extrude and subdivide got shorter because the provenance and the id arithmetic moved into the atoms; the others are unchanged in size. No atom was missing beyond the three widenings above. No engine need arose.
+
+**Not checked:** timing under Debug or on another machine; no capture review (no frame changes, by the byte-comparing suites).

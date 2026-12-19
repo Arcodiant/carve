@@ -129,6 +129,19 @@ public sealed class MeshEditor
         return ids;
     }
 
+    /// <summary>
+    /// <see cref="Split"/>'s vertices and record without its faces: for an edit that rewrites every face on the edge itself
+    /// (subdivide), so the chain is not put into a loop only to be rewritten. The edge is not checked.
+    /// </summary>
+    internal IReadOnlyList<int> SplitVertices(int a, int b, IReadOnlyList<(Stencil Sources, Vector3 Position)> chain)
+    {
+        SourceVertex(a, nameof(a));
+        SourceVertex(b, nameof(b));
+        var ids = chain.Select(c => Blend(c.Sources, c.Position)).ToArray();
+        _provenance.Split(a, b, ids);
+        return ids;
+    }
+
     /// <summary>Face <paramref name="face"/> of the mesh before the edit made a tombstone: exactly it (what a delete takes with it is <see cref="MeshDelete.Closure"/>'s rule).</summary>
     public void RemoveFace(int face)
     {
@@ -171,9 +184,25 @@ public sealed class MeshEditor
     /// extrude names a wall by its source face).
     /// </summary>
     public EditResult Commit(IReadOnlyList<ExtrudedFace>? extruded = null, IReadOnlyList<SplitFace>? split = null,
-        Func<MeshError, MeshError>? remap = null)
+        Func<MeshError, MeshError>? remap = null) => Commit(extruded, split, remap, validate: true);
+
+    /// <summary>As above; with <paramref name="validate"/> false the mesh is joined unchecked (<see cref="PolygonMesh.Assemble"/>),
+    /// for a level of subdivide that the next level, or the last commit, checks. Removals are not taken in that case.</summary>
+    internal EditResult Commit(IReadOnlyList<ExtrudedFace>? extruded, IReadOnlyList<SplitFace>? split,
+        Func<MeshError, MeshError>? remap, bool validate)
     {
-        var result = _source.Edit(_placed, _reshaped, _addedVertices, _addedFaces, _removedVertices, _removedFaces);
+        MeshResult result;
+        if (validate) result = _source.Edit(_placed, _reshaped, _addedVertices, _addedFaces, _removedVertices, _removedFaces);
+        else
+        {
+            var verts = _source.Vertices.ToArray();
+            foreach (var (v, p) in _placed) verts[v] = p;
+            var faces = _source.Faces.ToArray();
+            foreach (var (f, face) in _reshaped) faces[f] = face;
+            var was = Enumerable.Range(0, verts.Length).Select(_source.IsVertexDeleted).ToArray();
+            result = new MeshResult(PolygonMesh.Assemble([.. verts, .. _addedVertices], [.. faces, .. _addedFaces],
+                deletedVertices: [.. was, .. new bool[_addedVertices.Count]]), []);
+        }
         if (!result.Succeeded) return EditResult.Refused(remap is null ? result.Errors : result.Errors.Select(remap).ToArray());
         var deleted = _removedVertices.Count == 0 && _removedFaces.Count == 0
             ? DeletedElements.None

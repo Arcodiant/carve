@@ -25,7 +25,7 @@ internal static class Subdivision
     /// the mesh it makes, every layer carried, or the problems <see cref="PolygonMesh.Edit"/> found in it. A face point of a
     /// deleted face is made too, so ids run as the order above says; it is used by no face.
     /// </summary>
-    internal static EditResult Once(PolygonMesh input)
+    internal static EditResult Once(PolygonMesh input, bool validate = true)
     {
         var verts = input.Vertices.ToArray();
         var faces = input.Faces.Select(f => f.IsDeleted ? [] : f.Loop.ToArray()).ToArray();
@@ -109,13 +109,13 @@ internal static class Subdivision
         }
 
         // Vertex points move (and are re-made as their stencil), then face points and each edge's point are appended, in id
-        // order; an edge's point splits the edge, and the quads then rewrite the faces it was put into.
+        // order; an edge's point is recorded as splitting the edge, and the quads rewrite its faces.
         var editor = new MeshEditor(input);
         for (var v = 0; v < v0; v++)
             if (!input.IsVertexDeleted(v)) editor.Place(v, vertexPoint[v].Apply(verts), vertexPoint[v]);
         for (var f = 0; f < f0; f++) editor.Blend(facePoint[f], facePoint[f].Apply(verts));
         for (var e = 0; e < e0; e++)
-            editor.Split(edges[e].Lo, edges[e].Hi, [(edgePoint[e], edgePoint[e].Apply(verts))]);
+            editor.SplitVertices(edges[e].Lo, edges[e].Hi, [(edgePoint[e], edgePoint[e].Apply(verts))]);
 
         // Face f with corners c0..c(n-1) becomes n quads; child k takes the face's colour and groups and its corners
         // [k, (k + k+1) / 2, the mean, (k-1 + k) / 2] over the face's own corners, so UVs are linear in their face and never
@@ -142,6 +142,6 @@ internal static class Subdivision
                 else editor.AddFace(quad, origin);
             }
         }
-        return editor.Commit();
+        return editor.Commit(null, null, null, validate);
     }
 }

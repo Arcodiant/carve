@@ -510,7 +510,7 @@ public static class MeshEdits
         var level = mesh;
         for (var i = 0; i < levels; i++)
         {
-            var once = Subdivision.Once(level);
+            var once = Subdivision.Once(level, validate: i == levels - 1);
             if (!once.Succeeded) return once;
             level = once.Mesh!;
         }
