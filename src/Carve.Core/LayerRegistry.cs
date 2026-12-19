@@ -163,8 +163,8 @@ public static class LayerRules
     /// The weights rule: a blend's sources' bone weights summed by their stencil weights, a bone not above 0 dropped, the
     /// largest four kept (ties to the lower bone) and normalised to sum to 1 (<see cref="VertexWeights.Normalise"/>); an
     /// unweighted source adds nothing, and nothing left is no value. An offset vertex (an extrude's ring) starts unweighted
-    /// (the person, 2026-11-18). Only the weights before the edit are read, so a source that is itself a new vertex adds
-    /// nothing: an edit that blends weights gives its stencils over the vertices it started from.
+    /// (the person, 2026-11-18). A source that is itself a new vertex adds the weights it was made with
+    /// (<see cref="VertexLayer{T}.Carried"/> passes them in <paramref name="source"/>).
     /// </summary>
     public static bool BlendWeights(VertexOrigin origin, IReadOnlyDictionary<int, Influence[]> source, out Influence[] value)
     {

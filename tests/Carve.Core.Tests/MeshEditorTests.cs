@@ -212,6 +212,30 @@ public class MeshEditorTests
     }
 
     [Fact]
+    public void A_stencil_naming_a_new_vertex_carries_its_weights_and_deltas()
+    {
+        // RV-164: the vertex layers once read only the values before the edit, so a new source added nothing.
+        var x = Fixtures().First();
+        var editor = new MeshEditor(x.Mesh);
+        var a = editor.Blend(Stencil.Lerp(x.L0, x.L1, 0.5), (x.At(x.L0) + x.At(x.L1)) / 2);
+        var b = editor.Blend(Stencil.Of(a), x.At(x.L0) + new Vector3(0, -0.5f, 0));
+        var c = editor.Offset(a, x.At(x.L0) + new Vector3(0, 0, 1));
+        editor.Place(x.L2, x.At(x.L2), remade: Stencil.Of(a));
+        var result = editor.Commit();
+        Assert.True(result.Succeeded, string.Join("; ", result.Errors));
+        var mesh = result.Mesh!;
+        var target = mesh.Targets!.All[0];
+        Assert.Equal([new Influence(0, 0.5), new Influence(1, 0.5)], mesh.Weights!.Of(a));
+        Assert.Equal(mesh.Weights.Of(a), mesh.Weights.Of(b));
+        Assert.Equal(mesh.Weights.Of(a), mesh.Weights.Of(x.L2));
+        Assert.False(mesh.Weights.Has(c)); // an offset vertex starts unweighted (the person, 2026-11-18)
+        Assert.NotEqual(Vector3.Zero, target.DeltaOf(a));
+        Assert.Equal(target.DeltaOf(a), target.DeltaOf(b));
+        Assert.Equal(target.DeltaOf(a), target.DeltaOf(c));
+        Assert.Equal(target.DeltaOf(a), target.DeltaOf(x.L2));
+    }
+
+    [Fact]
     public void Ids_are_given_in_call_order_after_every_slot_tombstones_too()
     {
         var x = Fixtures().Single(f => f.Name == "tombstones");

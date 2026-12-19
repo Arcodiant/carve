@@ -105,7 +105,8 @@ records and a cut its `SplitFace` list to `Commit`. **Errors**: on refusal each 
 editor; `Place`, `Split`'s ends, `RemoveVertex` and `RemoveFace` on an element the editor made; a vertex placed twice; a
 face rewritten twice; a split of a pair that is no edge, or with an empty chain; a face with an unknown or removed
 corner; an origin (or `Joined`) face that is not a live source face. A stencil may name a new vertex (a corner layer
-follows it through its origin), but not a removed one, so a bevel blends from a vertex before it removes it.
+follows it through its origin; since RV-164 the vertex layers read the value it was made with, which they had
+skipped), but not a removed one, so a bevel blends from a vertex before it removes it.
 
 **Not settled here, for T-254**: mirror's `EditProvenance.CopyEdge` has no atom. Mirror still needs it; adding an atom
 for it is T-254's call.

@@ -73,17 +73,21 @@ public sealed class VertexLayer<T> : AttributeLayer
     {
         var before = _read(source);
         var after = new SortedDictionary<int, T>();
+        // A stencil may name a new vertex (T-251), so the rules read the values before the edit and each new vertex's
+        // value once made, as a corner layer follows a new vertex through its origin. New vertices go first, ascending,
+        // so a later one and a re-made vertex (Place's stencil) see the ones they name.
+        var known = new Dictionary<int, T>(before);
+        foreach (var (v, origin) in provenance.Vertices)
+        {
+            if (v < source.Vertices.Count || edited.IsVertexDeleted(v)) continue;
+            if (Create(origin, known, out var made)) after[v] = known[v] = made;
+        }
         foreach (var (v, value) in before.OrderBy(p => p.Key))
         {
             if (v >= edited.Vertices.Count || edited.IsVertexDeleted(v)) continue;
             var origin = provenance.Vertices.GetValueOrDefault(v);
             if (origin is null && edited.Vertices[v].Equals(source.Vertices[v])) after[v] = value;
-            else if (Move(v, origin, value, before, out var moved)) after[v] = moved;
-        }
-        foreach (var (v, origin) in provenance.Vertices)
-        {
-            if (v < source.Vertices.Count || edited.IsVertexDeleted(v)) continue;
-            if (Create(origin, before, out var made)) after[v] = made;
+            else if (Move(v, origin, value, known, out var moved)) after[v] = moved;
         }
         return after;
     }
