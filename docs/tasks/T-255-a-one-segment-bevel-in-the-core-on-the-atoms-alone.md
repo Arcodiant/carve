@@ -61,3 +61,107 @@ description: >-
 - Files owned: `MeshBevel.cs`, `BevelTests.cs`, and the additions to `EditProvenance.cs`, `MeshEditor.cs`, `LayerRules` and `StandardLayers` (in `LayerRegistry.cs` and `AttributeLayer.cs`). T-253 and T-254 may touch `MeshEditor.cs` beside it. A conflict that only adds keeps both sides.
 - **Write down for T-256**: the refusal texts, and the `EditResult` fields a tool reports (new vertices and faces, deleted, the chamfer and corner faces per edge). Then T-256 can say them in the tool's answer.
 - No tool here, and no README change. Run `finish` from inside the worktree.
+
+### As built
+
+Run on Claude Opus 5.5 (`claude-opus-5-5`), one agent.
+
+**What is there.** `src/Carve.Core/MeshBevel.cs` (new, public: `MeshBevel.Bevel(PolygonMesh, IEnumerable<(int A, int B)>, float)`)
+and `tests/Carve.Core.Tests/BevelTests.cs` (`unit`, 31 cases). No tool, help entry or README change: nothing an agent
+can reach changes, so no user doc needed to.
+
+**How it works.** Every face corner at a vertex of a bevelled edge is replaced: by one point inside the face where both
+of the corner's sides are bevelled (offset lines meet at `V + (w / sin a)(d1 + d2)`), by one split point on the
+unbevelled side where one is (`w / sin a` along it), and by the two split points its neighbours made where neither is
+(the third face of a 1-edge end, the bottom face at BFR). A split point is keyed by its edge and end, so the back and
+right faces at a 2-edge corner share one. Each point is a `Blend` over the corner and its two neighbours (a split point is
+`Stencil.Lerp(v, c, t)`), its position `Stencil.Apply` of its own stencil. Then the old vertices are removed, each
+touched face is `Rewrite`n with `CornerOriginKind.Vertex` (so its UVs lerp), each chamfer is `[p1B, p1A, p2A, p2B]`
+(face 1 the one running lo to hi), and at a vertex whose 3 edges are all bevelled a triangle is walked across each
+face's incoming edge so each side runs opposite its chamfer's end. Split points are `Blend`s, not `Split`s: see below.
+
+**What the bevel needed that the atoms lacked** (the shape was this task's to design; the 2026-11-28 rulings approve it):
+
+- **A new edge's origin.** `MeshEditor.EdgeFrom(int a, int b, IReadOnlyList<(int A, int B)> sources)`, recorded as
+  `EditProvenance.EdgeFrom` / `EdgeOrigins` (new edge, lower id first, to its sources, ascending). `EdgeLayer` takes an
+  optional `CreateRule` (`create:`); `LayerRules.AgreeAcrossEdges` gives a value only where every source has one and
+  they are equal; `StandardLayers.Hard` and `Seams` use it. A rim has one source (its bevelled edge), a remnant of a
+  split side its old side, a triangle edge the two rims it continues. The atom refuses a dead vertex, `a == b`, no
+  sources, and a source that is not an edge of the mesh before the edit. Mirror's `CopyEdge` is untouched (it still has
+  no atom; T-254's call).
+- **Face values where several faces agree.** `FaceOrigin.ValuesFrom` (init, copied like `Joined`). `LayerRules.AgreeAcrossFaces`
+  (colour, material) and `LayerRules.SharedGroups` (groups, intersected in the first face's order) fall back to
+  `CopyFromSourceFace` when it is null, so every existing edit gives the same result: core-unit, with the T-252 edit
+  goldens, passes unchanged.
+- **Why not `Split`.** A split records the split edge, and the edge layers give both pieces its mark. At a bevel the piece
+  next to the removed vertex is no edge, and `EdgeLayer.Carried` keeps it anyway (no check that a piece is an edge), so a
+  hard side would leave a hard pair naming a tombstone. Filtering pieces there could change a plane cut's bytes, so the
+  bevel blends its split points and gives each remnant side `EdgeFrom` its old side instead. An engine-side gap worth a
+  look for M-14: `Split` plus `RemoveVertex` leaves a stale edge mark.
+
+**The filter's ruling** (asked with option A recommended; **Waystone's filter answered, not the person**), for the person
+to confirm or overturn: A for all three. (1) A 2-edge mitre whose two rims reach the unbevelled edge at different
+distances is refused. (2) A face whose angle at a bevelled vertex is 180 degrees or more is refused. (3) A corner
+triangle's edge is hard or seamed only where both rims it continues are. T-311 (M-14, general corners) inherits the two
+refusals; its own Notes already send them back to the person.
+
+**For T-256.** `EditResult`: `NewVertices` (the points, ascending), `NewFaces` (the chamfers, one per bevelled edge in
+ascending (lo, hi) order, then the corner triangles by ascending vertex), `Deleted.Vertices` (every vertex of a bevelled
+edge), `MovedVertices` empty, no face deleted. The refusal texts (element: message):
+
+- `width`: `{w} is not a width: give a finite distance above 0`
+- `edges[k]`: `[a, b] is not an edge of the mesh; select with kind edges lists the real edges` (unknown or deleted)
+- `edges[k]`: `[a, b] is listed already, at edges[j]`
+- `edges[k]`: `[a, b] is on {n} face(s): bevel chamfers an edge between two faces`
+- `edges[k]`: `[a, b] is on a hole's loop of faces[f]: bevel does not chamfer a hole's edge` (the implementer's default, open to loosening)
+- `vertices[v]`: `has {n} edges: bevel makes a corner only at a vertex with 3 edges`
+- `faces[f]`: `its corner at vertices[v] is 180 degrees or more: bevel's offsets meet only in a convex corner` (filter's ruling)
+- `vertices[v]`: `the chamfers reach edge [v, c] at {d1} and {d2} from it: a mitre needs one point there` (filter's ruling; tolerance 1e-5 relative)
+- `width`: `{w} is too large for edge [lo, hi]: its offsets cross or pass its end by {d}; widths below {max} fit` (one per side
+  that fails; along every old side of a touched face the two end points, each linear in the width, must keep their order;
+  `max` is the smallest such limit over the whole bevel)
+
+**Measure for T-258.** `MeshBevel.cs` is 203 lines; 167 not blank or comment. Counted per line: 9 are atom calls (`new
+MeshEditor`, `Blend`, `RemoveVertex`, `Rewrite`, `EdgeFrom` twice, `AddFace` twice, `Commit`); 20 are refusal text and its
+condition (10 `MeshError` lines and their guards); the other ~138 are geometric decision, planning and plumbing (the
+per-corner replacement, the offsets, the width limit, the chamfer and triangle loops). Beside it: `MeshEditor.cs` +18
+(`EdgeFrom`), `EditProvenance.cs` +23, `LayerRegistry.cs` +38, `AttributeLayer.cs` +7. **What the atoms caught while it was
+written: nothing.** No atom refusal and no `Commit` refusal fired; the two mistakes made (a hole test that matched the
+outer loop's default `EdgeUse`, and a face count worked wrong in a test) were caught by the tests. The atom design did
+steer it: the rule that a stencil may not name a removed vertex fixed the call order (blend, then remove), and the
+stale-piece behaviour of `Split` was found by reading the carry, not by a failure.
+
+**Tests** (`BevelTests`): the agreed block by hand (counts, all 11 new positions, ids, health, the TFR triangle, the TBR
+mitre edge between two chamfers, the left and bottom faces through the 1-edge ends, chamfer and triangle ids); the
+block turned 37 degrees about (1, 2, 3) equal within 1e-5 vertex by vertex, same faces; each corner case alone; colours
+and groups (agree kept, disagree none, groups intersected), a shared material kept, chamfers unmapped and the front
+face's lerped UVs equal to its planar map at every corner; hard and soft and seamed rims, mixed triangle edge soft and
+hard-hard triangle edge hard, every mark an edge; weights and targets blended; the agree rules directly; every refusal;
+edges in another order give equal Carve-file bytes; `EdgeFrom`'s refusals; and the atoms-only text check (`.Edit(`,
+`PolygonMesh.Create`, `EditProvenance`, `EditResult.From`).
+
+**Each check shown failing** (a mutation, `dotnet test --filter BevelTests`, reverted; script and rows in `artifacts/T-255/`):
+
+| Mutation | Failed | Tests that failed |
+|---|---|---|
+| inner point's stencil weight wrong | 5 | agreed block, mitre, triangle, rims, weights and targets |
+| mitre distance check removed | 1 | mitre at two points |
+| reflex check removed | 1 | reflex corner |
+| width-too-large check removed | 2 | offsets cross, split past the far end |
+| width finite/positive check removed | 4 | the four bad widths |
+| listed-twice check removed | 1 | listed twice |
+| face count check loosened | 2 | one face, three faces |
+| hole-loop check removed | 1 | hole's loop |
+| valence check removed | 1 | other than three edges |
+| chamfer takes one face's values | 1 | face values |
+| triangle edge from one rim only | 1 | rims |
+| rims given no edge origin | 1 | rims |
+| chamfer mapped by position | 1 | unmapped and lerped UVs |
+| neighbours rewritten unmapped | 1 | unmapped and lerped UVs |
+| chamfers in input order | 3 | same bytes, face values, agreed block |
+| `MeshBevel.cs` names `EditProvenance` | 1 | atoms alone |
+| face agree ignores disagreement | 2 | face values, agree rules |
+| groups united, not intersected | 1 | face values |
+| edge agree ignores disagreement | 1 | agree rules (with bool layers a disagreement is always an absence, so only the direct rule test sees it) |
+
+Not checked: no frames (Core only; T-257 draws it); a vertex with holes around it beyond the refusal; speed.

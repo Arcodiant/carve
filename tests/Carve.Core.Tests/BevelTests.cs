@@ -378,6 +378,22 @@ public class BevelTests
     }
 
     [Fact]
+    public void The_agree_rules_give_a_value_only_where_every_source_has_the_same()
+    {
+        var edges = new Dictionary<(int Lo, int Hi), int> { [(0, 1)] = 7, [(1, 2)] = 7, [(2, 3)] = 8 };
+        Assert.True(LayerRules.AgreeAcrossEdges([(0, 1), (1, 2)], edges, out var same));
+        Assert.Equal(7, same);
+        Assert.False(LayerRules.AgreeAcrossEdges([(0, 1), (2, 3)], edges, out _));
+        Assert.False(LayerRules.AgreeAcrossEdges([(0, 1), (3, 4)], edges, out _));
+        var faces = new Dictionary<int, int> { [0] = 7, [1] = 7, [2] = 8 };
+        Assert.True(LayerRules.AgreeAcrossFaces(new FaceOrigin(0, CornerOriginKind.None) { ValuesFrom = [0, 1] }, faces, out var face));
+        Assert.Equal(7, face);
+        Assert.False(LayerRules.AgreeAcrossFaces(new FaceOrigin(0, CornerOriginKind.None) { ValuesFrom = [0, 2] }, faces, out _));
+        Assert.True(LayerRules.AgreeAcrossFaces(new FaceOrigin(2, CornerOriginKind.None), faces, out var own));
+        Assert.Equal(8, own);
+    }
+
+    [Fact]
     public void EdgeFrom_refuses_a_source_that_is_no_edge_and_a_dead_vertex()
     {
         var editor = new MeshEditor(Box());
