@@ -276,6 +276,7 @@ internal sealed class BevelStage : ICutsStage
         foreach (var chamfer in Chamfers)
         foreach (var edge in solid.Edges([chamfer]))
         {
+            var measured = 0;
             var neighbours = Enumerable.Range(0, 6).Where(f => solid.Edges([f]).Contains(edge)).ToArray();
             if (neighbours.Length != 1)
             {
@@ -294,9 +295,15 @@ internal sealed class BevelStage : ICutsStage
                 else if (seen[1] == chamfer && seen[0] == neighbours[0]) { (a, b) = (b, a); }
                 else { continue; }
 
+                measured++;
                 var off = Math.Abs((Light(frame, a, chamfer) / Light(frame, b, neighbours[0])) - 1);
                 var offFlat = Math.Abs((Light(flat, a, chamfer) / Light(flat, b, neighbours[0])) - 1);
                 Equal($"the rim {edge} of chamfer {chamfer} reads as no crease (light ratio off 1 by {off:0.000}, flat {offFlat:0.000}, limit {CreaseStep})", true, off < CreaseStep);
+            }
+
+            if (chamfer == 7 && Vector3.Distance(solid.Vertices[edge.Lo], solid.Vertices[edge.Hi]) > 0.5f)
+            {
+                Equal($"the hard rim {edge} of chamfer 7 was measured (samples the ray test was sure of)", true, measured > 0);
             }
         }
     }
