@@ -335,6 +335,13 @@ public class MeshEditorTests
     [Fact] public void Rewrite_with_no_origin_refuses_an_unknown_face() => Assert.Throws<ArgumentException>(() => Editor().Rewrite(99, new[] { 1, 2, 3, 0 }));
     [Fact] public void Rewrite_with_no_origin_refuses_an_unknown_vertex() => Assert.Throws<ArgumentException>(() => Editor().Rewrite(0, new[] { 1, 2, 42, 0 }));
     [Fact] public void AddFace_with_no_origin_refuses_an_unknown_vertex() => Assert.Throws<ArgumentException>(() => Editor().AddFace(new[] { 0, 1, 42 }));
+    [Fact] public void An_unchecked_commit_refuses_a_removal()
+    {
+        // RV-164: the unchecked path makes no tombstone, so it must not report one.
+        var e = Editor();
+        e.RemoveFace(0);
+        Assert.Throws<InvalidOperationException>(() => e.Commit(null, null, null, validate: false));
+    }
     [Fact] public void RemoveVertex_refuses_a_new_vertex()
     {
         var e = Editor();

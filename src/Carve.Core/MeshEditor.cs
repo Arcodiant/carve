@@ -208,7 +208,7 @@ public sealed class MeshEditor
         Func<MeshError, MeshError>? remap = null) => Commit(extruded, split, remap, validate: true);
 
     /// <summary>As above; with <paramref name="validate"/> false the mesh is joined unchecked (<see cref="PolygonMesh.Assemble"/>),
-    /// for a level of subdivide that the next level, or the last commit, checks. Removals are not taken in that case.</summary>
+    /// for a level of subdivide that the next level, or the last commit, checks. A removal is refused in that case.</summary>
     internal EditResult Commit(IReadOnlyList<ExtrudedFace>? extruded, IReadOnlyList<SplitFace>? split,
         Func<MeshError, MeshError>? remap, bool validate)
     {
@@ -216,6 +216,9 @@ public sealed class MeshEditor
         if (validate) result = _source.Edit(_placed, _reshaped, _addedVertices, _addedFaces, _removedVertices, _removedFaces);
         else
         {
+            // This path joins no tombstones, so a removal here would be reported in Deleted and not made (RV-164).
+            if (_removedVertices.Count > 0 || _removedFaces.Count > 0)
+                throw new InvalidOperationException("an unchecked commit takes no removals");
             var verts = _source.Vertices.ToArray();
             foreach (var (v, p) in _placed) verts[v] = p;
             var faces = _source.Faces.ToArray();
