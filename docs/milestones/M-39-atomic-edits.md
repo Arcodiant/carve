@@ -181,3 +181,11 @@ Written 2026-12-19, before the person's go. The rebase onto `main`, the refactor
 - Check a milestone's dependencies are on `main` when it is asked for, not at its first dispatch. M-14 was asked for while M-39 had not started.
 - A brief should name every byte-comparing suite up front. T-253 found eight missing from its Verify line in T-252's list.
 - `finish` should be run in a way that lets it remove the folder, or cairn should leave the shell's folder and remove it.
+
+**After the go (2026-12-19).**
+
+- **The rebase onto `main`** (Sonnet 5.5) had no conflict: `main` had gained only planning docs. **The refactor pass** (Sonnet 5.5) removed `EditProvenance.CopyEdge`, made `PolygonMesh.Edit` internal and had `Split` call `SplitVertices`.
+- **The review took three rounds.** RV-164 (three Opus 5.5 reviewers: the kernel, the bevel, the whole diff) found 19, all fixed: among them a real bug (a stencil naming a new vertex lost its weights and morph deltas), the guard widened, six new goldens for decimate and displace's refine, the planned ids checked, the bevel's width at a non-right corner pinned, ruling (2) applied at every face corner of a bevelled vertex, and the records brought into line with the code. RV-166 (one Opus 5.5) found 18 answers held and 5 wording faults, fixed in `8f28c807`. RV-167 (one Opus 5.5) found none.
+- **Put to the person at the finish:** `README.md` carries the bevel example, as every tool since M-42 does, and `BevelToolTests` pins it there, against `CLAUDE.md`'s rule that README covers only install, build and what the servers are.
+- **The test report** (`cairn test report --since 2d`) shows `core-regression` flaky and failing on `RefineTimingTests` alone, which B-23 already holds, and nothing else to file. That test failed again in the final verify (93.9 s under load) and passed on its one `--fresh` rerun.
+
