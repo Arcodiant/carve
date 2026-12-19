@@ -1,0 +1,38 @@
+{
+  "carve": 4,
+  "meshes": [
+    {
+      "name": "mesh",
+      "vertices": [
+        null,
+        [1, 0, 0],
+        [1, 1, 0],
+        null,
+        null,
+        [1, 0, 1],
+        [1, 1, 1],
+        null,
+        [0.74285716, 0, 0],
+        [0.44285718, 1, 0],
+        [0.6428572, 0, 1]
+      ],
+      "faces": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        [1, 2, 6, 5],
+        [9, 2, 1, 8],
+        [8, 1, 5, 10]
+      ],
+      "colours": [],
+      "groups": [],
+      "weights": [],
+      "shading": "flat",
+      "hard_edges": []
+    }
+  ],
+  "skeleton": null,
+  "clips": []
+}

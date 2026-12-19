@@ -1,0 +1,9 @@
+succeeded: true
+moved: 
+new_vertices: 9 10 11 12 13 14
+new_faces: 4 5 6 7
+deleted_vertices: 
+deleted_faces: 
+split: face 0 pieces [0 4 5]
+split: face 2 pieces [2 6 7]
+ring: 0 2

@@ -2,7 +2,7 @@
 
 Carve is a 3D modelling tool for Claude agents, served over MCP. An agent
 defines meshes by coordinates or from primitives, edits them with tools (move,
-extrude, cut, mirror, subdivide, displace), asks the mesh questions (`check`,
+extrude, cut, bevel, mirror, subdivide, displace), asks the mesh questions (`check`,
 `select`), looks at it through offscreen renders, gives it UVs, materials,
 parts, a skeleton, clips and morph targets, and exports a `.glb` that a game on
 the [Empyrean](https://www.nuget.org/packages/Arcodiant.Empyrean) engine loads
@@ -11,6 +11,11 @@ as it is.
 **patina** is its sister server for texture graphs: an agent builds a graph of
 nodes, looks at it on a swatch, measures it with `check`, and exports PNGs a
 carve material wears, or names the graph in a material directly.
+
+`bevel` chamfers edges by a width, for example the three top edges and the
+front-right vertical edge of a block, `bevel {"edges":[[3,2],[2,6],[6,7],[1,2]],"width":0.1}`,
+which on the coloured block, smooth with its top-front edge hard, gives
+`samples/bevelled-block.carve`.
 
 ## Install
 

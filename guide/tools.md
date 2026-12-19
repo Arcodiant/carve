@@ -51,6 +51,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 |---|---|---|---|
 | `plane_cut` | Splits or slices the mesh with a plane | **`point`**, **`normal`**, `keep`, `fill`, `faces` | [Cutting](cutting.md) |
 | `loop_cut` | Runs edge loops round a band of faces | **`edge`**, **`at`** | [Cutting](cutting.md) |
+| `bevel` | Chamfers edges by a width, with mitres and triangle corners at three-edged vertices | **`edges`**, **`width`** | [Cutting](cutting.md), `help {"tool":"bevel"}` |
 | `knife` | Cuts a path of surface points into faces | **`points`**, `closed` | [Cutting](cutting.md) |
 | `delete` | Deletes vertices and faces, leaving tombstones | `vertices`, `faces` | [Cutting](cutting.md) |
 | `merge_faces` | Merges connected faces into one | **`faces`** | [Cutting](cutting.md) |

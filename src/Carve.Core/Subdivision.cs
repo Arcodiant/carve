@@ -21,23 +21,18 @@ namespace Carve.Core;
 internal static class Subdivision
 {
     /// <summary>
-    /// A mesh's geometry between levels (a tombstoned face's loop empty), and <see cref="Mesh"/>, the same geometry
-    /// unchecked with every layer carried onto it (T-71).
+    /// One level of Catmull-Clark subdivision of <paramref name="input"/> (a mesh with no holed face) as atomic edits (T-253):
+    /// the mesh it makes, every layer carried, or the problems <see cref="PolygonMesh.Edit"/> found in it. A face point of a
+    /// deleted face is made too, so ids run as the order above says; it is used by no face.
     /// </summary>
-    internal sealed record Level(Vector3[] Vertices, int[][] Faces, PolygonMesh Mesh);
-
-    /// <summary>The level a subdivide of <paramref name="mesh"/> starts from (a mesh with no holed face).</summary>
-    internal static Level Start(PolygonMesh mesh) =>
-        new(mesh.Vertices.ToArray(), mesh.Faces.Select(f => f.Loop.ToArray()).ToArray(), mesh);
-
-    internal static Level Once(Level input)
+    internal static EditResult Once(PolygonMesh input, bool validate = true)
     {
-        var verts = input.Vertices;
-        var faces = input.Faces;
-        var topology = PolygonMesh.Assemble(verts, faces.Select(f => (Face)f).ToArray()).Topology;
+        var verts = input.Vertices.ToArray();
+        var faces = input.Faces.Select(f => f.IsDeleted ? [] : f.Loop.ToArray()).ToArray();
+        var topology = input.Topology;
         var edges = topology.Edges;
         int v0 = verts.Length, f0 = faces.Length, e0 = edges.Count;
-        var shade = input.Mesh.Shade;
+        var shade = input.Shade;
 
         var sharp = new bool[e0];
         var edgeIndex = new Dictionary<(int, int), int>(e0);
@@ -113,43 +108,24 @@ internal static class Subdivision
             vertexPoint[v] = s;
         }
 
-        var stencils = vertexPoint.Concat(facePoint).Concat(edgePoint).ToArray();
-        var positions = stencils.Select(s => s.Apply(verts)).ToArray();
+        // Vertex points move (and are re-made as their stencil), then face points and each edge's point are appended, in id
+        // order; an edge's point is recorded as splitting the edge, and the quads rewrite its faces.
+        var editor = new MeshEditor(input);
+        for (var v = 0; v < v0; v++)
+            if (!input.IsVertexDeleted(v)) editor.Place(v, vertexPoint[v].Apply(verts), vertexPoint[v]);
+        for (var f = 0; f < f0; f++) editor.Blend(facePoint[f], facePoint[f].Apply(verts));
+        for (var e = 0; e < e0; e++)
+            editor.SplitVertices(edges[e].Lo, edges[e].Hi, [(edgePoint[e], edgePoint[e].Apply(verts))]);
 
-        var outFaces = new int[f0][];
-        var appended = new List<int[]>();
-        var children = new List<(int Face, IReadOnlyList<int> Added)>();
+        // Face f with corners c0..c(n-1) becomes n quads; child k takes the face's colour and groups and its corners
+        // [k, (k + k+1) / 2, the mean, (k-1 + k) / 2] over the face's own corners, so UVs are linear in their face and never
+        // depend on the positions' stencils. A midpoint sums from its first corner and the mean from 0, so a negative zero
+        // lands where it did (RV-62).
         for (var f = 0; f < f0; f++)
         {
             var loop = faces[f];
             var n = loop.Length;
-            if (n == 0) { outFaces[f] = []; continue; } // a tombstone keeps its slot; its face point is used by nothing
-            var added = new List<int>();
-            for (var k = 0; k < n; k++)
-            {
-                var next = v0 + f0 + EdgeOf(loop[k], loop[(k + 1) % n]);
-                var previous = v0 + f0 + EdgeOf(loop[(k + n - 1) % n], loop[k]);
-                int[] quad = [loop[k], next, v0 + f, previous];
-                if (k == 0) outFaces[f] = quad;
-                else
-                {
-                    added.Add(f0 + appended.Count);
-                    appended.Add(quad);
-                }
-            }
-            children.Add((f, added));
-        }
-
-        // Where everything came from (T-71): each point is its stencil, each edge is split at its edge point, and child k of
-        // a face takes the face's colour and groups and its corners [k, (k + k+1) / 2, the mean, (k-1 + k) / 2] over the
-        // face's own corners, so UVs are linear in their face and never depend on the positions' stencils. A midpoint sums
-        // from its first corner and the mean from 0, as before, so a negative zero lands where it did (RV-62).
-        var provenance = new EditProvenance();
-        for (var i = 0; i < stencils.Length; i++) provenance.Vertex(i, VertexOrigin.Blend(stencils[i]));
-        for (var e = 0; e < e0; e++) provenance.Split(edges[e].Lo, edges[e].Hi, [v0 + f0 + e]);
-        foreach (var (f, added) in children)
-        {
-            var n = faces[f].Length;
+            if (n == 0) continue; // a tombstone keeps its slot; its face point is used by nothing
             var mean = new Stencil(n);
             for (var c = 0; c < n; c++) mean.Add(c, 1);
             for (var k = 0; k < n; k++)
@@ -160,13 +136,12 @@ internal static class Subdivision
                 var previous = new Stencil(2, sumsFromFirst: true);
                 previous.Add((k + n - 1) % n, 1);
                 previous.Add(k, 1);
-                provenance.Face(k == 0 ? f : added[k - 1],
-                    new FaceOrigin(f, CornerOriginKind.Stencils) { CornerStencils = [Stencil.Of(k), next, mean, previous] });
+                var origin = new FaceOrigin(f, CornerOriginKind.Stencils) { CornerStencils = [Stencil.Of(k), next, mean, previous] };
+                var quad = new Face(new[] { loop[k], v0 + f0 + EdgeOf(loop[k], loop[(k + 1) % n]), v0 + f, v0 + f0 + EdgeOf(loop[(k + n - 1) % n], loop[k]) });
+                if (k == 0) editor.Rewrite(f, quad, origin);
+                else editor.AddFace(quad, origin);
             }
         }
-
-        int[][] all = [.. outFaces, .. appended];
-        var edited = PolygonMesh.Assemble(positions, all.Select(f => f.Length == 0 ? Face.Deleted : (Face)f).ToArray());
-        return new Level(positions, all, LayerRegistry.Standard.Carry(input.Mesh, edited, provenance));
+        return editor.Commit(null, null, null, validate);
     }
 }

@@ -249,11 +249,12 @@ public static class Decimation
             ? MeshEdits.Invariant($"max_faces {m} not reached: {live} faces are left and every further collapse is refused (the border, a hard edge, seam, UV split or change of style, or a triangle that would turn over)")
             : null;
         report = new DecimateReport(before, live, Math.Sqrt(largest), warning);
-        var reshaped = changed.Select(f => KeyValuePair.Create(f, new Face(tri[f])));
-        var gone = new DeletedElements([.. removed], [.. selected.Where(f => !alive[f])]);
-        var result = mesh.Edit(reshapedFaces: reshaped, deletedVertices: gone.Vertices, deletedFaces: gone.Faces);
-        if (!result.Succeeded) { report = null; return EditResult.Refused(result.Errors); }
-        var edit = EditResult.From(mesh, result, [], [], [], [], gone);
+        var editor = new MeshEditor(mesh);
+        foreach (var f in changed) editor.Rewrite(f, new Face(tri[f]));
+        foreach (var f in selected.Where(f => !alive[f])) editor.RemoveFace(f);
+        foreach (var v in removed) editor.RemoveVertex(v);
+        var edit = editor.Commit();
+        if (!edit.Succeeded) { report = null; return edit; }
         // The carried corner values keep a reshaped face's place, so the corner now on v is given v's own UV.
         var fixes = changed.Where(f => uv[f] is not null).Select(f => KeyValuePair.Create(f, (IReadOnlyList<Vector2>?)uv[f]));
         return changed.Any(f => uv[f] is not null)

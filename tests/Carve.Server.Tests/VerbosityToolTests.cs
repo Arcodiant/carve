@@ -42,6 +42,7 @@ public sealed class VerbosityToolTests
         { "mirror", ["define_mesh " + Cube, """delete {"faces":[4]}"""], """{"axis":"x"}""", """{"axis":"w"}""" },
         { "plane_cut", ["define_mesh " + Cube], """{"point":[0,0.5,0],"normal":[0,1,0],"keep":"below"}""", """{"point":[0,5,0],"normal":[0,1,0],"keep":"below"}""" },
         { "loop_cut", ["define_mesh " + Cube], """{"edge":[0,3],"at":[0.5]}""", """{"edge":[0,6],"at":[0.5]}""" },
+        { "bevel", ["define_mesh " + Cube], """{"edges":[[0,3]],"width":0.1}""", """{"edges":[[0,6]],"width":0.1}""" },
         { "knife", ["define_mesh " + Cube], """{"points":[[0.35,0,1],[0.35,0.7,1],[0.65,0.7,1],[0.65,0,1]]}""", """{"points":[[0.35,0,9],[0.35,0.7,9]]}""" },
         { "subdivide", ["define_mesh " + Cube], """{"levels":1}""", """{"levels":9}""" },
         { "undo", ["define_mesh " + Cube, """move {"faces":[3],"by":[0,0.5,0]}"""], "{}", """{"steps":2}""" },
@@ -161,7 +162,7 @@ public sealed class VerbosityToolTests
                 var (a, b) = (JsonDocument.Parse(plain.Text).RootElement, JsonDocument.Parse(full.Text).RootElement);
                 // moved, split and each of split's pieces is {count, first} at summary (the first 10) and the whole list at full.
                 static string[] Rest(JsonElement e, params string[] skip) => [.. e.EnumerateObject().Where(x => !skip.Contains(x.Name)).Select(x => x.ToString())];
-                Assert.Equal(Rest(a, "warnings", "moved", "split", "deleted"), Rest(b, "warnings", "moved", "split", "deleted"));
+                Assert.Equal(Rest(a, "warnings", "moved", "split", "deleted", "chamfers", "corners"), Rest(b, "warnings", "moved", "split", "deleted", "chamfers", "corners"));
                 static void Short(JsonElement summary, JsonElement whole)
                 {
                     var ids = whole.EnumerateArray().Select(i => i.GetInt32()).ToArray();
@@ -169,6 +170,12 @@ public sealed class VerbosityToolTests
                     Assert.Equal(ids.Take(10), summary.GetProperty("first").EnumerateArray().Select(i => i.GetInt32()));
                 }
                 if (b.TryGetProperty("moved", out var moved)) Short(a.GetProperty("moved"), moved);
+                foreach (var list in new[] { "chamfers", "corners" }) // bevel's lists are {count, first} at summary (the first 10) and whole at full
+                    if (b.TryGetProperty(list, out var whole))
+                    {
+                        Assert.Equal(whole.GetArrayLength(), a.GetProperty(list).GetProperty("count").GetInt32());
+                        Assert.Equal(whole.EnumerateArray().Take(10).Select(x => x.ToString()), a.GetProperty(list).GetProperty("first").EnumerateArray().Select(x => x.ToString()));
+                    }
                 if (tool == "decimate") // the deleted ids are short at summary only here
                     foreach (var kind in new[] { "vertices", "faces" })
                         Short(a.GetProperty("deleted").GetProperty(kind), b.GetProperty("deleted").GetProperty(kind));
@@ -187,7 +194,7 @@ public sealed class VerbosityToolTests
                     }
                 }
                 // A row that differs in anything but moved and split differs in its warnings, and full shows more of them.
-                if (!Rest(a, "moved", "split", "deleted").SequenceEqual(Rest(b, "moved", "split", "deleted")))
+                if (!Rest(a, "moved", "split", "deleted", "chamfers", "corners").SequenceEqual(Rest(b, "moved", "split", "deleted", "chamfers", "corners")))
                 {
                     Assert.True(b.GetProperty("warnings").GetArrayLength() > a.GetProperty("warnings").GetArrayLength(), $"{tool}: full does not show more warnings");
                     Assert.All(b.GetProperty("warnings").EnumerateArray(), w => Assert.Matches(@"^[a-z]+\[[0-9-]+\]: ", w.GetString()!));

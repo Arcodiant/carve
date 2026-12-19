@@ -221,6 +221,7 @@ public static class FaceSplit
         var newFaces = new List<Face>();
         var split = new List<SplitFace>();
         var made = new List<(int Face, IReadOnlyList<int> Added)>();
+        var cutFaces = new HashSet<int>();
         foreach (var (f, list) in byFace)
         {
             var original = mesh.Faces[f];
@@ -228,6 +229,7 @@ public static class FaceSplit
             var pieces = Pieces(all, f, original, face, list, errors);
             if (pieces is null) continue;
             reshaped[f] = pieces[0];
+            cutFaces.Add(f);
             var ids = new List<int> { f };
             foreach (var piece in pieces.Skip(1))
             {
@@ -239,21 +241,23 @@ public static class FaceSplit
         }
         if (errors.Count > 0) return Refused(errors);
 
-        var result = mesh.Edit(reshapedFaces: reshaped, addedVertices: added, addedFaces: newFaces);
-        if (!result.Succeeded) return new FaceSplitResult(EditResult.Refused(result.Errors), []);
-
-        // Where each new element came from (T-71): a new vertex blends its edge's ends by its fraction, or the corners of
-        // the triangle it lies in; every face that took a new vertex, and every piece, takes its corners by vertex from the
-        // face it was; each split edge's pieces are its chain.
-        var provenance = new EditProvenance();
-        for (var k = 0; k < stencils.Count; k++) provenance.Vertex(verts.Count + k, VertexOrigin.Blend(stencils[k]));
-        foreach (var f in reshaped.Keys) provenance.Face(f, new FaceOrigin(f, CornerOriginKind.Vertex));
+        // Every edge's chain goes in through Split (it puts the chain into each face on the edge), then the interior
+        // points, then each cut face keeps its first piece and the rest are added (T-71: all by vertex from the face).
+        var editor = new MeshEditor(mesh);
+        // The pieces were built from the planned ids: a different id from the editor is a bug, never a quiet misplacement (RV-164).
+        foreach (var ((lo, hi), chain) in chains)
+            if (!editor.Split(lo, hi, chain.Select(id => (stencils[id - verts.Count], added[id - verts.Count])).ToArray()).SequenceEqual(chain))
+                throw new InvalidOperationException($"the split of {lo}-{hi} was given other ids than planned");
+        for (var k = stencils.Count - placed.Count; k < stencils.Count; k++)
+            if (editor.Blend(stencils[k], added[k]) != verts.Count + k)
+                throw new InvalidOperationException($"interior point {k} was given another id than planned");
+        foreach (var (f, face) in reshaped)
+            if (f < mesh.Faces.Count && cutFaces.Contains(f)) editor.Rewrite(f, face, new FaceOrigin(f, CornerOriginKind.Vertex));
         foreach (var (f, pieceIds) in made)
-            foreach (var piece in pieceIds) provenance.Face(piece, new FaceOrigin(f, CornerOriginKind.Vertex));
-        foreach (var ((lo, hi), chain) in chains) provenance.Split(lo, hi, chain);
-        var edit = EditResult.From(mesh, result, [], Enumerable.Range(verts.Count, added.Count).ToArray(),
-            Enumerable.Range(mesh.Faces.Count, newFaces.Count).ToArray(), [], provenance: provenance);
-        return new FaceSplitResult(edit.WithSplit(split), segments);
+            foreach (var piece in pieceIds) editor.AddFace(newFaces[piece - mesh.Faces.Count], new FaceOrigin(f, CornerOriginKind.Vertex));
+        var edit = editor.Commit(split: split);
+        if (!edit.Succeeded) return new FaceSplitResult(edit, []);
+        return new FaceSplitResult(edit, segments);
     }
 
     private static FaceSplitResult Refused(IReadOnlyList<MeshError> errors) => new(EditResult.Refused(errors), []);

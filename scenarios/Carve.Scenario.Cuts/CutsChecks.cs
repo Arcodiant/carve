@@ -15,6 +15,9 @@ namespace Carve.Scenario.Cuts;
 /// </summary>
 internal static class CutsChecks
 {
+    /// <summary><c>CARVE_CUTS_BREAK</c>: a stage's scenario-side break, making what it predicts wrong on purpose (<c>bevel-mirror</c>, <c>bevel-soft</c>); its checks must then fail.</summary>
+    public static string? Break { get; } = Environment.GetEnvironmentVariable("CARVE_CUTS_BREAK");
+
     public static Vector3 ToVector(double[] d) => new((float)d[0], (float)d[1], (float)d[2]);
 
     public static IEnumerable<string> Ids(IEnumerable<JsonElement> ids) => ids.Select(i => $"{i.GetInt32()}");

@@ -21,6 +21,7 @@ internal static class CutsStages
         new KnifeStage(),
         new DisplaceStage(),
         new TessellateStage(),
+        new BevelStage(),
         new DecimateStage(),
         new RefineStage(),
         new FlipStage(),

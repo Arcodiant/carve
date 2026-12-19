@@ -75,12 +75,21 @@ public sealed record FaceOrigin(int Face, CornerOriginKind Corners)
 {
     private readonly IReadOnlyList<Stencil>? _cornerStencils;
     private readonly IReadOnlyList<int>? _joined;
+    private readonly IReadOnlyList<int>? _valuesFrom;
 
     /// <summary>For <see cref="CornerOriginKind.Stencils"/>: one stencil per corner of the new face, over <see cref="Face"/>'s corner indices.</summary>
     public IReadOnlyList<Stencil>? CornerStencils
     {
         get => _cornerStencils;
         init => _cornerStencils = value is null ? null : Array.AsReadOnly(value.ToArray());
+    }
+
+    /// <summary>The faces whose face values a new face takes where they all agree (a bevel's chamfer and corner patch,
+    /// T-255): a colour or material only where every one has the same, the groups they are all in. Null: <see cref="Face"/>'s.</summary>
+    public IReadOnlyList<int>? ValuesFrom
+    {
+        get => _valuesFrom;
+        init => _valuesFrom = value is null ? null : Array.AsReadOnly(value.ToArray());
     }
 
     /// <summary>For <see cref="CornerOriginKind.Agree"/>: the faces merged into this one, ascending.</summary>
@@ -103,7 +112,7 @@ public sealed class EditProvenance
     private readonly SortedDictionary<int, VertexOrigin> _vertices = [];
     private readonly SortedDictionary<int, FaceOrigin> _faces = [];
     private readonly SortedDictionary<(int Lo, int Hi), IReadOnlyList<int>> _splits = [];
-    private readonly SortedDictionary<(int Lo, int Hi), (int Lo, int Hi)> _edgeCopies = [];
+    private readonly SortedDictionary<(int Lo, int Hi), IReadOnlyList<(int Lo, int Hi)>> _edgeOrigins = [];
 
     /// <summary>Vertex id in the edited mesh to its origin: new vertices, and existing ones re-made (subdivide's vertex points).</summary>
     public IReadOnlyDictionary<int, VertexOrigin> Vertices => _vertices.AsReadOnly();
@@ -114,12 +123,16 @@ public sealed class EditProvenance
     /// <summary>Each split edge of the mesh before the edit, lower id first, to the new vertices along it from its lower end.</summary>
     public IReadOnlyDictionary<(int Lo, int Hi), IReadOnlyList<int>> SplitEdges => _splits.AsReadOnly();
 
-    /// <summary>Each new edge that copies an edge of the mesh before the edit (a mirror's reflected edges), lower id first, to the edge it copies: an edge layer's value is carried over to it.</summary>
-    public IReadOnlyDictionary<(int Lo, int Hi), (int Lo, int Hi)> EdgeCopies => _edgeCopies.AsReadOnly();
+    /// <summary>Each new edge made from edges of the mesh before the edit (T-255: a bevel's rims, its corner patch's
+    /// edges), lower id first, to those edges: an edge layer's create rule gives its value from theirs.</summary>
+    public IReadOnlyDictionary<(int Lo, int Hi), IReadOnlyList<(int Lo, int Hi)>> EdgeOrigins => _edgeOrigins.AsReadOnly();
 
-    public EditProvenance CopyEdge((int Lo, int Hi) copy, (int Lo, int Hi) source)
+    /// <summary>New edge <paramref name="a"/>-<paramref name="b"/> made from <paramref name="sources"/>, edges of the mesh before the edit.</summary>
+    public EditProvenance EdgeFrom(int a, int b, IEnumerable<(int A, int B)> sources)
     {
-        _edgeCopies[copy] = source;
+        ArgumentNullException.ThrowIfNull(sources);
+        _edgeOrigins[(Math.Min(a, b), Math.Max(a, b))] =
+            Array.AsReadOnly(sources.Select(e => (Math.Min(e.A, e.B), Math.Max(e.A, e.B))).Distinct().Order().ToArray());
         return this;
     }
 

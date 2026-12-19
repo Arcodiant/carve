@@ -229,19 +229,21 @@ public static class Tessellation
             foreach (var (key, t) in splits) cuts[key].Add(t);
         }
 
-        var result = mesh.Edit(reshapedFaces: reshaped, addedVertices: added, addedFaces: newFaces);
-        if (!result.Succeeded) return EditResult.Refused(result.Errors);
-
-        var provenance = new EditProvenance();
-        for (var k = 0; k < stencils.Count; k++) provenance.Vertex(verts.Count + k, VertexOrigin.Blend(stencils[k]));
-        foreach (var f in reshaped.Keys) provenance.Face(f, new FaceOrigin(f, CornerOriginKind.Vertex));
+        // The edge chains first (Split puts each into every face on its edge), then the interior points, then each selected
+        // face keeps its first triangle and the rest are added, all by vertex from the face (T-71).
+        var editor = new MeshEditor(mesh);
+        // The pieces were built from the planned ids: a different id from the editor is a bug, never a quiet misplacement (RV-164).
+        foreach (var ((lo, hi), chain) in chains)
+            if (!editor.Split(lo, hi, chain.Select(id => (stencils[id - verts.Count], added[id - verts.Count])).ToArray()).SequenceEqual(chain))
+                throw new InvalidOperationException($"the split of {lo}-{hi} was given other ids than planned");
+        for (var k = chains.Values.Sum(c => c.Count); k < stencils.Count; k++)
+            if (editor.Blend(stencils[k], added[k]) != verts.Count + k)
+                throw new InvalidOperationException($"interior point {k} was given another id than planned");
+        foreach (var (f, _) in made) editor.Rewrite(f, reshaped[f], new FaceOrigin(f, CornerOriginKind.Vertex));
         foreach (var (f, pieceIds) in made)
-            foreach (var piece in pieceIds) provenance.Face(piece, new FaceOrigin(f, CornerOriginKind.Vertex));
-        foreach (var ((lo, hi), chain) in chains) provenance.Split(lo, hi, chain);
+            foreach (var piece in pieceIds) editor.AddFace(newFaces[piece - mesh.Faces.Count], new FaceOrigin(f, CornerOriginKind.Vertex));
         var split = made.Where(m => m.Added.Length > 0).Select(m => new SplitFace(m.Face, [m.Face, .. m.Added])).ToList();
-        var edit = EditResult.From(mesh, result, [], Enumerable.Range(verts.Count, added.Count).ToArray(),
-            Enumerable.Range(mesh.Faces.Count, newFaces.Count).ToArray(), [], provenance: provenance);
-        return edit.WithSplit(split);
+        return editor.Commit(split: split);
     }
 
     /// <summary>

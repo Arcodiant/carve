@@ -158,9 +158,11 @@ public static class MeshEdits
         if (positions.Length == 0 || errors.Contains(unchanged))
             return EditResult.Refused(errors);
 
-        var result = mesh.Edit(movedVertices: positions);
-        if (errors.Count > 0) return EditResult.Refused([.. errors, .. result.Errors]);
-        var made = EditResult.From(mesh, result, moved.ToArray(), [], [], []);
+        var editor = new MeshEditor(mesh);
+        foreach (var (v, to) in positions) editor.Place(v, to);
+        var made = editor.Commit();
+        if (errors.Count > 0) return EditResult.Refused([.. errors, .. made.Errors]);
+        if (!made.Succeeded) return made;
         if (delta is null || made.Mesh?.Targets is not { } targets) return made;
         // The deltas of the moved vertices turn (or scale) with them; every other delta is kept.
         // A − side vertex's delta is its partner's, reflected: R(delta(R(d))).
@@ -290,13 +292,10 @@ public static class MeshEdits
 
         // A bad inset or distance is already named; with one, no face's ring is tried.
         var ringsCanBeTried = float.IsFinite(inset) && float.IsFinite(distance) && inset >= 0;
-        var addedVertices = new List<Vector3>();
-        var addedFaces = new List<Face>();
-        var reshaped = new List<KeyValuePair<int, Face>>();
         var extruded = new List<ExtrudedFace>();
         // Where each new element came from (T-71): a ring vertex stands over its corner, the cap is the face itself corner
         // by corner, and each wall takes its face's colour and groups and starts unmapped.
-        var provenance = new EditProvenance();
+        var editor = new MeshEditor(mesh);
 
         for (var i = 0; i < faceList.Length; i++)
         {
@@ -317,39 +316,29 @@ public static class MeshEdits
             }
             if (!argumentsOk) continue;
 
-            var firstVertex = mesh.Vertices.Count + addedVertices.Count;
-            var firstWall = mesh.Faces.Count + addedFaces.Count;
             var n = face.Corners.Count;
-            var ids = Enumerable.Range(firstVertex, n).ToArray();
-            addedVertices.AddRange(ring);
             // A hole's corners are lifted along the face's (outer loop's) normal, as TryRing lifts the outer loop's.
-            addedVertices.AddRange(Lift(mesh.Vertices, loop, face.Corners.Skip(loop.Count), distance));
+            var at = ring.Concat(Lift(mesh.Vertices, loop, face.Corners.Skip(loop.Count), distance)).ToArray();
+            var ids = Enumerable.Range(0, n).Select(k => editor.Offset(face.Corners[k], at[k])).ToArray();
             var hole = face.Holes.Select((h, k) => ids.Skip(face.CornerAt(k, 0)).Take(h.Count).ToArray()).ToArray();
+            var walls = new List<int>();
             for (var h = -1; h < face.Holes.Count; h++)
             {
                 // One wall per edge, old k to k + 1 then new k + 1 to new k; a hole runs clockwise, so its walls face into the hole.
                 var old = face.LoopAt(h);
                 var lifted = h < 0 ? ids[..loop.Count] : hole[h];
                 for (var k = 0; k < old.Count; k++)
-                    addedFaces.Add(new[] { old[k], old[(k + 1) % old.Count], lifted[(k + 1) % old.Count], lifted[k] });
+                    walls.Add(editor.AddFace(new[] { old[k], old[(k + 1) % old.Count], lifted[(k + 1) % old.Count], lifted[k] }, new FaceOrigin(f, CornerOriginKind.None)));
             }
-            reshaped.Add(KeyValuePair.Create(f, new Face(ids[..loop.Count], hole)));
-            for (var k = 0; k < n; k++) provenance.Vertex(ids[k], VertexOrigin.Offset(face.Corners[k]));
-            provenance.Face(f, new FaceOrigin(f, CornerOriginKind.Position));
-            for (var k = 0; k < n; k++) provenance.Face(firstWall + k, new FaceOrigin(f, CornerOriginKind.None));
-            extruded.Add(new ExtrudedFace(f, f, Enumerable.Range(firstWall, n).ToArray(), ids));
+            editor.Rewrite(f, new Face(ids[..loop.Count], hole), new FaceOrigin(f, CornerOriginKind.Position));
+            extruded.Add(new ExtrudedFace(f, f, walls, ids));
         }
 
         if (!argumentsOk || extruded.Count == 0)
             return EditResult.Refused(errors);
 
-        var result = mesh.Edit(reshapedFaces: reshaped, addedVertices: addedVertices, addedFaces: addedFaces);
-        if (errors.Count > 0 || !result.Succeeded)
-            return EditResult.Refused([.. errors, .. result.Errors.Select(e => ToSourceFace(mesh, extruded, e, distance, inset))]);
-        return EditResult.From(mesh, result, [],
-            Enumerable.Range(mesh.Vertices.Count, addedVertices.Count).ToArray(),
-            Enumerable.Range(mesh.Faces.Count, addedFaces.Count).ToArray(),
-            extruded, provenance: provenance);
+        var made = editor.Commit(extruded, remap: e => ToSourceFace(mesh, extruded, e, distance, inset));
+        return errors.Count > 0 || !made.Succeeded ? EditResult.Refused([.. errors, .. made.Errors]) : made;
     }
 
     /// <summary>
@@ -518,23 +507,31 @@ public static class MeshEdits
             return EditResult.Refused(holed.Select(f => new MeshError($"faces[{f}]",
                 "this face has holes, and subdivide does not take a face with holes")).ToList());
 
-        var level = Subdivision.Start(mesh);
-        for (var i = 0; i < levels; i++) level = Subdivision.Once(level);
+        var level = mesh;
+        for (var i = 0; i < levels; i++)
+        {
+            var once = Subdivision.Once(level, validate: i == levels - 1);
+            if (!once.Succeeded) return once;
+            level = once.Mesh!;
+        }
 
-        // Tombstones stay tombstones: a deleted face's slot, and the face point each level makes for it, which no face uses.
-        var used = new bool[level.Vertices.Length];
-        foreach (var f in level.Faces) foreach (var v in f) used[v] = true;
-        var gone = Enumerable.Range(0, level.Vertices.Length)
-            .Where(v => mesh.IsVertexDeleted(v) || (v >= mesh.Vertices.Count && !used[v])).ToArray();
-        var result = PolygonMesh.Create(level.Vertices, level.Faces.Select(f => f.Length == 0 ? Face.Deleted : (Face)f), gone);
-        if (!result.Succeeded) return EditResult.Refused(result.Errors);
-        var carried = level.Mesh;
-        var made = result.Mesh!.WithStyle(carried.Style).WithWeights(carried.Weights).WithShade(carried.Shade).WithUvs(carried.Uvs)
-            .WithTargets(carried.Targets?.WithoutVertices(gone));
-        var moved = mesh.LiveVertices.Where(v => made.Vertices[v] != mesh.Vertices[v]).ToArray();
-        return EditResult.Made(made, moved,
-            Enumerable.Range(mesh.Vertices.Count, made.Vertices.Count - mesh.Vertices.Count).Where(v => !made.IsVertexDeleted(v)).ToArray(),
-            Enumerable.Range(mesh.Faces.Count, made.Faces.Count - mesh.Faces.Count).ToArray());
+        // Tombstones stay tombstones: the face point each level makes for a deleted face, which no face uses.
+        var used = new bool[level.Vertices.Count];
+        foreach (var f in level.LiveFaces) foreach (var v in level.Faces[f].Corners) used[v] = true;
+        var gone = Enumerable.Range(mesh.Vertices.Count, level.Vertices.Count - mesh.Vertices.Count)
+            .Where(v => !used[v] && !level.IsVertexDeleted(v)).ToArray();
+        if (gone.Length > 0)
+        {
+            var remover = new MeshEditor(level);
+            foreach (var v in gone) remover.RemoveVertex(v);
+            var removed = remover.Commit();
+            if (!removed.Succeeded) return removed;
+            level = removed.Mesh!.WithTargets(removed.Mesh.Targets?.WithoutVertices(gone));
+        }
+        var moved = mesh.LiveVertices.Where(v => level.Vertices[v] != mesh.Vertices[v]).ToArray();
+        return EditResult.Made(level, moved,
+            Enumerable.Range(mesh.Vertices.Count, level.Vertices.Count - mesh.Vertices.Count).Where(v => !level.IsVertexDeleted(v)).ToArray(),
+            Enumerable.Range(mesh.Faces.Count, level.Faces.Count - mesh.Faces.Count).ToArray());
     }
 
     /// <summary>Each listed element the mesh does not have, named by element and by its place in its list: what <c>move</c> and <c>render</c>'s highlight refuse.</summary>

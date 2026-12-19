@@ -73,17 +73,21 @@ public sealed class VertexLayer<T> : AttributeLayer
     {
         var before = _read(source);
         var after = new SortedDictionary<int, T>();
+        // A stencil may name a new vertex (T-251), so the rules read the values before the edit and each new vertex's
+        // value once made, as a corner layer follows a new vertex through its origin. New vertices go first, ascending,
+        // so a later one and a re-made vertex (Place's stencil) see the ones they name.
+        var known = new Dictionary<int, T>(before);
+        foreach (var (v, origin) in provenance.Vertices)
+        {
+            if (v < source.Vertices.Count || edited.IsVertexDeleted(v)) continue;
+            if (Create(origin, known, out var made)) after[v] = known[v] = made;
+        }
         foreach (var (v, value) in before.OrderBy(p => p.Key))
         {
             if (v >= edited.Vertices.Count || edited.IsVertexDeleted(v)) continue;
             var origin = provenance.Vertices.GetValueOrDefault(v);
             if (origin is null && edited.Vertices[v].Equals(source.Vertices[v])) after[v] = value;
-            else if (Move(v, origin, value, before, out var moved)) after[v] = moved;
-        }
-        foreach (var (v, origin) in provenance.Vertices)
-        {
-            if (v < source.Vertices.Count || edited.IsVertexDeleted(v)) continue;
-            if (Create(origin, before, out var made)) after[v] = made;
+            else if (Move(v, origin, value, known, out var moved)) after[v] = moved;
         }
         return after;
     }
@@ -105,11 +109,14 @@ public sealed class EdgeLayer<T> : AttributeLayer
     /// </summary>
     public delegate bool ReshapeRule((int Lo, int Hi) edge, T value, IReadOnlyList<int> facesBefore, IReadOnlyList<int> facesAfter, out T result);
 
+    /// <summary>A new edge's value from the edges it was made from (<see cref="EditProvenance.EdgeOrigins"/>) and the values before the edit; false leaves it at the default.</summary>
+    public delegate bool CreateRule(IReadOnlyList<(int Lo, int Hi)> sources, IReadOnlyDictionary<(int Lo, int Hi), T> before, out T result);
+
     private readonly LayerReader<(int Lo, int Hi), T> _read;
     private readonly LayerWriter<(int Lo, int Hi), T> _write;
 
     public EdgeLayer(string name, T defaultValue, LayerReader<(int Lo, int Hi), T> read, LayerWriter<(int Lo, int Hi), T> write,
-        SplitRule split, ReshapeRule? reshape = null)
+        SplitRule split, ReshapeRule? reshape = null, CreateRule? create = null)
         : base(name, LayerElement.Edge)
     {
         Default = defaultValue;
@@ -117,11 +124,16 @@ public sealed class EdgeLayer<T> : AttributeLayer
         _write = write ?? throw new ArgumentNullException(nameof(write));
         Split = split ?? throw new ArgumentNullException(nameof(split));
         Reshape = reshape ?? LayerRules.Keep;
+        Create = create;
     }
 
     public T Default { get; }
     public SplitRule Split { get; }
     public ReshapeRule Reshape { get; }
+
+    /// <summary>The rule for an edge made from others (T-255); null leaves such an edge at the default. Mirror's copied
+    /// edges are made this way too, so a layer without this rule loses its value on a mirrored edge (RV-164).</summary>
+    public CreateRule? Create { get; }
     public override Type ValueType => typeof(T);
 
     /// <summary>
@@ -143,10 +155,11 @@ public sealed class EdgeLayer<T> : AttributeLayer
             var was = source.Topology.TryGetEdge(edge.Lo, edge.Hi, out var old) ? FacesOf(old) : [];
             if (Reshape(edge, value, was, FacesOf(now), out var kept)) after[edge] = kept;
         }
-        // A copied edge (a mirror's) takes its source's value as it stands, when it is an edge of the edited mesh.
         var before = _read(source);
-        foreach (var (copy, from) in provenance.EdgeCopies)
-            if (before.TryGetValue(from, out var value) && edited.Topology.TryGetEdge(copy.Lo, copy.Hi, out _)) after[copy] = value;
+        // A made edge (a bevel's rim) takes its create rule's value from its sources, when it is an edge of the edited mesh.
+        if (Create is not null)
+            foreach (var (edge, sources) in provenance.EdgeOrigins)
+                if (edited.Topology.TryGetEdge(edge.Lo, edge.Hi, out _) && Create(sources, before, out var made)) after[edge] = made;
         return after;
     }
 

@@ -232,14 +232,68 @@ Winding and unmirrored UVs are promised for generators and for a projection made
 
 ### Every edit is a sequence of atomic operations
 
-The kernel names a small set of atomic edits (a vertex from a blend of sources or an offset; a face from a source face; an edge split into a chain; removal; a face's loop rewritten), each of which keeps the mesh valid and carries every attribute layer. Every edit tool is written as a sequence of them. T-71's `EditProvenance` is most of this set already.
+**Certainty:** Leaning (M-39, 2026-12-18) · **Strictness:** Invariant
+
+The kernel names a small set of atomic edits (a vertex from a blend of sources or an offset; a face from a source face; an edge split into a chain; removal; a face's loop rewritten), from which `Commit` builds one valid mesh, carrying every attribute layer from what the atoms recorded. Every edit tool is written as a sequence of them. T-71's `EditProvenance` is most of this set already.
+
+What is held without exception (narrowed by RV-164): a mesh edit builds its mesh only through `MeshEditor.Commit`, and the mesh is validated at the edit's last `Commit`. The claim does not cover:
+
+- validation atom by atom: the atoms do not validate one by one, and subdivide's inner levels commit with the internal `validate: false`, so only its last level is checked;
+- layers set after `Commit`, outside the carry: decimate (`Decimation.cs`) and displace's flip step (`HeightFlips.cs`) patch UVs with `WithUvs`, plane cut (`PlaneCut.cs`) marks its caps' edges with `WithShade`, and `MeshEdits.cs` remaps or trims morph targets with `WithTargets` (twice). These build no mesh, and the guard below does not see them.
 
 This is a C# API first. It is proved on one operation written on the atoms alone, in [M-39](../milestones/M-39-atomic-edits.md).
 
 What it is expected to shorten is an operation that is mostly topology. The edits run 150 to 570 lines today, and most of that is geometric decision and refusal text, which an atomic layer does not touch.
 
+**As built (M-39, written up by T-258 on Claude Opus 5.5).** The atom set is `MeshEditor` in `src/Carve.Core/MeshEditor.cs` (T-251, widened by T-253, T-254 and T-255):
+
+- `new MeshEditor(PolygonMesh source, LayerRegistry? layers = null)`: one edit, the layers carried at `Commit`.
+- `int Blend(Stencil sources, Vector3 position)`: a new vertex, a weighted blend of sources.
+- `int Offset(int source, Vector3 position)`: a new vertex copied from one source (an extrude's ring).
+- `void Place(int vertex, Vector3 position, Stencil? remade = null)`: a source vertex moved, or re-made from a stencil (subdivide's vertex points; the `remade` stencil is Waystone's filter's ruling on T-251, not yet the person's).
+- `int AddFace(Face face, FaceOrigin origin)` and `AddFace(Face face)`: a new face, from a source face or with default values.
+- `void Rewrite(int face, Face loop, FaceOrigin origin)` and `Rewrite(int face, Face loop)`: a live face's loops replaced, its id kept.
+- `IReadOnlyList<int> Split(int a, int b, chain)`: an edge split into a chain, put into every face on it (and the internal `SplitVertices`, the chain without the faces, for subdivide).
+- `void RemoveFace(int face)`, `void RemoveVertex(int vertex)`: tombstones.
+- `void EdgeFrom(int a, int b, IReadOnlyList<(int A, int B)> sources)`: a new edge's hard mark and seam from old edges (T-255's; mirror's edge copy uses it too).
+- `EditResult Commit(extruded, split, remap)`: one `PolygonMesh.Edit`, the layers carried from what the atoms recorded (an internal `validate: false` form joins subdivide's inner levels unchecked).
+
+Every edit moved onto them: move, rotate, scale, extrude, displace, subdivide (T-253), and the cuts through `FaceSplit`, plane cut's caps, tessellate, merge, bridge, delete, mirror, and two the planning did not name, decimate and displace's flip step (T-254). The one new operation, a one-segment bevel (`MeshBevel`, T-255; the `bevel` tool, T-256), is written on them alone.
+
+**Lines per edit, before and after, counted one way** (T-258, a script over `git show f10a6820`, M-39's start, against the tree after T-257). Lines are a method's non-blank, non-comment lines. *Atom* lines name the kernel's edit machinery: before, a call to `PolygonMesh.Edit`, `Create` or `Assemble`, `EditProvenance` or a `provenance.` record, or `EditResult.From`; after, `new MeshEditor` or a call to one of its atoms or `Commit`. *Refusal* lines are a `MeshError` or `Refused(` expression, every line of it. The rest is *decision*: geometry, planning, tolerances, the conditions refusals guard, and plumbing. The counts differ by a line or two from T-253's and T-254's own tables, which drew the atom line a little differently and did not split out refusals; T-255 counted its guards with its refusals (20, here 13).
+
+| edit | lines before → after | atom | refusal | decision |
+|---|---|---|---|---|
+| `Move` / `Rotate` / `Scale` (wrappers) | 9 / 19 / 22 → same | 0 → 0 | 12 → 12 | 38 → 38 |
+| `Reposition` (what they share) | 69 → 71 | 2 → 3 | 8 → 8 | 59 → 60 |
+| `Extrude` | 79 → 66 | 6 → 5 | 11 → 11 | 62 → 50 |
+| `Displace` | 74 → 75 | 2 → 3 | 20 → 20 | 52 → 52 |
+| `Subdivide` | 24 → 32 | 1 → 3 | 4 → 3 | 19 → 26 |
+| `Subdivision.Once` | 125 → 105 | 6 → 7 | 0 → 0 | 119 → 98 |
+| `FaceSplit.Split` (plane cut, loop cut, knife) | 129 → 131 | 7 → 6 | 8 → 7 | 114 → 118 |
+| `PlaneCut.Cut` (with caps) | 68 → 71 | 2 → 6 | 8 → 8 | 58 → 57 |
+| `Tessellation.Tessellate` | 137 → 134 | 7 → 6 | 11 → 10 | 119 → 118 |
+| `FaceMerge.Merge` | 124 → 126 | 3 → 5 | 13 → 13 | 108 → 108 |
+| `Bridge.Join` | 42 → 43 | 4 → 3 | 10 → 10 | 28 → 30 |
+| `MeshDelete.Delete` | 14 → 16 | 2 → 4 | 3 → 3 | 9 → 9 |
+| `MeshMirror.Mirror` | 63 → 56 | 6 → 5 | 8 → 8 | 49 → 43 |
+| `Decimation.Decimate` | 209 → 210 | 2 → 5 | 9 → 8 | 198 → 197 |
+| `HeightFlips.Flip` | 79 → 77 | 4 → 3 | 1 → 0 | 74 → 74 |
+| **The 17 existing edits** | **1,286 → 1,263** | **54 → 64** | **126 → 121** | **1,106 → 1,078** |
+| `MeshBevel` (new, the whole file) | — → 167 | 9 | 13 | 145 |
+
+So atoms are about 5 percent of an edit's lines, before and after: 64 of 1,263 in the existing edits, 9 of 167 in the bevel. Refusal text is about 10 percent and geometric decision about 85. Moving the edits saved 23 lines in all (2 percent), most of it in extrude, subdivide and mirror, where provenance and id arithmetic moved into the atoms. The atoms did not shorten the edits; they made the layer carry and the id bookkeeping one contract instead of seventeen.
+
+**Subdivide's time on the atoms** (T-253, `samples/arms-cage.carve` at 2 levels, Release, median of medians over three processes): 226 ms against 172 ms before, about 1.3x (1.3 to 1.5 with the run-to-run spread). The first version was about 1.75x, past the spec's 1.5x line; the person chose one optimisation pass and then to accept what it reached (2026-12-18). The other edits' times were not measured.
+
+**What the atoms caught while the bevel was written** (T-255): nothing at run time. No atom refusal and no `Commit` refusal fired; the two mistakes made were caught by the bevel's tests. The atoms shaped it instead: a stencil may not name a removed vertex, which fixed the call order (blend, then remove); and reading the carry showed that `Split` gives both pieces of a split edge its hard or seam mark, which at a bevel would leave a mark on a pair naming a removed vertex, so the bevel makes its split points as `Blend`s and each remnant side's mark with `EdgeFrom`. The bevel also needed what the set lacked: `EdgeFrom`, an edge layer's create rule, `FaceOrigin.ValuesFrom` and three agree-across rules (about 90 lines of kernel beside the bevel's 167).
+
+**Was the bevel shorter and safer on them.** Shorter: there is no bevel without the atoms to compare, so not measured; the atoms are 9 of its 167 lines, and what they spared it (provenance records, id arithmetic, the layer carry) is the 2 percent the existing edits lost. Safer: by construction more than by catching. Every layer was carried right without the bevel naming any (the failure T-71's paper run of a hand-written bevel showed), and its tests found no layer wrong; but no atom check caught a bevel mistake. The trigger below is met in part: not clearly shorter, safer only in what it never had to write.
+
+**Enforced by:** `EditGoldenTests` (185 cases of every edit on a corpus of fixtures, Carve file bytes and `EditResult` text: T-252's 179, committed before any edit moved and unchanged since, and 6 added by RV-164's fixes from the moved code, for decimate and displace's refine) and `AtomsOnlyGuardTests` (T-254: fails on a `.Edit(`, a new `EditProvenance` or `EditResult.From(` in any Core file but `MeshEditor.cs`, `PolygonMesh.cs` and `EditProvenance.cs`, and on `PolygonMesh.Create(` outside the file reader and the generators; widened by RV-164 in `61f91018` to `PolygonMesh.Assemble(` and `.WithVertices(` outside `Model.cs` and `Skinning.cs`, which join whole meshes unchecked, and `EditResult.Made(` outside the five files that re-wrap a finished result, `Align.cs`, `Displace.cs`, `HeightFlips.cs`, `MeshEdits.cs` and `PlaneCut.cs`). `MeshEditorTests` (T-251) holds each atom to a valid mesh and the same bytes as the edit by hand; `BevelTests` holds the bevel to the atoms alone.
+
 **Alternatives:** leave the edits as they are, each calling `EditProvenance` its own way.
-**Would change if:** M-39's operation is no shorter or safer on the atoms than without them.
+**Would change if:** M-39's operation is no shorter or safer on the atoms than without them (met in part, above); or M-14's operations written on the atoms (any-vertex corners, rounds, solidify) each need kernel additions as the bevel did, so the set does not settle.
 
 ### Operations written by a consumer
 
@@ -255,6 +309,12 @@ A language over the atoms would let a consumer write an operation Carve lacks, i
 **Working assumption:** not built. No milestone is reserved.
 **Decided by:** M-39's result, and whether M-35's language is ours.
 
+**M-39's result, and a recommendation (T-258, on Claude Opus 5.5; not a ruling: this stays Open for the person).** Both inputs are in. M-35's language is ours, a tree-walking interpreter rather than the stack machine, so the first option's shared machine would be that interpreter. M-39's numbers (above): atoms are about 5 percent of every edit's lines (64 of 1,263; 9 of the bevel's 167), refusal text about 10, geometric decision about 85.
+
+The recommendation is **do not build it now**. A language over the atoms would hand a consumer the 5 percent that was already small and leave them the 85 percent: the offsets, the tolerances, the planning of which pieces to make. That needs vectors, loops and conditions over elements, which is M-35's language with element access, not a language over atoms. And the atom set did not hold the first new operation: the bevel needed a new atom (`EdgeFrom`) and new layer rules in the kernel, so a consumer could not have written it from outside without a Core change. A consumer's working route stays a script of existing tools, and an operation several consumers want is a backlog item, written in C# on the atoms, where the edit goldens and the atoms-only guard hold it.
+
+What would argue for building it: M-14's any-vertex corners, rounds and solidify landing on the atoms with no kernel addition (the set is closed), and consumers asking for operations that are mostly topology (a poke, an inset), where the decision share is small. A middle option, not one of the two above, is element-level statements in scripts, which *A script builds whole meshes* above keeps out until atomic edits make element-level work safe; M-39 shows the layers are carried safely, but not that an agent writes the geometry well.
+
 ### GPU acceleration waits for a measurement
 
 **Strictness:** Guideline
@@ -262,6 +322,8 @@ A language over the atoms would let a consumer write an operation Carve lacks, i
 Nothing here is designed for a GPU until a profile shows a need ([T-184](../tasks/T-184-profile-mesh-edits-bakes-and-renders-before-any-gpu-work.md)). The only recorded speed problem is patina's evaluation at 8192 (T-130).
 
 If the need appears, the idea to test is the person's: operations built only from parts that each have a GPU translation are GPU-capable by construction. That holds for whole-array arithmetic with no decision between steps (stencils applied to every vertex, a bake over every texel, a texture graph), and gives compatibility, not speed: a chain of capable steps still needs fusing. Element-at-a-time topology edits stay on the CPU. So the atomic set would have two tiers, and the guarantee applies to the bulk tier.
+
+M-39 named only the element-at-a-time tier; the whole-array tier was not named (ruled at M-39's planning, 2026-11-28) and still waits on T-184.
 
 **Alternatives:** design the atoms as bulk operations from the start.
 **Would change if:** T-184 shows mesh edits or bakes are slow enough to matter on a consumer's models.

@@ -1,0 +1,6 @@
+succeeded: true
+moved: 0 1 2 3 4 5
+new_vertices: 
+new_faces: 
+deleted_vertices: 
+deleted_faces: 

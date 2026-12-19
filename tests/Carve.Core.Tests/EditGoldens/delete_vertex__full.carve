@@ -1,0 +1,68 @@
+{
+  "carve": 8,
+  "materials": [
+    {"name": "metal", "metallic": 1, "roughness": 0.25}
+  ],
+  "meshes": [
+    {
+      "name": "mesh",
+      "vertices": [
+        [0, 0, 0],
+        [1, 0, 0],
+        [1, 1, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+        [1, 0, 1],
+        [1, 1, 1],
+        null
+      ],
+      "faces": [
+        [0, 3, 2, 1],
+        null,
+        [0, 1, 5, 4],
+        null,
+        null,
+        [1, 2, 6, 5]
+      ],
+      "colours": [
+        {"colour": "#FF8800", "faces": [0]},
+        {"colour": "#102030", "faces": [2]}
+      ],
+      "groups": [
+        {"name": "lid", "faces": [0, 2, 5]}
+      ],
+      "weights": [
+        {"vertex": 0, "bones": {"base": 1}},
+        {"vertex": 1, "bones": {"base": 0.75, "joint": 0.25}},
+        {"vertex": 2, "bones": {"base": 1}},
+        {"vertex": 3, "bones": {"base": 0.75, "joint": 0.25}},
+        {"vertex": 4, "bones": {"base": 1}},
+        {"vertex": 5, "bones": {"base": 0.75, "joint": 0.25}},
+        {"vertex": 6, "bones": {"base": 1}}
+      ],
+      "shading": "smooth",
+      "hard_edges": [
+        [0, 1],
+        [1, 2]
+      ],
+      "uvs": [
+        {"face": 0, "uv": [[-0, 0], [-0, 1], [1, 1], [1, 0]]},
+        {"face": 2, "uv": [[0.2, 0.25], [0.5, 0.2], [0.75, 0.9], [0.2, 0.2]]},
+        {"face": 5, "uv": [[0.5, 0.25], [0.5, 0.5], [0.75, 0.9], [0.2, 0.5]]}
+      ],
+      "seams": [
+        [0, 1],
+        [2, 6],
+        [4, 5]
+      ],
+      "targets": [
+        {"name": "lean", "deltas": {"0": [0.1, 0, 0]}}
+      ]
+    }
+  ],
+  "skeleton": [
+    {"name": "base", "parent": null, "position": [0, 0, 0], "rotation": [0, 0, 0, 1]},
+    {"name": "joint", "parent": "base", "position": [0, 1, 0], "rotation": [0, 0, 0, 1]}
+  ],
+  "clips": []
+}

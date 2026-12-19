@@ -45,17 +45,13 @@ public static class MeshMirror
 
         // Each vertex of the copied faces to its mirrored id; a welded vertex to itself.
         var map = new SortedDictionary<int, int>();
-        var added = new List<Vector3>();
-        var provenance = new EditProvenance();
+        var editor = new MeshEditor(mesh);
         foreach (var v in sources.SelectMany(f => mesh.Faces[f].Corners).Distinct().Order())
         {
             if (plane.OnPlane(mesh.Vertices[v])) { map[v] = v; continue; }
-            map[v] = mesh.Vertices.Count + added.Count;
-            provenance.Vertex(map[v], VertexOrigin.Blend(Stencil.Of(v)));
-            added.Add(plane.Reflect(mesh.Vertices[v]));
+            map[v] = editor.Blend(Stencil.Of(v), plane.Reflect(mesh.Vertices[v]));
         }
 
-        var copies = new List<Face>();
         foreach (var f in sources)
         {
             var face = mesh.Faces[f];
@@ -79,20 +75,17 @@ public static class MeshMirror
                 holes.Add(Reverse(hole, offset));
                 offset += hole.Count;
             }
-            provenance.Face(mesh.Faces.Count + copies.Count, new FaceOrigin(f, CornerOriginKind.Stencils) { CornerStencils = stencils });
-            copies.Add(new Face(loop, holes));
+            editor.AddFace(new Face(loop, holes), new FaceOrigin(f, CornerOriginKind.Stencils) { CornerStencils = stencils });
 
             foreach (var ring in face.Holes.Prepend(face.Loop))
                 for (var i = 0; i < ring.Count; i++)
                 {
                     int a = ring[i], b = ring[(i + 1) % ring.Count];
-                    if (map[a] != a || map[b] != b) provenance.CopyEdge(Key(map[a], map[b]), Key(a, b));
+                    if (map[a] != a || map[b] != b) editor.EdgeFrom(map[a], map[b], [Key(a, b)]);
                 }
         }
 
-        var result = mesh.Edit(addedVertices: added, addedFaces: copies);
-        return EditResult.From(mesh, result, [], Enumerable.Range(mesh.Vertices.Count, added.Count).ToArray(),
-            Enumerable.Range(mesh.Faces.Count, copies.Count).ToArray(), [], provenance: provenance);
+        return editor.Commit();
     }
 
     private static (int Lo, int Hi) Key(int a, int b) => (Math.Min(a, b), Math.Max(a, b));

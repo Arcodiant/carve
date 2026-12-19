@@ -108,11 +108,9 @@ internal static class HeightFlips
         }
         if (changed.Count == 0) return EditResult.Made(mesh, [], [], []);
 
-        var provenance = new EditProvenance();
-        foreach (var f in changed) provenance.Face(f, new FaceOrigin(f, CornerOriginKind.None)); // the UVs are set by vertex below
-        var result = mesh.Edit(reshapedFaces: changed.Select(f => KeyValuePair.Create(f, new Face(tris[f]))));
-        if (!result.Succeeded) return EditResult.Refused(result.Errors);
-        var edited = EditResult.From(mesh, result, [], [], [], [], provenance: provenance);
+        var editor = new MeshEditor(mesh);
+        foreach (var f in changed) editor.Rewrite(f, new Face(tris[f]), new FaceOrigin(f, CornerOriginKind.None)); // the UVs are set by vertex below
+        var edited = editor.Commit();
         if (!edited.Succeeded || mesh.Uvs is null) return edited;
         var withUvs = edited.Mesh!.Uvs!.WithFaces(changed.Where(f => uvs[f] is not null)
             .Select(f => KeyValuePair.Create(f, (IReadOnlyList<Vector2>?)uvs[f])));

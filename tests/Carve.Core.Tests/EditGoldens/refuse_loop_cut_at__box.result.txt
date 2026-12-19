@@ -1,0 +1,8 @@
+succeeded: false
+moved: 
+new_vertices: 
+new_faces: 
+deleted_vertices: 
+deleted_faces: 
+error: at[0]: 1.5 is not strictly between 0 and 1
+ring: 

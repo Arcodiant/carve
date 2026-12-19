@@ -27,7 +27,7 @@ public sealed class ToolHarnessTests : IDisposable
         var names = tools.EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToList();
         Assert.Contains("define_mesh", names);
         Assert.Contains("render", names);
-        Assert.Equal(64, names.Count); // 38, T-286's sweep, T-285's prism, T-284's wall, T-209's primitive, T-211's mirror, T-207's help, T-93's define_part, get_parts, keep_level, T-122's bake, T-223's displace, T-237's tessellate, T-277's decimate, T-231's clear, T-232's save_script, T-233's run_script, T-210's rotate and scale, T-247's detach, T-261's delete_mesh, T-306's align and section and T-337's relate and unrelate, T-338's measure and cast_ray
+        Assert.Equal(65, names.Count); // 38, T-256's bevel, T-286's sweep, T-285's prism, T-284's wall, T-209's primitive, T-211's mirror, T-207's help, T-93's define_part, get_parts, keep_level, T-122's bake, T-223's displace, T-237's tessellate, T-277's decimate, T-231's clear, T-232's save_script, T-233's run_script, T-210's rotate and scale, T-247's detach, T-261's delete_mesh, T-306's align and section and T-337's relate and unrelate, T-338's measure and cast_ray
         Assert.All(tools.EnumerateArray(), t => Assert.False(t.GetProperty("inputSchema").GetProperty("additionalProperties").GetBoolean()));
     }
 

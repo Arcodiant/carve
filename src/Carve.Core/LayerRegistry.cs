@@ -84,6 +84,40 @@ public static class LayerRules
     public static bool CopyFromSourceFace<T>(FaceOrigin origin, IReadOnlyDictionary<int, T> source, out T value) =>
         source.TryGetValue(origin.Face, out value!);
 
+    /// <summary>A new face takes a value only where every face it takes values from has it and they agree (a bevel's chamfer, T-255); with <see cref="FaceOrigin.ValuesFrom"/> unset, its source face's.</summary>
+    public static bool AgreeAcrossFaces<T>(FaceOrigin origin, IReadOnlyDictionary<int, T> source, out T value)
+    {
+        value = default!;
+        var found = false;
+        foreach (var f in origin.ValuesFrom ?? [origin.Face])
+        {
+            if (!source.TryGetValue(f, out var v) || (found && !EqualityComparer<T>.Default.Equals(value, v))) { value = default!; return false; }
+            (value, found) = (v, true);
+        }
+        return found;
+    }
+
+    /// <summary>A new face joins the groups every face it takes values from is in (T-255), in the first's order; with <see cref="FaceOrigin.ValuesFrom"/> unset, its source face's.</summary>
+    public static bool SharedGroups(FaceOrigin origin, IReadOnlyDictionary<int, string[]> source, out string[] value)
+    {
+        if (origin.ValuesFrom is null) return CopyFromSourceFace(origin, source, out value);
+        value = [];
+        var all = origin.ValuesFrom.Select(f => source.GetValueOrDefault(f) ?? []).ToArray();
+        if (all.Length == 0) return false;
+        value = all[0].Where(g => all.All(a => a.Contains(g))).ToArray();
+        return value.Length > 0;
+    }
+
+    /// <summary>A new edge takes a value only where every edge it was made from has one and they agree (a bevel's rims and corner patch, T-255).</summary>
+    public static bool AgreeAcrossEdges<T>(IReadOnlyList<(int Lo, int Hi)> sources, IReadOnlyDictionary<(int Lo, int Hi), T> before, out T value)
+    {
+        value = default!;
+        for (var i = 0; i < sources.Count; i++)
+            if (!before.TryGetValue(sources[i], out var v) || (i > 0 && !EqualityComparer<T>.Default.Equals(value, v))) { value = default!; return false; }
+            else value = v;
+        return sources.Count > 0;
+    }
+
     /// <summary>Each piece of a split edge takes the split edge's value.</summary>
     public static bool InheritFromSplitEdge<T>((int Lo, int Hi) parent, T current, (int Lo, int Hi) piece, out T value)
     {
@@ -129,8 +163,8 @@ public static class LayerRules
     /// The weights rule: a blend's sources' bone weights summed by their stencil weights, a bone not above 0 dropped, the
     /// largest four kept (ties to the lower bone) and normalised to sum to 1 (<see cref="VertexWeights.Normalise"/>); an
     /// unweighted source adds nothing, and nothing left is no value. An offset vertex (an extrude's ring) starts unweighted
-    /// (the person, 2026-11-18). Only the weights before the edit are read, so a source that is itself a new vertex adds
-    /// nothing: an edit that blends weights gives its stencils over the vertices it started from.
+    /// (the person, 2026-11-18). A source that is itself a new vertex adds the weights it was made with
+    /// (<see cref="VertexLayer{T}.Carried"/> passes them in <paramref name="source"/>).
     /// </summary>
     public static bool BlendWeights(VertexOrigin origin, IReadOnlyDictionary<int, Influence[]> source, out Influence[] value)
     {
@@ -214,25 +248,29 @@ public static class LayerRules
 /// </summary>
 public static class StandardLayers
 {
-    /// <summary>A face's colour, <c>#RRGGBB</c>: a new face copies its source face's.</summary>
+    /// <summary>A face's colour, <c>#RRGGBB</c>: a new face copies its source face's, or, when its origin names
+    /// <see cref="FaceOrigin.ValuesFrom"/>, takes the colour those faces all agree on and none where they differ
+    /// (<see cref="LayerRules.AgreeAcrossFaces{T}"/>, T-255).</summary>
     public static FaceLayer<string> Colour { get; } = new("colour", null!,
         m => m.Style?.Colours ?? Empty<int, string>(),
         (_, edited, values) => edited.WithStyle((edited.Style ?? FaceStyle.None).WithColours(values)),
-        LayerRules.CopyFromSourceFace);
+        LayerRules.AgreeAcrossFaces);
 
-    /// <summary>A face's material name (T-74): a new face copies its source face's.</summary>
+    /// <summary>A face's material name (T-74): carried as <see cref="Colour"/> is (<see cref="LayerRules.AgreeAcrossFaces{T}"/>).</summary>
     public static FaceLayer<string> Material { get; } = new("material", null!,
         m => m.Style?.Materials ?? Empty<int, string>(),
         (_, edited, values) => edited.WithStyle((edited.Style ?? FaceStyle.None).WithMaterials(values)),
-        LayerRules.CopyFromSourceFace);
+        LayerRules.AgreeAcrossFaces);
 
-    /// <summary>The groups a face is in, in the groups' definition order: a new face joins its source face's. A group left with no face goes.</summary>
+    /// <summary>The groups a face is in, in the groups' definition order: a new face joins its source face's, or, when its
+    /// origin names <see cref="FaceOrigin.ValuesFrom"/>, the groups those faces share (<see cref="LayerRules.SharedGroups"/>,
+    /// T-255). A group left with no face goes.</summary>
     public static FaceLayer<string[]> Groups { get; } = new("groups", [],
         m => GroupsByFace(m.Style),
         (source, edited, values) => edited.WithStyle((edited.Style ?? FaceStyle.None).WithGroups(
             (source.Style?.Groups ?? []).Select(g => (g.Name, values.Where(p => p.Value.Contains(g.Name)).Select(p => p.Key).Order().ToArray()))
                 .Where(g => g.Item2.Length > 0).ToList())),
-        LayerRules.CopyFromSourceFace);
+        LayerRules.SharedGroups);
 
     /// <summary>A vertex's bone weights (D-6): a new vertex takes the weights rule over its sources, a re-made one too, a moved one keeps its own.</summary>
     public static VertexLayer<Influence[]> Weights { get; } = new("weights", [],
@@ -240,11 +278,13 @@ public static class StandardLayers
         (_, edited, values) => edited.WithWeights(VertexWeights.Of(values)),
         LayerRules.BlendWeights, LayerRules.ReblendWeights);
 
-    /// <summary>A hard edge (T-42): the pieces of a split hard edge are hard, a new edge is soft, and a pair that is no longer an edge drops its mark.</summary>
+    /// <summary>A hard edge (T-42): the pieces of a split hard edge are hard, and a pair that is no longer an edge drops
+    /// its mark. A new edge is soft unless it is made with <see cref="MeshEditor.EdgeFrom"/>: then it is hard where every
+    /// source edge is (<see cref="LayerRules.AgreeAcrossEdges{T}"/>, T-255; mirror's copied edges, a bevel's rims).</summary>
     public static EdgeLayer<bool> Hard { get; } = new("hard", false,
         m => m.HardEdges.ToDictionary(e => e, _ => true),
         (source, edited, values) => edited.WithShade(MeshShade.Of(source.ShadingMode, values.Where(p => p.Value).Select(p => p.Key))),
-        LayerRules.InheritFromSplitEdge);
+        LayerRules.InheritFromSplitEdge, create: LayerRules.AgreeAcrossEdges);
 
     /// <summary>A face's corner UVs (T-53): a piece lerps its source face's UVs, a merged face keeps them where its faces agree, a wall starts unmapped.</summary>
     public static CornerLayer<Vector2> Uvs { get; } = new("uvs", default,
@@ -252,11 +292,11 @@ public static class StandardLayers
         (_, edited, values) => edited.WithUvs((edited.Uvs ?? MeshUvs.None).WithOnlyFaces(values)),
         LayerRules.Lerp, LayerRules.SameBits);
 
-    /// <summary>A seam (T-53): carried as a hard edge is.</summary>
+    /// <summary>A seam (T-53): carried as a hard edge is, <see cref="MeshEditor.EdgeFrom"/>'s edges included.</summary>
     public static EdgeLayer<bool> Seams { get; } = new("seams", false,
         m => m.Seams.ToDictionary(e => e, _ => true),
         (_, edited, values) => edited.WithUvs((edited.Uvs ?? MeshUvs.None).WithOnlySeams(values.Where(p => p.Value).Select(p => p.Key))),
-        LayerRules.InheritFromSplitEdge);
+        LayerRules.InheritFromSplitEdge, create: LayerRules.AgreeAcrossEdges);
 
     /// <summary>
     /// A vertex's deltas in every morph target, in the targets' definition order (D-6, T-99, T-100): a new vertex takes its

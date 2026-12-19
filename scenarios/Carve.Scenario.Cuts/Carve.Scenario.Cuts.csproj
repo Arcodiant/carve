@@ -23,4 +23,9 @@
     <Compile Include="../Carve.Scenario.Crate/ColourRule.cs" Link="ColourRule.cs" />
   </ItemGroup>
 
+  <!-- T-256's bevelled block, which the bevel stage compares the block it saves with. -->
+  <ItemGroup>
+    <Content Include="../../samples/bevelled-block.carve" Link="bevelled-block.carve" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

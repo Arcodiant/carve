@@ -1,0 +1,7 @@
+succeeded: false
+moved: 
+new_vertices: 
+new_faces: 
+deleted_vertices: 
+deleted_faces: 
+error: vertices[99]: the 1st listed vertex: there is no vertex 99: ids run 0..7

@@ -66,7 +66,9 @@ public static class MeshDelete
         if (deleted.Faces.Count == mesh.LiveFaceCount)
             return EditResult.Refused([new MeshError("vertices, faces", EveryFaceMessage)]);
 
-        var result = mesh.Edit(deletedVertices: deleted.Vertices, deletedFaces: deleted.Faces);
-        return EditResult.From(mesh, result, [], [], [], [], deleted);
+        var editor = new MeshEditor(mesh);
+        foreach (var f in deleted.Faces) editor.RemoveFace(f);
+        foreach (var v in deleted.Vertices) editor.RemoveVertex(v);
+        return editor.Commit();
     }
 }

@@ -10,3 +10,6 @@
 # meaning, and the container's own `finish` finalizes the accumulated list into a
 # versioned file anyway.
 docs/changelog/UNRELEASED.md merge=union
+
+# Edit goldens (T-252) are compared byte for byte: never convert their line endings.
+tests/Carve.Core.Tests/EditGoldens/* -text
