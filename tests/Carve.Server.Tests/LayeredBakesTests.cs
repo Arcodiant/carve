@@ -117,4 +117,60 @@ public class LayeredBakesTests : FileToolTests
         Assert.Contains(warnings, w => w.StartsWith("materials['m'].layers: mesh 'strip': ", StringComparison.Ordinal) && w.EndsWith("until the UVs are right", StringComparison.Ordinal));
         Assert.Throws<GraphSlotProblemException>(() => new GraphBakes().Resolve(carve.Store.Current.Model, TestContext.Current.CancellationToken));
     }
+    [Fact]
+    public async Task A_flattens_slots_do_not_evict_one_another_where_their_pngs_fit_the_cap()
+    {
+        await using var carve = await StartStripAsync();
+        // RV-165: the cap counts the PNG bytes held, not decoded bytes never held; under the old count the second slot evicted the first.
+        var bakes = new GraphBakes(capBytes: 2 * 64 * 64 * 4 - 1);
+        var cancel = TestContext.Current.CancellationToken;
+        Assert.Equal(2, bakes.Resolve(carve.Store.Current.Model, cancel).Baked.Count);
+        Assert.Empty(bakes.Resolve(carve.Store.Current.Model, cancel).Baked);
+        Assert.Equal(2, bakes.Count);
+    }
+
+    [Fact]
+    public async Task A_base_png_the_flatten_cannot_read_is_refused_naming_the_slot_and_file_and_check_warns()
+    {
+        await using var carve = await StartStripAsync();
+        var png = Patina.Graphs.Imaging.Png.Encode(new byte[4 * 4 * 4], 4, 4);
+        png[28] = 1; // interlaced (Adam7), which the flatten's reader refuses; the IHDR's CRC again
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(png.AsSpan(29), Crc32(png.AsSpan(12, 17)));
+        var path = Path.Combine(Root, "interlaced.png");
+        File.WriteAllBytes(path, png);
+        Ok(await carve.CallToolAsync("define_material", $$"""{"name":"m","base_colour":"#C0C0C0","roughness":0.4,"base_colour_texture":{{JsonSerializer.Serialize(path)}}}"""));
+        Ok(await carve.CallToolAsync("define_layer", Layer));
+        var e = Assert.Throws<GraphSlotProblemException>(() => new GraphBakes().Resolve(carve.Store.Current.Model, TestContext.Current.CancellationToken));
+        Assert.StartsWith($"materials['m'].base_colour_texture: the PNG {path} cannot be read: it is an interlaced PNG", e.Message);
+        var warnings = JsonDocument.Parse(TextOf(await carve.CallToolAsync("check", "{}"))).RootElement.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()!);
+        Assert.Contains(warnings, w => w.StartsWith($"materials['m'].base_colour_texture: the PNG {path} cannot be read: it is an interlaced PNG", StringComparison.Ordinal));
+    }
+
+    private static uint Crc32(ReadOnlySpan<byte> data)
+    {
+        var c = 0xFFFFFFFFu;
+        foreach (var b in data)
+        {
+            c ^= b;
+            for (var k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+        }
+        return c ^ 0xFFFFFFFFu;
+    }
+
+    [Fact]
+    public async Task A_layer_view_of_a_layer_gone_from_the_model_baked_is_refused_not_indexed()
+    {
+        await using var carve = await StartStripAsync();
+        // RV-165: render checks the layer on its snapshot, and an edit can land before the bake reads the store again.
+        Ok(await carve.CallToolAsync("delete_layer", """{"material":"m","name":"rust"}"""));
+        var cancel = TestContext.Current.CancellationToken;
+        foreach (var mask in new[] { false, true })
+        {
+            var view = new GraphBakes.LayerView("m", "rust", mask);
+            var e = Assert.Throws<GraphSlotProblemException>(() => new GraphBakes().Resolve(carve.Store.Current.Model, cancel, view));
+            Assert.Equal("layer: material 'm' has no layers (define_layer adds one)", e.Message);
+            e = Assert.Throws<GraphSlotProblemException>(() => new GraphBakes().LayerImage(carve.Store.Current.Model, "strip", view, null, cancel));
+            Assert.Equal("layer: material 'm' has no layers (define_layer adds one)", e.Message);
+        }
+    }
 }

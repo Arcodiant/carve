@@ -322,6 +322,51 @@ public class MaterialLayerTests
         Assert.Contains("""{"group": "g", "map": {"occlusion": {"rays": 16, "reach": 0.05}, "range": [0.5, 1], "invert": true}, "breakup": {"graph": "graphs/grime.texgraph", "output": "base_colour", "size": 1024}}""", text);
     }
 
+    private static IReadOnlyList<int>? LevelMask(Model model) => model.FindPart("box")!.Levels[0].Mesh.Style?.FacesOfMask("m", "paint");
+
+    private static Model Reopened(Model model)
+    {
+        var text = CarveFile.Write(model);
+        var read = CarveFile.Read(text);
+        Assert.True(read.Succeeded, string.Join("; ", read.Errors));
+        Assert.Equal(text, CarveFile.Write(read.Model!));
+        return read.Model!;
+    }
+
+    [Fact]
+    public void A_kept_levels_face_mask_round_trips_through_the_file()
+    {
+        var model = Cube(out _).WithLayer("m", Faces("paint"), null, On(1), out _)!.WithLevel("box", 0);
+        Assert.Equal([1], LevelMask(model));
+        var read = Reopened(model);
+        Assert.Equal(CarveFile.LayersVersion, CarveFile.Read(CarveFile.Write(model)).Version);
+        Assert.Equal([1], LevelMask(read));
+        Assert.Equal([1], read.Find("box")!.Style!.FacesOfMask("m", "paint"));
+    }
+
+    [Fact]
+    public void A_kept_levels_face_mask_goes_with_its_layer_so_a_reused_name_does_not_bring_it_back()
+    {
+        // RV-165: define_layer paint faces [1], keep_level 0, delete_layer paint, define_layer paint faces [4].
+        var kept = Cube(out _).WithLayer("m", Faces("paint"), null, On(1), out _)!.WithLevel("box", 0);
+        var deleted = kept.WithoutLayer("m", "paint", out _)!;
+        Assert.Null(LevelMask(deleted));
+        var again = deleted.WithLayer("m", Faces("paint"), null, On(4), out _)!;
+        Assert.Equal([4], again.Find("box")!.Style!.FacesOfMask("m", "paint"));
+        Assert.Null(LevelMask(again));
+        var reopened = Reopened(again);
+        Assert.Null(LevelMask(reopened));
+        Assert.Equal([4], reopened.Find("box")!.Style!.FacesOfMask("m", "paint"));
+        // the same calls with a save and reopen after the delete give the same model
+        Assert.Equal(CarveFile.Write(again), CarveFile.Write(Reopened(deleted).WithLayer("m", Faces("paint"), null, On(4), out _)!));
+
+        // replacing the layer with a group mask, or the material without it, drops the level's mask too
+        Assert.Null(LevelMask(kept.WithLayer("m", Grouped("paint"), null, null, out _)!));
+        Assert.Null(LevelMask(kept.WithMaterial(new Material("m"))));
+        // faces not given keeps the masks the layer had, the level's too
+        Assert.Equal([1], LevelMask(kept.WithLayer("m", Faces("paint") with { Opacity = 0.5f }, null, null, out _)!));
+    }
+
     [Fact]
     public void A_model_whose_layers_are_gone_is_written_byte_for_byte_as_before()
     {

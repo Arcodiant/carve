@@ -457,7 +457,7 @@ internal static class RenderTool
             return Error("There is no mesh yet: call define_mesh first, or open to read a saved .carve file, then render.");
         }
 
-        if (layerView is not null && LayerRefusal(current.Model, layerView) is { } noLayer)
+        if (layerView is not null && GraphBakes.LayerRefusal(current.Model, layerView) is { } noLayer)
         {
             return Failed("render", [noLayer]);
         }
@@ -631,18 +631,6 @@ internal static class RenderTool
         return new GraphBakes.LayerView(m.GetString()!, n.GetString()!, show == "mask");
     }
 
-    /// <summary>Why <paramref name="v"/> names no layer of <paramref name="model"/>, listing the names that exist; or null.</summary>
-    internal static string? LayerRefusal(Model model, GraphBakes.LayerView v)
-    {
-        if (model.Materials.FirstOrDefault(m => m.Name == v.Material) is not { } material)
-        {
-            var layered = model.Materials.Where(m => m.Layers.Count > 0).Select(m => m.Name).ToArray();
-            return $"layer: no material named '{v.Material}'; " + (layered.Length == 0 ? "no material has layers (define_layer adds one)" : $"the layered materials are {NameList.Quoted(layered)}");
-        }
-        if (material.Layers.Count == 0) return $"layer: material '{v.Material}' has no layers (define_layer adds one)";
-        return material.Layers.IndexOf(v.Layer) < 0 ? $"layer: material '{v.Material}' has no layer named '{v.Layer}'; its layers are {NameList.Quoted(material.Layers.Select(l => l.Name))}" : null;
-    }
-
     /// <summary>A line naming the layer drawn and its mask's terms (T-269), or nothing without a layer view.</summary>
     internal static string LayerCaption(Model model, GraphBakes.LayerView? v)
     {
@@ -780,7 +768,7 @@ internal static class RenderTool
                 return (Failed("render", [meshName is null ? aimed + "; mode 'uvs' draws one mesh's layout" : aimed!]), null);
             }
 
-            if (layerImage is not null && LayerRefusal(current.Model, layerImage) is { } noLayer)
+            if (layerImage is not null && GraphBakes.LayerRefusal(current.Model, layerImage) is { } noLayer)
             {
                 return (Failed("render", [noLayer.Replace("layer:", "image:")]), null);
             }

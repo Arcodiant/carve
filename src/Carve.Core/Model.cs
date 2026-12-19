@@ -146,7 +146,12 @@ public sealed class Model
         replaced = at >= 0;
         var next = replaced ? (Material[])_materials.Clone() : [.. _materials, null!];
         next[replaced ? at : next.Length - 1] = material;
-        return new Model(_meshes, Skeleton, _clips, next, _parts, _generated);
+        var model = new Model(_meshes, Skeleton, _clips, next, _parts, _generated);
+        // RV-165: a layer the new material drops, or whose mask loses its faces term, takes its face masks with it.
+        if (replaced)
+            foreach (var old in _materials[at].Layers.Where(l => l.Mask.Faces && material.Layers.FirstOrDefault(n => n.Name == l.Name) is not { Mask.Faces: true }))
+                model = model.WithFaceMasks(material.Name, old.Name, null);
+        return model;
     }
 
     /// <summary>
@@ -230,16 +235,19 @@ public sealed class Model
         return new Model(_meshes, Skeleton, _clips, next, _parts, _generated);
     }
 
-    /// <summary>This model with every mesh's face mask for the layer set to <paramref name="faces"/>' entry for it (none when null or absent).</summary>
+    /// <summary>
+    /// This model with every mesh's face mask for the layer set to <paramref name="faces"/>' entry for it (none when null or
+    /// absent), and every kept level's dropped (RV-165): a level's ids name its own topology, so the ids given never reach it.
+    /// </summary>
     private Model WithFaceMasks(string material, string layer, IReadOnlyDictionary<string, IReadOnlyList<int>>? faces)
     {
-        var next = _meshes.Select(n =>
-        {
-            var given = faces?.GetValueOrDefault(n.Name) ?? [];
-            if (n.Mesh.Style?.FacesOfMask(material, layer) is null && given.Count == 0) return n;
-            return n with { Mesh = n.Mesh.WithStyle((n.Mesh.Style ?? FaceStyle.None).WithFaceMask(material, layer, given)) };
-        }).ToArray();
-        return new Model(next, Skeleton, _clips, _materials, _parts, _generated);
+        PolygonMesh Masked(PolygonMesh mesh, IReadOnlyList<int> given) =>
+            mesh.Style?.FacesOfMask(material, layer) is null && given.Count == 0 ? mesh
+            : mesh.WithStyle((mesh.Style ?? FaceStyle.None).WithFaceMask(material, layer, given));
+        var next = _meshes.Select(n => Masked(n.Mesh, faces?.GetValueOrDefault(n.Name) ?? []) is var m && ReferenceEquals(m, n.Mesh) ? n : n with { Mesh = m }).ToArray();
+        var parts = _parts.Select(p => p.Levels.All(l => l.Mesh.Style?.FacesOfMask(material, layer) is null) ? p
+            : p with { Levels = [.. p.Levels.Select(l => l with { Mesh = Masked(l.Mesh, []) })] }).ToArray();
+        return new Model(next, Skeleton, _clips, _materials, parts, _generated);
     }
 
     /// <summary>This model with <paramref name="source"/>'s part records, for a copy rebuilt mesh by mesh under the same names (<see cref="Skinning.Morphed"/>), so it is placed as its source is.</summary>

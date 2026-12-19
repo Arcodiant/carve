@@ -18,8 +18,9 @@ public sealed class LayerMaskException(string message) : Exception(message);
 /// <c>mesh_mask</c> reads them; <c>faces</c> 1 on the mesh's faces in the layer's face mask; <c>map</c> occlusion or curvature
 /// mapped from <c>[lo, hi]</c> to 0..1, clamped, then inverted if asked; <c>breakup</c> a grey graph output, evaluated as a
 /// graph slot is at the mask's size. A mask with a term that reads the mesh is padded <see cref="MeshBakeSource.Padding"/>
-/// texels past its islands after the product, and past that reads the product of each term's neutral value (as
-/// <c>mesh_mask</c>, 1 for a selection); a mask of a breakup alone that reads no mesh is left as evaluated, so it tiles.
+/// texels past its islands after the product. Past that a mask with a <c>faces</c>, <c>group</c> or <c>material</c> term
+/// reads 0, so the layer stays off the UV gutter (the person's rule, 2026-12-19, RV-165), and any other reads the product
+/// of its terms' neutral values; a mask of a breakup alone that reads no mesh is left as evaluated, so it tiles.
 /// </summary>
 public static class LayerMaskBake
 {
@@ -60,6 +61,13 @@ public static class LayerMaskBake
             }
         }
         if (mask.Breakup is { } graph) MultiplyBreakup(image, graph, breakup!, source, size, tileSize, cancel);
+        if (mask.Group is not null || mask.Material is not null || mask.Faces)
+        {
+            // A selection reads 0 past the padding: 1 on the islands and their padding, 0 beyond.
+            var reach = new BakeImage(size, size, 1);
+            reach.Values.Fill(1f);
+            Multiply(image, MeshBakeSource.Finish(reach, layout!, 0f));
+        }
         return layout is null ? image : Bake.Pad(image, layout, MeshBakeSource.Padding);
     }
 
