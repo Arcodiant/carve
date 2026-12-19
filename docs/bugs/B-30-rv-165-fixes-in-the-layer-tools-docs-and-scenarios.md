@@ -4,7 +4,7 @@ description: >-
 ---
 # B-30 — RV-165 fixes in the layer tools, docs and scenarios
 
-**Status:** In Progress
+**Status:** Fixed
 
 **Severity:** Major
 
