@@ -42,8 +42,8 @@ internal sealed class BevelStage : ICutsStage
     private static readonly int[] New = [6, 7, 8, 9, 10];
 
     /// <summary>
-    /// The luma (8-bit sRGB, Rec. 709 weights) step between the pixels 5 either side of a rim in the smooth frame at which a
-    /// rim reads as a crease; measured (see As built in T-257), not guessed: soft rims step less than <see cref="CreaseStep"/>, hard rims more.
+    /// The approved limit (T-257) on how far the light ratio across a rim, 3 pixels either side, may be off 1 in the smooth
+    /// frame: every rim, the top-front chamfer's hard ones too, must be under it ("no rim creases"); measured 0.059 at most.
     /// </summary>
     private const double CreaseStep = 0.1;
 
