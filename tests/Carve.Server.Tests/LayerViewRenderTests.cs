@@ -36,6 +36,15 @@ public sealed class LayerViewRenderTests() : FileToolTests("carve-layer-view-ren
         Assert.Contains("layer: material 'crate-wood' has no layer named 'gloss'; its layers are", await Refused("""{"layer":{"material":"crate-wood","name":"gloss"}}"""));
         Assert.Contains("layer: not with mode 'uvs'; the layout takes image", await Refused("""{"mode":"uvs","layer":{"material":"crate-wood","name":"paint"}}"""));
 
+        Assert.Contains("layer: not with weights", await Refused("""{"layer":{"material":"crate-wood","name":"paint"},"weights":"bone"}"""));
+        const string Uvs = """{"mode":"uvs","mesh":"crate","image":IMAGE}""";
+        Assert.Contains("image.layer: a layer's name", await Refused(Uvs.Replace("IMAGE", """{"material":"crate-wood"}""")));
+        Assert.Contains("image.mask: true or false", await Refused(Uvs.Replace("IMAGE", """{"material":"crate-wood","layer":"paint","mask":"yes"}""")));
+        Assert.Contains("image.size: a whole number of pixels, 1 to 4096", await Refused(Uvs.Replace("IMAGE", """{"material":"crate-wood","layer":"paint","size":5000}""")));
+        Assert.Contains("image.size: a whole number of pixels, 1 to 4096", await Refused(Uvs.Replace("IMAGE", """{"material":"crate-wood","layer":"paint","size":0}""")));
+        Assert.Contains("image.gloss: not a field of a layer image", await Refused(Uvs.Replace("IMAGE", """{"material":"crate-wood","layer":"paint","gloss":1}""")));
+        Assert.Contains("image: material 'crate-wood' has no layer named 'gloss'", await Refused(Uvs.Replace("IMAGE", """{"material":"crate-wood","layer":"gloss"}""")));
+
         var alone = Caption(await carve.CallToolAsync("render", """{"layer":{"material":"crate-wood","name":"paint"},"size":256}""", CarveProcess.BakeAnswer));
         TestContext.Current.TestOutputHelper?.WriteLine(alone);
         Assert.Contains("crate-wood/paint (layer 1 of 2) alone over grey; mask: ", alone);

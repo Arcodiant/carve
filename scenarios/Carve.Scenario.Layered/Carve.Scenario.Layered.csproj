@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- M-30's layered crate (T-269): each layer alone and each mask through render, worked from the geometry and the uvs look's mask texels. T-270 adds its stages through LayeredStages. -->
+  <!-- M-30's layered crate (T-269): each layer alone and each mask through render, worked from the geometry and the product's own uvs mask frame (the masks' correctness is held by the Graphs tests). T-270 adds its stages through LayeredStages. -->
   <PropertyGroup>
     <RootNamespace>Carve.Scenario.Layered</RootNamespace>
     <IsPackable>false</IsPackable>
