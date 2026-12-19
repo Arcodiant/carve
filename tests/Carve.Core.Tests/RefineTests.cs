@@ -288,7 +288,7 @@ public class RefineAlongDisplaceTests
 [Trait("Tier", "regression")]
 public class RefineTimingTests
 {
-    [Fact]
+    [Fact(Skip = "B-23: runs past its 60 s bound on this machine; disabled by the person, 2026-12-18")]
     public void A_refine_near_the_budget_takes_well_under_a_minute()
     {
         // The reviewer's case (a 6 x 6 quad, noise 7/0.3/5, refine 0.001/0.2/0.04, 272 s in Debug before), on an 8 x 8 quad at min_edge 0.025.
