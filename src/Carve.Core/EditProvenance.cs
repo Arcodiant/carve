@@ -112,7 +112,6 @@ public sealed class EditProvenance
     private readonly SortedDictionary<int, VertexOrigin> _vertices = [];
     private readonly SortedDictionary<int, FaceOrigin> _faces = [];
     private readonly SortedDictionary<(int Lo, int Hi), IReadOnlyList<int>> _splits = [];
-    private readonly SortedDictionary<(int Lo, int Hi), (int Lo, int Hi)> _edgeCopies = [];
     private readonly SortedDictionary<(int Lo, int Hi), IReadOnlyList<(int Lo, int Hi)>> _edgeOrigins = [];
 
     /// <summary>Vertex id in the edited mesh to its origin: new vertices, and existing ones re-made (subdivide's vertex points).</summary>
@@ -124,9 +123,6 @@ public sealed class EditProvenance
     /// <summary>Each split edge of the mesh before the edit, lower id first, to the new vertices along it from its lower end.</summary>
     public IReadOnlyDictionary<(int Lo, int Hi), IReadOnlyList<int>> SplitEdges => _splits.AsReadOnly();
 
-    /// <summary>Each new edge that copies an edge of the mesh before the edit (a mirror's reflected edges), lower id first, to the edge it copies: an edge layer's value is carried over to it.</summary>
-    public IReadOnlyDictionary<(int Lo, int Hi), (int Lo, int Hi)> EdgeCopies => _edgeCopies.AsReadOnly();
-
     /// <summary>Each new edge made from edges of the mesh before the edit (T-255: a bevel's rims, its corner patch's
     /// edges), lower id first, to those edges: an edge layer's create rule gives its value from theirs.</summary>
     public IReadOnlyDictionary<(int Lo, int Hi), IReadOnlyList<(int Lo, int Hi)>> EdgeOrigins => _edgeOrigins.AsReadOnly();
@@ -137,12 +133,6 @@ public sealed class EditProvenance
         ArgumentNullException.ThrowIfNull(sources);
         _edgeOrigins[(Math.Min(a, b), Math.Max(a, b))] =
             Array.AsReadOnly(sources.Select(e => (Math.Min(e.A, e.B), Math.Max(e.A, e.B))).Distinct().Order().ToArray());
-        return this;
-    }
-
-    public EditProvenance CopyEdge((int Lo, int Hi) copy, (int Lo, int Hi) source)
-    {
-        _edgeCopies[copy] = source;
         return this;
     }
 
