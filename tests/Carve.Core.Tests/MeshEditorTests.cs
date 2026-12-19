@@ -113,6 +113,12 @@ public class MeshEditorTests
             x => (x.Mesh.Edit(deletedVertices: x.Private, deletedFaces: [x.Neighbour]), new EditProvenance()));
         yield return new("rewrite", (e, x) => e.Rewrite(0, Rotated(x.Mesh.Faces[0]), new FaceOrigin(0, CornerOriginKind.Vertex)),
             x => (x.Mesh.Edit(reshapedFaces: [KeyValuePair.Create(0, Rotated(x.Mesh.Faces[0]))]), new EditProvenance().Face(0, new FaceOrigin(0, CornerOriginKind.Vertex))));
+        // RV-164: the no-origin overloads (decimate's collapsed triangles; a cap or a bridge's quad).
+        yield return new("rewrite no origin", (e, x) => e.Rewrite(0, Rotated(x.Mesh.Faces[0])),
+            x => (x.Mesh.Edit(reshapedFaces: [KeyValuePair.Create(0, Rotated(x.Mesh.Faces[0]))]), new EditProvenance()));
+        yield return new("add face no origin", (e, x) => e.AddFace(new[] { x.L1, x.L0, e.Offset(x.L0, x.At(x.L0) + x.Normal * 0.25f) }),
+            x => (x.Mesh.Edit(addedVertices: [x.At(x.L0) + x.Normal * 0.25f], addedFaces: [new[] { x.L1, x.L0, x.N }]),
+                new EditProvenance().Vertex(x.N, VertexOrigin.Offset(x.L0))));
     }
 
     public static TheoryData<Fx, Scenario> Cases()
@@ -320,6 +326,15 @@ public class MeshEditorTests
     }
     [Fact] public void Rewrite_refuses_an_unknown_face() =>
         Assert.Throws<ArgumentException>(() => Editor().Rewrite(99, new[] { 1, 2, 3, 0 }, new FaceOrigin(0, CornerOriginKind.Vertex)));
+    [Fact] public void Rewrite_with_no_origin_refuses_a_face_rewritten_twice()
+    {
+        var e = Editor();
+        e.Rewrite(0, new[] { 1, 2, 3, 0 });
+        Assert.Throws<ArgumentException>(() => e.Rewrite(0, new[] { 2, 3, 0, 1 }, new FaceOrigin(0, CornerOriginKind.Vertex)));
+    }
+    [Fact] public void Rewrite_with_no_origin_refuses_an_unknown_face() => Assert.Throws<ArgumentException>(() => Editor().Rewrite(99, new[] { 1, 2, 3, 0 }));
+    [Fact] public void Rewrite_with_no_origin_refuses_an_unknown_vertex() => Assert.Throws<ArgumentException>(() => Editor().Rewrite(0, new[] { 1, 2, 42, 0 }));
+    [Fact] public void AddFace_with_no_origin_refuses_an_unknown_vertex() => Assert.Throws<ArgumentException>(() => Editor().AddFace(new[] { 0, 1, 42 }));
     [Fact] public void RemoveVertex_refuses_a_new_vertex()
     {
         var e = Editor();

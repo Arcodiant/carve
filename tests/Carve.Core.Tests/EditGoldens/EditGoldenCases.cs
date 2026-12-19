@@ -139,6 +139,10 @@ internal static class EditGoldenCases
             new("delete_face", m => O(MeshDelete.Delete(m, null, [F0(m)])), ["box", "full", "turned", "grid32", "gatehouse"]),
             new("mirror_all", m => O(MeshMirror.Mirror(m, null, new MirrorPlane(0, 0))), ["quad", "lface", "plate", "grid32", "gatehouse"]),
             new("mirror_face", m => O(MeshMirror.Mirror(m, [F0(m)], new MirrorPlane(0, 0))), ["box", "styled", "tomb", "grid32", "lface"]),
+            // RV-164: decimate and the height flips (displace with refine), moved onto the atoms in T-254, written after the move.
+            new("decimate_tolerance", m => Decimate(m, 0.05, null), ["full", "turned"]),
+            new("decimate_max_faces", m => Decimate(m, null, 40), ["full", "turned"]),
+            new("displace_refine", m => Refined(m), ["full", "turned"]),
 
             // Refusals: each EditResult.Refused path pinned once.
             new("refuse_move_zero", m => O(MeshEdits.Move(m, V(m, 1), null, null, Vector3.Zero)), ["box"]),
@@ -187,6 +191,19 @@ internal static class EditGoldenCases
         var c = m.Faces[F0(m)].Corners;
         var r = Knife.Cut(m, [Mid(m, c[0], c[1]), Mid(m, c[2], c[3])]);
         return O(r.Edit, $"edges: {string.Join(" ", r.Edges.Select(e => $"{e.From}>{e.To}"))}");
+    }
+
+    // The mesh tessellated first, so decimate has triangles to thin.
+    private static Outcome Decimate(PolygonMesh m, double? tolerance, int? maxFaces)
+    {
+        var r = Decimation.Decimate(Ok(Tessellation.Tessellate(m, 0.4)), tolerance, maxFaces, null, out var report);
+        return O(r, report is null ? "" : Inv($"faces: {report.FacesBefore} > {report.FacesAfter}\nlargest_error: {report.LargestError:R}\nwarning: {report.Warning}"));
+    }
+
+    private static Outcome Refined(PolygonMesh m)
+    {
+        var r = Displacement.Displace(m, null, new NoiseSource(7, 0.5, 2), 0.1f, 0.5f, null, out var report, [.. m.LiveFaces], refine: new Refinement(0.01, 0.4, 0.05));
+        return O(r, report is null ? "" : Inv($"largest: {report.Largest:R}\nover_tolerance: {report.OverTolerance}\nwarnings: {string.Join(" | ", report.Warnings)}"));
     }
 
     private static Outcome Merge(PolygonMesh m, int[] faces)
