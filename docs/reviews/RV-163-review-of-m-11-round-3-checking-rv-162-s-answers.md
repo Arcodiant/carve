@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-163 — Review of M-11, round 3: checking RV-162's answers
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-11
 
@@ -34,7 +34,7 @@ description: >-
 
 The departure from ruling 3 bounds `Between` only when `AInsideB`/`BInsideA` is true. A part in the cavity of a closed hollow part is not inside it by parity, and against an open container inside is null, so `clear_of` still runs the unbounded search there: a 0.5 m 2,048-face sphere inside a hollow shell (2 m sphere joined with a 1.9 m one), `clear_of` min 0.01, holds at 1.397 m with a 1,399 ms median (Release). The bound also fades as `min` grows: the contained sphere (distance 1.5) takes 15–17 ms at min 0.5 and 1.0 but 494 ms at min 1.4. The `contained` timing case runs only at min 0 with a truly contained part. The planned budget (stone room, 3 ms) is not breached. Fix: bound at `min + tolerance` whenever the verdict needs no more, reporting a holding pair as "over min" or null; or keep the exact distance, add a shell or open-container nested case to `core-timing` and ask the person whether 1.4 s is acceptable. Record the departure for the person either way.
 
-**Outcome:** —
+**Outcome:** skipped: filed as B-27, off the milestone, on the person's call (2026-12-19); the planned budget case (stone room, ~3 ms) is met
 
 ### `Reach` is measured across the whole plane, so crossed thin parts with a micro-tilt still cross
 
@@ -43,7 +43,7 @@ The departure from ruling 3 bounds `Between` only when `AInsideB`/`BInsideA` is 
 
 `Reach` measures how far each triangle reaches past the other's infinite plane, including parts far outside the other triangle. Two 2×0.02×0.02 m planks crossed at right angles (A along x on B along z), A turned θ about (1,0,1): θ = 0 no crossing; θ = 1.5e-6 `Crosses=true`, depth 1.04e-6, `clear_of` breaks, though the deepest pierce over the overlap is ~2e-8 m; θ = 1e-5 crosses at depth 7.1e-6 with a local pierce of 1.4e-7 m. Same class as RV-162's tilted cube. Fix: require segment depth × sine of the angle between the planes over `Contact` (sunk cube 0.01, rod ~0.05, tilted cube 2.5e-7: passes all four existing cases), or clip each triangle to the other's prism before `Reach`; add the crossed planks as a test.
 
-**Outcome:** —
+**Outcome:** skipped: filed as B-26, off the milestone, on the person's call (2026-12-19)
 
 RV-162's answers: crossing depth holds (the planks above are a remaining gap; the rod's `Reach` depth is 0.45); `rests_on` holds (beside and under break; a 45° ridge, a 0.3 rad slope, a cube turned 0.7 rad, a plank on two parts hold; a stepped top gives 0.5 m to the lower step; the rover's and the round's relationships unaffected); timing partly holds (`core-timing` is regression tier, Release, exclusive, inputs the Core test closure; contained medians 61.5, 77.2, 79.3 ms, worst single 96.1 ms; it times the contained path at min 0 only).
 

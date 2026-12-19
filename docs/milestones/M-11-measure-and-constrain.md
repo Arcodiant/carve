@@ -225,3 +225,28 @@ the refactor pass and the review come after it.
 - Say at planning when a spec argument clashes with a standing project rule (`verbosity` on read tools).
 - An acceptance brief whose fix shows in the edit's own report will not exercise a read tool; give the round a fault
   only a measure finds if the measure tools are what is being accepted.
+
+**After the go** (2026-12-19).
+
+- **Rebase onto `main`** (Sonnet 5.5): no conflicts, nothing broken. **Refactor pass** (Opus 5.5): one part lookup,
+  one tree-split helper and one axis parse shared across `Measure`, `MeasureGap` and `Relations`; no result changed.
+- **Review, three rounds, all Opus 5.5:**
+  - RV-161 (two reviewers, the Core and the whole diff): two Major findings in the crossing test, both fixed. Edge
+    contact between offset stacked boxes read as a deep crossing. The inside test was points × triangles: 21.5 s
+    per edit for two 2,048-face parts, now about 66 ms. Also fixed: sliding gap 0 when touching, the acceptance
+    check's tolerance (a `weakened` negative), `open` reporting nothing new or fixed, the round files as
+    `measure-unit` inputs, duplicate relationship names refused. Float noise at 100 m from the origin was skipped.
+  - RV-162: a tilt under `Contact` read as crossing (now both the intersection depth and the plane-piercing depth
+    must pass); `rests_on` held for any contact (it now needs a face of `on` facing against the axis); the timing
+    tests now run in Release in a new regression suite, `core-timing`, with the budget at 100 ms.
+  - RV-163: two findings of the same kinds, filed off the milestone on the person's call: B-26 (crossed thin planks
+    with a micro-tilt read as crossing) and B-27 (`clear_of` on a dense part in a hollow part's cavity, about 1.4 s).
+- **Rulings by Waystone's filter, not the person, for the person to confirm or overturn:** fix both RV-161 Majors in
+  M-11 without raising the budget; gap 0 when touching along any axis; the acceptance tolerance check; `open` has no
+  "before"; the crossing depth needing both conditions; `rests_on` requiring resting on top; timing in Release.
+- **Departures by the fix agents, for the person to confirm:** `relate` replacing a relationship by name counts it
+  as newly declared; `clear_of`'s search is bounded at `min + tolerance` only when one part is inside the other, so
+  `wheel-clear` keeps its exact distance (the cause of B-27).
+- **Known and left:** `core-timing`'s contained case has a Release median of 59–79 ms and single runs up to 97 ms, so
+  it may flake under load; T-336's As built still describes the winding-number inside test, since replaced by
+  ray parity (left as history).
