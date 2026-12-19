@@ -51,7 +51,7 @@ One public API in `Carve.Core` through which a mesh edit says, in one call per e
 Run on Claude Opus 5.5 (`claude-opus-5-5`), one agent.
 
 **What is there.** `src/Carve.Core/MeshEditor.cs` (new, public, called by nothing yet) and
-`tests/Carve.Core.Tests/MeshEditorTests.cs` (`unit`, 251 cases). One change outside it: `EditResult.Made` (internal)
+`tests/Carve.Core.Tests/MeshEditorTests.cs` (`unit`, 248 cases). One change outside it: `EditResult.Made` (internal)
 takes an optional `extruded` list, so `Commit` can hand an extrude's records back; every existing caller is unchanged.
 `EditProvenance` is untouched. No tool, argument, help entry or README changes: nothing an agent can reach changes, so
 no user doc needed to.
