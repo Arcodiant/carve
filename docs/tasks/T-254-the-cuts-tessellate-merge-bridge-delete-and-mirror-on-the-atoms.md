@@ -4,7 +4,7 @@ description: >-
 ---
 # T-254 — The cuts, tessellate, merge, bridge, delete and mirror on the atoms
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
