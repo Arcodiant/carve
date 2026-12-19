@@ -4,7 +4,7 @@ description: >-
 ---
 # T-253 — Move, rotate, scale, extrude, displace and subdivide on the atoms
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
