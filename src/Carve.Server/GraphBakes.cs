@@ -14,7 +14,7 @@ namespace Carve.Server;
 /// gives the model to draw, each graph slot a <see cref="MaterialTexture"/> of its bake's PNG, so <see cref="PbrMaterials"/>
 /// uploads it as a PNG material's. A material whose graphs read the mesh becomes one copy per mesh, <c>&lt;material&gt;@&lt;mesh&gt;</c>
 /// (a kept level's <c>&lt;material&gt;@&lt;part&gt;@&lt;level&gt;</c>), and that mesh's faces are renamed to it. Capped at
-/// <see cref="CapBytes"/> of the PNG bytes it holds (RV-165: one form per entry, so a 4096 flatten's slots on two meshes fit),
+/// <see cref="CapBytes"/> of the PNG bytes it holds (RV-165: one form per entry, so a 4096 flatten's slots on two meshes fit; RV-169: a flatten's slots one entry),
 /// the least recently used dropped first. Safe to share between threads.
 /// </summary>
 internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = GraphBakes.CapBytes)
@@ -23,8 +23,9 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
     public const double WarnMs = 5000;
 
     private readonly Func<double> _clock = clockMs ?? (() => Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency);
-    private readonly Dictionary<string, LinkedListNode<(string Key, byte[] Png, long Bytes)>> _entries = [];
-    private readonly LinkedList<(string Key, byte[] Png, long Bytes)> _lru = new();
+    // A value is one slot's PNG, or a layer flatten's every slot (RV-169: kept or evicted together, so a mesh never half-misses).
+    private readonly Dictionary<string, LinkedListNode<(string Key, object Value, long Bytes)>> _entries = [];
+    private readonly LinkedList<(string Key, object Value, long Bytes)> _lru = new();
     private readonly ConditionalWeakTable<Model, Drawn> _drawn = [];
     private readonly Lock _lock = new();
     private long _bytes;
@@ -33,7 +34,8 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
     /// One slot baked in a call: <paramref name="Mesh"/> null for a slot that does not read the mesh; the mesh map that cost most,
     /// if any; <paramref name="On"/> the mesh of the material's copy its time counts toward (null for a material that does not read the mesh).
     /// </summary>
-    internal sealed record Baked(string Material, string? Mesh, string Slot, int Size, double Ms, string? Node, double NodeMs, string? On = null);
+    /// <remarks><paramref name="Held"/>: set when the call's flattened slots took more PNG bytes than the cache holds (RV-169), so the next render flattens some again.</remarks>
+    internal sealed record Baked(string Material, string? Mesh, string Slot, int Size, double Ms, string? Node, double NodeMs, string? On = null, long Held = 0);
 
     /// <summary>
     /// The model to draw, the key of every bake it uses, what this call baked, a warning per material over <see cref="WarnMs"/>, and
@@ -94,6 +96,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
         var levels = new Dictionary<(string Part, int Level), Dictionary<string, string>>();
         // One mesh source per drawn mesh in this call, so its maps (each once per size) serve every slot that reads them.
         var sources = new Dictionary<string, IMeshMaps>(StringComparer.Ordinal);
+        long held = 0; // the PNG bytes of every flatten this call draws
 
         GraphSlotFiles FilesOf(Material m, string field, MaterialGraph g)
         {
@@ -174,23 +177,20 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
                 var key = LayerFlatten.Key(source, mesh, m, size, Read);
                 var slots = LayerFlatten.SlotsOf(m);
                 keys.Add(key);
-                var pngs = slots.ToDictionary(s => s, s => Get(key + ":" + s));
-                if (pngs.Values.Any(p => p is null))
+                if (Find(key) is not IReadOnlyDictionary<string, byte[]> pngs)
                 {
                     cancel.ThrowIfCancellationRequested();
                     var start = _clock();
                     var rgba = LayerFlatten.Rgba(source, mesh, m, size, cancel: cancel, read: Read);
-                    pngs = rgba.ToDictionary(p => p.Key, p => (byte[]?)Patina.Graphs.Imaging.Png.Encode(p.Value, size, size));
+                    pngs = rgba.ToDictionary(p => p.Key, p => Patina.Graphs.Imaging.Png.Encode(p.Value, size, size));
                     var ms = (_clock() - start) / slots.Count; // one flatten makes every slot, so baked: shares its time out and the warning names the flatten
                     var unchanged = m.Textures.Select(t => t.Texture).OfType<MaterialGraph>().Concat(m.LayerGraphs).All(g => GraphSlotBake.Unchanged(files[g.Path]));
-                    foreach (var s in slots)
-                    {
-                        baked.Add(new(m.Name, label, s, size, ms, Flatten, 0, label));
-                        if (unchanged) Put(key + ":" + s, pngs[s]!);
-                    }
+                    foreach (var s in slots) baked.Add(new(m.Name, label, s, size, ms, Flatten, 0, label));
+                    if (unchanged) Put(key, pngs, pngs.Values.Sum(p => (long)p.Length));
                 }
+                held += pngs.Values.Sum(p => (long)p.Length);
                 var path = m.Textures.Select(t => t.Texture).OfType<MaterialSlot>().Concat(m.LayerGraphs).FirstOrDefault()?.Path ?? Path.GetFullPath(m.Name + ".png");
-                return LayerFlatten.Flattened(m, name, pngs.ToDictionary(p => p.Key, p => new MaterialTexture(path, [.. p.Value!], size, size)));
+                return LayerFlatten.Flattened(m, name, pngs.ToDictionary(p => p.Key, p => new MaterialTexture(path, [.. p.Value], size, size)));
             }
             catch (LayerFlattenException e)
             {
@@ -254,6 +254,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
                 Levels = [.. part.Levels.Select(l => levels.TryGetValue((part.Name, l.Number), out var c) ? l with { Mesh = Renamed(l.Mesh, c) } : l)],
             });
 
+        if (held > capBytes) for (var i = 0; i < baked.Count; i++) baked[i] = baked[i] with { Held = held };
         var made = renamed.SelectMany(r => r.Value.Select(c => (Copy: c.Value, Material: c.Key, Mesh: r.Key))).ToList();
         var drawn = new Drawn(next, string.Join(",", keys), baked, Warnings(baked), made);
         lock (_lock)
@@ -343,14 +344,31 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
         try
         {
             var slots = LayerFlatten.SlotsOf(shown);
-            var slot = slots.Contains(GraphSlotBake.BaseColour) ? GraphSlotBake.BaseColour : slots[0];
+            // RV-169: define_layer keeps a layer with a mask and no channel, which lays nothing, so alone it has nothing to draw.
+            if (!v.Mask && slots.Count == 0)
+                throw new GraphSlotProblemException($"image: layers['{layer.Name}'] has no channels, so it has nothing to draw alone; give mask true to see its mask, or define_layer it with a channel");
+            var slot = v.Mask ? "" : slots.Contains(GraphSlotBake.BaseColour) ? GraphSlotBake.BaseColour : slots[0];
             var key = v.Mask ? "mask:" + LayerMaskBake.Key(model, mesh, material.Name, layer, at, layer.Mask.Breakup is { } b ? Read(b.Path) : null)
-                : LayerFlatten.Key(model, mesh, shown, at, Read) + ":" + slot;
-            if (Get(key) is { } hit) return (Texture(hit), null);
+                : LayerFlatten.Key(model, mesh, shown, at, Read);
+            switch (Find(key))
+            {
+                case byte[] hit when v.Mask: return (Texture(hit), null);
+                case IReadOnlyDictionary<string, byte[]> flat when !v.Mask: return (Texture(flat[slot]), null);
+            }
             var start = _clock();
-            var png = v.Mask ? MaskPng(model, mesh, material.Name, layer, at, cancel)
-                : Patina.Graphs.Imaging.Png.Encode(LayerFlatten.Rgba(model, mesh, shown, at, cancel: cancel, read: Read)[slot], at, at);
-            if (files.Values.All(GraphSlotBake.Unchanged)) Put(key, png);
+            byte[] png;
+            if (v.Mask)
+            {
+                png = MaskPng(model, mesh, material.Name, layer, at, cancel);
+                if (files.Values.All(GraphSlotBake.Unchanged)) Put(key, png, png.Length);
+            }
+            else
+            {
+                // every slot, as the 3D layer view caches it under the same key
+                var pngs = LayerFlatten.Rgba(model, mesh, shown, at, cancel: cancel, read: Read).ToDictionary(p => p.Key, p => Patina.Graphs.Imaging.Png.Encode(p.Value, at, at));
+                if (files.Values.All(GraphSlotBake.Unchanged)) Put(key, pngs, pngs.Values.Sum(p => (long)p.Length));
+                png = pngs[slot];
+            }
             return (Texture(png), new Baked(material.Name, mesh, v.Mask ? "mask" : "layer", at, _clock() - start, null, 0));
         }
         catch (LayerFlattenException e)
@@ -392,27 +410,33 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
             var what = worst.Node == Flatten ? $"{Flatten} {worst.Size}, mostly its masks" : $"{worst.Slot} {worst.Size}{node}";
             return $"material '{g.Key.Material}'{on} took {Seconds(g.Sum(b => b.Ms))} s to bake ({what}); lower its size or the node's rays";
         }),
+        .. baked.Where(b => b.Held > 0).Take(1).Select(b =>
+            $"the layered materials' flattened slots in this call take {b.Held >> 20} MiB, more than the bake cache keeps, so the next render flattens some again; render one mesh at a time or lower the stack's sizes"),
     ];
 
     private static string Seconds(double ms) => (ms / 1000).ToString("0.0", CultureInfo.InvariantCulture);
 
-    private byte[]? Get(string key)
+    private byte[]? Get(string key) => Find(key) as byte[];
+
+    private object? Find(string key)
     {
         lock (_lock)
         {
             if (!_entries.TryGetValue(key, out var node)) return null;
             _lru.Remove(node);
             _lru.AddFirst(node);
-            return node.Value.Png;
+            return node.Value.Value;
         }
     }
 
-    private void Put(string key, byte[] png)
+    private void Put(string key, byte[] png) => Put(key, png, png.Length);
+
+    private void Put(string key, object value, long bytes)
     {
         lock (_lock)
         {
             if (_entries.ContainsKey(key)) return;
-            var entry = _lru.AddFirst((key, png, png.Length));
+            var entry = _lru.AddFirst((key, value, bytes));
             _entries[key] = entry;
             _bytes += entry.Value.Bytes;
             while (_bytes > capBytes && _lru.Last is { } oldest && oldest != entry)

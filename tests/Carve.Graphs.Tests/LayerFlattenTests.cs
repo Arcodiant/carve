@@ -85,7 +85,7 @@ public class LayerFlattenTests(ITestOutputHelper output)
     [Fact]
     public void An_empty_mask_equals_the_base()
     {
-        // A faces term with no ids on the mesh: 0 on every island texel (past the padding it reads its neutral 1, drawn nowhere).
+        // A faces term with no ids on the mesh: 0 on every island texel (and 0 past the padding too, by the person's gutter rule, RV-165).
         var empty = Over(BlendMode.Mix, 1f, new LayerMask(Faces: true));
         var flat = Flatten(Flat(empty));
         var none = Flatten(Flat(Over(BlendMode.Mix, 0f)));
@@ -195,6 +195,29 @@ public class LayerFlattenTests(ITestOutputHelper output)
         Assert.Equal(2048, LayerFlatten.SizeOf(new Material("m", BaseColourTexture: png) { Layers = LayerStack.Of([Over(BlendMode.Mix)]) }));
         Assert.Equal(2048, LayerFlatten.SizeOf(new Material("m", OcclusionTexture: png, BaseColourTexture: new MaterialGraph(Sample("planks.texgraph"), "base_colour", 256)) { Layers = LayerStack.Of([Over(BlendMode.Mix)]) }));
         Assert.Equal(4096, LayerFlatten.SizeOf(crate with { BaseColourTexture = png, Layers = LayerStack.Of([.. crate.Layers, channel]) }));
+        // the person's rule (2026-12-20, RV-169): rounded up to a power of two, capped at 4096, never below 1024 with no graph
+        Material Based(int width, MaterialGraph? graph = null) =>
+            new Material("m", BaseColourTexture: new MaterialTexture(Sample("base.png"), [], width, width), OcclusionTexture: graph) { Layers = LayerStack.Of([Over(BlendMode.Mix)]) };
+        Assert.Equal(1024, LayerFlatten.SizeOf(Based(1000)));
+        Assert.Equal(1024, LayerFlatten.SizeOf(Based(32)));
+        Assert.Equal(4096, LayerFlatten.SizeOf(Based(3000)));
+        Assert.Equal(2048, LayerFlatten.SizeOf(Based(2048, new MaterialGraph(Sample("planks.texgraph"), "base_colour", 512))));
+        var at256 = new MaterialGraph(Sample("breakup.texgraph"), "speckle", 256);
+        Assert.Equal(256, LayerFlatten.SizeOf(new Material("m", MetallicRoughnessTexture: at256) { Layers = LayerStack.Of([Over(BlendMode.Mix, 1, new LayerMask(Breakup: at256)) with { Roughness = LayerChannel.Of(at256) }]) }));
+    }
+
+    [Fact]
+    public void A_base_png_1000_wide_under_a_faces_masked_layer_flattens_at_1024()
+    {
+        // RV-169: a width that is no layout size made every render and export refuse the material.
+        var png = MaterialTexture.FromPng(Path.Combine(Path.GetTempPath(), "thousand.png"), Patina.Graphs.Imaging.Png.Encode(new byte[1000 * 1000 * 4], 1000, 1000), out var problem);
+        Assert.Null(problem);
+        var model = Crate();
+        var m = new Material(Wood, BaseColourTexture: png) { Layers = LayerStack.Of([Over(BlendMode.Mix, 1, new LayerMask(Faces: true)) with { Name = "paint" }]) };
+        var size = LayerFlatten.SizeOf(m);
+        Assert.Equal(1024, size);
+        var slots = LayerFlatten.Rgba(model.WithMaterial(m), "crate", m, size, cancel: TestContext.Current.CancellationToken);
+        Assert.Equal(1024 * 1024 * 4, slots[Bc].Length);
     }
 
     [Fact]

@@ -126,7 +126,62 @@ public class LayeredBakesTests : FileToolTests
         var cancel = TestContext.Current.CancellationToken;
         Assert.Equal(2, bakes.Resolve(carve.Store.Current.Model, cancel).Baked.Count);
         Assert.Empty(bakes.Resolve(carve.Store.Current.Model, cancel).Baked);
-        Assert.Equal(2, bakes.Count);
+        Assert.Equal(1, bakes.Count); // RV-169: a flatten's slots are one entry
+    }
+
+    [Fact]
+    public async Task A_meshs_flattened_slots_are_evicted_together_and_a_call_past_the_cap_warns()
+    {
+        await using var carve = await StartStripAsync();
+        // RV-169: with room for one mesh's flatten, the second evicted the first's slots one by one, so it half-missed and thrashed silently.
+        Ok(await carve.CallToolAsync("define_mesh", BakeToolTests.Strip.Replace("\"strip\"", "\"strip2\"")));
+        Ok(await carve.CallToolAsync("set_uvs", BakeToolTests.StripUvs().Replace("{\"faces\"", "{\"mesh\":\"strip2\",\"faces\"")));
+        Ok(await carve.CallToolAsync("define_group", """{"mesh":"strip2","name":"left","faces":[0,1]}"""));
+        Ok(await carve.CallToolAsync("set_material", """{"mesh":"strip2","material":"m","faces":[0,1,2,3]}"""));
+        var cancel = TestContext.Current.CancellationToken;
+        var one = new GraphBakes();
+        Assert.Equal(4, one.Resolve(carve.Store.Current.Model, cancel).Baked.Count);
+        Assert.DoesNotContain("more than the bake cache keeps", GraphBakes.Text(one.Resolve(carve.Store.Current.Model, cancel).Baked.Concat(new GraphBakes().Resolve(carve.Store.Current.Model, cancel).Baked).ToList()));
+        var bakes = new GraphBakes(capBytes: one.Bytes * 3 / 4); // one mesh's flatten and a slot fit, two flattens do not
+        var first = bakes.Resolve(carve.Store.Current.Model, cancel);
+        Assert.Equal((1, one.Bytes / 2), (bakes.Count, bakes.Bytes)); // the first mesh's slots went together, none left to half-miss
+        Assert.Contains("more than the bake cache keeps, so the next render flattens some again", GraphBakes.Text(first.Baked));
+    }
+
+    [Fact]
+    public async Task LayerImage_caches_under_the_layer_views_keys_and_answers_a_hit_with_no_bake()
+    {
+        await using var carve = await StartStripAsync();
+        // RV-169: B-29's cache had no unit test; a null Baked on a hit is what SheetVersions.Uvs must not add.
+        var cancel = TestContext.Current.CancellationToken;
+        var model = carve.Store.Current.Model;
+        foreach (var mask in new[] { false, true })
+        {
+            var bakes = new GraphBakes();
+            var view = new GraphBakes.LayerView("m", "rust", mask);
+            var (image, baked) = bakes.LayerImage(model, "strip", view, null, cancel);
+            Assert.NotNull(baked);
+            Assert.Equal(1, bakes.Count);
+            var (again, hit) = bakes.LayerImage(model, "strip", view, null, cancel);
+            Assert.Null(hit);
+            Assert.Equal(image.Png, again.Png);
+            Assert.Equal(1, bakes.Count);
+            Assert.Empty(bakes.Resolve(model, cancel, view).Baked); // the 3D layer view reads the same entry
+            Assert.Equal(1, bakes.Count);
+        }
+    }
+
+    [Fact]
+    public async Task A_uvs_image_of_a_layer_with_no_channels_is_refused_naming_it_and_its_mask_drawn()
+    {
+        await using var carve = await StartStripAsync();
+        // RV-169: define_layer keeps a mask-only layer; alone it has nothing to draw, and slots[0] of none read as a broken mask.
+        Ok(await carve.CallToolAsync("define_layer", """{"material":"m","name":"bare","mask":{"group":"left"}}"""));
+        var cancel = TestContext.Current.CancellationToken;
+        var model = carve.Store.Current.Model;
+        var e = Assert.Throws<GraphSlotProblemException>(() => new GraphBakes().LayerImage(model, "strip", new("m", "bare", false), 64, cancel));
+        Assert.Equal("image: layers['bare'] has no channels, so it has nothing to draw alone; give mask true to see its mask, or define_layer it with a channel", e.Message);
+        Assert.NotNull(new GraphBakes().LayerImage(model, "strip", new("m", "bare", true), 64, cancel).Baked);
     }
 
     [Fact]

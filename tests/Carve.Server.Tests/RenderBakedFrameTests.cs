@@ -137,6 +137,26 @@ public sealed class RenderBakedFrameTests : IDisposable
     }
 
     /// <summary>
+    /// RV-169: a uvs layer image drawn twice through render's own loop; the second is a cache hit, whose null bake SheetVersions.Uvs
+    /// must not add (B-29's crash, caught then only by scenario-layered).
+    /// </summary>
+    [Fact]
+    public async Task A_uvs_layer_image_drawn_again_is_a_cache_hit_with_nothing_baked()
+    {
+        var samples = Path.Combine(Paths.RepoRoot, "samples");
+        _store.OpenModel(CarveFile.Read(File.ReadAllText(Path.Combine(samples, "crate-layered.carve")), samples).Model!, "open");
+        _pump.Step();
+        Task<string> Uvs() => SheetVersions.Uvs(_bakes, _store, _queue, null, null,
+            _ => (null, "crate"),
+            (_, _, image) => new RenderSpec(CameraSpec.ForView(RenderView.Front), Projection.Orthographic, 256, Look.Uvs, LabelSet.None) { UvImage = image },
+            (_, _, _, image, baked) => $"{image!.Width} {string.Join(",", baked.Select(b => b.Slot))}", e => e,
+            new TaskCompletionSource().Task, () => null, 3, CancellationToken.None, new GraphBakes.LayerView("crate-wood", "paint", false), 64);
+
+        Assert.Equal("64 layer", await Uvs());
+        Assert.Equal("64 ", await Uvs());
+    }
+
+    /// <summary>
     /// Runs an edit at the moment the frame thread finds a request waiting, once or (<see cref="Again"/>) every time, and one
     /// (<see cref="BeforePost"/>) as a request is posted; steps <see cref="Pump"/>, as the frame thread would, until a posted frame is drawn.
     /// </summary>

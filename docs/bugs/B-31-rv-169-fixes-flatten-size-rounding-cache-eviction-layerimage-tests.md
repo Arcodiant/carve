@@ -22,6 +22,28 @@ in the stack names a size, **never below 1024**. A stack whose graphs all name 2
 
 ## Cause
 
+- Major: B-29's `LayerFlatten.SizeOf` took the widest base PNG as it is, but every mesh-reading mask term and the gutter step
+  ask for a bake layout at the flatten size, which must be a power of two from 64 to 4096; a 1000-wide PNG made every render
+  and export refuse the material. With no graph, a 64- or 256-wide PNG also pulled the flatten below 1024.
+- Minor (eviction): a flatten's slots were separate LRU entries, so a later mesh could evict part of an earlier one, which
+  then flattened again whole; nothing said the call's flattens could not all fit.
+- Minor (`LayerImage` tests): no unit test held the cache hit, the key shared with the 3D layer view, or the null bake.
+- Minor (no channels): `LayerImage` took `slots[0]` of none, an `ArgumentOutOfRangeException` reported as a broken mask.
+
 ## Fix
+
+By claude-opus-5-5 (Opus).
+
+- Major (flatten size): fixed by the person's rule. `LayerFlatten.SizeOf` rounds the largest graph size or base PNG width up
+  to a power of two, caps it at 4096, and floors it at 1024 when no graph names a size; so it is always a layout size and
+  `check`'s UV message can no longer be reached by a size (left as is). Guide and README say the rule; no tool text states it.
+- Minor (re-flatten after eviction): fixed. A flatten's slots are one cache entry (kept or evicted together, `LayerImage`
+  too); when one call's flattened slots take more than the cap, the bake's warning says the next render flattens some again.
+  No size cap, no refusal.
+- Minor (`LayerImage` caching untested): fixed with unit tests (`LayeredBakesTests`, `RenderBakedFrameTests`).
+- Minor (no channels): fixed by a refusal. `define_layer` keeps a mask-only layer as a legitimate stored layer, but alone it
+  lays nothing, so `image {mask: false}` is refused naming the layer, saying it has no channels and pointing to `mask: true`,
+  which draws its mask. Drawing the mask for `mask: false` was not chosen: the caption would name the wrong image.
+- The stale gutter comment in `LayerFlattenTests` (`An_empty_mask_equals_the_base`) now says 0 past the padding.
 
 ## Verified by

@@ -32,12 +32,18 @@ public static class LayerFlatten
         [GraphSlotBake.BaseColour, GraphSlotBake.MetallicRoughness, GraphSlotBake.Normal, GraphSlotBake.Emissive, GraphSlotBake.Occlusion];
 
     /// <summary>
-    /// The flatten size (M-30; base PNGs by the person's rule, 2026-12-19, RV-165): the largest <c>size</c> any graph of the
-    /// material names (its slots, its layers' channels and masks) and the width of each base slot that is a PNG, else <see cref="DefaultSize"/>.
+    /// The flatten size (M-30; the person's rule, 2026-12-20, RV-169): the largest <c>size</c> any graph of the material names
+    /// (its slots, its layers' channels and masks) and the width of each base slot that is a PNG, rounded up to a power of two and
+    /// capped at <see cref="MaterialTexture.MaxSize"/>; when no graph names a size, never below <see cref="DefaultSize"/>.
+    /// So it is always a bake layout size: a 1000-wide base PNG flattens at 1024, a 3000-wide one at 4096.
     /// </summary>
-    public static int SizeOf(Material m) =>
-        m.Textures.Select(t => t.Texture).OfType<MaterialGraph>().Concat(m.LayerGraphs).Select(g => g.Size)
-            .Concat(m.Textures.Select(t => t.Texture).OfType<MaterialTexture>().Select(t => t.Width)).DefaultIfEmpty(DefaultSize).Max();
+    public static int SizeOf(Material m)
+    {
+        var graphs = m.Textures.Select(t => t.Texture).OfType<MaterialGraph>().Concat(m.LayerGraphs).Select(g => g.Size).ToList();
+        var largest = graphs.Concat(m.Textures.Select(t => t.Texture).OfType<MaterialTexture>().Select(t => t.Width)).DefaultIfEmpty(1).Max();
+        var size = (int)Math.Min(MaterialTexture.MaxSize, System.Numerics.BitOperations.RoundUpToPowerOf2((uint)largest));
+        return graphs.Count == 0 ? Math.Max(DefaultSize, size) : size;
+    }
 
     /// <summary>
     /// Each base PNG the flatten reads (a slot of <see cref="SlotsOf"/>) that <see cref="PngReader"/> cannot decode, as
