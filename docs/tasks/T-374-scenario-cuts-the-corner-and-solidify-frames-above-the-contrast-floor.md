@@ -4,7 +4,7 @@ description: >-
 ---
 # T-374 — scenario-cuts: the corner and solidify frames above the contrast floor
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
