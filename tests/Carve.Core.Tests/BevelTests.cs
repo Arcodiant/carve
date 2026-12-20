@@ -395,10 +395,10 @@ public class BevelTests
     private static (int, int)[] OuterEdges(PolygonMesh mesh) => [.. mesh.Topology.Edges.Where(e => e.Hi < 8).Select(e => (e.Lo, e.Hi))];
 
     /// <summary>Vertex ids are the same with and without the turn, so edges found on the plain mesh serve the turned one.</summary>
-    private static void TurnedAlike(Func<Quaternion?, PolygonMesh> make, (int, int)[] edges, float width)
+    private static void TurnedAlike(Func<Quaternion?, PolygonMesh> make, (int, int)[] edges, float width, int segments = 1)
     {
-        var plain = Bevel(make(null), edges, width);
-        var turned = Bevel(make(Tilt), edges, width);
+        var plain = Round(make(null), edges, width, segments).Mesh!;
+        var turned = Round(make(Tilt), edges, width, segments).Mesh!;
         Assert.Equal(plain.Vertices.Count, turned.Vertices.Count);
         foreach (var v in plain.LiveVertices)
             Assert.True(Vector3.Distance(Vector3.Transform(plain.Vertices[v], Tilt), turned.Vertices[v]) < 1e-5f, $"vertex {v}");
@@ -615,5 +615,247 @@ public class BevelTests
         var text = File.ReadAllText(Path.Combine(dir.FullName, "src", "Carve.Core", "MeshBevel.cs"));
         foreach (var name in new[] { ".Edit(", "PolygonMesh.Create", "EditProvenance", "EditResult.From" })
             Assert.DoesNotContain(name, text, StringComparison.Ordinal);
+    }
+
+    // ---- Rounds (T-312) -------------------------------------------------------------------------------------------------
+
+    private static EditResult Round(PolygonMesh mesh, (int, int)[] edges, float width, int segments)
+    {
+        var result = MeshBevel.Bevel(mesh, edges, width, segments);
+        Assert.True(result.Succeeded, string.Join("; ", result.Errors));
+        return result;
+    }
+
+    /// <summary>Closed and no problem; the only warnings are non-planar corner faces (a patch on a sphere, rings).</summary>
+    private static void Closed(EditResult result, int stripFaces)
+    {
+        var mesh = result.Mesh!;
+        var health = MeshHealth.Create(mesh);
+        Assert.Empty(health.Problems);
+        var corner = result.NewFaces.Skip(stripFaces).Select(f => $"faces[{f}]").ToHashSet();
+        Assert.All(health.Warnings, w => Assert.True(w.Kind == MeshWarningKind.NonPlanarFace && corner.Contains(w.Element), w.ToString()));
+        Assert.All(mesh.Topology.Edges, e => Assert.Equal(2, e.Faces.Count));
+    }
+
+    /// <summary>The k - 1 points between <paramref name="from"/> and <paramref name="to"/> on the circle about <paramref name="centre"/>, at equal angles: each must be a vertex.</summary>
+    private static int[] OnArc(PolygonMesh mesh, Vector3 from, Vector3 to, Vector3 centre, int k)
+    {
+        var (r1, r2) = (from - centre, to - centre);
+        Assert.Equal(r1.Length(), r2.Length(), 5);
+        var sweep = MathF.Acos(Vector3.Dot(r1, r2) / (r1.Length() * r2.Length()));
+        return [.. Enumerable.Range(1, k - 1).Select(j => Id(mesh, centre + (MathF.Sin(sweep * (k - j) / k) * r1 + MathF.Sin(sweep * j / k) * r2) / MathF.Sin(sweep)))];
+    }
+
+    [Fact]
+    public void One_segment_gives_the_chamfer_byte_for_byte()
+    {
+        static string Bytes(EditResult r) => CarveFile.Write(Model.Empty.WithMaterial(new Material("oak")).WithSkeleton(Bones).With("m", r.Mesh!));
+        Assert.Equal(Bytes(MeshBevel.Bevel(Layered(), Agreed, 0.1f)), Bytes(MeshBevel.Bevel(Layered(), Agreed, 0.1f, 1)));
+        Assert.Equal(Bytes(MeshBevel.Bevel(Inset(), OuterEdges(Inset()), 0.02f)), Bytes(MeshBevel.Bevel(Inset(), OuterEdges(Inset()), 0.02f, 1)));
+    }
+
+    [Fact]
+    public void The_agreed_block_rounds_in_3_segments_by_hand()
+    {
+        var result = Round(Box(), Agreed, 0.1f, 3);
+        var m = result.Mesh!;
+        // 11 points as at one segment, 2 on each of 7 arcs (the TBR mitre is one arc for two strips), 3 inside the patch.
+        Assert.Equal(3 + 11 + 14 + 3, m.LiveVertices.Count());
+        Assert.Equal(Enumerable.Range(8, 28), result.NewVertices);
+        // 4 strips of 3, then the TFR patch: 3 side quads, 3 corner quads, a centre triangle.
+        Assert.Equal(6 + 12 + 7, m.LiveFaces.Count());
+        Assert.Equal(Enumerable.Range(6, 19), result.NewFaces);
+        Closed(result, 12);
+
+        // TBL, a 1-edge end: top-back's arc runs through the left face, about (-0.5, 0.5, -0.2), 30 degrees apart.
+        var tbl = OnArc(m, new(-0.5f, 0.6f, -0.2f), new(-0.5f, 0.5f, -0.3f), new(-0.5f, 0.5f, -0.2f), 3);
+        Assert.Equal(10, m.Faces[Left].Corners.Count);
+        Assert.All(tbl, v => Assert.Contains(v, m.Faces[Left].Corners));
+        // BFR, likewise through the bottom face.
+        Assert.All(OnArc(m, new(0.4f, 0, 0.3f), new(0.5f, 0, 0.2f), new(0.4f, 0, 0.2f), 3), v => Assert.Contains(v, m.Faces[Bottom].Corners));
+        Assert.Equal(7, m.Faces[Bottom].Corners.Count);
+
+        // TBR, the mitre: one curve in the plane x + z = 0.2, where both strips' cylinders meet it; its edges lie between strips.
+        var mitre = new[] { 30, 60 }.Select(a => a * MathF.PI / 180).Select(a => Id(m, 0.4f + 0.1f * MathF.Sin(a), 0.5f + 0.1f * MathF.Cos(a), -0.2f - 0.1f * MathF.Sin(a))).ToArray();
+        int[] curve = [Id(m, 0.4f, 0.6f, -0.2f), .. mitre, Id(m, 0.5f, 0.5f, -0.3f)];
+        for (var j = 0; j < 3; j++)
+        {
+            Assert.True(m.Topology.TryGetEdge(curve[j], curve[j + 1], out var e));
+            Assert.All(e.Faces, u => Assert.InRange(u.Face, 6, 17));
+        }
+
+        // TFR, the patch: three arcs and three inner points on the sphere of radius 0.1 about (0.4, 0.5, 0.2), each inner point
+        // at normalize(sin 60, sin 30, sin 30) from its nearest of the three corners.
+        var c = new Vector3(0.4f, 0.5f, 0.2f);
+        OnArc(m, TopIn, FrontIn, c, 3);
+        OnArc(m, FrontIn, RightIn, c, 3);
+        OnArc(m, RightIn, TopIn, c, 3);
+        var n = Vector3.Normalize(new Vector3(MathF.Sin(MathF.PI / 3), 0.5f, 0.5f)) * 0.1f;
+        Vector3[] inner = [c + n, c + new Vector3(n.Y, n.X, n.Z), c + new Vector3(n.Z, n.Y, n.X)];
+        var centre = Loop(m, inner);
+        Assert.Equal(3, centre.Length);
+        Assert.Equal(result.NewFaces[^1], FaceOf(m, inner));
+        var normal = Vector3.Cross(m.Vertices[centre[1]] - m.Vertices[centre[0]], m.Vertices[centre[2]] - m.Vertices[centre[0]]);
+        Assert.True(Vector3.Dot(normal, Vector3.One) > 0);
+        TurnedAlike(Box, Agreed, 0.1f, 3);
+    }
+
+    [Theory]
+    [InlineData(2, 3)]
+    [InlineData(4, 12)]
+    public void A_cube_with_every_edge_rounded_closes_8_patches(int k, int perCorner)
+    {
+        var cube = TestMeshes.Make(TestMeshes.CubeVertices, TestMeshes.CubeFaces);
+        var result = Round(cube, [.. cube.Topology.Edges.Select(e => (e.Lo, e.Hi))], 0.2f, k);
+        var m = result.Mesh!;
+        Assert.Equal(6 + 12 * k + 8 * perCorner, m.LiveFaces.Count());
+        Closed(result, 12 * k);
+        // Every point is inside the cube and on the sphere of radius 0.2 about its corner pulled in by 0.2 on each axis.
+        foreach (var v in m.LiveVertices)
+        {
+            var p = m.Vertices[v];
+            Assert.All(new[] { p.X, p.Y, p.Z }, x => Assert.InRange(x, -1e-6f, 1 + 1e-6f));
+            var centre = new Vector3(p.X < 0.5f ? 0.2f : 0.8f, p.Y < 0.5f ? 0.2f : 0.8f, p.Z < 0.5f ? 0.2f : 0.8f);
+            Assert.Equal(0.2f, Vector3.Distance(p, centre), 5);
+        }
+    }
+
+    [Fact]
+    public void The_crate_corner_closes_with_rings_at_2_segments()
+    {
+        var inset = Inset();
+        var result = Round(inset, OuterEdges(inset), 0.02f, 2);
+        var m = result.Mesh!;
+        Assert.Equal(48 + 24, m.LiveVertices.Count());
+        // Each corner: a triangle at each diagonal's point between two arcs, and one through the three arc midpoints.
+        Assert.Equal(50 + 12 + 8 * 3, m.LiveFaces.Count());
+        Clean(m);
+        Vector3 x = new(1, 0.98f, 0.98f), y = new(0.98f, 1, 0.98f), z = new(0.98f, 0.98f, 1);
+        var c = new Vector3(0.98f);
+        var (mz, mx, my) = (OnArc(m, x, y, c, 2)[0], OnArc(m, y, z, c, 2)[0], OnArc(m, z, x, c, 2)[0]);
+        var mid = new[] { mx, my, mz }.Select(v => m.Vertices[v]).ToArray();
+        var centre = Loop(m, mid);
+        var n = Vector3.Cross(m.Vertices[centre[1]] - m.Vertices[centre[0]], m.Vertices[centre[2]] - m.Vertices[centre[0]]);
+        Assert.True(Vector3.Dot(n, Vector3.One) > 0);
+        Assert.Equal(3, Loop(m, z, m.Vertices[mx], m.Vertices[my]).Length);
+        TurnedAlike(Inset, OuterEdges(inset), 0.02f, 2);
+    }
+
+    [Fact]
+    public void A_panel_mouth_rounds_straight_through_its_4_edge_corners_at_3_segments()
+    {
+        var recessed = Recessed();
+        Vector3[] mouth = [new(0.12f, 0.12f, 1), new(0.88f, 0.12f, 1), new(0.88f, 0.88f, 1), new(0.12f, 0.88f, 1)];
+        var edges = mouth.Select((p, i) => Edge(recessed, p, mouth[(i + 1) % 4])).ToArray();
+        var result = Round(recessed, edges, 0.01f, 3);
+        var m = result.Mesh!;
+        // Each corner's mitre is one arc of 2 points both strips share; no corner face.
+        Assert.Equal(56 - 4 + 8 + 8, m.LiveVertices.Count());
+        Assert.Equal(54 + 12, m.LiveFaces.Count());
+        Clean(m);
+        var (diagonal, wall) = (Id(m, 0.89f, 0.89f, 1), Id(m, 0.88f, 0.88f, 0.99f));
+        Assert.False(m.Topology.TryGetEdge(diagonal, wall, out _));
+        TurnedAlike(Recessed, edges, 0.01f, 3);
+    }
+
+    [Fact]
+    public void Rounds_keep_the_layer_rulings_at_3_segments()
+    {
+        var result = Round(Layered(), Agreed, 0.1f, 3);
+        var m = result.Mesh!;
+        var hard = m.HardEdges.ToHashSet();
+        // Top-front, hard: both rims hard. Front-right vertical, soft: both rims soft.
+        Assert.Contains(Edge(m, TopIn, new(-0.5f, 0.6f, 0.2f)), hard);
+        Assert.Contains(Edge(m, FrontIn, new(-0.5f, 0.5f, 0.3f)), hard);
+        Assert.DoesNotContain(Edge(m, FrontIn, new(0.4f, 0, 0.3f)), hard);
+        Assert.DoesNotContain(Edge(m, RightIn, new(0.5f, 0, 0.2f)), hard);
+        // Between segments soft: the 4 rims of the two hard edges and the 3 segments of the patch's side between them (as the
+        // one-segment triangle's side), nothing else.
+        var c = new Vector3(0.4f, 0.5f, 0.2f);
+        int[] side = [Id(m, FrontIn), .. OnArc(m, FrontIn, RightIn, c, 3), Id(m, RightIn)];
+        for (var j = 0; j < 3; j++) Assert.Contains((Math.Min(side[j], side[j + 1]), Math.Max(side[j], side[j + 1])), hard);
+        Assert.Equal(4 + 3, hard.Count);
+        Assert.All(hard, e => Assert.True(m.Topology.TryGetEdge(e.Lo, e.Hi, out _)));
+        // Top-back, seamed: both rims, nothing else.
+        Assert.Equal([Edge(m, new(-0.5f, 0.5f, -0.3f), new(0.5f, 0.5f, -0.3f)), Edge(m, new(-0.5f, 0.6f, -0.2f), new(0.4f, 0.6f, -0.2f))], m.Seams.Order());
+        // Strips and patch unmapped; a strip takes its two faces' agreed values, the patch those all three agree on.
+        Assert.All(result.NewFaces, f => Assert.Null(m.Uvs!.Of(f)));
+        Assert.All(result.NewFaces.Skip(3).Take(3), f => Assert.Equal("#C8503C", m.Style!.Colours[f]));
+        Assert.All(result.NewFaces.Skip(6).Take(3), f => Assert.False(m.Style!.Colours.ContainsKey(f)));
+        Assert.All(result.NewFaces.Skip(12), f => Assert.False(m.Style!.Colours.ContainsKey(f)));
+        Assert.All(result.NewFaces.Skip(12), f => Assert.Equal(["side"], m.Style!.Groups.Where(g => g.Faces.Contains(f)).Select(g => g.Name)));
+        // Weights and targets lerp: a TBL arc point is a blend of TBL (7), TFL (3) and BBL (4), recovered from its position.
+        foreach (var v in OnArc(m, new(-0.5f, 0.6f, -0.2f), new(-0.5f, 0.5f, -0.3f), new(-0.5f, 0.5f, -0.2f), 3))
+        {
+            var p = m.Vertices[v];
+            double w3 = (1 + p.Z / 0.3) / 2, w4 = 1 - p.Y / 0.6, w7 = 1 - w3 - w4;
+            Assert.Equal(0.01 * (8 * w7 + 4 * w3 + 5 * w4), m.Targets!.All[0].DeltaOf(v).Y, 5);
+            Assert.Equal(w7 * (7 / 8.0 + 0.05) + w3 * (3 / 8.0 + 0.05) + w4 * (4 / 8.0 + 0.05), m.Weights!.Of(v).Single(i => i.Bone == 0).Weight, 5);
+        }
+    }
+
+    [Fact]
+    public void Rounds_are_deterministic_in_any_edge_order()
+    {
+        static string Bytes(EditResult r) => CarveFile.Write(Model.Empty.WithMaterial(new Material("oak")).WithSkeleton(Bones).With("m", r.Mesh!));
+        Assert.Equal(Bytes(Round(Layered(), Agreed, 0.1f, 3)), Bytes(Round(Layered(), [.. Agreed.Reverse().Select(e => (e.Item2, e.Item1))], 0.1f, 3)));
+        var inset = Inset();
+        Assert.Equal(Bytes(Round(inset, OuterEdges(inset), 0.02f, 2)), Bytes(Round(inset, [.. OuterEdges(inset).Reverse()], 0.02f, 2)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(9)]
+    [InlineData(-1)]
+    public void Segments_outside_1_to_8_are_refused(int segments)
+    {
+        var result = MeshBevel.Bevel(Box(), Agreed, 0.1f, segments);
+        Has(result.Errors, "segments", $"{segments} is not a segment count: give a whole number from 1 to 8");
+    }
+
+    [Fact]
+    public void The_rovers_wheel_rounds_both_tread_rims_at_8_segments_in_under_a_second()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(dir.FullName, "samples", "rover.carve"))) dir = dir.Parent!;
+        var path = Path.Combine(dir.FullName, "samples", "rover.carve");
+        var wheel = CarveFile.Read(File.ReadAllText(path), dir.FullName + "/samples").Model!.Find("Wheel_FL")!;
+        float Radius(int v) => new Vector2(wheel.Vertices[v].X, wheel.Vertices[v].Y).Length();
+        var outer = wheel.LiveVertices.Max(Radius);
+        (int, int)[] rims = [.. wheel.Topology.Edges.Where(e => Radius(e.Lo) > outer - 1e-4f && Radius(e.Hi) > outer - 1e-4f
+            && wheel.Vertices[e.Lo].Z == wheel.Vertices[e.Hi].Z).Select(e => (e.Lo, e.Hi))];
+        Assert.Equal(32, rims.Length);
+        Round(wheel, rims, 0.03f, 8);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var result = Round(wheel, rims, 0.03f, 8);
+        Assert.True(clock.Elapsed.TotalSeconds < 1, $"{clock.Elapsed.TotalSeconds:F3} s");
+        Closed(result, 32 * 8);
+    }
+
+    [Fact]
+    public void The_crate_corner_stacks_its_rings_at_4_segments()
+    {
+        var inset = Inset();
+        var result = Round(inset, OuterEdges(inset), 0.02f, 4);
+        // Each corner: per diagonal's point a triangle and a quad stacked in, and a centre triangle of the arc midpoints.
+        Assert.Equal(48 + 24 * 3, result.Mesh!.LiveVertices.Count());
+        Assert.Equal(50 + 12 * 3 + 8 * 6, result.Mesh!.LiveFaces.Count());
+        Closed(result, 12 * 4);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Rings_close_a_corner_with_face_sides_in_its_outline(int k)
+    {
+        // Two bevelled edges at an angle at a 4-edge mouth corner (two arcs and a face side); the pyramid's apex with one
+        // bevelled edge (one arc and four face sides).
+        var recessed = Recessed();
+        (int, int)[] edges = [Edge(recessed, new(0.88f, 0.88f, 1), new(0.12f, 0.88f, 1)), Edge(recessed, new(0.88f, 0.88f, 1), new(0.88f, 0.88f, 0.92f))];
+        Closed(Round(recessed, edges, 0.01f, k), 2 * k);
+        TurnedAlike(Recessed, edges, 0.01f, k);
+        Closed(Round(Pyramid(), [(0, 5)], 0.05f, k), k);
+        TurnedAlike(Pyramid, [(0, 5)], 0.05f, k);
     }
 }
