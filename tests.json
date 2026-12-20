@@ -183,6 +183,20 @@
       "est-seconds": 1240
     },
     {
+      "id": "finish-acceptance-unit",
+      "tier": "unit",
+      "build": "solution",
+      "run": "dotnet test tests/Carve.FinishAcceptance.Tests/Carve.FinishAcceptance.Tests.csproj -c Debug --no-build --filter Tier!=regression",
+      "inputs": [
+        {
+          "dotnet-closure": "tests/Carve.FinishAcceptance.Tests/Carve.FinishAcceptance.Tests.csproj"
+        },
+        "scripts/finish-round/**"
+      ],
+      "resources": "cpu",
+      "est-seconds": 10
+    },
+    {
       "id": "generators-unit",
       "tier": "unit",
       "build": "solution",
@@ -257,6 +271,9 @@
         },
         {
           "dotnet-closure": "tests/Carve.GeneratorsAcceptance.Tests/Carve.GeneratorsAcceptance.Tests.csproj"
+        },
+        {
+          "dotnet-closure": "tests/Carve.FinishAcceptance.Tests/Carve.FinishAcceptance.Tests.csproj"
         },
         {
           "dotnet-closure": "tests/Carve.MeasureAcceptance.Tests/Carve.MeasureAcceptance.Tests.csproj"
