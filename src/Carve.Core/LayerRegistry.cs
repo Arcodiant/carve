@@ -97,8 +97,8 @@ public static class LayerRules
         return found;
     }
 
-    /// <summary>A new face joins the groups every face it takes values from is in (T-255), in the first's order; with <see cref="FaceOrigin.ValuesFrom"/> unset, its source face's.</summary>
-    public static bool SharedGroups(FaceOrigin origin, IReadOnlyDictionary<int, string[]> source, out string[] value)
+    /// <summary>A new face joins the groups (or face masks, B-34) every face it takes values from is in (T-255), in the first's order; with <see cref="FaceOrigin.ValuesFrom"/> unset, its source face's.</summary>
+    public static bool SharedGroups<T>(FaceOrigin origin, IReadOnlyDictionary<int, T[]> source, out T[] value)
     {
         if (origin.ValuesFrom is null) return CopyFromSourceFace(origin, source, out value);
         value = [];
@@ -274,7 +274,8 @@ public static class StandardLayers
 
     /// <summary>
     /// The layer face masks a face is in (M-30, T-265), each <c>(material, layer)</c>, in the masks' order: carried as
-    /// <see cref="Groups"/> are, so a new face joins its source face's, and a mask left with no face goes.
+    /// <see cref="Groups"/> are, so a new face joins the masks every face it takes values from is in (a bevel's
+    /// chamfer or corner patch, B-34), else its source face's, and a mask left with no face goes.
     /// </summary>
     public static FaceLayer<(string Material, string Layer)[]> FaceMasks { get; } = new("face_masks", [],
         m => (m.Style?.FaceMasks ?? []).SelectMany(x => x.Faces.Select(f => (Face: f, Key: (x.Material, x.Layer))))
@@ -282,7 +283,7 @@ public static class StandardLayers
         (source, edited, values) => edited.WithStyle((edited.Style ?? FaceStyle.None).WithFaceMasks(
             (source.Style?.FaceMasks ?? []).Select(x => (x.Material, x.Layer, values.Where(p => p.Value.Contains((x.Material, x.Layer))).Select(p => p.Key).Order().ToArray()))
                 .Where(x => x.Item3.Length > 0).ToList())),
-        LayerRules.CopyFromSourceFace);
+        LayerRules.SharedGroups);
 
     /// <summary>A vertex's bone weights (D-6): a new vertex takes the weights rule over its sources, a re-made one too, a moved one keeps its own.</summary>
     public static VertexLayer<Influence[]> Weights { get; } = new("weights", [],
