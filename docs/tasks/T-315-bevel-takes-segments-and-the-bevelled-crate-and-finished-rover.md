@@ -4,7 +4,7 @@ description: >-
 ---
 # T-315 — bevel takes segments, and the bevelled crate and finished rover
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
