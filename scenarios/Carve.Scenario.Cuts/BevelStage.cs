@@ -204,6 +204,7 @@ internal sealed class BevelStage : ICutsStage
         Equal($"{name}: the caption", $"512x512, direction ({string.Join(", ", direction.Select(d => d.ToString(System.Globalization.CultureInfo.InvariantCulture)))}), {verts} vertices, {live} faces", frame.Caption);
         var dir = ToVector(direction);
         Look(frame, camera, solid, Probes(solid, camera, direction), f => flat ? Shade(solid.Normal(f), dir, f) : null, [], what);
+        CutsLook.Contrast(frame, camera, solid);
         return frame;
     }
 
