@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-315
 
-**Verify:** core-unit, server-unit
+**Verify:** core-unit, server-unit, scenario-finish
 
 ## Goal
 
