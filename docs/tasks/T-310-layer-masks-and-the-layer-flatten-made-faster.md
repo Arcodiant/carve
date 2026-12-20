@@ -41,3 +41,4 @@ name, 4096 included.
   builds a new `MeshBakeSource` per call and mask images are cached only inside the whole flatten, so a paint-only edit
   traces occlusion again and two layers of the same rays trace it twice. Share one source per mesh and size across
   layers, and cache mask images by `LayerMaskBake.Key`.
+- RV-170 (M-30): flatten only the meshes a render draws, and/or a larger or adaptive cap; today a render over the cap re-flattens on every call (Waystone's filter, 2026-12-20).

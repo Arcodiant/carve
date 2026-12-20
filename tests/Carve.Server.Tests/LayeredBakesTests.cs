@@ -163,6 +163,34 @@ public class LayeredBakesTests : FileToolTests
     }
 
     [Fact]
+    public async Task The_over_cap_warning_offers_only_a_remedy_that_works()
+    {
+        await using var carve = await StartStripAsync();
+        // RV-170: render flattens every mesh that wears the material, so "render one mesh at a time" could not help.
+        var text = GraphBakes.Text(new GraphBakes(capBytes: 1).Resolve(carve.Store.Current.Model, TestContext.Current.CancellationToken).Baked);
+        Assert.Matches(@"take \d+ MiB, more than the bake cache keeps, so the next render flattens some again; lower the stack's sizes$", text.TrimEnd());
+        Assert.DoesNotContain("one mesh at a time", text);
+    }
+
+    [Fact]
+    public async Task A_call_whose_slot_bakes_and_flattens_together_pass_the_cap_warns()
+    {
+        await using var carve = await StartStripAsync();
+        var cancel = TestContext.Current.CancellationToken;
+        var flatten = new GraphBakes();
+        flatten.Resolve(carve.Store.Current.Model, cancel);
+        var cap = flatten.Bytes + 1; // the flatten alone fits
+        Assert.DoesNotContain("more than the bake cache keeps", GraphBakes.Text(new GraphBakes(capBytes: cap).Resolve(carve.Store.Current.Model, cancel).Baked));
+        Ok(await carve.CallToolAsync("define_mesh", BakeToolTests.Strip.Replace("\"strip\"", "\"strip2\"")));
+        Ok(await carve.CallToolAsync("set_uvs", BakeToolTests.StripUvs().Replace("{\"faces\"", "{\"mesh\":\"strip2\",\"faces\"")));
+        Ok(await carve.CallToolAsync("define_material", """{"name":"p","occlusion_texture":{"graph":"grey.texgraph","output":"occlusion","size":64}}"""));
+        Ok(await carve.CallToolAsync("set_material", """{"mesh":"strip2","material":"p","faces":[0,1,2,3]}"""));
+        var warned = new GraphBakes(capBytes: cap).Resolve(carve.Store.Current.Model, cancel);
+        Assert.Equal(3, warned.Baked.Count); // 2 flatten slots and one plain slot
+        Assert.Contains("more than the bake cache keeps", GraphBakes.Text(warned.Baked));
+    }
+
+    [Fact]
     public async Task LayerImage_caches_under_the_layer_views_keys_and_answers_a_hit_with_no_bake()
     {
         await using var carve = await StartStripAsync();
