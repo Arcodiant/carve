@@ -8,7 +8,9 @@ description: >-
 
 **Severity:** Minor
 
-**Milestone:** — (off-milestone)
+**Milestone:** M-30
+
+**Verify:** core-unit, server-unit
 
 ## Symptom
 
