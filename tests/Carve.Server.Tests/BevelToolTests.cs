@@ -129,12 +129,12 @@ public sealed class BevelToolTests() : TempFolderTests("carve-bevel")
     }
 
     [Fact]
-    public async Task A_vertex_without_three_edges_and_an_open_edge_are_refused_naming_their_element()
+    public async Task A_4_edge_vertex_bevels_and_an_open_edge_is_refused_naming_its_element()
     {
         var (carve, _) = await StartAsync();
         using var _c = carve;
         Ok(await carve.CallToolAsync("define_mesh", """{"name":"pyramid","vertices":[[0,0,0],[1,0,0],[1,0,1],[0,0,1],[0.5,1,0.5]],"faces":[[0,1,2,3],[0,4,1],[1,4,2],[2,4,3],[3,4,0]]}"""));
-        Assert.Contains("vertices[4]: has 4 edges", TextOf(await carve.CallToolAsync("bevel", """{"mesh":"pyramid","edges":[[0,4]],"width":0.1}""")));
+        Ok(await carve.CallToolAsync("bevel", """{"mesh":"pyramid","edges":[[0,4]],"width":0.1}""")); // any vertex since T-311
         Ok(await carve.CallToolAsync("define_mesh", """{"vertices":[[0,0,0],[1,0,0],[1,1,0],[0,1,0]],"faces":[[0,1,2,3]],"name":"quad"}"""));
         Assert.Contains("is on 1 face", TextOf(await carve.CallToolAsync("bevel", """{"mesh":"quad","edges":[[0,1]],"width":0.1}""")));
     }
