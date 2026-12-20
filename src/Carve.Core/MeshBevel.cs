@@ -3,18 +3,20 @@ using System.Numerics;
 namespace Carve.Core;
 
 /// <summary>
-/// A one-segment bevel (M-39, T-255), written on <see cref="MeshEditor"/>'s atoms alone: each listed edge becomes a quad
-/// chamfer between its two faces, its rims at <c>width</c> from the old edge in each face's plane, at right angles to it.
-/// Corners are made only at a vertex with 3 edges: with 1 bevelled, the chamfer ends at split points on the other two
-/// edges and the third face runs through them; with 2, the chamfers meet in a mitre from a point inside their shared face
-/// to a split point on the unbevelled edge; with 3, a triangle joins them. No vertex moves: each new one is a blend of the
-/// old face corner it replaces and its neighbours, and the old vertex is removed.
+/// A one-segment bevel (M-39, T-255; any vertex, T-311), written on <see cref="MeshEditor"/>'s atoms alone: each listed
+/// edge becomes a quad chamfer between its two faces, its rims at <c>width</c> from the old edge in each face's plane, at
+/// right angles to it. At a vertex of a bevelled edge whose faces close round it in one disc, each face corner is
+/// replaced: by a point inside the face where both its sides there are bevelled, by a split point on the unbevelled side
+/// where one is (shared with the face across that side, which must ask the same distance), and by its two neighbours'
+/// split points where neither is. An unbevelled edge no chamfer ends on gets its point at <c>width</c> along it. The
+/// corner closes with one polygon through the new points in fan order, where there are 3 or more. No vertex moves: each
+/// new one is a blend of the old face corner it replaces and its neighbours, and the old vertex is removed.
 /// </summary>
 /// <remarks>
 /// <see cref="EditResult.NewFaces"/> are the chamfers, one per edge in ascending (lower id, higher id) order, then the
-/// corner triangles by ascending vertex. A chamfer takes the face values its two faces agree on, a triangle those its three
-/// agree on, and both are unmapped; a rim takes the bevelled edge's hard mark and seam, a triangle's edge those of the two
-/// rims it continues where they agree.
+/// corner polygons by ascending vertex. A chamfer takes the face values its two faces agree on, a polygon those all its
+/// vertex's faces agree on, and both are unmapped; a rim takes the bevelled edge's hard mark and seam, a polygon's side
+/// across a chamfer's end those of the two faces' other sides at the vertex where they agree.
 /// </remarks>
 public static class MeshBevel
 {
@@ -56,16 +58,12 @@ public static class MeshBevel
             else bevelled.Add(key);
         }
 
-        var edgesAt = new Dictionary<int, int>();
-        foreach (var e in topology.Edges)
-        {
-            edgesAt[e.Lo] = edgesAt.GetValueOrDefault(e.Lo) + 1;
-            edgesAt[e.Hi] = edgesAt.GetValueOrDefault(e.Hi) + 1;
-        }
         var corners = new SortedSet<int>(bevelled.SelectMany(e => new[] { e.Lo, e.Hi }));
+        var fans = new Dictionary<int, List<(int Face, (int, int) In, (int, int) Out)>>();
         foreach (var v in corners)
-            if (edgesAt[v] != 3)
-                errors.Add(new MeshError(MeshEdits.Invariant($"vertices[{v}]"), MeshEdits.Invariant($"has {edgesAt[v]} edges: bevel makes a corner only at a vertex with 3 edges")));
+            if (Fan(mesh, v, out var fan) is { } why)
+                errors.Add(new MeshError(MeshEdits.Invariant($"vertices[{v}]"), why + ": bevel makes a corner only where the faces round a vertex close in one disc"));
+            else fans[v] = fan;
         if (errors.Count > 0) return EditResult.Refused(errors);
 
         // Plan: every face corner at a bevelled vertex is replaced by one point (an edge at it bevelled) or two (none).
@@ -118,6 +116,46 @@ public static class MeshBevel
         }
         if (errors.Count > 0) return EditResult.Refused(errors);
 
+        // An unbevelled edge no chamfer ends on (its faces at v touch no bevelled edge there) gets its point at width along
+        // it: Waystone's filter's ruling for T-311.
+        foreach (var v in corners)
+            foreach (var c in fans[v].Select(s => s.Out.Item1 == v ? s.Out.Item2 : s.Out.Item1).Order())
+                if (!bevelled.Contains(Key(v, c)) && !points.ContainsKey((-1, v, c)))
+                {
+                    var length = (verts[c] - verts[v]).Length();
+                    Add((-1, v, c), new Point(Stencil.Lerp(v, c, w / length), (verts[c] - verts[v]) / length, w));
+                }
+
+        // The corner: one polygon through the new points round v in fan order, each face's points against its own loop.
+        // A side between two faces' points is a chamfer's end, across a bevelled edge; it takes the marks the two faces'
+        // other sides at v agree on (M-39's triangle rule). A side inside one face is that face's side and takes none.
+        var polygons = new List<(int Vertex, (int, int, int)[] Keys, (int, int)[]?[] Sources)>();
+        foreach (var v in corners)
+        {
+            var walk = fans[v];
+            var keys = new List<(int, int, int)>();
+            foreach (var s in walk)
+                foreach (var key in Enumerable.Reverse(replaced[(s.Face, v)]))
+                    if (keys.Count == 0 || keys[^1] != key) keys.Add(key);
+            if (keys.Count > 1 && keys[^1] == keys[0]) keys.RemoveAt(keys.Count - 1);
+            if (keys.Count < 3) continue;
+            if (Crosses([.. keys.Select(k => points[k].PerWidth)]))
+            {
+                errors.Add(new MeshError(MeshEdits.Invariant($"vertices[{v}]"), MeshEdits.Invariant($"its corner polygon of {keys.Count} points crosses itself, at any width: bevel closes a corner only with a simple polygon")));
+                continue;
+            }
+            var sources = new (int, int)[]?[keys.Count];
+            for (var i = 0; i < keys.Count; i++)
+            {
+                var (a, b) = (keys[i], keys[(i + 1) % keys.Count]);
+                if (walk.Any(s => replaced[(s.Face, v)].Contains(a) && replaced[(s.Face, v)].Contains(b))) continue;
+                var at = Enumerable.Range(0, walk.Count).First(j => replaced[(walk[j].Face, v)].Contains(a) && replaced[(walk[(j + 1) % walk.Count].Face, v)].Contains(b));
+                sources[i] = [walk[at].Out, walk[(at + 1) % walk.Count].In];
+            }
+            polygons.Add((v, [.. keys], sources));
+        }
+        if (errors.Count > 0) return EditResult.Refused(errors);
+
         // Width: along every old side of a reshaped face, the points at its two ends must not cross or pass its end.
         var widest = double.PositiveInfinity;
         var over = new SortedDictionary<(int Lo, int Hi), double>();
@@ -153,21 +191,13 @@ public static class MeshBevel
             editor.AddFace(new Face([Ids(f1, hi)[0], Ids(f1, lo)[0], Ids(f2, lo)[0], Ids(f2, hi)[0]]),
                 new FaceOrigin(Math.Min(f1, f2), CornerOriginKind.None) { ValuesFrom = [Math.Min(f1, f2), Math.Max(f1, f2)] });
         }
-        foreach (var v in corners)
+        foreach (var (v, keys, sources) in polygons)
         {
             var around = topology.VertexFaces(v);
-            if (around.Any(f => replaced[(f, v)][0].Face < 0)) continue;
-            // Walk across each face's incoming edge at v, so each triangle side runs opposite its chamfer's end.
-            var walk = new List<(int Face, (int, int) In, (int, int) Out)>();
-            for (var f = around.Min(); walk.Count < 3;)
-            {
-                var (u, x) = Neighbours(mesh.Faces[f], v);
-                walk.Add((f, Key(u, v), Key(v, x)));
-                f = topology.TryGetEdge(u, v, out var e) ? e.Faces.First(use => use.Face != f).Face : f;
-            }
-            var tri = walk.Select(s => Ids(s.Face, v)[0]).ToArray();
-            editor.AddFace(new Face(tri), new FaceOrigin(around.Min(), CornerOriginKind.None) { ValuesFrom = [.. around.Order()] });
-            for (var i = 0; i < 3; i++) editor.EdgeFrom(tri[i], tri[(i + 1) % 3], [walk[i].Out, walk[(i + 1) % 3].In]);
+            var ids = keys.Select(k => points[k].Id).ToArray();
+            editor.AddFace(new Face(ids), new FaceOrigin(around.Min(), CornerOriginKind.None) { ValuesFrom = [.. around.Order()] });
+            for (var i = 0; i < ids.Length; i++)
+                if (sources[i] is { } from) editor.EdgeFrom(ids[i], ids[(i + 1) % ids.Length], from);
         }
         return editor.Commit();
 
@@ -191,6 +221,51 @@ public static class MeshBevel
         from loop in mesh.Faces[f].Holes.Prepend(mesh.Faces[f].Loop)
         from i in Enumerable.Range(0, loop.Count)
         select (f, loop[i], loop[(i + 1) % loop.Count]);
+
+    /// <summary>
+    /// The faces round <paramref name="v"/> in order, walked across each face's incoming edge at it from the lowest face (so
+    /// a corner polygon's side runs opposite its chamfer's end), with each face's incoming and outgoing edge; or why they
+    /// do not close round it in one disc.
+    /// </summary>
+    private static string? Fan(PolygonMesh mesh, int v, out List<(int Face, (int, int) In, (int, int) Out)> walk)
+    {
+        walk = [];
+        var around = mesh.Topology.VertexFaces(v);
+        foreach (var f in around)
+            if (mesh.Faces[f].Holes.Prepend(mesh.Faces[f].Loop).Sum(l => l.Count(c => c == v)) is var n and > 1)
+                return MeshEdits.Invariant($"faces[{f}] passes through it {n} times");
+        for (var f = around.Min(); walk.Count == 0 || f != walk[0].Face;)
+        {
+            if (walk.Count >= around.Count) return MeshEdits.Invariant($"its {around.Count} faces do not close round it in one fan");
+            var (u, x) = Neighbours(mesh.Faces[f], v);
+            walk.Add((f, Key(u, v), Key(v, x)));
+            mesh.Topology.TryGetEdge(u, v, out var e);
+            if (e!.Faces.Count != 2) return MeshEdits.Invariant($"its edge [{v}, {u}] is on {e.Faces.Count} face{(e.Faces.Count == 1 ? "" : "s")}, so its faces do not close round it");
+            f = e.Faces.First(use => use.Face != f).Face;
+        }
+        return walk.Count < around.Count ? MeshEdits.Invariant($"its {around.Count} faces form more than one fan round it") : null;
+    }
+
+    /// <summary>Whether a closed polygon crosses itself, seen along its Newell normal (or has none).</summary>
+    private static bool Crosses(Vector3[] p)
+    {
+        var n = Vector3.Zero;
+        for (var i = 0; i < p.Length; i++) n += Vector3.Cross(p[i], p[(i + 1) % p.Length]);
+        if (n.Length() < 1e-9f) return true;
+        n = Vector3.Normalize(n);
+        var a = Vector3.Normalize(Vector3.Cross(n, MathF.Abs(n.X) < 0.9f ? Vector3.UnitX : Vector3.UnitY));
+        var b = Vector3.Cross(n, a);
+        var q = p.Select(x => (X: (double)Vector3.Dot(x, a), Y: (double)Vector3.Dot(x, b))).ToArray();
+        double Side((double X, double Y) o, (double X, double Y) s, (double X, double Y) t) => (s.X - o.X) * (t.Y - o.Y) - (s.Y - o.Y) * (t.X - o.X);
+        for (var i = 0; i < q.Length; i++)
+            for (var j = i + 2; j < q.Length; j++)
+            {
+                if (i == 0 && j == q.Length - 1) continue;
+                var (p1, p2, p3, p4) = (q[i], q[i + 1], q[j], q[(j + 1) % q.Length]);
+                if (Side(p1, p2, p3) * Side(p1, p2, p4) < 0 && Side(p3, p4, p1) * Side(p3, p4, p2) < 0) return true;
+            }
+        return false;
+    }
 
     /// <summary>The corners before and after <paramref name="v"/> in <paramref name="face"/>'s loop that holds it.</summary>
     private static (int Before, int After) Neighbours(Face face, int v)

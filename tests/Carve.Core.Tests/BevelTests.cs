@@ -342,13 +342,179 @@ public class BevelTests
     }
 
     [Fact]
-    public void A_vertex_with_other_than_three_edges_is_refused()
+    public void A_vertex_on_an_open_fan_is_refused()
     {
-        Vector3[] at = [new(0, 0, 0), new(1, 0, 0), new(1, 0, 1), new(0, 0, 1), new(0.5f, 1, 0.5f)];
-        var pyramid = PolygonMesh.Create(at, [new Face([0, 1, 2, 3]), new Face([1, 0, 4]), new Face([2, 1, 4]), new Face([3, 2, 4]), new Face([0, 3, 4])]).Mesh!;
-        var errors = Refused(pyramid, [(0, 4)]);
-        Has(errors, "vertices[4]", "has 4 edges: bevel makes a corner only at a vertex with 3 edges");
-        Assert.DoesNotContain(errors, e => e.Element == "vertices[0]");
+        Vector3[] at = [new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0), new(0, 0, 1), new(1, 0, 1)];
+        var fold = PolygonMesh.Create(at, [new Face([0, 1, 2, 3]), new Face([1, 0, 4, 5])]).Mesh!;
+        var errors = Refused(fold, [(0, 1)]);
+        Has(errors, "vertices[0]", "is on 1 face, so its faces do not close round it: bevel makes a corner only where the faces round a vertex close in one disc");
+        Has(errors, "vertices[1]", "is on 1 face");
+    }
+
+    [Fact]
+    public void A_vertex_two_shells_share_is_refused()
+    {
+        // Two tetrahedra touching at vertex 0.
+        Vector3[] at = [new(0, 0, 0), new(1, 0, 0), new(0, 1, 0), new(0, 0, 1), new(-1, 0, 0), new(0, -1, 0), new(0, 0, -1)];
+        var bowtie = PolygonMesh.Create(at, [new Face([0, 2, 1]), new Face([0, 1, 3]), new Face([0, 3, 2]), new Face([1, 2, 3]),
+            new Face([0, 5, 4]), new Face([0, 4, 6]), new Face([0, 6, 5]), new Face([4, 5, 6])]).Mesh!;
+        Has(Refused(bowtie, [(0, 1)]), "vertices[0]", "its 6 faces form more than one fan round it");
+    }
+
+    [Fact]
+    public void A_corner_polygon_that_crosses_itself_is_refused()
+    {
+        // A double cone whose ring winds twice round the axis (125 degrees a step), so the apex's corner polygon does too.
+        var at = new List<Vector3> { new(0, 1, 0), new(0, -1, 0) };
+        for (var i = 0; i < 6; i++)
+        {
+            var a = i * 125 * MathF.PI / 180;
+            at.Add(new Vector3(MathF.Cos(a), i % 2 == 0 ? 0.3f : -0.3f, MathF.Sin(a)));
+        }
+        var faces = Enumerable.Range(0, 6).SelectMany(i => new[] { new Face([0, 2 + (i + 1) % 6, 2 + i]), new Face([1, 2 + i, 2 + (i + 1) % 6]) }).ToArray();
+        var cone = PolygonMesh.Create(at, faces).Mesh!;
+        Has(Refused(cone, [.. Enumerable.Range(0, 6).Select(i => (0, 2 + i))], 0.01f), "vertices[0]", "its corner polygon of 6 points crosses itself, at any width");
+    }
+
+    [Fact]
+    public void A_split_point_past_its_edges_far_end_is_refused_with_the_largest_width()
+    {
+        // The inset diagonal is 0.12 * sqrt 2 long and its point lies sqrt 2 times the width along it.
+        var errors = Refused(Inset(), OuterEdges(Inset()), 0.13f);
+        Has(errors, "width", "0.13 is too large for edge [");
+        Has(errors, "width", "widths below 0.12 fit");
+    }
+
+    // Any vertex (T-311). The crate: a unit cube inset 0.12 on every face, as CrateBuild step 3; its corners have 6 edges.
+
+    private static PolygonMesh Inset(Quaternion? turn = null) =>
+        MeshEdits.Extrude(TestMeshes.Make(TestMeshes.CubeVertices.Select(p => turn is { } q ? Vector3.Transform(p, q) : p), TestMeshes.CubeFaces), TestMeshes.AllCubeFaces, 0, 0.12f).Mesh!;
+
+    private static PolygonMesh Recessed(Quaternion? turn = null) => MeshEdits.Extrude(Inset(turn), TestMeshes.AllCubeFaces, -0.08f).Mesh!;
+
+    private static (int, int)[] OuterEdges(PolygonMesh mesh) => [.. mesh.Topology.Edges.Where(e => e.Hi < 8).Select(e => (e.Lo, e.Hi))];
+
+    /// <summary>Vertex ids are the same with and without the turn, so edges found on the plain mesh serve the turned one.</summary>
+    private static void TurnedAlike(Func<Quaternion?, PolygonMesh> make, (int, int)[] edges, float width)
+    {
+        var plain = Bevel(make(null), edges, width);
+        var turned = Bevel(make(Tilt), edges, width);
+        Assert.Equal(plain.Vertices.Count, turned.Vertices.Count);
+        foreach (var v in plain.LiveVertices)
+            Assert.True(Vector3.Distance(Vector3.Transform(plain.Vertices[v], Tilt), turned.Vertices[v]) < 1e-5f, $"vertex {v}");
+        Assert.Equal(plain.Faces.Select(f => string.Join(",", f.Corners)), turned.Faces.Select(f => string.Join(",", f.Corners)));
+    }
+
+    /// <summary>No problem and no warning, but that <paramref name="bent"/> (a corner polygon) may be non-planar: the person's ruling, 2026-12-20.</summary>
+    private static void Clean(PolygonMesh mesh, int? bent = null)
+    {
+        var health = MeshHealth.Create(mesh);
+        var warnings = health.Warnings.Where(w => !(w.Kind == MeshWarningKind.NonPlanarFace && w.Element == $"faces[{bent}]"));
+        Assert.True(health.Problems.Count == 0 && !warnings.Any(), string.Join("; ", health.Problems.Select(p => p.ToString()).Concat(warnings.Select(w => w.ToString()))));
+    }
+
+    private static int[] Loop(PolygonMesh mesh, params Vector3[] at)
+    {
+        var f = FaceOf(mesh, at);
+        return [.. mesh.Faces[f].Loop];
+    }
+
+    [Fact]
+    public void The_crate_corner_is_worked_by_hand()
+    {
+        var inset = Inset();
+        Assert.Equal(12, OuterEdges(inset).Length);
+        var m = Bevel(inset, OuterEdges(inset), 0.02f);
+        // Each corner's 3 diagonals get a point sqrt 2 * 0.02 along them (at 45 degrees to both outer edges); no other point.
+        Assert.Equal(32 - 8 + 24, m.LiveVertices.Count());
+        Assert.Equal(30 + 12 + 8, m.LiveFaces.Count());
+        Clean(m);
+        Vector3 x = new(1, 0.98f, 0.98f), y = new(0.98f, 1, 0.98f), z = new(0.98f, 0.98f, 1);
+        foreach (var p in new[] { x, y, z }) Id(m, p);
+        // The corner polygon is a triangle facing out of the corner.
+        var tri = Loop(m, x, y, z);
+        Assert.Equal(3, tri.Length);
+        var n = Vector3.Cross(m.Vertices[tri[1]] - m.Vertices[tri[0]], m.Vertices[tri[2]] - m.Vertices[tri[0]]);
+        Assert.True(Vector3.Dot(n, Vector3.One) > 0);
+        // The +z top's corner ring quads now end on the diagonal's point.
+        Assert.Contains(m.LiveFaces, f => m.Faces[f].Corners.Contains(Id(m, z)) && m.Faces[f].Corners.Contains(Id(m, 0.88f, 0.88f, 1)));
+        TurnedAlike(Inset, OuterEdges(inset), 0.02f);
+    }
+
+    [Fact]
+    public void A_panel_mouth_bevels_straight_through_its_4_edge_corners()
+    {
+        var recessed = Recessed();
+        Vector3[] mouth = [new(0.12f, 0.12f, 1), new(0.88f, 0.12f, 1), new(0.88f, 0.88f, 1), new(0.12f, 0.88f, 1)];
+        var edges = mouth.Select((p, i) => Edge(recessed, p, mouth[(i + 1) % 4])).ToArray();
+        var m = Bevel(recessed, edges, 0.01f);
+        // Each corner: a point on its diagonal (135 degrees from both loop edges) and one down its wall edge; no polygon.
+        Assert.Equal(56 - 4 + 8, m.LiveVertices.Count());
+        Assert.Equal(54 + 4, m.LiveFaces.Count());
+        Clean(m);
+        var (diagonal, wall) = (Id(m, 0.89f, 0.89f, 1), Id(m, 0.88f, 0.88f, 0.99f));
+        Assert.True(m.Topology.TryGetEdge(diagonal, wall, out var mitre));
+        Assert.All(mitre.Faces, u => Assert.True(u.Face >= 54));
+        TurnedAlike(Recessed, edges, 0.01f);
+    }
+
+    [Fact]
+    public void Two_bevelled_edges_at_an_angle_close_a_4_edge_corner_with_a_triangle()
+    {
+        var recessed = Recessed();
+        (int, int)[] edges = [Edge(recessed, new(0.88f, 0.88f, 1), new(0.12f, 0.88f, 1)), Edge(recessed, new(0.88f, 0.88f, 1), new(0.88f, 0.88f, 0.92f))];
+        var m = Bevel(recessed, edges, 0.01f);
+        Clean(m);
+        // The wall face holding both: an inner point. The ring quad beside the loop edge: its diagonal's point. The far loop
+        // edge: a point 0.01 along (the wall face meets it at right angles).
+        Assert.Equal(3, Loop(m, new(0.87f, 0.88f, 0.99f), new(0.89f, 0.89f, 1), new(0.88f, 0.87f, 1)).Length);
+        // The loop edge's far end (4 edges, 1 bevelled): its other loop edge has no chamfer ending on it, so its point is at
+        // the width along it.
+        Assert.Equal(3, Loop(m, new(0.11f, 0.89f, 1), new(0.12f, 0.88f, 0.99f), new(0.12f, 0.87f, 1)).Length);
+        TurnedAlike(Recessed, edges, 0.01f);
+    }
+
+    // A pentagonal pyramid: base 0..4 round y = 0, apex 5 with 5 edges.
+
+    private static PolygonMesh Pyramid(Quaternion? turn = null)
+    {
+        var at = Enumerable.Range(0, 5).Select(i => new Vector3(MathF.Cos(i * 72 * MathF.PI / 180), 0, MathF.Sin(i * 72 * MathF.PI / 180))).Append(Vector3.UnitY);
+        Face[] faces = [new([0, 1, 2, 3, 4]), .. Enumerable.Range(0, 5).Select(i => new Face([(i + 1) % 5, i, 5]))];
+        return PolygonMesh.Create(at.Select(p => turn is { } q ? Vector3.Transform(p, q) : p).ToArray(), faces).Mesh!;
+    }
+
+    private static float Along(PolygonMesh before, PolygonMesh after, int c)
+    {
+        var dir = Vector3.Normalize(before.Vertices[c] - before.Vertices[5]);
+        var point = after.LiveVertices.Single(v => v >= before.Vertices.Count && Vector3.Cross(after.Vertices[v] - before.Vertices[5], dir).Length() < 1e-5f);
+        return Vector3.Distance(after.Vertices[point], before.Vertices[5]);
+    }
+
+    [Theory]
+    [InlineData(1, new[] { 2, 3 }, 4)]
+    [InlineData(2, new[] { 3 }, 4)]
+    [InlineData(3, new int[0], 4)]
+    public void A_5_edge_vertex_bevels_with_1_2_or_3_edges(int k, int[] free, int sides)
+    {
+        var edges = Enumerable.Range(0, k).Select(i => (5, i)).ToArray();
+        var m = Bevel(Pyramid(), edges, 0.05f);
+        // With 2 adjacent edges the apex's 4-point polygon is 0.0002 off its plane: kept as one n-gon (the person, round 2).
+        Clean(m, k == 2 ? m.LiveFaces.Last() : null);
+        if (k == 2) Assert.Contains(MeshHealth.Create(m).Warnings, w => w.Kind == MeshWarningKind.NonPlanarFace);
+        // An edge whose faces at the apex touch no bevelled edge: its point at exactly the width along it (the filter's ruling).
+        foreach (var c in free) Assert.Equal(0.05f, Along(Pyramid(), m, c), 1e-6f);
+        var polygon = m.LiveFaces.Last();
+        Assert.Equal(sides, m.Faces[polygon].Loop.Count);
+        Assert.All(m.Faces[polygon].Loop, v => Assert.True(Vector3.Distance(m.Vertices[v], Vector3.UnitY) < 0.2f));
+        TurnedAlike(Pyramid, edges, 0.05f);
+    }
+
+    [Fact]
+    public void A_crate_in_any_edge_order_gives_the_same_bytes()
+    {
+        static string Bytes(PolygonMesh mesh) => CarveFile.Write(Model.Empty.With("m", mesh));
+        var edges = OuterEdges(Inset());
+        Assert.Equal(Bytes(Bevel(Inset(), edges, 0.02f)), Bytes(Bevel(Inset(), [.. edges.Reverse().Select(e => (e.Item2, e.Item1))], 0.02f)));
     }
 
     [Theory]
