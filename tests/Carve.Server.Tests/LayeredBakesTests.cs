@@ -117,6 +117,20 @@ public class LayeredBakesTests : FileToolTests
         Assert.Contains(warnings, w => w.StartsWith("materials['m'].layers: mesh 'strip': ", StringComparison.Ordinal) && w.EndsWith("until the UVs are right", StringComparison.Ordinal));
         Assert.Throws<GraphSlotProblemException>(() => new GraphBakes().Resolve(carve.Store.Current.Model, TestContext.Current.CancellationToken));
     }
+
+    [Fact]
+    public async Task Define_layer_judges_the_uvs_at_the_materials_flatten_size_not_the_layers_own()
+    {
+        await using var carve = await StartStripAsync();
+        // Faces 0 and 1 share a sliver holding a 2048 texel centre and no 64 one: an overlap at 2048 only.
+        var sliver = "[[0.1,0.1],[0.10098,0.1],[0.10098,0.10098],[0.1,0.10098]]";
+        Ok(await carve.CallToolAsync("set_uvs", $$"""{"faces":[{"face":0,"uv":{{sliver}}},{"face":1,"uv":{{sliver}}}]}"""));
+        Ok(await carve.CallToolAsync("define_layer", """{"material":"m","name":"fine","roughness":0.2,"mask":{"breakup":{"graph":"grey.texgraph","output":"occlusion","size":2048}}}"""));
+        // B-31: this layer's own size is 64, but 'fine' makes the material flatten at 2048, where the render fails.
+        var body = JsonDocument.Parse(TextOf(await carve.CallToolAsync("define_layer", """{"material":"m","name":"small","roughness":0.3,"mask":{"breakup":{"graph":"grey.texgraph","output":"occlusion","size":64}}}"""))).RootElement;
+        Assert.Contains(body.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()!), w => w.StartsWith("layers['small']: ", StringComparison.Ordinal) && w.Contains("overlap", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task A_flattens_slots_do_not_evict_one_another_where_their_pngs_fit_the_cap()
     {

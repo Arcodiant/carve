@@ -45,6 +45,11 @@ By claude-opus-5-5 (Opus).
   lays nothing, so `image {mask: false}` is refused naming the layer, saying it has no channels and pointing to `mask: true`,
   which draws its mask. Drawing the mask for `mask: false` was not chosen: the caption would name the wrong image.
 - The stale gutter comment in `LayerFlattenTests` (`An_empty_mask_equals_the_base`) now says 0 past the padding.
+- `define_layer`'s UV warning (found continuing, by claude-opus-5-5, Opus): it laid the mesh out at the layer's own graph
+  sizes (default 1024), not the material's flatten size, and overlaps are judged at texel centres, which differ by size; so
+  it could miss an overlap the render then refuses (a 64 layer in a stack flattening at 2048) or warn of one the render never
+  meets. Fixed in `LayerTools.cs`: it lays out at `LayerFlatten.SizeOf` of the stored material.
+- Left as is: `check`'s UV message at `CheckTool.cs:106`, which `SizeOf`, now always a layout size, can no longer reach by size.
 
 ## Verified by
 
@@ -54,17 +59,8 @@ By claude-opus-5-5 (Opus).
   refusal), `RenderBakedFrameTests` (a uvs layer image twice through `SheetVersions.Uvs`, the second a hit with nothing baked).
 - First `cairn bug B-31 verify` (uncommitted tree, job J-20261220-134444-fdc07a): every suite passed (graphs-unit,
   graphs-regression, server-unit, scenario-layered and the rest); only clean-tree failed, since fixed by the commit.
-
-### Hand-off
-
-By claude-opus-5-5 (Opus), at the checkpoint (code committed and tested, capture review still to come).
-
-- Done: all four findings and the stale comment, in commit "B-31: RV-169 fixes ..."; Cause, Fix and Verified by filled.
-- Left: (1) the scenario-layered frame comparison by hash. This run's 104 frames are in `cairn test artifacts
-  J-20261220-134444-fdc07a`; the base (69dc3b1b, `origin/milestone/M-30`) passed as a carried job with no listed id, so its
-  frames need a fresh run at that commit (e.g. a temporary worktree and `cairn test run scenario-layered --fresh`). No frame
-  is expected to move: the crate has no base PNG and its graph sizes are powers of two, so its flatten size is unchanged, and
-  the cache change alters no texel. (2) `cairn bug B-31 verify` on the commit, `cairn lint`, `cairn bug B-31 finish`.
-- Not changed: `check`'s UV message at `CheckTool.cs:106`, since `SizeOf` now always gives a layout size, so a size can no
-  longer reach it; `define_layer`'s own layout check still uses the layer's graph sizes (default 1024), which are always
-  valid layout sizes.
+- `LayeredBakesTests.Define_layer_judges_the_uvs_at_the_materials_flatten_size_not_the_layers_own`: a UV sliver shared by two
+  faces, holding a 2048 texel centre and no 64 one; a layer of size 64 in a stack flattening at 2048 warns of the overlap.
+  It fails on the old line and passes on the fix.
+- scenario-layered frames by hash, by claude-opus-5-5 (Opus): the fixed tree's 104 PNGs (job J-20261220-134444-fdc07a)
+  against a fresh run of the base 69dc3b1b in a temporary worktree (removed): all 104 identical, so no frame to review.

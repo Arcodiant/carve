@@ -34,7 +34,8 @@ internal static class LayerReply
             if (ids.Count == 0) warnings.Add($"mask.faces.{mesh}: no faces, so '{layer.Name}' shows nowhere on '{mesh}'");
             else if (!ids.Any(f => style?.MaterialOf(f) == material)) warnings.Add($"mask.faces.{mesh}: none of its faces wears '{material}', so '{layer.Name}' shows nowhere on '{mesh}'");
         }
-        var size = layer.Graphs.Select(g => g.Size).DefaultIfEmpty(1024).Max();
+        // The flatten's size, not the layer's own: overlaps are judged at texel centres, so they differ by size (B-31).
+        var size = model.FindMaterial(material) is { } owner ? LayerFlatten.SizeOf(owner) : layer.Graphs.Select(g => g.Size).DefaultIfEmpty(1024).Max();
         foreach (var n in model.Meshes.Where(n => Model.MaterialsUsedBy(n.Mesh).Contains(material)))
         {
             var source = new MeshBakeSource(model, n.Name);
