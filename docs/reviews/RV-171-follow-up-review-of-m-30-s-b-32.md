@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-171 — Follow-up review of M-30's B-32
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-30
 
@@ -36,13 +36,17 @@ description: >-
 
 The flatten term (`:192`) does not have this problem because its keys are per mesh.
 Failure scenario: a material with base colour, normal and roughness from `planks.texgraph` at 4096 (no mesh nodes, roughly 30-60 MB of PNG each, by RV-170's figures) and an occlusion slot from a `mesh_occlusion` graph at 1024. The material is worn by six crate meshes, or by two meshes with two kept levels each. The cache holds the three planks PNGs once (about 120-180 MB) plus six small occlusion bakes, well under 512 MiB, and every later render is a full hit. But `held` counts the planks slots six times (about 700 MB-1 GB). So every render that bakes anything warns "the bakes in this call take ... MiB, more than the bake cache keeps, so the next render flattens some again; lower the stack's sizes". The warning is false, and an agent that follows it lowers sizes it did not need to. Checks 2 and 4 ask for exactly this ("no false warning on an ordinary model"). Fix: count a key only the first time this call meets it (a `HashSet<string>` beside `keys`, or sum over `keys.Distinct()`).
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-33, by Waystone's filter's answer (2026-12-20): Resolve counts each distinct cache key (GraphSlotBake.Key or LayerFlatten.Key) once per call; tested with six meshes sharing one graph material and no layers, which warned before the fix and does not now.
 
 ### Now that plain slots count, the warning can fire on a model with no layer stack, and it still names flattens and "the stack's sizes"
 **Severity:** Minor
 B-32 makes plain graph slot bakes count toward the warning (`GraphBakes.cs:151`), but the text at `GraphBakes.cs:415` still assumes a layered material: "so the next render flattens some again; lower the stack's sizes". RV-170's second finding asked for the warning to cover thrash that plain slots cause. That case can now happen with no layered material at all.
 Failure scenario: a model with no layered material, where several meshes wear mesh-reading graph materials at 4096 (for example `weathered-iron` and `weathered-staves`, each slot keyed per mesh, so there is no double count). Their slots add up to more than 512 MiB. Before B-32 there was no warning. Now the reply says some flattens will be redone and tells the agent to lower "the stack's sizes". The model has no stack and nothing is flattened, so the only remedy the warning offers names nothing the agent can find. What works is lowering the graph slots' `size`. Check 1 asks for a remedy that can work, and here it cannot. Fix: word the remedy for both cases, for example "re-bakes some; lower the graph slots' or the layer stack's sizes".
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-33: the warning reads "the bakes this call needs take N MiB, more than the bake cache keeps, so the next render bakes some again; lower their sizes", fitting plain bakes and flattens alike; the no-remedy test matches the whole text.
 
 ## Summary
 
