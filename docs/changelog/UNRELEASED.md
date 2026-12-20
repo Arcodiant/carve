@@ -11,3 +11,4 @@
 - B-30: RV-165 fixes in the layer tools, docs and scenarios
 - B-29: RV-165 fixes in the flatten, masks, bake cache and Core
 - B-31: RV-169 fixes: flatten size rounding, cache eviction, LayerImage tests
+- B-32: RV-170: the over-cap warning's remedy and what it counts

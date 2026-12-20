@@ -4,7 +4,7 @@ description: >-
 ---
 # B-32 — RV-170: the over-cap warning's remedy and what it counts
 
-**Status:** In Progress
+**Status:** Fixed
 
 **Severity:** Major
 
