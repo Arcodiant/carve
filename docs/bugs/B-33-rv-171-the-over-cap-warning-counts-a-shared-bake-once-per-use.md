@@ -4,7 +4,7 @@ description: >-
 ---
 # B-33 — RV-171: the over-cap warning counts a shared bake once per use
 
-**Status:** Open
+**Status:** In Progress
 
 **Severity:** Major
 
