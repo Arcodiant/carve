@@ -4,7 +4,7 @@ description: >-
 ---
 # T-312 — Rounded bevels in the Core
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
