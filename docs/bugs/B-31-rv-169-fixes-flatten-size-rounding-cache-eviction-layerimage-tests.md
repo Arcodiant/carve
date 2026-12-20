@@ -47,3 +47,24 @@ By claude-opus-5-5 (Opus).
 - The stale gutter comment in `LayerFlattenTests` (`An_empty_mask_equals_the_base`) now says 0 past the padding.
 
 ## Verified by
+
+- New tests: `LayerFlattenTests` (the size rule's cases: 1000, 32 and 3000 wide bases, all-256 graphs, a 2048 base with a
+  512 graph; a 1000-wide base under a faces mask flattened at 1024), `LayeredBakesTests` (slots evicted together and the
+  past-the-cap warning; `LayerImage` hit, null bake and the key shared with the 3D view, mask and not; the no-channel
+  refusal), `RenderBakedFrameTests` (a uvs layer image twice through `SheetVersions.Uvs`, the second a hit with nothing baked).
+- First `cairn bug B-31 verify` (uncommitted tree, job J-20261220-134444-fdc07a): every suite passed (graphs-unit,
+  graphs-regression, server-unit, scenario-layered and the rest); only clean-tree failed, since fixed by the commit.
+
+### Hand-off
+
+By claude-opus-5-5 (Opus), at the checkpoint (code committed and tested, capture review still to come).
+
+- Done: all four findings and the stale comment, in commit "B-31: RV-169 fixes ..."; Cause, Fix and Verified by filled.
+- Left: (1) the scenario-layered frame comparison by hash. This run's 104 frames are in `cairn test artifacts
+  J-20261220-134444-fdc07a`; the base (69dc3b1b, `origin/milestone/M-30`) passed as a carried job with no listed id, so its
+  frames need a fresh run at that commit (e.g. a temporary worktree and `cairn test run scenario-layered --fresh`). No frame
+  is expected to move: the crate has no base PNG and its graph sizes are powers of two, so its flatten size is unchanged, and
+  the cache change alters no texel. (2) `cairn bug B-31 verify` on the commit, `cairn lint`, `cairn bug B-31 finish`.
+- Not changed: `check`'s UV message at `CheckTool.cs:106`, since `SizeOf` now always gives a layout size, so a size can no
+  longer reach it; `define_layer`'s own layout check still uses the layer's graph sizes (default 1024), which are always
+  valid layout sizes.
