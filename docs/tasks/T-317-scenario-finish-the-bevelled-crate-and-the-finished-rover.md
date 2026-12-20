@@ -4,7 +4,7 @@ description: >-
 ---
 # T-317 — scenario-finish: the bevelled crate and the finished rover
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
