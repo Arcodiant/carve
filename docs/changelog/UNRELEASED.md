@@ -6,3 +6,4 @@
 - T-312: MeshBevel takes segments 1 to 8: more than one makes a quarter-circle round, with a quad patch where three bevelled edges meet and n-gon rings at other corners
 - T-315: bevel takes segments and works at any vertex, with samples/crate-bevelled.carve, samples/rover-finished.carve and the smoothing-by-angle recipe in the guide
 - T-316: scenario-cuts gains rounds, any-vertex corner and solidify stages, every pixel worked from the geometry
+- T-318: A finishing acceptance round folder, its brief, its checks by numbers and the negatives that break a reference round
