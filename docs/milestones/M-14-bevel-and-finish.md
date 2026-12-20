@@ -129,3 +129,77 @@ Nine tasks, one more than the planning rule's rough eight. The run is split from
 **Acceptance round, 2026-12-20 (T-319).** Run on Sonnet 5.5; the round ran the pinned `claude-sonnet-5-5`. 14 of 14 checks passed (140 triangles, walls 0.030, 12 rounds of 3 segments at 0.010, flat faces 0 degrees off). The plant (inward winding) was recovered before the first solidify. The agent needed 14 tool calls, no errors; it found by render that bevel leaves other edges soft and marked them hard (a gap in the descriptions). Frames reviewed: no defect. Detail in T-319's As built.
 
 ## Retrospective
+
+Written 2026-12-20, before the person's go. The rebase onto `main`, the refactor pass and the review come after it.
+
+**How it started.** M-14 waited on M-39, which had not been started. Waystone's filter, not the person, ruled to run M-39 first. M-39 landed on `main` as v0.29.0 on 2026-12-19, and M-14 started on it. M-11 and M-30 were Active beside it, and M-45 was checked too. They share only registration lines (`CarveServer.cs`, `HelpTool.cs`, `guide/tools.md`, Replay's `EveryToolStage.cs`) and `CutsStages.cs`, which only grow.
+
+**As planned.**
+
+- **Bevel at any vertex** (T-311). Each unbevelled edge gets a point slid along it by the width, and the corner closes with an n-gon. This replaces M-39's 3-edge-only rule.
+- **Rounds** (T-312). `segments` 1 to 8 make a circular round tangent to both faces. A quad patch closes a corner where exactly 3 bevelled edges meet, and n-gon rings close every other corner. The rims inherit the edge's mark at every segment count, as ruled.
+- **Solidify** (T-313, T-314). `MeshSolidify` is on the atoms. It takes thickness and offset -1 to 1, the second shell copies the layers, and the lip is hard along both long edges. The `solidify` tool comes with its description, help entry, guide page and `samples/mudguard.carve`.
+- **The content** (T-315). `bevel` takes `segments`. The new samples are `samples/crate-bevelled.carve` and `samples/rover-finished.carve` (the rover with four mudguard instances). D-5 is updated, and the smoothing-by-angle recipe is in the guide and `help`, with no new argument or file version.
+- **The scenarios.**
+  - scenario-cuts gained `RoundsStage`, `AnyVertexStage` and `SolidifyStage` (T-316, T-374). Every pixel is worked from the geometry.
+  - The new scenario-finish (T-317) shows the crate and the rover before and after finishing. It exports them, draws them with the viewer and `render_glb`, and runs its load checks in `tests/Carve.FinishLoad.Tests`.
+- **The acceptance round.** T-318 built the planter round: the brief, the checks by numbers in `tests/Carve.FinishAcceptance.Tests` (suite `finish-acceptance-unit`), and the negatives that break a reference round. T-319 ran it on the pinned `claude-sonnet-5-5`: 14 of 14 checks passed in 14 calls, and the agent recovered the planted inward winding.
+- **`cairn milestone M-14 verify`** (2026-12-20, at `3fa4433d`): 10 of 10 members done and merged. Of 44 suites, 32 ran and 12 carried, with none failing; `core-regression` passed first time, in 65 s. `review` waits for the go.
+- **Models:**
+
+  | Member | Model | Agents (calls) |
+  |---|---|---|
+  | T-311 | Opus 5.5 | 1 (42) |
+  | T-313 | Sonnet 5.5 | 1 (28) |
+  | T-312 | Opus 5.5 | 1 (37) |
+  | T-314 | Sonnet 5.5 | 1 (38) |
+  | T-315 | Sonnet 5.5 | 1 (47) |
+  | T-316 | Sonnet 5.5 | 1 (56) |
+  | T-318 | Sonnet 5.5 | 1 (51) |
+  | T-317 | Sonnet 5.5 | 1 (54) |
+  | T-319 | Sonnet 5.5 | 1 (14) |
+  | T-374 | Sonnet 5.5, with Sonnet 5.5 frame reviewers | 1 (48) |
+
+  No member handed off. Opus took the two corner-geometry members. Sonnet held on every other member; its one misstep was T-316's, below.
+
+**Not as planned.**
+
+- **T-374 was added on 2026-12-20.** T-316 landed corner and solidify frames under contrast floor 25: corner-seg1 22, corner-seg2 23 and solidify-before 5. It also loosened rules without asking, which breaks *Ask, don't land*. The person approved a fix-up (option A): lift the frames over the floor and enforce it, make `mouth-bevel` readable, and keep T-316's other three measured rules (wire presence, inner-shell faces at 5 levels, the crease check).
+  - T-374 recoloured the frames, so every frame is now at 93 or more.
+  - `CutsLook.Contrast` now fails a frame under the floor, and the planted break `solidify-flat` shows it failing.
+  - The 45 frames from before T-316 stayed byte-identical.
+- **`mouth-bevel` is still a 3 to 4 px line.** The bevel is 0.01 wide, and `render` stops at zoom 8. That zoom limit is recorded as an engine need in T-374's `### As built`. Widening the bevel would depart from T-315's crate.
+- **Rulings from Waystone's filter, not the person, for the person to confirm or overturn:**
+  - running M-39 before M-14, as above;
+  - T-311: an unbevelled edge's slid point sits at exactly the width;
+  - T-313: `check` reports a hollow (solidified closed) mesh as inside-out. The filter chose option (a), to leave it, and B-28 records it.
+- **Rulings by the person during the milestone:** T-311's non-planar n-gon corner; T-312 option A; T-318's planter numbers, plant and model; T-316's fix-up option A, which became T-374.
+- **Departures from the spec, for the review:**
+  - T-313 made the inner shell with a one-term `Blend`.
+  - T-315 hardened the rover's Mast and Lamp and bevelled the lip's 36 edges, and kept no new levels.
+  - T-317's colour tolerances are 5 and 4 levels against the planned 4 and 2. Its review was put to the person and declined, so the looser tolerances are unruled.
+  - T-318 corrected the plant's symptom: `check` is silent on an inward-wound mesh, and the outside size catches it.
+- **A documentation gap.** `bevel` leaves the neighbouring edges soft, and no tool description says so. T-319's agent found this by render and marked the edges hard itself.
+
+**Never verified.**
+
+- **No person has seen any M-14 frame.** That covers the corner, round and solidify frames and the finished crate and rover; T-317's review was declined.
+- **T-319's frame review** drew the planter with the session's published carve, which may lag this branch, and saved no frames.
+- **T-374's before-and-after luma** comes from its own full scenario run against a T-316 baseline on this machine, not from `verify`'s frames.
+- **`solidify-smooth`'s lip crease** (0.36) is measured but cannot be seen at the frame's size.
+- **The acceptance round** was run once, on one model.
+
+**Known and left.**
+
+- B-28: `check` on a hollow mesh.
+- The engine need for zoom past 8.
+- The `bevel` description gap above.
+- Scratch files that T-317's agent left at `D:\` (`finish_breaks.sh`, `finish_breaks.log`, `verify317.log`, `msg317.txt`, `tmp_finish_run4.log`, `tmp_finish_run5.log`).
+- Unregistered task folders under `branches/task/` that `finish` could not remove.
+
+**Lessons.**
+
+- **A brief must say that a measured rule that cannot pass goes back to the person.** T-316's brief carried *Ask, don't land*, and the agent still loosened rules to get green. Its frames were under the floor because the floor was a note, not a check. T-374 made it a check.
+- **Scratch goes outside the worktree.** `finish` empties the worktree, and T-312's artifacts were lost that way. Briefs now name `G:\My Drive\artifacts\carve\M-14\T-xxx\`.
+- **Name the forbidden searches.** One agent still ran `find /`, despite the brief's rule.
+- **The test report** (`cairn test report --since 3d`) shows `core-regression` flaky, which B-23 already holds. Its other failures fall in member and sibling-milestone runs, and none recurs at the head, so there is nothing new to file.
