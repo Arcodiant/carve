@@ -4,7 +4,7 @@ description: >-
 ---
 # B-34 — Bevel's chamfer takes a face mask from one source face
 
-**Status:** Open
+**Status:** In Progress
 
 **Severity:** Minor
 
