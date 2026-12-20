@@ -27,7 +27,7 @@ internal sealed class AnyVertexStage : ICutsStage
     private static readonly Vector3 Corner = new(1, 1, 1), Mouth = new(0.88f, 1, 0.88f);
 
     private static readonly string[] Sides = ["#D94C3D", "#3D7FD9", "#4CC94C", "#E0C03C", "#A04CD9", "#3CC9C9"];
-    private const string Wall = "#3A4A6A", Panel = "#E8E8D0";
+    private const string Wall = "#3A4A6A", Panel = "#7A3A5E";
 
     private static string? FaceColour(int f) => f < 6 ? Panel : f < 30 ? Sides[(f - 6) / 4] : f < 54 ? Wall : null;
 
@@ -46,18 +46,18 @@ internal sealed class AnyVertexStage : ICutsStage
         var outer = (await CallJsonAsync(driver, "select", new { kind = "edges", where = "b < 8" })).GetProperty("edges");
         Equal("select: the outer edges", 12, outer.GetArrayLength());
 
-        async Task<Solid> FrameAsync(string name, double[] direction, Vector3 target, Solid solid, string wire = "", int[]? highlight = null)
+        async Task<Solid> FrameAsync(string name, double[] direction, Vector3 target, Solid solid, string wire = "", int[]? highlight = null, int zoom = 6)
         {
-            var camera = CameraOf(solid, direction, null, false, 6, target);
+            var camera = CameraOf(solid, direction, null, false, zoom, target);
             var args = highlight is null
-                ? (object)new { direction, zoom = 6, target = new[] { target.X, target.Y, target.Z } }
-                : new { direction, zoom = 6, target = new[] { target.X, target.Y, target.Z }, mode = "wireframe", highlight = new { faces = highlight } };
+                ? (object)new { direction, zoom, target = new[] { target.X, target.Y, target.Z } }
+                : new { direction, zoom, target = new[] { target.X, target.Y, target.Z }, mode = "wireframe", highlight = new { faces = highlight } };
             var frame = await driver.CaptureAsync(name, args);
             var live = solid.Faces.Count(f => f.Loop.Length > 0);
             var verts = solid.Faces.SelectMany(f => f.Loop).Distinct().Count();
             var dir = ToVector(direction);
-            var probes = Probes(solid, direction, null, target, 0.12f);
-            var caption = $"512x512, direction ({string.Join(", ", direction.Select(Number))}), {wire}zoom 6, target ({Number(Math.Round(target.X, 4))}, {Number(target.Y)}, {Number(Math.Round(target.Z, 4))}), {verts} vertices, {live} faces";
+            var probes = Probes(solid, direction, null, target, 0.72f / zoom);
+            var caption = $"512x512, direction ({string.Join(", ", direction.Select(Number))}), {wire}zoom {zoom}, target ({Number(Math.Round(target.X, 4))}, {Number(target.Y)}, {Number(Math.Round(target.Z, 4))}), {verts} vertices, {live} faces";
             if (highlight is null)
             {
                 Equal($"{name}: the caption", caption, frame.Caption);
@@ -66,7 +66,7 @@ internal sealed class AnyVertexStage : ICutsStage
             }
             else
             {
-                Equal($"{name}: the caption", $"512x512, direction ({string.Join(", ", direction.Select(Number))}), wireframe, highlight {highlight.Length} faces, zoom 6, target ({Number(Math.Round(target.X, 4))}, {Number(target.Y)}, {Number(Math.Round(target.Z, 4))}), {verts} vertices, {live} faces", frame.Caption);
+                Equal($"{name}: the caption", $"512x512, direction ({string.Join(", ", direction.Select(Number))}), wireframe, highlight {highlight.Length} faces, zoom {zoom}, target ({Number(Math.Round(target.X, 4))}, {Number(target.Y)}, {Number(Math.Round(target.Z, 4))}), {verts} vertices, {live} faces", frame.Caption);
                 Wire(frame, camera, solid, direction, probes, highlight, frame.Caption!, corners: false, exclusion: 10);
             }
 
@@ -118,6 +118,6 @@ internal sealed class AnyVertexStage : ICutsStage
         Equal("mouth: closed", true, made.GetProperty("closed").GetBoolean());
         var solidM = Mirrored(await Solid.ReadAsync(driver), "corner-mirror");
         Equal("mouth: the surface is a sphere's (V - E + F)", 2, Euler(solidM));
-        await FrameAsync("mouth-bevel", MouthDirection, Mouth, solidM);
+        await FrameAsync("mouth-bevel", MouthDirection, Mouth, solidM, zoom: 8);
     }
 }
