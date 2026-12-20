@@ -4,7 +4,7 @@ description: >-
 ---
 # T-316 — scenario-cuts: rounds, any-vertex corners and solidify
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
