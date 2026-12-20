@@ -49,11 +49,11 @@ public sealed class BevelToolTests() : TempFolderTests("carve-bevel")
         using var _ = carve;
         var text = Description(tools, "bevel");
         Assert.True(text.Length <= 3686, $"{text.Length} characters");
-        Assert.Equal([carve::Carve.Server.BevelTool.Example], Examples(text));
+        Assert.Equal([carve::Carve.Server.BevelTool.Example, carve::Carve.Server.BevelTool.Example3], Examples(text));
         Assert.Contains(carve::Carve.Server.BevelTool.Block, text);
         Assert.Contains("bevel " + carve::Carve.Server.BevelTool.Example, File.ReadAllText(Path.Combine(Path.GetDirectoryName(SamplePath())!, "..", "guide", "cutting.md")));
         Assert.Contains("""More: help {"tool":"bevel"}""", text);
-        Assert.Equal([carve::Carve.Server.BevelTool.Example], Examples(carve::Carve.Server.HelpTool.Entry("bevel")!));
+        Assert.Equal([carve::Carve.Server.BevelTool.Example, carve::Carve.Server.BevelTool.Example3], Examples(carve::Carve.Server.HelpTool.Entry("bevel")!));
     }
 
     /// <summary>The worked example on the coloured, hard-edged block is samples/bevelled-block.carve, as the Core builds it.</summary>
@@ -68,7 +68,7 @@ public sealed class BevelToolTests() : TempFolderTests("carve-bevel")
         Ok(await carve.CallToolAsync("mark_edges", """{"edges":[[3,2]],"hard":true}"""));
         var before = TextOf(await carve.CallToolAsync("get_mesh", "{}"));
 
-        var body = Ok(await carve.CallToolAsync("bevel", Examples(tools, "bevel").Single()));
+        var body = Ok(await carve.CallToolAsync("bevel", Examples(tools, "bevel").First()));
 
         Assert.True(body.GetProperty("closed").GetBoolean());
         Assert.Empty(body.GetProperty("warnings").EnumerateArray());
@@ -79,9 +79,9 @@ public sealed class BevelToolTests() : TempFolderTests("carve-bevel")
         Assert.Equal([1, 2, 3, 6, 7], body.GetProperty("deleted").GetProperty("vertices").EnumerateArray().Select(i => i.GetInt32()));
         var chamfers = body.GetProperty("chamfers").GetProperty("first").EnumerateArray().ToArray();
         Assert.Equal([[1, 2], [2, 3], [2, 6], [6, 7]], chamfers.Select(c => c.GetProperty("edge").EnumerateArray().Select(i => i.GetInt32()).ToArray()));
-        Assert.Equal([6, 7, 8, 9], chamfers.Select(c => c.GetProperty("face").GetInt32()));
+        Assert.Equal([6, 7, 8, 9], chamfers.Select(c => c.GetProperty("faces").EnumerateArray().Single().GetInt32()));
         var corner = body.GetProperty("corners").GetProperty("first").EnumerateArray().Single();
-        Assert.Equal((2, 10), (corner.GetProperty("vertex").GetInt32(), corner.GetProperty("face").GetInt32()));
+        Assert.Equal((2, 10), (corner.GetProperty("vertex").GetInt32(), corner.GetProperty("faces").EnumerateArray().Single().GetInt32()));
 
         var after = TextOf(await carve.CallToolAsync("get_mesh", "{}"));
         Assert.NotEqual(before, after);
@@ -92,6 +92,62 @@ public sealed class BevelToolTests() : TempFolderTests("carve-bevel")
         var undone = Ok(await carve.CallToolAsync("undo", "{}"));
         Assert.Equal("bevel", undone.GetProperty("undone").GetString());
         Assert.Equal(before, TextOf(await carve.CallToolAsync("get_mesh", "{}")));
+    }
+
+    [Fact]
+    public async Task Segments_3_on_the_example_lists_each_strip_and_the_patch_faces_by_vertex()
+    {
+        var (carve, tools) = await StartAsync();
+        using var _ = carve;
+        var body = Ok(await carve.CallToolAsync("bevel", Examples(tools, "bevel")[1]));
+        Assert.True(body.GetProperty("closed").GetBoolean());
+        var strips = body.GetProperty("chamfers").GetProperty("first").EnumerateArray().Select(c => c.GetProperty("faces").EnumerateArray().Select(i => i.GetInt32()).ToArray()).ToArray();
+        Assert.Equal([[6, 7, 8], [9, 10, 11], [12, 13, 14], [15, 16, 17]], strips);
+        var corners = body.GetProperty("corners").GetProperty("first").EnumerateArray().ToArray();
+        Assert.Equal([2], corners.Select(c => c.GetProperty("vertex").GetInt32()));
+        Assert.Equal(7, corners[0].GetProperty("faces").GetArrayLength());
+        Assert.Equal(Enumerable.Range(18, 7), corners[0].GetProperty("faces").EnumerateArray().Select(i => i.GetInt32()));
+    }
+
+    [Theory]
+    [InlineData("0", "segments: 0 is not a segment count")]
+    [InlineData("9", "segments: 9 is not a segment count")]
+    [InlineData("2.5", "segments: expected a whole number from 1 to 8")]
+    [InlineData("\"2\"", "segments: expected a whole number from 1 to 8")]
+    public async Task Segments_outside_1_to_8_or_not_whole_is_refused_and_the_mesh_is_unchanged(string segments, string message)
+    {
+        var (carve, _) = await StartAsync();
+        using var _c = carve;
+        var before = TextOf(await carve.CallToolAsync("get_mesh", "{}"));
+        var result = await carve.CallToolAsync("bevel", $$"""{"edges":[[3,2]],"width":0.1,"segments":{{segments}}}""");
+        Assert.True(IsError(result));
+        Assert.Contains(message, TextOf(result));
+        Assert.Equal(before, TextOf(await carve.CallToolAsync("get_mesh", "{}")));
+    }
+
+    [Fact]
+    public async Task A_corner_made_where_fewer_than_3_listed_edges_meet_is_named_by_its_own_vertex()
+    {
+        var (carve, _) = await StartAsync();
+        using var _c = carve;
+        // A square pyramid: the apex (4) has 4 edges, two adjacent ones bevelled, so the corner is made there though only 2 are listed.
+        Ok(await carve.CallToolAsync("define_mesh", """{"vertices":[[-1,0,-1],[1,0,-1],[1,0,1],[-1,0,1],[0,1,0]],"faces":[[0,1,2,3],[0,4,1],[1,4,2],[2,4,3],[3,4,0]]}"""));
+        var body = Ok(await carve.CallToolAsync("bevel", """{"edges":[[4,1],[4,2]],"width":0.05,"verbosity":"full"}"""));
+        var corner = body.GetProperty("corners").EnumerateArray().Single();
+        Assert.Equal(4, corner.GetProperty("vertex").GetInt32());
+        Assert.Equal([7], corner.GetProperty("faces").EnumerateArray().Select(i => i.GetInt32()).ToArray());
+    }
+
+    [Fact]
+    public async Task The_angle_recipe_as_written_marks_the_sharp_edges_hard()
+    {
+        var (carve, _) = await StartAsync();
+        using var _c = carve;
+        var sel = Ok(await carve.CallToolAsync("select", """{"kind":"edges","where":"angle > 30"}"""));
+        var edges = sel.GetProperty("edges");
+        Assert.Equal(12, edges.GetArrayLength());
+        var marked = Ok(await carve.CallToolAsync("mark_edges", $$"""{"edges":{{edges.GetRawText()}},"hard":true}"""));
+        Assert.Equal(12, marked.GetProperty("hard_edges").GetArrayLength());
     }
 
     [Fact]

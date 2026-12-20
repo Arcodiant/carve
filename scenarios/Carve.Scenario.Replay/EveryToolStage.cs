@@ -53,7 +53,7 @@ internal sealed class EveryToolStage : IReplayStage
         await Ok(d, "clear", new { });
         await Ok(d, "open", new { path = cubeFile, mesh = "cube" });
         await Ok(d, "loop_cut", new { mesh = "cube", edge = new[] { 0, 3 }, at = new[] { 0.5 } });
-        await Ok(d, "bevel", new { mesh = "cube", edges = new[] { new[] { 0, 1 } }, width = 0.1 });
+        await Ok(d, "bevel", new { mesh = "cube", edges = new[] { new[] { 0, 1 } }, width = 0.1, segments = 2 });
         await Ok(d, "merge_faces", new { mesh = "cube", faces = new[] { 1, 7 } });
         await Ok(d, "move", new { mesh = "cube", faces = new[] { 3 }, by = new[] { 0, 0.5, 0 } });
         await Ok(d, "rotate", new { mesh = "cube", faces = new[] { 3 }, axis = "y", angle = 45 });

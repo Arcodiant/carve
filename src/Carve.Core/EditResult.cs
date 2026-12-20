@@ -77,6 +77,11 @@ public sealed class EditResult
     internal EditResult WithMesh(PolygonMesh mesh) =>
         Succeeded ? new(mesh, Errors, MovedVertices, NewVertices, NewFaces, Extruded, Deleted, Split) : this;
 
+    /// <summary>For bevel (T-315): the vertex each corner face belongs to, one per face of <see cref="NewFaces"/> after the strips, in that order; empty for every other edit.</summary>
+    public IReadOnlyList<int> CornerVertices { get; private init; } = [];
+
+    internal EditResult WithCornerVertices(IReadOnlyList<int> vertices) => Succeeded ? new(Mesh, Errors, MovedVertices, NewVertices, NewFaces, Extruded, Deleted, Split) { CornerVertices = vertices } : this;
+
     /// <summary>This result with <paramref name="split"/> as the faces it split (T-65).</summary>
     internal EditResult WithSplit(IReadOnlyList<SplitFace> split) =>
         Succeeded ? new(Mesh, Errors, MovedVertices, NewVertices, NewFaces, Extruded, Deleted, split) : this;
