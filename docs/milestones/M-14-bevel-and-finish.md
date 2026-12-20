@@ -126,4 +126,6 @@ Nine tasks, one more than the planning rule's rough eight. The run is split from
 - [ ] [T-374](../tasks/T-374-scenario-cuts-the-corner-and-solidify-frames-above-the-contrast-floor.md) — The corner and solidify frames of scenario-cuts lifted over the contrast floor of 25, enforced, and the mouth bevel made readable (added 2026-12-20)
 - [ ] [T-319](../tasks/T-319-run-the-finishing-acceptance-round.md) — A fresh agent on a pinned model finishes an unseen grey-box prop through carve alone, and the round is checked and its frames reviewed
 
+**Acceptance round, 2026-12-20 (T-319).** Run on Sonnet 5.5; the round ran the pinned `claude-sonnet-5-5`. 14 of 14 checks passed (140 triangles, walls 0.030, 12 rounds of 3 segments at 0.010, flat faces 0 degrees off). The plant (inward winding) was recovered before the first solidify. The agent needed 14 tool calls, no errors; it found by render that bevel leaves other edges soft and marked them hard (a gap in the descriptions). Frames reviewed: no defect. Detail in T-319's As built.
+
 ## Retrospective
