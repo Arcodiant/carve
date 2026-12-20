@@ -63,3 +63,22 @@ An agent rounds edges with `bevel segments` at any vertex, and the milestone's c
 - If a pinned tools/list digest trips, name it and ask before re-taking it.
 - Not design-heavy, but long. If the samples push past about 60 tool calls, hand off after the tool and description, with the samples to a continuation.
 - Run `finish` from outside the worktree.
+
+### As built
+
+Run on Sonnet 5.5 (`claude-sonnet-5-5`), one agent.
+
+**Tool.** `BevelTool` takes `segments` (integer 1 to 8, default 1; a non-integer is the tool's refusal, out of range the Core's). The answer's `chamfers` is `[{edge, faces}]` (each edge's strip faces in order, rim to rim) and `corners` `[{vertex, faces}]`. The T-311 fault is fixed in the Core, not guessed in the tool: `EditResult.CornerVertices` (new, set only by `MeshBevel`) names the vertex of each corner face after the strips, so a corner made where fewer than 3 listed edges meet (a pyramid apex with 2 edges) names its own vertex; test `A_corner_made_where_fewer_than_3_listed_edges_meet_is_named_by_its_own_vertex`. The description drops the 3-edge rule, says any vertex, `segments`, the inherit rule (the person's, 2026-12-15) and carries a second worked example (`Example3`, segments 3); it fits in 3,686 characters. `BevelTool.Reference` has the corner cases, the answer's ids, the angle recipe, the M-39 crease limit and the refusals. `bevelled-block.carve` is unchanged (segments 1). `EveryToolStage`'s `bevel` has `segments: 2`.
+
+**Tests.** `BevelToolTests` (+ segments 3 example, 4 refusals, the corner vertex, the recipe run as written: `select edges where angle > 30` then `mark_edges` hard); `FinishSamplesTests` (both samples made through `ToolHarness`, saved and compared byte for byte, `CARVE_WRITE_FINISH=1` rewrites; `check` ok with no warnings; the mudguard's geometry equals `mudguard.carve`'s within 1e-4). Not shown failing by mutation.
+
+**User docs.** `guide/cutting.md` (bevel bullet: segments, any vertex, inherit), `guide/tools.md` (bevel row), `guide/meshes-colours-and-surfaces.md` (the angle recipe, and that a hard edge creases only where two meet), CLAUDE.md `samples/` row, D-5 (M-14's rulings under Decision, answered open questions removed).
+
+**For T-316 and T-317** (ids are those at the time of each call; `select` gives them, no hand-typed ids):
+
+- `crate-bevelled.carve`, mesh `mesh`: built crate 72 vertices, 70 faces. Step 1: `b < 8` (12 edges, the box edges between vertices 0..7) hard, bevel 0.02 segments 2: corners at vertices 0..7 (4 faces each: faces 94..125). Step 2: `a >= 8 and b < 32 and angle > 30` (24 edges, the six mouth loops 8..31) hard, bevel 0.01 segments 1. Smooth. Final check: 136 vertices, 150 faces, closed, 1 shell, no problems, no warnings, bounds -0.02..1.02 x 0..0.8 x 0..1.
+- `rover-finished.carve`: `Chassis` `all` (12 edges) 0.04 x3: 96 v, 98 f. `Cab` `b < 8 and angle > 30` (12 edges) 0.03 x2: 60 v, 66 f. `Wheel_FL` `b < 32 and angle > 30` (32 edges: rim rings 0..15 and 16..31) 0.03 x3: 160 v, 146 f. `Mudguard_FL`: strip (mudguard.carve's vertices 18..35, faces 0..7) `solidify` 0.03 offset 1, olive `#4B5320`, lip `(b < 18 or a >= 18) and angle > 30` (36 edges) 0.008 x2: 108 v, 106 f; part under `Axle_F` at [0,0,0.72]; instances `Mudguard_FR` ([0,0,-0.72], [0,1,0,0]) under `Axle_F`, `Mudguard_RL` ([0,0,0.72]) and `Mudguard_RR` ([0,0,-0.72], [0,1,0,0]) under `Axle_R`. World bounds: FL x 0.231..1.169, y 0.522..0.890, z 0.61..0.90; FR z -0.90..-0.61; RL and RR the same with x -1.169..-0.231. Wheels' z 0.62..0.87; chassis z +-0.6. All six meshes smooth. Levels left as in `rover.carve`; none added.
+
+**Departures to confirm.** (1) `Mast` and `Lamp`, not bevelled, take the angle recipe (hard on `angle > 30`) before `set_shading smooth`, so their corners do not melt; the sketch said every mesh smooth and marked only bevelled edges. (2) The lip leaves out the 4 edges where two rims meet at the strip's corners (a 40-edge `angle > 30` would include them). (3) The crate has no UVs, so no `project_uvs` was needed and `check` has no warnings on either sample.
+
+Not checked: no frames (T-316 and T-317); the published carve MCP; the mutation checks.

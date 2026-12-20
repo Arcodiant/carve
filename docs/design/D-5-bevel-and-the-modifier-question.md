@@ -43,8 +43,20 @@ Two facts from M-39 for M-14's bevel work:
 **Alternatives:** a modifier kept in the file and applied on render and export, which stays editable and keeps the base mesh low-poly for LODs ([D-2](D-2-part-tree-and-hierarchical-modelling.md)).
 **Would change if:** none recorded at the ruling.
 
+### M-14's finishing rulings
+
+**Certainty:** Leaning (the person, M-14's planning, 2026-12-15) · **Strictness:** Guideline
+
+- **Segments, no profile:** `bevel` takes `segments` 1 to 8, a circular round with no profile argument (T-312, T-315).
+- **Any vertex:** a bevel closes a corner at a vertex with any number of edges; a non-planar corner stays one n-gon (the person, 2026-12-20).
+- **Inherit always:** the rims take the edge's hard or soft mark and seam at every segment count.
+- **Solidify by thickness and offset, with *copy + hard lip*:** the second shell is a copy and its rim a hard lip (T-313, T-314).
+- **Array not built:** instances and scripts cover it.
+- **Smoothing by angle is a recipe, no argument:** `select` edges where `angle > 30`, then `mark_edges` hard with the list, in the guide and `help` (T-315). A hard rim does not crease in smooth shading (M-39's limit above).
+
+**Alternatives:** a profile argument; an `angle` argument on `set_shading`; an `array` tool.
+**Would change if:** agents need a non-circular profile, or a recipe proves too long to type.
+
 ## Open questions
 
-- Which of subdivide, solidify and array follow, and when.
-- Smoothing control: *moved to [D-6](D-6-characters-rigging-animation-and-character-export.md).* Edges are marked with a tool (M-18); by angle may follow.
 - Subdivide: *D-6 makes it a destructive edit in M-18,* because Orcward's soft characters met this doc's *Would change if*. Bevel still comes first among the hard-surface edits.
