@@ -6,7 +6,7 @@ namespace Carve.Core.Tests;
 
 /// <summary>
 /// T-265 (Opus): a material's layer stack, its face masks on the meshes, the Model edits T-267's tools call, Carve file
-/// version 14 (the spec's "version 12": 12 and 13 were taken first) and samples/crate-layered.carve.
+/// version 15 (the spec's "version 12": 12, 13 and 14 were taken first) and samples/crate-layered.carve.
 /// Set CARVE_WRITE_LAYERED_SAMPLE=1 to rewrite the sample from what this builds.
 /// </summary>
 [Trait("Tier", "unit")]
@@ -345,6 +345,18 @@ public class MaterialLayerTests
     }
 
     [Fact]
+    public void A_layered_model_with_a_relationship_is_version_15_and_keeps_both()
+    {
+        var related = Cube(out _).WithRelationship(Relationship.Declared("floor", RelationshipKind.RestsOn, "box", null, null, null, null, null, null));
+        Assert.Equal(CarveFile.RelationshipsVersion, CarveFile.Read(CarveFile.Write(related)).Version);
+        var model = related.WithLayer("m", Faces("paint"), null, On(1), out _)!;
+        var read = Reopened(model);
+        Assert.Equal(CarveFile.LayersVersion, CarveFile.Read(CarveFile.Write(model)).Version);
+        Assert.Equal(related.Relationships, read.Relationships);
+        Assert.Equal([1], read.Find("box")!.Style!.FacesOfMask("m", "paint"));
+    }
+
+    [Fact]
     public void A_kept_levels_face_mask_goes_with_its_layer_so_a_reused_name_does_not_bring_it_back()
     {
         // RV-165: define_layer paint faces [1], keep_level 0, delete_layer paint, define_layer paint faces [4].
@@ -374,14 +386,14 @@ public class MaterialLayerTests
         var before = CarveFile.Write(model);
         var layered = model.WithLayer("m", Faces("p"), null, On(1), out _)!;
         Assert.Equal(before, CarveFile.Write(layered.WithoutLayer("m", "p", out _)!));
-        Assert.DoesNotContain("\"carve\": 14", before);
+        Assert.DoesNotContain("\"carve\": 15", before);
         // A face mask left behind on a mesh (a material defined again without its layers) is not written.
         var redefined = layered.WithMaterial(new Material("m"));
         Assert.Equal(before, CarveFile.Write(redefined));
     }
 
     [Fact]
-    public void Every_committed_sample_but_the_layered_crate_is_below_version_14()
+    public void Every_committed_sample_but_the_layered_crate_is_below_version_15()
     {
         foreach (var path in Directory.GetFiles(Folder, "*.carve"))
         {
@@ -423,9 +435,9 @@ public class MaterialLayerTests
     }
 
     [Fact]
-    public void A_version_13_file_does_not_take_layers()
+    public void A_version_14_file_does_not_take_layers()
     {
-        var text = CarveFile.Write(Layered(), Folder).Replace("\"carve\": 14", "\"carve\": 13", StringComparison.Ordinal);
+        var text = CarveFile.Write(Layered(), Folder).Replace("\"carve\": 15", "\"carve\": 14", StringComparison.Ordinal);
         var read = CarveFile.Read(text, Folder);
         Assert.False(read.Succeeded);
         Assert.Contains(read.Errors, e => e.Element == "materials[0].layers");

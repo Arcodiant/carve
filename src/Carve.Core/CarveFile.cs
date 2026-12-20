@@ -186,7 +186,7 @@ public static class CarveFile
     private const string TilingKey = "tiling";
     private static readonly string[] MeshKeysV12 = [.. MeshKeysV9, InteriorKey, TilingKey];
     private static readonly string[] LevelKeysV9 = ["level", .. MeshKeysV8.Skip(1)];
-    // Version 14 (T-265): version 13 with "face_masks" after a mesh's (or a level's) "groups", and "layers" last in a material.
+    // Version 15 (T-265): version 14 with "face_masks" after a mesh's (or a level's) "groups", and "layers" last in a material.
     private const string FaceMasksKey = "face_masks";
     private const string LayersKey = "layers";
     private static readonly string[] MeshKeysV15 = [.. MeshKeysV12, FaceMasksKey];
@@ -265,7 +265,7 @@ public static class CarveFile
                     var kind = texture is MaterialGraph ? "graph" : "texture";
                     return Invariant($"materials[{i}].{field}: the {kind} '{texture.Path}' of the material '{model.Materials[i].Name}' has no path relative to '{Path.GetFullPath(folder)}' (it is on another drive); save the file on the {kind}'s drive, or copy the {kind} there and define the material again");
                 }
-        // Version 14 (T-265): a layer's graphs are written relative to the folder too.
+        // Version 15 (T-265): a layer's graphs are written relative to the folder too.
         for (var i = 0; i < model.Materials.Count; i++)
             for (var j = 0; j < model.Materials[i].Layers.Count; j++)
                 if (model.Materials[i].Layers[j].Graphs.FirstOrDefault(g => RelativePath(folder, g.Path) is null) is { } graph)
@@ -311,7 +311,7 @@ public static class CarveFile
             : model.Meshes.Any(m => m.Mesh.HasTombstones || m.Mesh.Faces.Any(f => f.HasHoles)) ? 4
             : model.Meshes.Any(m => m.Mesh.Shade is not null) ? 3 : 2;
         w.Line(1, $"\"{VersionKey}\": {version.ToString(CultureInfo.InvariantCulture)},");
-        // Version 14 (T-265): a mesh's face masks are written for the layers that have a faces term only, so one left behind is not.
+        // Version 15 (T-265): a mesh's face masks are written for the layers that have a faces term only, so one left behind is not.
         var faceLayers = model.Materials.SelectMany(m => m.Layers.Where(l => l.Mask.Faces).Select(l => (m.Name, l.Name))).ToHashSet();
         if (model.Materials.Count > 0)
             w.List(1, MaterialsKey, model.Materials.Count, i => MaterialText(model.Materials[i], folder), ",");
@@ -439,7 +439,7 @@ public static class CarveFile
             w.List(d, MaterialsKey, used.Length, i => $"{{\"material\": {Text(used[i].Material)}, \"faces\": {Ids(used[i].Faces)}}}", ",");
         var groups = style.Groups;
         w.List(d, "groups", groups.Count, i => $"{{\"name\": {Text(groups[i].Name)}, \"faces\": {Ids(groups[i].Faces)}}}", ",");
-        // Version 14 (T-265): "face_masks", left out when the mesh has none, one per line in the order they were set.
+        // Version 15 (T-265): "face_masks", left out when the mesh has none, one per line in the order they were set.
         var masks = style.FaceMasks.Where(m => faceLayers?.Contains((m.Material, m.Layer)) == true).ToArray();
         if (masks.Length > 0)
             w.List(d, FaceMasksKey, masks.Length, i => $"{{\"material\": {Text(masks[i].Material)}, \"layer\": {Text(masks[i].Layer)}, \"faces\": {Ids(masks[i].Faces)}}}", ",");
@@ -530,7 +530,7 @@ public static class CarveFile
             if (texture is MaterialGraph g)
                 parts.Add($"\"{field}\": {{\"graph\": {Text(RelativePath(folder!, g.Path)!)}, \"output\": {Text(g.Output)}, \"size\": {g.Size.ToString(CultureInfo.InvariantCulture)}}}");
             else if (texture is not null) parts.Add($"\"{field}\": {Text(RelativePath(folder!, texture.Path)!)}");
-        // Version 14 (T-265): the layers, bottom to top, on the material's line.
+        // Version 15 (T-265): the layers, bottom to top, on the material's line.
         if (m.Layers.Count > 0) parts.Add($"\"{LayersKey}\": [{string.Join(", ", m.Layers.Select(l => LayerText(l, folder!)))}]");
         return "{" + string.Join(", ", parts) + "}";
     }
@@ -701,7 +701,7 @@ public static class CarveFile
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
                 return Refused(new MeshError("file", $"the file is a JSON {Kind(root)}; a Carve file is a JSON object"));
-            return VersionOf(root) is (2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14) and { } version ? ReadVersion2(root, version, folder, mesh) : ReadVersion1(root);
+            return VersionOf(root) is (2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15) and { } version ? ReadVersion2(root, version, folder, mesh) : ReadVersion1(root);
         }
     }
 
@@ -1076,7 +1076,7 @@ public static class CarveFile
             if (read.Texture is { } texture) textures[field] = texture;
             else errors.Add(new MeshError($"{at}.{field}", $"cannot read '{given}' ({full}): {read.Problem}"));
         }
-        // Version 14 (T-265): the layers, each checked by Material.Problems below at materials[i].layers[j].<field>.
+        // Version 15 (T-265): the layers, each checked by Material.Problems below at materials[i].layers[j].<field>.
         var layers = new List<MaterialLayer>();
         if (f.TryGetValue(LayersKey, out var ls) && List(ls, $"{at}.{LayersKey}", errors) is { } layerList)
         {
@@ -1096,7 +1096,7 @@ public static class CarveFile
     }
 
     /// <summary>
-    /// Version 14's layer (T-265): <c>name</c> and <c>mask</c> required, <c>mode</c> (default mix) and <c>opacity</c> (default
+    /// Version 15's layer (T-265): <c>name</c> and <c>mask</c> required, <c>mode</c> (default mix) and <c>opacity</c> (default
     /// 1) as written; each channel a colour string (base_colour, emissive) or number (the factors), or a graph slot; normal a
     /// graph slot only. The values' ranges are <see cref="MaterialLayer.Problems"/>' to check.
     /// </summary>
@@ -1139,7 +1139,7 @@ public static class CarveFile
         return null;
     }
 
-    /// <summary>Version 14's layer mask (T-265): <c>group</c>, <c>material</c> (strings), <c>faces</c> (true), <c>map</c> and <c>breakup</c> (a graph slot).</summary>
+    /// <summary>Version 15's layer mask (T-265): <c>group</c>, <c>material</c> (strings), <c>faces</c> (true), <c>map</c> and <c>breakup</c> (a graph slot).</summary>
     private static LayerMask? ReadMask(JsonElement item, string at, string? folder, List<MeshError> errors)
     {
         var before = errors.Count;
@@ -1397,7 +1397,7 @@ public static class CarveFile
         }
         if (f.TryGetValue(FaceMasksKey, out var fms) && List(fms, $"{at}.{FaceMasksKey}", errors) is { } fml)
         {
-            // Version 14 (T-265): a layer's face mask on this mesh; ReadVersion2 checks the layer is there with a faces term.
+            // Version 15 (T-265): a layer's face mask on this mesh; ReadVersion2 checks the layer is there with a faces term.
             var i = 0;
             foreach (var entry in fml.EnumerateArray())
             {

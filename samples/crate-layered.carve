@@ -1,5 +1,5 @@
 {
-  "carve": 14,
+  "carve": 15,
   "materials": [
     {"name": "crate-wood", "base_colour_texture": {"graph": "graphs/crate-planks.texgraph", "output": "base_colour", "size": 1024}, "metallic_roughness_texture": {"graph": "graphs/crate-planks.texgraph", "output": "roughness", "size": 1024}, "normal_texture": {"graph": "graphs/crate-planks.texgraph", "output": "normal", "size": 1024}, "occlusion_texture": {"graph": "graphs/crate-planks.texgraph", "output": "occlusion", "size": 1024}, "layers": [{"name": "paint", "base_colour": "#2E5E3A", "roughness": 0.6, "mode": "mix", "opacity": 1, "mask": {"faces": true, "breakup": {"graph": "graphs/breakup.texgraph", "output": "speckle", "size": 1024}}}, {"name": "dirt", "base_colour": "#3B2A1C", "roughness": 1, "mode": "multiply", "opacity": 1, "mask": {"map": {"occlusion": {"rays": 32, "reach": 0.1}, "range": [0.75, 0.98], "invert": true}, "breakup": {"graph": "graphs/breakup.texgraph", "output": "grime", "size": 1024}}}]}
   ],
@@ -1740,6 +1740,7 @@
   "parts": [
     {"name": "crate", "parent": null, "translation": [0, 0, 0], "rotation": [0, 0, 0, 1], "scale": [1, 1, 1]}
   ],
+  "relationships": [],
   "generated": [
   ],
   "skeleton": null,
