@@ -4,7 +4,7 @@ description: >-
 ---
 # T-318 — The finishing acceptance round
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
