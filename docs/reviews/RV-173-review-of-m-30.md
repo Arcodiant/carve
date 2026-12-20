@@ -31,13 +31,17 @@ description: >-
 **Severity:** Minor
 M-39 (T-255) moved the face layers a bevel touches onto `FaceOrigin.ValuesFrom`: `Colour` and `Material` now use `LayerRules.AgreeAcrossFaces` and `Groups` uses `LayerRules.SharedGroups`, so a chamfer or corner patch takes a value only where every face it was cut from has it. M-30's `StandardLayers.FaceMasks` (`src/Carve.Core/LayerRegistry.cs:276-285`) was written before that and still uses `LayerRules.CopyFromSourceFace`, which reads `origin.Face` alone. `MeshBevel` sets `origin.Face` to `Math.Min(f1, f2)` for a chamfer and to `around.Min()` for a corner (`src/Carve.Core/MeshBevel.cs:154`, `:169`). So whether a chamfer is masked depends on which neighbour has the lower face id. The doc comment "carried as Groups are" is no longer true. Extrude, knife, subdivide and the rest set no `ValuesFrom`, so those ops are unchanged; bevel is the only one affected. No test covers bevel with a face mask.
 Failure scenario: (checked with a probe on this tip) take a 1 m box, put face 0 alone in a face mask `m`/`p`, a group and a material, and bevel the edge between face 0 and face 2. The chamfer is in the mask, but not in the group and has no material. Mask face 2 instead and bevel the same edge: the chamfer is not in the mask. On the crate, bevelling a painted plank's edge against the frame paints the chamfer or leaves it bare depending on face numbering, and the render shows a painted strip on some bevels only. Fix: a shared-masks rule like `SharedGroups` (the intersection over `ValuesFrom`, falling back to the source face), plus a test that bevels between a masked face and an unmasked one in both id orders.
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-34: LayerRegistry carries FaceMasks with LayerRules.SharedGroups, M-39's rule for groups, so a chamfer or corner patch is masked only where every face in its ValuesFrom is; BevelTests cover the front-only, top-only, both and three-face corner cases, and the one-face cases failed before the fix.
 
 ### M-11's texts still say a model with a relationship is saved as version 14
 **Severity:** Nit
 `src/Carve.Server/RelateTool.cs:34` ("A model with a relationship is saved as Carve file version 14"), `src/Carve.Server/SaveTool.cs:97` ("A model with a relationship (relate) is saved as a version 14 file") and, less absolutely, `RelateTool.cs:14`, `src/Carve.Server/HelpTool.cs:40` and `guide/parts.md:15` ("saved in the Carve file (version 14)"). Since d7a4f3ad, a model that has a relationship and a layered material is written as version 15 (`CarveFile.cs:301`). `save`'s description says nothing about version 15 or layers, so an agent reading the tool texts has no account of the 15 file. `CLAUDE.md:68` and `guide/materials.md:23` are right.
 Failure scenario: an agent relates two parts of the layered crate and saves. Following `relate`'s text, it hands the file to something that reads version 14 (or checks `"carve": 14`), and the file is 15. Fix: "version 14 (15 when a material also has layers)" in those places, and one sentence on version 15 in `save`'s description.
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-34: RelateTool, SaveTool, HelpTool and guide/parts.md now say a model with a layered material is saved as version 15.
 
 ## Summary
 
