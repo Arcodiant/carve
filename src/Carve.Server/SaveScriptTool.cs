@@ -135,19 +135,22 @@ public sealed class SaveScriptTool(ModelStore store, ToolFolder toolFolder)
             relative = relative.Replace(Path.DirectorySeparatorChar, '/');
             var parts = at.Split('.');
             var index = arguments.FindIndex(a => a.Key == parts[0]);
-            arguments[index] = (parts[0], parts.Length == 1 ? Json(w => w.WriteStringValue(relative)) : Json(w => Replace(arguments[index].Value, parts[1], relative, w)));
+            arguments[index] = (parts[0], parts.Length == 1 ? Json(w => w.WriteStringValue(relative)) : Json(w => Replace(arguments[index].Value, parts[1..], relative, w)));
         }
         statement = new ScriptStatement(entry.Tool, arguments);
         return true;
     }
 
-    private static void Replace(JsonElement obj, string property, string value, Utf8JsonWriter w)
+    // The property at the path below obj (a nested one such as mask.breakup.graph, T-267) is written as value.
+    private static void Replace(JsonElement obj, string[] path, string value, Utf8JsonWriter w)
     {
         w.WriteStartObject();
         foreach (var p in obj.EnumerateObject())
         {
             w.WritePropertyName(p.Name);
-            if (p.Name == property) w.WriteStringValue(value); else p.Value.WriteTo(w);
+            if (p.Name != path[0]) p.Value.WriteTo(w);
+            else if (path.Length == 1) w.WriteStringValue(value);
+            else Replace(p.Value, path[1..], value, w);
         }
         w.WriteEndObject();
     }

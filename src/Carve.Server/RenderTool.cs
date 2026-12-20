@@ -188,9 +188,10 @@ internal static class RenderTool
         + ExampleMarker + "{\"mode\":\"uvs\",\"image\":{\"graph\":\"weathered-iron.texgraph\",\"output\":\"wear\",\"size\":256}}\n"
         + "'highlight' ({\"vertices\":[ids],\"edges\":[[a,b]],\"faces\":[ids]}) draws what a select picked in orange; 'labels' ('faces', 'vertices' or 'both') writes element ids. "
         + "'views' (2 to 6 view names or {view or direction, zoom, target}; 'columns' 1 to 3) draws a contact sheet in one image: the six axis views are {\"views\": [\"+x\", \"-x\", \"+y\", \"-y\", \"+z\", \"-z\"], \"projection\": \"orthographic\", \"size\": 256}. "
-        + "Faces wound the wrong way (clockwise seen from outside) show as MISSING: you see through them. An EMPTY result, an image of only the dark background with no error, means no face points at the camera: the faces are wound the wrong way, or the mesh is an open surface seen from behind. "
+        + "Faces wound the wrong way (clockwise seen from outside) show as MISSING: you see through them. An EMPTY result (only the dark background, no error) means no face points at the camera. "
+        + "'layer' {material, name} draws one layer of a layered material alone over grey, or with show 'mask' its mask. "
         + "'pose', 'clip' with 'time', 'targets', 'bones' and 'weights' draw the model posed, morphed, with its skeleton or a bone's weights; 'part' and 'level' draw one part or kept level of the placed model. "
-        + "More: help {\"tool\":\"render\"} gives the caption formats, the normals and checker colour codes, the uvs look's rules, labels, sheets, pose, targets, bones and weights, parts and levels, and every error.";
+        + "More: help {\"tool\":\"render\"} gives the caption formats, the normals and checker colour codes, the uvs look's rules, labels, sheets, pose, targets, bones and weights, parts and levels, layers and masks, and every error.";
 
     /// <summary>What left render's description (T-207), served by help {"tool":"render"}: the same sentences, and the part and level paragraph last.</summary>
     public const string Reference =
@@ -259,8 +260,17 @@ internal static class RenderTool
         + "'weights' is a bone's name: the model is drawn unlit, each face corner coloured by that bone's weight at its vertex: dark blue at 0, through green at 0.5, to red at 1, so red is what the bone wholly moves and blue what it leaves alone. A vertex with no weight at all (not even to another bone) is magenta, and magenta means the vertex needs fixing: call set_weights or weigh, since export refuses it. It follows the frame's pose or clip, replaces mode (not with wireframe, normals or checker), and draws on the model's faces, so with bones: true the magenta bone lines are on top of the same magenta a bad vertex has: tell them apart by shape, the bone lines being thin lines with dots at the joints and an unweighted vertex a patch of a face. The caption says 'weights <bone>' where the mode would be. Errors: no skeleton, a bone the skeleton lacks (the bones are listed). "
         + "'clip' and 'time' draw the model as the clip of that name (define_clip) poses it at that time in seconds, interpolated as define_clip says; framed on the rest pose like pose. Errors: clip together with pose, clip without time or time without clip, no clip of that name, a time outside 0 to the clip's duration. "
         + PartsText
+        + LayerText
         + "Calling render with no mesh (before define_mesh or open) is a tool error saying so. A machine with no working Vulkan device gives a tool error naming Vulkan; "
         + "define_mesh, open, save, export, move, extrude, get_mesh, undo, select, check, define_group, set_colour, define_skeleton, get_skeleton, set_weights, weigh, get_weights, define_clip and delete_clip still work there.";
+
+    /// <summary>T-269's paragraph of render's Reference: the layer look.</summary>
+    public const string LayerText =
+        "'layer' {material, name} with 'show' draws one layer of a layered material (define_layer): 'layer' (the default) draws the faces wearing the material with that layer alone, its mask over flat mid-grey (#808080, roughness 1, metallic 0), every other material as normal; 'mask' draws those faces unlit in the mask's grey, white 1 to black 0, which is the product of the mask's terms. "
+        + "The caption gains a line: 'crate-wood/paint (layer 1 of 2) alone over grey; mask: faces of crate x breakup.texgraph:speckle', or 'mask of crate-wood/dirt: occlusion 0.6..0.95 inverted x grime.texgraph:breakup'. The layer is drawn from the same flatten as the whole material, cut to that layer, and cached as it is; the first call can take as long as the first render of the material (the caption's baked: and warning say so). "
+        + "Errors: show without layer; layer with mode wireframe, normals, checker or uvs, or with weights; a material or layer the model lacks (the layered materials, or the material's layers, are listed). "
+        + "In mode 'uvs', image {material, layer, mask, size} draws that layer's mask under the layout (mask false: the layer alone, its base colour or first channel over grey); size is 1 to 4096 and defaults to the material's own flatten size, and the caption gains the same line. "
+        + "An EMPTY result, an image of only the dark background with no error, means no face points at the camera: the faces are wound the wrong way, or the mesh is an open surface seen from behind. ";
 
     /// <summary>T-94's paragraph of render's text: the placed model, part and level.</summary>
     public const string PartsText =
@@ -291,7 +301,7 @@ internal static class RenderTool
 
     /// <summary>The text of render's <c>image</c> (T-121).</summary>
     internal const string ImageArgumentText =
-        "A PNG path, or a graph output {graph, output, size} evaluated on the mesh; mode 'uvs' only (refused with any other mode): draws that image under the layout, to see a bake or a texture where it lands on the mesh's UVs. "
+        "A PNG path, a graph output {graph, output, size} evaluated on the mesh, or a layer {material, layer, mask, size} (mask false: the layer alone); mode 'uvs' only (refused with any other mode): draws that image under the layout, to see a bake or a texture where it lands on the mesh's UVs. "
         + "Resolved as define_material's texture paths are (relative to the working directory) and read under its rules: a PNG of 1 to 4096 pixels on each side. A missing file lists the .png files in its folder.";
 
     [McpServerTool(Name = "render"), Description(Text)]
@@ -323,10 +333,12 @@ internal static class RenderTool
         [Description(PartArgumentText)] string? part = null,
         [Description(LevelArgumentText)] int? level = null,
         [Description(ImageArgumentText)] JsonElement? image = null,
+        [Description(LayerArgumentText)] JsonElement? layer = null,
+        [Description("With layer: 'layer' (the default) draws that layer alone over mid-grey, 'mask' draws its mask unlit, white 1, black 0."), AllowedValues("layer", "mask")] string? show = null,
         ToolFolder? toolFolder = null,
         CancellationToken cancellationToken = default)
     {
-        if (UnknownArguments("render", context, "view", "direction", "zoom", "target", "projection", "size", "mode", "highlight", "labels", "views", "columns", "mesh", "pose", "clip", "time", "targets", "bones", "bone_labels", "weights", "part", "level", "image") is { Count: > 0 } unknown)
+        if (UnknownArguments("render", context, "view", "direction", "zoom", "target", "projection", "size", "mode", "highlight", "labels", "views", "columns", "mesh", "pose", "clip", "time", "targets", "bones", "bone_labels", "weights", "part", "level", "image", "layer", "show") is { Count: > 0 } unknown)
         {
             return Failed("render", unknown);
         }
@@ -399,6 +411,7 @@ internal static class RenderTool
         }
 
         var problems = new List<string>();
+        var layerView = ReadLayer(layer, show, mode, weights is not null, problems);
         var meshName = MeshName(mesh, problems);
         var posed = ReadPose(pose, problems);
         var (clipName, clipTime) = ReadClip(clip, time, pose, problems);
@@ -442,6 +455,11 @@ internal static class RenderTool
         if (current.Mesh is not { } drawn)
         {
             return Error("There is no mesh yet: call define_mesh first, or open to read a saved .carve file, then render.");
+        }
+
+        if (layerView is not null && GraphBakes.LayerRefusal(current.Model, layerView) is { } noLayer)
+        {
+            return Failed("render", [noLayer]);
         }
 
         if (clipName is not null)
@@ -552,7 +570,7 @@ internal static class RenderTool
         var baked = new List<GraphBakes.Baked>();
         var specs = tiles.Select(tile => new RenderSpec(tile.Camera, projected, (int)size, look, labelled) { Pose = posed, Targets = morph, Highlight = picked, TileCaption = sheet ? tile.Caption : null, LabelWindow = window, Bones = skeleton, Weights = weights, Part = part, Level = level }).ToList();
         // Graph slots are baked there, off the frame thread, before the frames are queued (T-163); the frame thread finds them cached.
-        var (rendered, failure) = await SheetVersions.Render(bakes, store, queue, specs, status.WhenStopped, () => status.FaultMessage, baked, SheetAttempts, cancellationToken);
+        var (rendered, failure) = await SheetVersions.Render(bakes, store, queue, specs, status.WhenStopped, () => status.FaultMessage, baked, SheetAttempts, cancellationToken, layerView);
         if (rendered is not { } frames)
         {
             return Error(failure!);
@@ -572,7 +590,7 @@ internal static class RenderTool
                 Content =
                 [
                     ImageContentBlock.FromBytes(EncodePng(composed.Pixels, composed.Width, composed.Height), "image/png"),
-                    new TextContentBlock { Text = SheetCaption(frames[^1], across, tiles, projected, look, labelled, picked, skeleton, weights, noUvs, part, level) + GraphBakes.Text(baked) },
+                    new TextContentBlock { Text = SheetCaption(frames[^1], across, tiles, projected, look, labelled, picked, skeleton, weights, noUvs, part, level) + LayerCaption(current.Model, layerView) + GraphBakes.Text(baked) },
                 ],
             };
         }
@@ -584,9 +602,58 @@ internal static class RenderTool
             Content =
             [
                 ImageContentBlock.FromBytes(EncodePng(pixels.Pixels, pixels.Width, pixels.Height), "image/png"),
-                new TextContentBlock { Text = Caption(frame, view, direction, projected, look, labelled, picked, zoom, target, skeleton, weights, noUvs, part, level) + GraphBakes.Text(baked) },
+                new TextContentBlock { Text = Caption(frame, view, direction, projected, look, labelled, picked, zoom, target, skeleton, weights, noUvs, part, level) + LayerCaption(current.Model, layerView) + GraphBakes.Text(baked) },
             ],
         };
+    }
+
+    /// <summary>The description of render's <c>layer</c> (T-269).</summary>
+    public const string LayerArgumentText = "{material, name}: one layer of a layered material (define_layer); show says how it is drawn. Not with wireframe, normals, checker or weights; mode 'uvs' takes image {material, layer, mask, size} instead.";
+
+    /// <summary>render's <c>layer</c> and <c>show</c> (T-269): null with each problem added when given wrongly, or when there is no layer and no show.</summary>
+    private static GraphBakes.LayerView? ReadLayer(JsonElement? layer, string? show, string? mode, bool weights, List<string> problems)
+    {
+        if (show is not (null or "layer" or "mask")) problems.Add($"show: '{show}' is not a way to draw a layer; use 'layer' or 'mask'");
+        if (Absent(layer))
+        {
+            if (show is not null) problems.Add("show: needs layer {material, name}; it says how that layer is drawn");
+            return null;
+        }
+        if (mode is "wireframe" or "normals" or "checker") problems.Add($"layer: not with mode '{mode}'; the layer look is drawn shaded (or unlit, show 'mask')");
+        if (weights) problems.Add("layer: not with weights; the weights look draws the faces itself");
+        var l = layer!.Value;
+        if (l.ValueKind != JsonValueKind.Object || l.EnumerateObject().Any(p => p.Name is not ("material" or "name"))
+            || !l.TryGetProperty("material", out var m) || m.ValueKind != JsonValueKind.String || !l.TryGetProperty("name", out var n) || n.ValueKind != JsonValueKind.String)
+        {
+            problems.Add($"layer: expected {{material, name}}, both strings, got {Describe(l)}");
+            return null;
+        }
+        return new GraphBakes.LayerView(m.GetString()!, n.GetString()!, show == "mask");
+    }
+
+    /// <summary>A line naming the layer drawn and its mask's terms (T-269), or nothing without a layer view.</summary>
+    internal static string LayerCaption(Model model, GraphBakes.LayerView? v)
+    {
+        if (v is null) return "";
+        var material = model.Materials.First(m => m.Name == v.Material);
+        var at = material.Layers.IndexOf(v.Layer);
+        var terms = MaskTerms(model, material.Name, material.Layers[at]);
+        return v.Mask ? $"\nmask of {v.Material}/{v.Layer}: {terms}"
+            : $"\n{v.Material}/{v.Layer} (layer {at + 1} of {material.Layers.Count}) alone over grey; mask: {terms}";
+    }
+
+    /// <summary>A mask's terms in words, multiplied: <c>faces of crate x speckle.texgraph:mask</c>.</summary>
+    internal static string MaskTerms(Model model, string material, MaterialLayer layer)
+    {
+        var mask = layer.Mask;
+        var terms = new List<string>();
+        if (mask.Group is { } group) terms.Add($"group '{group}'");
+        if (mask.Material is { } wearing) terms.Add($"faces wearing '{wearing}'");
+        if (mask.Faces) terms.Add("faces of " + string.Join(", ", model.Meshes.Where(n => n.Mesh.Style?.FacesOfMask(material, layer.Name) is { Count: > 0 }).Select(n => n.Name)));
+        if (mask.Map is { } map)
+            terms.Add(FormattableString.Invariant($"{(map.Kind == MaskMapKind.Occlusion ? "occlusion" : "curvature")} {map.Lo:0.##}..{map.Hi:0.##}") + (map.Invert ? " inverted" : ""));
+        if (mask.Breakup is { } breakup) terms.Add($"{Path.GetFileName(breakup.Path)}:{breakup.Output}");
+        return string.Join(" x ", terms);
     }
 
     /// <summary>The arguments <c>mode: "uvs"</c> refuses, each with why: the layout has no camera, pose or skeleton.</summary>
@@ -594,6 +661,8 @@ internal static class RenderTool
     [
         ("view", "the layout is always seen flat, from above the texture"),
         ("direction", "the layout is always seen flat, from above the texture"),
+        ("layer", "the layout takes image {material, layer, mask, size}"),
+        ("show", "the layout takes image {material, layer, mask, size}"),
         ("zoom", "the layout always shows the whole window"),
         ("target", "the layout always shows the whole window"),
         ("projection", "the layout is always flat, u right and v down"),
@@ -646,6 +715,8 @@ internal static class RenderTool
 
         MaterialTexture? picture = null;
         MaterialGraph? graphImage = null;
+        GraphBakes.LayerView? layerImage = null;
+        int? layerSize = null;
         if (Absent(image))
         {
         }
@@ -655,6 +726,10 @@ internal static class RenderTool
             {
                 problems.Add(imageProblem!);
             }
+        }
+        else if (image.Value.ValueKind == JsonValueKind.Object && image.Value.TryGetProperty("material", out _))
+        {
+            layerImage = ReadLayerImage(image.Value, out layerSize, problems);
         }
         else if (image.Value.ValueKind == JsonValueKind.Object)
         {
@@ -679,7 +754,7 @@ internal static class RenderTool
         // RV-82: a graph image is baked on the snapshot; a frame drawn on a later model would lay another layout over it, so that
         // model is baked and drawn again, as render's other looks do (SheetVersions.Baked).
         var labelled = labels == "faces" ? LabelSet.Faces : LabelSet.None;
-        return await SheetVersions.Uvs(bakes, store, queue, graphImage, picture, Check, Spec, Answer, Error, status.WhenStopped, () => status.FaultMessage, SheetAttempts, cancellationToken);
+        return await SheetVersions.Uvs(bakes, store, queue, graphImage, picture, Check, Spec, Answer, Error, status.WhenStopped, () => status.FaultMessage, SheetAttempts, cancellationToken, layerImage, layerSize);
 
         (CallToolResult? Refused, string? Mesh) Check(ModelSnapshot current)
         {
@@ -691,6 +766,11 @@ internal static class RenderTool
             if (current.Model.Target(meshName, out var aimed) is not { } named)
             {
                 return (Failed("render", [meshName is null ? aimed + "; mode 'uvs' draws one mesh's layout" : aimed!]), null);
+            }
+
+            if (layerImage is not null && GraphBakes.LayerRefusal(current.Model, layerImage) is { } noLayer)
+            {
+                return (Failed("render", [noLayer.Replace("layer:", "image:")]), null);
             }
 
             if (named.Mesh.Uvs is not { MappedFaces.Count: > 0 })
@@ -733,10 +813,30 @@ internal static class RenderTool
                 Content =
                 [
                     ImageContentBlock.FromBytes(EncodePng(pixels.Pixels, pixels.Width, pixels.Height), "image/png"),
-                    new TextContentBlock { Text = UvCaption((int)size, named.Name, labelled, picked, unmapped, report.VertexCount, report.FaceCount, shown, graphImage?.Output) + GraphBakes.Text(baked) },
+                    new TextContentBlock { Text = UvCaption((int)size, named.Name, labelled, picked, unmapped, report.VertexCount, report.FaceCount, shown, graphImage?.Output) + LayerCaption(current.Model, layerImage) + GraphBakes.Text(baked) },
                 ],
             };
         }
+    }
+
+    /// <summary>render's <c>image</c> as <c>{material, layer, mask, size}</c> (T-269): a layer's mask (<c>mask</c> true, the default) or the layer alone.</summary>
+    private static GraphBakes.LayerView? ReadLayerImage(JsonElement image, out int? size, List<string> problems)
+    {
+        size = null;
+        var before = problems.Count;
+        foreach (var p in image.EnumerateObject().Where(p => p.Name is not ("material" or "layer" or "mask" or "size")))
+            problems.Add($"image.{p.Name}: not a field of a layer image {{material, layer, mask, size}}");
+        string? Text(string name) => image.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        if (Text("material") is not { } material) problems.Add("image.material: a material's name");
+        if (Text("layer") is not { } layer) problems.Add("image.layer: a layer's name");
+        var mask = true;
+        if (image.TryGetProperty("mask", out var m)) { if (m.ValueKind is JsonValueKind.True or JsonValueKind.False) mask = m.GetBoolean(); else problems.Add("image.mask: true or false"); }
+        if (image.TryGetProperty("size", out var z))
+        {
+            if (z.ValueKind == JsonValueKind.Number && z.TryGetInt32(out var n) && n is >= 1 and <= 4096) size = n;
+            else problems.Add("image.size: a whole number of pixels, 1 to 4096");
+        }
+        return problems.Count > before ? null : new GraphBakes.LayerView(Text("material")!, Text("layer")!, mask);
     }
 
     /// <summary>render's <c>image</c> as <c>{graph, output, size}</c> (T-165), T-160's rules for each field; null with each problem, named by <c>image</c>, in <paramref name="problems"/>.</summary>

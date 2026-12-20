@@ -7,6 +7,7 @@
   <Project Path="scenarios/Carve.Scenario.Materials/Carve.Scenario.Materials.csproj" />
   <Project Path="scenarios/Carve.Scenario.Planks/Carve.Scenario.Planks.csproj" />
   <Project Path="scenarios/Carve.Scenario.Weathered/Carve.Scenario.Weathered.csproj" />
+  <Project Path="scenarios/Carve.Scenario.Layered/Carve.Scenario.Layered.csproj" />
   <Project Path="scenarios/Carve.Scenario.Export/Carve.Scenario.Export.csproj" />
   <Project Path="scenarios/Carve.Scenario.Shed/Carve.Scenario.Shed.csproj" />
   <Project Path="scenarios/Carve.Scenario.Character/Carve.Scenario.Character.csproj" />
@@ -35,6 +36,7 @@
   <Project Path="tests/Carve.WeatheringAcceptance.Tests/Carve.WeatheringAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.PlanksLoad.Tests/Carve.PlanksLoad.Tests.csproj" />
   <Project Path="tests/Carve.WeatheredLoad.Tests/Carve.WeatheredLoad.Tests.csproj" />
+  <Project Path="tests/Carve.LayeredLoad.Tests/Carve.LayeredLoad.Tests.csproj" />
   <Project Path="tests/Carve.SoftLoad.Tests/Carve.SoftLoad.Tests.csproj" />
   <Project Path="tests/Carve.GatehouseLoad.Tests/Carve.GatehouseLoad.Tests.csproj" />
   <Project Path="tests/Carve.AcceptanceLoad.Tests/Carve.AcceptanceLoad.Tests.csproj" />
@@ -42,6 +44,7 @@
   <Project Path="tests/Carve.ShapesAcceptance.Tests/Carve.ShapesAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.GeneratorsAcceptance.Tests/Carve.GeneratorsAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.MeasureAcceptance.Tests/Carve.MeasureAcceptance.Tests.csproj" />
+  <Project Path="tests/Carve.LayersAcceptance.Tests/Carve.LayersAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.ModelScriptAcceptance.Tests/Carve.ModelScriptAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.PartsFunctionsAcceptance.Tests/Carve.PartsFunctionsAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.OrcwardLoad.Tests/Carve.OrcwardLoad.Tests.csproj" />

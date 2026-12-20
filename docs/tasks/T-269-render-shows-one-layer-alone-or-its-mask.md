@@ -4,7 +4,7 @@ description: >-
 ---
 # T-269 — render shows one layer alone or its mask
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P2
 
@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-268
 
-**Verify:** server-unit, server-regression, scenario-bakes
+**Verify:** server-unit, server-regression, scenario-bakes, scenario-layered
 
 ## Goal
 
@@ -40,7 +40,7 @@ or `mask`, and the `uvs` look's `image` takes `{material, layer, mask: true, siz
   - Create `scenarios/Carve.Scenario.Layered` (suite `scenario-layered`) with its first stage,
     `LayerViewsStage.cs`: it opens `samples/crate-layered.carve` with the graphs beside it and draws each layer
     alone and each mask, from `front`, `back` and close on a band (zoom 4), plus the `uvs` mask of `dirt`.
-  - Every pixel is worked from the geometry and the flattened texels, as the Weathered scenario does.
+  - Every pixel is worked from the geometry and the mask values the product's own `uvs` mask frame shows (not from an independent evaluation of the masks: that is held by the Graphs tests, `LayerMaskBakeTests`, and the Seen stage's dirt gap and lid).
   - Each positive check is shown failing on a break made on the scenario side (`CARVE_LAYERED_BREAK`: `mask-swap`,
     `mirror`, `layer-off-by-one`).
   - Add a `uvs` mask frame to the Bakes scenario's `GraphImageStage.cs` only if no Layered frame covers it.
@@ -60,3 +60,29 @@ or `mask`, and the `uvs` look's `image` takes `{material, layer, mask: true, siz
   adds its stages through a `LayeredStages.cs` list (a later stage adds its file and one line there).
 - This task creates suite `scenario-layered`; add it to this file's `**Verify:**` line in the commit that adds it to
   `tests.json`, as T-167 did.
+
+### As built
+
+Written by Claude Sonnet (claude-sonnet-5-5).
+
+- `render` takes `layer {material, name}` and `show` `layer`|`mask`: `GraphBakes.Resolve(model, cancel, LayerView?)` cuts the flatten to one
+  layer over `#808080` or to the mask (an unlit copy named `...~mask`; `#` is refused in a material name). Caption via
+  `RenderTool.LayerCaption`/`MaskTerms`; refusals in `RenderTool.ReadLayer`/`LayerRefusal`; long forms in `RenderTool.LayerText`
+  (render's description stays under the 3,686 limit). The `uvs` look takes `image {material, layer, mask, size}`
+  (`GraphBakes.LayerImage`). Also fixed: a layered material with no graph gave its flatten PNGs a non-absolute path.
+- Tests: `LayerViewRenderTests` (refusals, captions); `EditToolDefinitionTests` property list gained `layer`, `show`.
+  Scenario `scenarios/Carve.Scenario.Layered` (suite `scenario-layered`): 14 frames, each layer alone and mask from the front, back and
+  a close, plus the uvs masks; each of `CARVE_LAYERED_BREAK=mask-swap|mirror|layer-off-by-one` fails it.
+- The person's decision (their own answer, from the frame review): the crate's dirt layer was nearly invisible (`front-dirt-alone` and the old
+  dirt close showed none, `back-dirt-alone` was faint). The person chose both: (1) here, reframe the dirt close onto where the mask is strong and
+  add a check that dirt alone visibly darkens; (2) in T-270, add corner posts to the crate so dirt reads (noted in T-270's Notes; the sample is not changed here).
+- Dirt close now: the strongest cluster of the mask (sum of values within 0.15 m), seen from the front or back, whichever holds more
+  (it is the back, mask sum 4.4, vs. one texel before). New check on close dirt: at least 10% of seen texels darker than the bare grey by 0.1;
+  the on-minus-off luma check stays (-0.1). Old close measured against it: one on texel in 121 seen, so under 1% could be dark (bound from the mask,
+  the old frame itself was not re-measured); the new frame measures 12.7% (0.127), on minus off luma -0.287. The 12.7% is close to the 10% line.
+  The close dirt needs 3 on texels, not 1. No other check loosened.
+- Frame review (subagents, Sonnet): paint alone and masks clear; the reframed dirt close shows a soft dark gradient under the ledge lining up with the
+  mask, subtle but visible; no blank or misaligned frame. `uvs` dirt mask shows streaks along the strip edges.
+- Person's review (round-1, 5 frames, comment): returned `commented` with no notes and no objection; the result did not say whether it was the
+  person's or the filter's, so no claim is made beyond "no change asked".
+- Not checked: dirt-alone is still subtle on the crate until T-270's corner posts land; T-270 must re-check the dirt views and luma check.

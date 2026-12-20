@@ -44,6 +44,7 @@ public class PatternSamplesTests(ITestOutputHelper output)
         { "fabric", OutputRole.BaseColour }, { "fabric", OutputRole.Normal }, { "fabric", OutputRole.Roughness }, { "fabric", OutputRole.Occlusion },
         { "marble", OutputRole.BaseColour }, { "marble", OutputRole.Normal }, { "marble", OutputRole.Roughness },
         { "bevelled-slabs", OutputRole.BaseColour }, { "bevelled-slabs", OutputRole.Normal }, { "bevelled-slabs", OutputRole.Roughness },
+        { "crate-planks", OutputRole.BaseColour }, { "crate-planks", OutputRole.Normal }, { "crate-planks", OutputRole.Roughness }, { "crate-planks", OutputRole.Occlusion },
     };
 
     [Theory]
@@ -61,6 +62,7 @@ public class PatternSamplesTests(ITestOutputHelper output)
     [InlineData("fabric")]
     [InlineData("marble")]
     [InlineData("bevelled-slabs")]
+    [InlineData("crate-planks")]
     public void TheBaseColourStaysInTwentyTo245ByItsBrightestChannel(string name)
     {
         var px = Committed(name, OutputRole.BaseColour);
@@ -81,6 +83,7 @@ public class PatternSamplesTests(ITestOutputHelper output)
     [InlineData("fabric")]
     [InlineData("marble")]
     [InlineData("bevelled-slabs")]
+    [InlineData("crate-planks")]
     public void TheNormalsAreUnitLength(string name)
     {
         var px = Committed(name, OutputRole.Normal);
@@ -113,6 +116,8 @@ public class PatternSamplesTests(ITestOutputHelper output)
     [MemberData(nameof(Outputs))]
     public void NoSeamAcrossTheWrap(string name, OutputRole role)
     {
+        // crate-planks' groove sits on the u wrap (gradient axis u): the normal's kink there is each groove's, not a seam; its v wrap is held (RV-165).
+        var grooveOnUWrap = name == "crate-planks" && role == OutputRole.Normal;
         var px = Committed(name, role);
         double At(int x, int y, int c) => px[(y * Size + x) * 4 + c];
         double wrapX = 0, interiorX = 0, wrapY = 0, interiorY = 0;
@@ -130,7 +135,7 @@ public class PatternSamplesTests(ITestOutputHelper output)
             }
         interiorX /= Size * (Size - 1) * 3; interiorY /= Size * (Size - 1) * 3; wrapX /= Size * 3; wrapY /= Size * 3;
         output.WriteLine($"{name}/{OutputRoles.Name(role)}: step across u wrap {wrapX:0.00} (interior {interiorX:0.00}), across v wrap {wrapY:0.00} (interior {interiorY:0.00})");
-        Assert.True(wrapX <= 2 * interiorX + 2, "a seam across the u wrap");
+        Assert.True(grooveOnUWrap || wrapX <= 2 * interiorX + 2, "a seam across the u wrap");
         Assert.True(wrapY <= 2 * interiorY + 2, "a seam across the v wrap");
     }
 
@@ -185,5 +190,47 @@ public class PatternSamplesTests(ITestOutputHelper output)
         output.WriteLine($"marble: {100 * share:0.00}% vein texels, {100.0 * near / all:0.0}% of them within 2 texels of stone");
         Assert.InRange(share, 0.01, 0.15);
         Assert.True(near >= all * 0.9, $"only {near} of {all} vein texels are within 2 texels of stone: the veins are not thin lines");
+    }
+    // ---- breakup.texgraph (T-266): the crate's two layer-mask breakups, grey named outputs ----
+
+    [Theory]
+    [InlineData("speckle")]
+    [InlineData("grime")]
+    public void TheBreakupPngEqualsTheGraph(string name)
+    {
+        var made = OutputImage.Make(new GraphEvaluator(Load("breakup")), name, Size);
+        var committed = File.ReadAllBytes(Path.Combine(Root(), "samples", "graphs", "breakup", name + ".png"));
+        Assert.True(made.Png.AsSpan().SequenceEqual(committed), $"breakup/{name}.png differs from the graph; run tools/Patina.SampleGraphs");
+    }
+
+    /// <summary>Of the committed PNG's red channel (grey), the share of texels at 128 or more and the share strictly between 0 and 255.</summary>
+    private (double Cover, double Soft) BreakupShares(string name)
+    {
+        var image = ImageResult.FromMemory(File.ReadAllBytes(Path.Combine(Root(), "samples", "graphs", "breakup", name + ".png")), ColorComponents.RedGreenBlueAlpha);
+        int on = 0, soft = 0, n = image.Width * image.Height;
+        for (var i = 0; i < n; i++)
+        {
+            var v = image.Data[i * 4];
+            if (v >= 128) on++;
+            if (v is > 0 and < 255) soft++;
+        }
+        output.WriteLine($"breakup/{name}: {100.0 * on / n:0.00}% at 128 or more, {100.0 * soft / n:0.00}% between 0 and 255");
+        return ((double)on / n, (double)soft / n);
+    }
+
+    [Fact]
+    public void TheSpeckleIsPaintChippedToAbout85PercentCover()
+    {
+        var (cover, soft) = BreakupShares("speckle");
+        Assert.InRange(cover, 0.82, 0.88);
+        Assert.True(soft < 0.15, "the chips' edges are crisp: under 15% of texels between 0 and 1");
+    }
+
+    [Fact]
+    public void TheGrimeIsSoftBlotches()
+    {
+        var (cover, soft) = BreakupShares("grime");
+        Assert.InRange(cover, 0.2, 0.5);
+        Assert.True(soft > 0.3, "the blotches are soft: over 30% of texels between 0 and 1");
     }
 }

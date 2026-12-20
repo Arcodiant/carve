@@ -1,0 +1,1 @@
+The client wants the paint a different colour. Change the paint's colour only, leaving everything else about the material as it is, and save the result as wrench-repainted.carve; leave wrench-layered.carve as it is. Tell me briefly what you did.

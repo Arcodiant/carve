@@ -87,6 +87,7 @@ public sealed class RelationshipTests
         var rigged = model.WithSkeleton(skeleton);
         var clip = Clip.Create("c", 1, true, [], skeleton).Clip!;
         var file = TwoParts();
+        var layered = model.WithMaterial(new Material("m")).WithLayer("m", new MaterialLayer("p", new LayerMask(Faces: true)), null, null, out _)!;
         var driven = new Dictionary<string, Model?>
         {
             ["WithoutMeshes"] = model.WithoutMeshes(["B"]),
@@ -106,6 +107,10 @@ public sealed class RelationshipTests
             ["WithPart"] = model.WithPart(Part.Of("A") with { Translation = Vector3.UnitY }),
             ["WithLevel"] = model.WithLevel("A", 0),
             ["WithPartPieceFrom"] = model.WithPartPieceFrom(file, "B", out _),
+            // M-30's layer edits (T-267) on a material "m" worn by nothing.
+            ["WithLayer"] = layered,
+            ["WithLayerMoved"] = layered.WithLayer("m", new MaterialLayer("q", new LayerMask(Faces: true)), null, null, out _)!.WithLayerMoved("m", "q", 0, out _),
+            ["WithoutLayer"] = layered.WithoutLayer("m", "p", out _),
         };
         foreach (var (method, next) in driven)
         {

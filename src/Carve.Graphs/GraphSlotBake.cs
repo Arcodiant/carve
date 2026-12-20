@@ -105,19 +105,25 @@ public static class GraphSlotBake
         if (files.ReadsMesh)
         {
             ArgumentNullException.ThrowIfNull(mesh);
-            var at = model.Meshes.ToList().FindIndex(m => m.Name == mesh);
-            if (at < 0) throw new ArgumentException($"'{mesh}' is not a mesh of the model", nameof(mesh));
-            w.Write(mesh);
-            WriteSurface(w, model.Meshes[at].Mesh);
-            for (var i = 0; i < model.Meshes.Count; i++)
-            {
-                if (i == at) continue;
-                w.Write(model.Meshes[i].Name);
-                WriteShape(w, model.Meshes[i].Mesh);
-            }
+            WriteMesh(w, model, mesh);
         }
         w.Flush();
         return Convert.ToHexString(SHA256.HashData(stream.ToArray()));
+    }
+
+    /// <summary><see cref="Key"/>'s mesh part: <paramref name="mesh"/>'s name and surface, then every other mesh's name and shape (the occluders).</summary>
+    internal static void WriteMesh(BinaryWriter w, Model model, string mesh)
+    {
+        var at = model.Meshes.ToList().FindIndex(m => m.Name == mesh);
+        if (at < 0) throw new ArgumentException($"'{mesh}' is not a mesh of the model", nameof(mesh));
+        w.Write(mesh);
+        WriteSurface(w, model.Meshes[at].Mesh);
+        for (var i = 0; i < model.Meshes.Count; i++)
+        {
+            if (i == at) continue;
+            w.Write(model.Meshes[i].Name);
+            WriteShape(w, model.Meshes[i].Mesh);
+        }
     }
 
     /// <summary>
@@ -198,7 +204,7 @@ public static class GraphSlotBake
         return names;
     }
 
-    private static TextureGraph Load(string path, NodeRegistry registry)
+    internal static TextureGraph Load(string path, NodeRegistry registry)
     {
         if (!File.Exists(path)) throw new GraphMissingException(path);
         var read = TexGraphFile.ReadFile(path, registry);

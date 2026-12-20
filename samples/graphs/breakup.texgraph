@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "size": 256,
+  "seed": 23,
+  "nodes": {
+    "blotches": { "type": "fbm", "params": { "basis": "gradient", "cells": [3, 3], "gain": 0.5, "octaves": 4, "seed": 8 } },
+    "chips": { "type": "fbm", "params": { "basis": "gradient", "cells": [12, 12], "gain": 0.6, "octaves": 5, "seed": 3 } },
+    "grime": { "type": "levels", "inputs": { "in": "blotches" }, "params": { "in_high": 0.7, "in_low": 0.4 } },
+    "grime_out": { "type": "output", "inputs": { "in": "grime" }, "params": { "name": "grime" } },
+    "speckle": { "type": "levels", "inputs": { "in": "chips" }, "params": { "in_high": 0.42, "in_low": 0.4 } },
+    "speckle_out": { "type": "output", "inputs": { "in": "speckle" }, "params": { "name": "speckle" } }
+  }
+}

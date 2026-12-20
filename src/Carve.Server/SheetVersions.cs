@@ -56,13 +56,13 @@ internal static class SheetVersions
     /// (<see cref="Baked"/>) or the tiles show two meshes (<see cref="OnOneMesh"/>). <paramref name="baked"/> gains what each try baked.
     /// </summary>
     internal static Task<(RenderedFrame[]? Frames, string? Error)> Render(GraphBakes bakes, ModelStore store, RenderQueue queue, IReadOnlyList<RenderSpec> specs,
-        Task stopped, Func<string?> fault, List<GraphBakes.Baked> baked, int attempts, CancellationToken cancel)
+        Task stopped, Func<string?> fault, List<GraphBakes.Baked> baked, int attempts, CancellationToken cancel, GraphBakes.LayerView? view = null)
     {
         async Task<(RenderedFrame[]? Frames, string? Error)> RenderTiles()
         {
             try
             {
-                baked.AddRange((await Task.Run(() => bakes.Resolve(store.Current.Model, cancel), cancel)).Baked);
+                baked.AddRange((await Task.Run(() => bakes.Resolve(store.Current.Model, cancel, view), cancel)).Baked);
             }
             catch (GraphSlotProblemException e)
             {
@@ -95,7 +95,7 @@ internal static class SheetVersions
     internal static async Task<T> Uvs<T>(GraphBakes bakes, ModelStore store, RenderQueue queue, MaterialGraph? graph, MaterialTexture? picture,
         Func<ModelSnapshot, (T? Refused, string? Mesh)> check, Func<ModelSnapshot, string, MaterialTexture?, RenderSpec> spec,
         Func<ModelSnapshot, string, RenderedFrame, MaterialTexture?, List<GraphBakes.Baked>, T> done, Func<string, T> error,
-        Task stopped, Func<string?> fault, int attempts, CancellationToken cancel) where T : class
+        Task stopped, Func<string?> fault, int attempts, CancellationToken cancel, GraphBakes.LayerView? layerImage = null, int? layerSize = null) where T : class
     {
         var (tries, changed) = await Baked(TryOnce, t => t.Stale, attempts, UvImageDrawn);
         return changed is null ? tries![0].Result : error(changed);
@@ -109,6 +109,20 @@ internal static class SheetVersions
 
             var shown = picture;
             var baked = new List<GraphBakes.Baked>();
+            if (layerImage is not null)
+            {
+                try
+                {
+                    var (texture, bake) = await Task.Run(() => bakes.LayerImage(current.Model, mesh!, layerImage, layerSize, cancel), cancel);
+                    shown = texture;
+                    if (bake is not null) baked.Add(bake); // null on a cache hit (RV-165: LayerImage caches)
+                }
+                catch (GraphSlotProblemException e)
+                {
+                    return Done(error(e.Message));
+                }
+            }
+
             if (graph is not null)
             {
                 try
@@ -128,7 +142,7 @@ internal static class SheetVersions
             if (!rendering.IsCompleted) return Done(error(fault() ?? "The engine has stopped, so nothing can be rendered."));
             if (!rendering.IsCompletedSuccessfully) return Done(error($"The render failed: {rendering.Exception?.GetBaseException().Message}"));
             var frame = rendering.Result;
-            if (UvImageStale(graph is not null, current.Version, frame.Version)) return Done(error(""), stale: true);
+            if (UvImageStale(graph is not null || layerImage is not null, current.Version, frame.Version)) return Done(error(""), stale: true);
             return Done(done(current, mesh!, frame, shown, baked));
         }
     }

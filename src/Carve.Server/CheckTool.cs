@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Carve.Core;
+using Carve.Graphs;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using static Carve.Server.MeshToolSupport;
@@ -69,9 +70,43 @@ public sealed class CheckTool(ModelStore store)
     private static IEnumerable<string> GraphMaterialWarnings(Model model, PolygonMesh target)
     {
         var name = model.Meshes.FirstOrDefault(n => ReferenceEquals(n.Mesh, target))?.Name;
-        foreach (var m in Model.MaterialsUsedBy(target).Select(model.FindMaterial).OfType<Material>().Where(m => m.HasGraph))
-            foreach (var w in GraphSlotProblem.Slots(m).Concat(name is null ? [] : GraphSlotProblem.OnMesh(model, m, name)))
+        foreach (var m in Model.MaterialsUsedBy(target).Select(model.FindMaterial).OfType<Material>().Where(GraphBakes.Bakes))
+            foreach (var w in GraphSlotProblem.Slots(m).Concat(name is null ? [] : GraphSlotProblem.OnMesh(model, m, name)).Concat(LayerWarnings(model, m, name)))
                 yield return w;
+    }
+
+    /// <summary>
+    /// What stops <paramref name="m"/>'s layer stack flattening (T-268), as a graph slot's are warned of: each layer's graph that
+    /// cannot be read as its channel, a base PNG a layer touches that cannot be decoded (RV-165), and on <paramref name="mesh"/> a mask's group or material it lacks and a UV layout refused at the flatten size.
+    /// </summary>
+    private static IEnumerable<string> LayerWarnings(Model model, Material m, string? mesh)
+    {
+        if (m.Layers.Count == 0) yield break;
+        foreach (var (slot, problem) in LayerFlatten.PngProblems(m))
+            yield return $"materials['{m.Name}'].{slot}: {problem}, so render and export refuse '{m.Name}' once a layer touches it; define the material again with a PNG that can be read";
+        var source = mesh is null ? null : new MeshBakeSource(model, mesh);
+        foreach (var layer in m.Layers)
+        {
+            var at = $"materials['{m.Name}'].layers['{layer.Name}']";
+            foreach (var (field, graph, slot) in layer.Channels.Where(c => c.Channel?.Graph is not null).Select(c => (c.Field, c.Channel!.Graph!, LayerFlatten.GraphSlotOfChannel(c.Field)))
+                         .Concat(layer.Mask.Breakup is { } b ? [("mask.breakup", b, GraphSlotBake.Occlusion)] : []))
+            {
+                string? problem = null;
+                try { GraphSlotBake.Validate(graph, slot); }
+                catch (Exception e) when (GraphSlotProblem.IsCause(e)) { problem = $"{at}.{field}: {GraphSlotProblem.Cause(e)}"; }
+                if (problem is not null) yield return problem;
+            }
+            if (source is null) continue;
+            if (layer.Mask.Group is { } g && !source.Groups.Contains(g))
+                yield return $"{at}.mask.group: mesh '{mesh}' has no group '{g}', so render and export refuse '{m.Name}' on it; define_group it";
+            if (layer.Mask.Material is { } worn && !source.Materials.Contains(worn))
+                yield return $"{at}.mask.material: mesh '{mesh}' has no face wearing '{worn}', so render and export refuse '{m.Name}' on it";
+        }
+        if (source is null) yield break;
+        string? layout = null;
+        try { source.Layout(LayerFlatten.SizeOf(m)); }
+        catch (MeshMapsException e) { layout = $"materials['{m.Name}'].layers: {GraphSlotProblem.Cause(e)}; render and export refuse '{m.Name}' on it until the UVs are right"; }
+        if (layout is not null) yield return layout;
     }
 
     public CallToolResult Run(RequestContext<CallToolRequestParams> context, JsonElement? mesh = null, JsonElement? targets = null, JsonElement? verbosity = null)

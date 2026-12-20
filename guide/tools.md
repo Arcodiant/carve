@@ -67,7 +67,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | `section` | Cuts with a plane and measures the cut's loops, area and length, changing nothing | **`point`**, **`normal`** | [Asking the mesh](asking-the-mesh.md) |
 | `measure` | Measures distance, gap along an axis, overlap or clearance between parts, in metres, with the surface points, changing nothing | **`kind`**, **`a`**, `b`, `axis` | [Asking the mesh](asking-the-mesh.md#measuring), `help {"tool":"measure"}` |
 | `cast_ray` | Lists what a ray through the model hits, nearest first, changing nothing | **`origin`**, **`direction`**, `reach`, `ignore` | [Asking the mesh](asking-the-mesh.md#measuring), `help {"tool":"cast_ray"}` |
-| `render` | Draws the model offscreen in a look (`mode`), view or sheet | `view`, `views`, `mode`, `labels`, `highlight`, `size`, `pose`, `clip`, `time`, `targets`, `bones`, `weights`, `part`, `level`, `image` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"render"}` |
+| `render` | Draws the model offscreen in a look (`mode`), view or sheet | `view`, `views`, `mode`, `labels`, `highlight`, `size`, `pose`, `clip`, `time`, `targets`, `bones`, `weights`, `part`, `level`, `image`, `layer`, `show` | [Asking the mesh](asking-the-mesh.md), [Materials: Layers](materials.md#layers) for `layer`/`show` and the layer `image`, `help {"tool":"render"}` |
 | `render_glb` | Draws an exported `.glb` as the game loads it | **`path`**, `clip`, `time`, `targets`, `view`, `size` | [Characters](characters.md) |
 | `help` | Serves the reference cut from a description, and topics | `tool`, `topic` | `help {}` |
 
@@ -94,6 +94,9 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 |---|---|---|---|
 | `define_material` | Defines a named PBR material, with PNG or graph textures | **`name`**, `base_colour`, `metallic`, `roughness`, `emissive`, the five `*_texture` slots | [Materials](materials.md), `help {"tool":"define_material"}` |
 | `set_material` | Puts a material on faces or a group | **`material`**, `faces`, `group` | [Materials](materials.md) |
+| `define_layer` | Adds a layer to a material's stack, or replaces the layer of that name | **`material`**, **`name`**, **`mask`**, `index`, the six channels, `mode`, `opacity` | [Materials](materials.md), `help {"tool":"define_layer"}` |
+| `move_layer` | Moves a layer to another place in the stack | **`material`**, **`name`**, **`index`** | [Materials](materials.md) |
+| `delete_layer` | Removes a layer and its face masks | **`material`**, **`name`** | [Materials](materials.md) |
 | `bake` | Writes PNG maps of a mesh in its UV layout | `maps`, `size`, `folder`, `surface`, `occlusion`, `curvature`, `bevel` | [Baked maps](baking.md), `help {"tool":"bake"}` |
 
 ### Parts and levels

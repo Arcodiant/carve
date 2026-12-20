@@ -13,7 +13,13 @@ namespace Carve.Server;
 /// <summary>A material as the tools report it: every field, each texture slot as a PNG's absolute path and size or a graph's absolute path, output and size, null where there is none.</summary>
 internal static class MaterialJson
 {
-    public static Dictionary<string, object?> Of(Material m)
+    public static Dictionary<string, object?> Of(Material m) => Of(m, null);
+
+    /// <summary>
+    /// <see cref="Of(Material)"/>, and, only when the material has layers, <c>layers</c> (M-30, T-265): each in the shape
+    /// define_layer takes, a face mask's ids as <c>faces: {mesh: [ids]}</c> from <paramref name="model"/>'s meshes.
+    /// </summary>
+    public static Dictionary<string, object?> Of(Material m, Model? model)
     {
         var body = new Dictionary<string, object?>
         {
@@ -32,6 +38,35 @@ internal static class MaterialJson
                 MaterialGraph graph => (object)new { graph = graph.Path, output = graph.Output, size = graph.Size, reads_mesh = ReadsMesh(graph.Path) },
                 _ => null,
             };
+        if (m.Layers.Count > 0) body["layers"] = m.Layers.Select(l => LayerOf(m, l, model)).ToArray();
+        return body;
+    }
+
+    /// <summary>One layer as define_layer takes it: name, each channel given (a colour, a number or {graph, output, size}), mode, opacity and mask.</summary>
+    public static Dictionary<string, object?> LayerOf(Material m, MaterialLayer l, Model? model)
+    {
+        static object Graph(MaterialGraph g) => new { graph = g.Path, output = g.Output, size = g.Size };
+        var body = new Dictionary<string, object?> { ["name"] = l.Name };
+        foreach (var (field, c) in l.Channels)
+            if (c is not null) body[field] = c.Graph is { } g ? Graph(g) : c.Colour is { } hex ? hex : c.Factor;
+        body["mode"] = MaterialLayer.ModeName(l.Mode);
+        body["opacity"] = l.Opacity;
+        var mask = new Dictionary<string, object?>();
+        if (l.Mask.Group is { } group) mask["group"] = group;
+        if (l.Mask.Material is { } material) mask["material"] = material;
+        if (l.Mask.Faces)
+            mask["faces"] = (model?.Meshes ?? []).Where(n => n.Mesh.Style?.FacesOfMask(m.Name, l.Name) is not null)
+                .ToDictionary(n => n.Name, n => n.Mesh.Style!.FacesOfMask(m.Name, l.Name));
+        if (l.Mask.Map is { } map)
+            mask["map"] = new Dictionary<string, object?>
+            {
+                [map.Kind == MaskMapKind.Occlusion ? "occlusion" : "curvature"] = map.Kind == MaskMapKind.Occlusion
+                    ? new { rays = map.Rays, reach = map.Reach } : new { width = map.Width },
+                ["range"] = new[] { map.Lo, map.Hi },
+                ["invert"] = map.Invert,
+            };
+        if (l.Mask.Breakup is { } breakup) mask["breakup"] = Graph(breakup);
+        body["mask"] = mask;
         return body;
     }
 
@@ -96,7 +131,8 @@ public sealed class DefineMaterialTool(ModelStore store, ToolFolder toolFolder)
         + "double_sided, default false, draws the back of a face too; leave it false for a closed solid. "
         + "base_colour_texture and emissive_texture are sRGB colour. normal_texture is a tangent-space normal map and is linear: its pixels are directions, not colours. "
         + "metallic_roughness_texture is linear with roughness in the green channel and metallic in the blue channel (red is unused). occlusion_texture is linear with occlusion in the red channel. "
-        + "A face has either a colour (set_colour) or a material, and giving it one clears the other. ";
+        + "A face has either a colour (set_colour) or a material, and giving it one clears the other. "
+        + "Defining an existing material replaces only these fields, its base: its layers (and their face masks) are kept, and a layer is removed with delete_layer. ";
 
     private static readonly string[] Known =
     [
@@ -207,7 +243,8 @@ public sealed class DefineMaterialTool(ModelStore store, ToolFolder toolFolder)
         foreach (var (field, slot) in material.Textures)
             if (slot is MaterialGraph { } g && MaterialJson.ReadsMesh(g.Path) == true)
                 warnings.Add($"{field}: the graph reads the mesh, so it is baked onto each mesh that wears '{material.Name}' (its UVs, its groups and materials); set_material it on a mesh with UVs that do not overlap, and check lists what stops it");
-        return Quiet(Ok(new { replaced, material = MaterialJson.Of(material), warnings }), level);
+        var stored = snapshot.Model.FindMaterial(material.Name)!;
+        return Quiet(Ok(new { replaced, material = MaterialJson.Of(stored, snapshot.Model), warnings }), level);
     }
 
     /// <summary>Resolves (against <paramref name="baseDirectory"/>, the working directory when null), finds and reads one texture path; false with <paramref name="problem"/> (named by the argument) when it cannot.</summary>

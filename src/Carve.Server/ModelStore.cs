@@ -217,7 +217,7 @@ public sealed class ModelStore
     /// <summary>
     /// Defines <paramref name="material"/> in the model under the lock, replacing the one of that name in place or appending, as one step.
     /// Null, pushing nothing, with <paramref name="problems"/>, when the material has a problem (<see cref="Material.Problems"/>).
-    /// <paramref name="replaced"/> says whether a material of that name was there before.
+    /// <paramref name="replaced"/> says whether a material of that name was there before; a replaced one keeps its layers.
     /// </summary>
     public ModelSnapshot? DefineMaterial(string tool, Material material, out bool replaced, out List<string> problems)
     {
@@ -226,6 +226,9 @@ public sealed class ModelStore
             replaced = false;
             problems = Material.Problems(material).Select(p => $"{p.Field}: {p.Problem}").ToList();
             if (problems.Count > 0) return null;
+            // define_material replaces the base only: an existing material keeps its layer stack (and so its face masks);
+            // a layer goes with delete_layer (M-30, T-265).
+            if (_current.Model.FindMaterial(material.Name) is { } had) material = material with { Layers = had.Layers };
             var next = _current.Model.WithMaterial(material, out replaced);
             return PushLocked(next, tool);
         }

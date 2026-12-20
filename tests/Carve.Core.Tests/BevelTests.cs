@@ -192,6 +192,30 @@ public class BevelTests
         Assert.Equal("#3366AA", style.Colours[Right]);
     }
 
+    // B-34: a face mask follows the rule groups do: the chamfer is in it only where every face it was cut from is.
+    private static int[] Masked(PolygonMesh mesh, params int[] faces) =>
+        [.. (mesh.WithStyle(FaceStyle.None.WithFaceMask("m", "l", faces)) is var masked ? MeshBevel.Bevel(masked, [(2, 3)], 0.1f).Mesh!.Style?.FacesOfMask("m", "l") : null) ?? []];
+
+    [Theory]
+    [InlineData(new[] { Front }, new[] { Front })]
+    [InlineData(new[] { Top }, new[] { Top })]
+    [InlineData(new[] { Front, Top }, new[] { Front, Top, 6 })]
+    public void A_chamfer_is_masked_only_where_both_its_faces_are(int[] mask, int[] expected) =>
+        Assert.Equal(expected.Order(), Masked(Box(), mask).Order());
+
+    [Fact]
+    public void A_corner_patch_is_masked_only_where_all_its_faces_are()
+    {
+        int[] Patch(params int[] faces)
+        {
+            var mask = Box().WithStyle(FaceStyle.None.WithFaceMask("m", "l", faces));
+            return [.. Bevel(mask, [(2, 3), (2, 6), (1, 2)]).Style?.FacesOfMask("m", "l") ?? []];
+        }
+        Assert.DoesNotContain(9, Patch(Front, Top));
+        Assert.DoesNotContain(9, Patch(Right, Top));
+        Assert.Contains(9, Patch(Front, Top, Right));
+    }
+
     [Fact]
     public void A_material_all_the_faces_share_is_kept()
     {
