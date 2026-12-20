@@ -5,3 +5,4 @@
 - T-311: MeshBevel bevels at a vertex with any number of edges, any of them bevelled: each unbevelled edge gets a point slid along it by the width and the corner closes with an n-gon
 - T-312: MeshBevel takes segments 1 to 8: more than one makes a quarter-circle round, with a quad patch where three bevelled edges meet and n-gon rings at other corners
 - T-315: bevel takes segments and works at any vertex, with samples/crate-bevelled.carve, samples/rover-finished.carve and the smoothing-by-angle recipe in the guide
+- T-316: scenario-cuts gains rounds, any-vertex corner and solidify stages, every pixel worked from the geometry
