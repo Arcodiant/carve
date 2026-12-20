@@ -65,11 +65,11 @@ internal sealed class BevelStage : ICutsStage
         Summary("bevel", made, 14, 11, true);
         SameList("bevel: created faces", ["6", "7", "8", "9", "10"], Ids(made.GetProperty("created").GetProperty("faces").EnumerateArray()));
         SameList("bevel: deleted vertices", ["1", "2", "3", "6", "7"], Ids(made.GetProperty("deleted").GetProperty("vertices").EnumerateArray()));
-        SameList("bevel: chamfers' faces", ["6", "7", "8", "9"], Ids(made.GetProperty("chamfers").GetProperty("first").EnumerateArray().Select(c => c.GetProperty("face"))));
+        SameList("bevel: chamfers' faces", ["6", "7", "8", "9"], Ids(made.GetProperty("chamfers").GetProperty("first").EnumerateArray().Select(c => c.GetProperty("faces").EnumerateArray().Single())));
         SameList("bevel: chamfers' edges", ["1-2", "2-3", "2-6", "6-7"],
             made.GetProperty("chamfers").GetProperty("first").EnumerateArray().Select(c => string.Join('-', c.GetProperty("edge").EnumerateArray().Select(i => i.GetInt32()))));
         var corner = made.GetProperty("corners").GetProperty("first").EnumerateArray().Single();
-        Equal("bevel: the corner", "2:10", $"{corner.GetProperty("vertex").GetInt32()}:{corner.GetProperty("face").GetInt32()}");
+        Equal("bevel: the corner", "2:10", $"{corner.GetProperty("vertex").GetInt32()}:{corner.GetProperty("faces").EnumerateArray().Single().GetInt32()}");
 
         var solid = Mirror(await Solid.ReadAsync(driver));
         Equal("the live faces", 11, Enumerable.Range(0, solid.Faces.Length).Count(f => !solid.IsDeleted(f)));
@@ -139,16 +139,15 @@ internal sealed class BevelStage : ICutsStage
         var mapped = JsonDocument.Parse(await CallTextAsync(driver, "get_mesh", new { })).RootElement.GetProperty("uvs").EnumerateArray().Select(u => u.GetProperty("face").GetInt32());
         SameList("check: the faces with UVs are the block's six", ["0", "1", "2", "3", "4", "5"], mapped.Order().Select(f => $"{f}"));
 
-        // 9. A vertex with 4 edges is refused by id, and nothing changes.
+        // 9. A vertex with 4 edges is bevelled (the refusal M-39 had was lifted by T-311).
         await CallJsonAsync(driver, "define_mesh", new
         {
             name = "pyramid",
             vertices = new double[][] { [0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1], [0.5, 1, 0.5] },
             faces = new[] { new[] { 0, 1, 2, 3 }, [0, 4, 1], [1, 4, 2], [2, 4, 3], [3, 4, 0] },
         });
-        var kept = await CallTextAsync(driver, "get_mesh", new { mesh = "pyramid" });
-        await ExpectToolErrorAsync(driver, "bevel", new { mesh = "pyramid", edges = new[] { new[] { 0, 4 } }, width = 0.1 }, "vertices[4]", "has 4 edges");
-        Equal("refused: the mesh is as it was", kept, await CallTextAsync(driver, "get_mesh", new { mesh = "pyramid" }));
+        var apex = await CallJsonAsync(driver, "bevel", new { mesh = "pyramid", edges = new[] { new[] { 0, 4 } }, width = 0.1 });
+        Equal("a vertex with 4 edges bevels (T-311 lifted M-39's 3-edge refusal): closed", true, apex.GetProperty("closed").GetBoolean());
         await CallTextAsync(driver, "delete_mesh", new { mesh = "pyramid" }); // later stages start from one mesh
     }
 
