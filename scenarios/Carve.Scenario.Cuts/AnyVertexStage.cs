@@ -15,7 +15,7 @@ namespace Carve.Scenario.Cuts;
 /// bevelled: 72 vertices, 74 faces, T-311's corner by hand) and then 2 (strips of 2, each corner 3 triangles and a centre
 /// triangle: 110 faces), seen close on the corner (1, 1, 1) at zoom 6, with the inset diagonals' slid points at 0.98 worked
 /// by hand; then one panel mouth's four edges bevelled at 0.01, segments 1 (a 4-edge corner: 58 faces), close. Every pixel
-/// is worked from get_mesh's positions; the faces are uncoloured, so grey. Break: <c>corner-mirror</c> predicts the geometry
+/// is worked from get_mesh's positions; the cube's faces are coloured (T-374: six sides, walls, panels) and what the bevel adds is uncoloured, so grey. Break: <c>corner-mirror</c> predicts the geometry
 /// mirrored in x.
 /// </summary>
 internal sealed class AnyVertexStage : ICutsStage
@@ -26,6 +26,11 @@ internal sealed class AnyVertexStage : ICutsStage
     private static readonly double[] MouthDirection = [0.6, 1, 0.8];
     private static readonly Vector3 Corner = new(1, 1, 1), Mouth = new(0.88f, 1, 0.88f);
 
+    private static readonly string[] Sides = ["#D94C3D", "#3D7FD9", "#4CC94C", "#E0C03C", "#A04CD9", "#3CC9C9"];
+    private const string Wall = "#3A4A6A", Panel = "#E8E8D0";
+
+    private static string? FaceColour(int f) => f < 6 ? Panel : f < 30 ? Sides[(f - 6) / 4] : f < 54 ? Wall : null;
+
     private static string Number(double d) => d.ToString(CultureInfo.InvariantCulture);
 
     public async Task RunAsync(ScenarioDriver driver)
@@ -34,6 +39,10 @@ internal sealed class AnyVertexStage : ICutsStage
         Summary("inset", await CallJsonAsync(driver, "extrude", new { faces = new[] { 0, 1, 2, 3, 4, 5 }, distance = 0, inset = 0.12 }), 32, 30, true);
         Summary("recess", await CallJsonAsync(driver, "extrude", new { faces = new[] { 0, 1, 2, 3, 4, 5 }, distance = -0.08 }), 56, 54, true);
 
+        // T-374: each cube side's four frame faces (6 to 29, four a side in order) have the side's colour, the recess walls (30 to 53) one dark colour and the panels (0 to 5) another; what a bevel adds joins unlike colours, so is uncoloured grey and stands out.
+        for (var side = 0; side < 6; side++) { await CallJsonAsync(driver, "set_colour", new { faces = Enumerable.Range(6 + 4 * side, 4).ToArray(), colour = Sides[side] }); }
+        await CallJsonAsync(driver, "set_colour", new { faces = Enumerable.Range(30, 24).ToArray(), colour = Wall });
+        await CallJsonAsync(driver, "set_colour", new { faces = Enumerable.Range(0, 6).ToArray(), colour = Panel });
         var outer = (await CallJsonAsync(driver, "select", new { kind = "edges", where = "b < 8" })).GetProperty("edges");
         Equal("select: the outer edges", 12, outer.GetArrayLength());
 
@@ -52,8 +61,8 @@ internal sealed class AnyVertexStage : ICutsStage
             if (highlight is null)
             {
                 Equal($"{name}: the caption", caption, frame.Caption);
-                Looked(frame, camera, solid, probes, f => Shade(null, solid.Normal(f), dir), [], name, corners: false);
-                Contrast(frame, camera, solid, "uncoloured grey faces at zoom 6: the light's step between three face normals is all there is to see");
+                Looked(frame, camera, solid, probes, f => Shade(FaceColour(f), solid.Normal(f), dir), [], name, corners: false);
+                Contrast(frame, camera, solid);
             }
             else
             {

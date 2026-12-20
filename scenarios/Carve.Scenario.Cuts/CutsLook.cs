@@ -81,7 +81,7 @@ internal static class CutsLook
     }
 
     /// <summary>The luma of the lightest sure face pixel less the darkest is at least <see cref="ContrastFloor"/> (M-42).</summary>
-    public static double Contrast(ScenarioFrame frame, Camera camera, Solid solid, string? why = null)
+    public static double Contrast(ScenarioFrame frame, Camera camera, Solid solid)
     {
         var luma = new List<double>();
         for (var x = 4; x < 508; x += 3)
@@ -96,9 +96,9 @@ internal static class CutsLook
 
         var spread = luma.Count == 0 ? 0 : luma.Max() - luma.Min();
         Console.Error.WriteLine($"CONTRAST {frame.Name}: {spread:F0} of {ContrastFloor} over {luma.Count} pixels");
-        if (spread < ContrastFloor && why is null)
+        if (spread < ContrastFloor)
         {
-            Note($"{frame.Name}: contrast {spread:F0} on the luma, under {ContrastFloor}");
+            Note($"{frame.Name}: contrast {spread:F0} on the luma, under {ContrastFloor}: the frame is too flat to show its point");
         }
 
         return spread;

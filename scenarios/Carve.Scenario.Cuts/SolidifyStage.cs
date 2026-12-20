@@ -16,14 +16,15 @@ namespace Carve.Scenario.Cuts;
 /// wireframe and smooth with the lip hard, then undone and refused at thickness 0; then three copies at offsets -1, 0 and 1
 /// side by side along x, seen end-on in orthographic projection, each wall's inner and outer radius read off the pixels.
 /// Every pixel is worked from get_mesh's positions; the radii are the spec's. Break switches (<c>CARVE_CUTS_BREAK</c>):
-/// <c>solidify-inward</c> predicts offset -1 for 1, <c>solidify-soft-lip</c> predicts the lip soft.
+/// <c>solidify-inward</c> predicts offset -1 for 1, <c>solidify-soft-lip</c> predicts the lip soft, <c>solidify-flat</c> colours the strip as T-316 did (one dark olive), so the contrast floor must fail.
 /// </summary>
 internal sealed class SolidifyStage : ICutsStage
 {
     private const double Radius = 0.46, Thickness = 0.03, Z0 = -0.11, Z1 = 0.18;
     /// <summary>The light model is a first-order fit of the sky within 0.009 in linear light (ColourRule.SkyLight); on the inner shell, whose faces point down, it misses a dark olive by up to 4 levels in blue (measured), so those faces are held to 5.</summary>
     private const int Downward = 5;
-    private const string Olive = "#4B5320";
+    /// <summary>T-374: the quads alternate a light and a dark colour (one flat olive strip read 5 on the luma); the wall's copies and rims take the colours solidify gives them, read back from get_mesh.</summary>
+    private static readonly string[] Quad = ["#E8D878", "#5E8A3A"];
     private static readonly double[] Direction = [-0.8, 1.2, 1];
 
     private static double[][] Strip(double shift) => Enumerable.Range(0, 9).SelectMany(k =>
@@ -48,22 +49,30 @@ internal sealed class SolidifyStage : ICutsStage
     public async Task RunAsync(ScenarioDriver driver)
     {
         await CallJsonAsync(driver, "define_mesh", new { vertices = Strip(0), faces = Faces });
-        await CallJsonAsync(driver, "set_colour", new { faces = Enumerable.Range(0, 8).ToArray(), colour = Olive });
+        for (var parity = 0; parity < 2; parity++) { await CallJsonAsync(driver, "set_colour", new { faces = Enumerable.Range(0, 8).Where(k => k % 2 == parity).ToArray(), colour = Break == "solidify-flat" ? "#4B5320" : Quad[parity] }); }
         var dir = ToVector(Direction);
-        double Albedo(int _) => ColourRule.Linear(Convert.ToInt32(Olive[3..5], 16));
+        var hex = new Dictionary<int, string>();
+        async Task ReadColoursAsync()
+        {
+            hex = (await CallJsonAsync(driver, "get_mesh", new { })).GetProperty("colours").EnumerateArray()
+                .SelectMany(c => c.GetProperty("faces").EnumerateArray().Select(f => (f.GetInt32(), c.GetProperty("colour").GetString()!))).ToDictionary(c => c.Item1, c => c.Item2);
+        }
+
+        double Albedo(int f) => ColourRule.Linear(Convert.ToInt32(hex[f][3..5], 16));
 
         Solid? current = null;
         async Task<(ScenarioFrame, Camera, (string, Vector3)[])> SeeAsync(string name, bool flat = true)
         {
             var solid = current!;
+            await ReadColoursAsync();
             var camera = CameraOf(solid, Direction);
             var frame = await driver.CaptureAsync(name, new { direction = Direction });
             var live = solid.Faces.Count(f => f.Loop.Length > 0);
             var verts = solid.Faces.SelectMany(f => f.Loop).Distinct().Count();
             Equal($"{name}: the caption", $"512x512, direction (-0.8, 1.2, 1), {verts} vertices, {live} faces", frame.Caption);
             var probes = Probes(solid, Direction, null, new Vector3(0, 0.3f, 0.04f), 0.5f);
-            Looked(frame, camera, solid, probes, flat ? f => Lit(Olive, solid.Normal(f), dir) : _ => null, [], name, within: f => solid.Normal(f).Y < -0.1f ? Downward : Exact);
-            Contrast(frame, camera, solid, "one olive strip whose quads turn about one axis: measured and recorded, not tuned");
+            Looked(frame, camera, solid, probes, flat ? f => Shade(hex.GetValueOrDefault(f), solid.Normal(f), dir) : _ => null, [], name, within: f => solid.Normal(f).Y < -0.1f ? Downward : Exact);
+            Contrast(frame, camera, solid);
             return (frame, camera, probes);
         }
 
