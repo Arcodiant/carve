@@ -13,3 +13,4 @@
 - B-31: RV-169 fixes: flatten size rounding, cache eviction, LayerImage tests
 - B-32: RV-170: the over-cap warning's remedy and what it counts
 - B-33: RV-171: the over-cap warning counts a shared bake once per use
+- B-34: Bevel's chamfer takes a face mask from one source face
