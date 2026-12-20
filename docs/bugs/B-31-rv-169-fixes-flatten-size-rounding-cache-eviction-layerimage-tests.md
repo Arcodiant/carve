@@ -4,7 +4,7 @@ description: >-
 ---
 # B-31 — RV-169 fixes: flatten size rounding, cache eviction, LayerImage tests
 
-**Status:** Open
+**Status:** In Progress
 
 **Severity:** Major
 
