@@ -312,7 +312,7 @@ public static class MeshBevel
             for (var i = 0; i < ids.Length; i++)
                 if (sources[i] is { } from) editor.EdgeFrom(ids[i], ids[(i + 1) % ids.Length], from);
         }
-        return editor.Commit();
+        return editor.Commit().WithCornerVertices([.. (k == 1 ? polygons.Select(p => p.Vertex) : cornerFaces.Select(c => c.Vertex))]);
 
         void Add((int, int, int) key, Point point)
         {
