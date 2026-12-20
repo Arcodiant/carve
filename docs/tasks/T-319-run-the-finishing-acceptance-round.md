@@ -4,7 +4,7 @@ description: >-
 ---
 # T-319 — Run the finishing acceptance round
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
