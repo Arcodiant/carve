@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Finishing (M-14, T-317): the crate and the rover before and after the bevel, seen in frames worked from the geometry, exported, and compared through render_glb. -->
+  <PropertyGroup>
+    <RootNamespace>Carve.Scenario.Finish</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Carve.Extensibility/Carve.Extensibility.csproj" />
+    <ProjectReference Include="../../extensions/Carve.Debug/Carve.Debug.csproj" />
+  </ItemGroup>
+
+  <!-- Linked, never copied: the crate's calls, the shed's checks and camera, the colour rule, and Orcward's frame rule (D-6). -->
+  <ItemGroup>
+    <Compile Include="../Carve.Scenario.Crate/CrateBuild.cs" Link="CrateBuild.cs" />
+    <Compile Include="../Carve.Scenario.Crate/ColourRule.cs" Link="ColourRule.cs" />
+    <Compile Include="../Carve.Scenario.Shed/ShedChecks.cs" Link="ShedChecks.cs" />
+    <Compile Include="../Carve.Scenario.Shed/ShedGeometry.cs" Link="ShedGeometry.cs" />
+    <Compile Include="../Carve.Scenario.Orcward/ComparisonPng.cs" Link="ComparisonPng.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="../../samples/crate-bevelled.carve" Link="crate-bevelled.carve" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/rover-finished.carve" Link="rover-finished.carve" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/rover.carve" Link="rover.carve" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/mudguard.carve" Link="mudguard.carve" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
