@@ -55,3 +55,19 @@ M-14's content is seen as a game would see it. The crate and the rover are finis
 - **Bound by:** the agreed sketch and the rulings of 2026-12-15. A threshold not ruled goes back to the person once measured.
 - Files owned: everything under `scenarios/Carve.Scenario.Finish/`, `tests/Carve.FinishLoad.Tests/`, `scripts/run-finish-scenario.ps1`, and additions to `Carve.slnx`, `tests.json` and CLAUDE.md. A conflict that only adds keeps both sides.
 - Run `finish` from outside the worktree.
+
+### As built
+
+Run on Sonnet 5.5 (`claude-sonnet-5-5`), one agent.
+
+**What is there.** `scenarios/Carve.Scenario.Finish` (`FinishStages`, `CrateStage`, `RoverStage`, `ExportStage`, `FinishWorld`, `FinishJudge`), `tests/Carve.FinishLoad.Tests` (9 checks), `scripts/run-finish-scenario.ps1` (viewer on `crate.glb` and `rover.glb`, each with `viewer-front` and `viewer-angle`), suite `scenario-finish` in `tests.json` and the Verify line, CLAUDE.md rows. 20 frames: per model and state, front-right, back-left, corner (zoom 6; crate: the top corner at the right silhouette, rover: the chassis front corner by the front-left mudguard), `normals`, wireframe.
+
+**Checks.** Shaded frames: every fourth pixel the ray test is sure of (itself and four neighbours show one face) equals `ColourRule` at the interpolated corner normal, with corner normals worked again from `get_mesh` and the hard edges `set_shading` reports (angle-weighted over faces joined across non-hard edges), luma spread 25 (background included), a mirror told. Quads whose corner normals differ are accepted on either diagonal. Normals look: the raw (un-normalised) interpolated normal, probes away from spikes. Wireframe: long edges in sight drawn, face middles the fill. After frames differ from before by at least 150 pixels. `render_glb` against `render`: 0 px differ at both views of both models; the control (finished model against the pre-finish file) fails D-6's rule (rover 9.6 %). Breaks all fail: mirror 34 checks, no-mudguard-instance 4, soft-rims 8, before-as-after 18.
+
+**Departures from the Scope.** The Cuts ray test and `PartsWorld.cs` are not linked: smooth interpolated normals and the mudguard instances needed an own triangle ray test and a `get_parts` placement (`FinishWorld`). The viewer's crate frames are judged by light and shade only (the crate is uncoloured). Measured, not ruled: smooth low-albedo faces are allowed 5 (`#3C3C3C`) and 4 (`#4B5320`) levels, base 3 (flat T-94 ruling: 4 and 2). Crate-before corner frame was moved to the silhouette corner because a corner on the view's diagonal is a flat grey frame (luma spread 15, no mirror told). The normals look colours the un-normalised interpolated normal, and its spikes cover about half the rover's face middles, so those probes are skipped.
+
+**Frame review.** One sonnet subagent opened all 20 frames once, per frame: no defect, nothing mirrored, before/after visible, mudguards present; the tyres read paler after (smooth shading, matched by the pixel check); rover-after-normals is the least tidy (dense spikes). Frames are from a local run of the committed code (the verify ran elsewhere); copies are in `G:\My Drive\artifacts\carve\M-14\T-317\frames\`.
+
+**The person.** Waystone round 1 (T-315's three departures: Mast and Lamp hardened, the lip's 36 edges, no added levels, and the smooth low-albedo tolerance) was declined: no answer, not the filter's. Nothing was changed; the three departures and the tolerance stand until answered.
+
+Not checked: the person's view of the frames; the normals look's smooth interior beyond spike-free probes; the crate viewer's order.
