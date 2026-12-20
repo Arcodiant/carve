@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** RV-165
 
-**Diff:** —
+**Diff:** 42d39db7c0e400b7214bc013182c01dc06d17e80 against b467a8394554c69261358c9e7091db416ff25169
 
 **Reviewer:** claude-opus-5-5 (one re-reviewer: every RV-165 answer, and the B-29 and B-30 diffs)
 
