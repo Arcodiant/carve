@@ -4,7 +4,7 @@ description: >-
 ---
 # T-311 — Bevel at any vertex
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
