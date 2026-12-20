@@ -10,3 +10,4 @@
 - B-25: scenario-replay fails: the replay stage layers a material on a mesh with overlapping UVs
 - B-30: RV-165 fixes in the layer tools, docs and scenarios
 - B-29: RV-165 fixes in the flatten, masks, bake cache and Core
+- B-31: RV-169 fixes: flatten size rounding, cache eviction, LayerImage tests
