@@ -34,7 +34,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
     /// One slot baked in a call: <paramref name="Mesh"/> null for a slot that does not read the mesh; the mesh map that cost most,
     /// if any; <paramref name="On"/> the mesh of the material's copy its time counts toward (null for a material that does not read the mesh).
     /// </summary>
-    /// <remarks><paramref name="Held"/>: set when the call's flattened slots took more PNG bytes than the cache holds (RV-169), so the next render flattens some again.</remarks>
+    /// <remarks><paramref name="Held"/>: set when the bakes the call needs (each cache key once, RV-171) took more PNG bytes than the cache holds (RV-169), so the next render bakes some again.</remarks>
     internal sealed record Baked(string Material, string? Mesh, string Slot, int Size, double Ms, string? Node, double NodeMs, string? On = null, long Held = 0);
 
     /// <summary>
@@ -97,6 +97,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
         // One mesh source per drawn mesh in this call, so its maps (each once per size) serve every slot that reads them.
         var sources = new Dictionary<string, IMeshMaps>(StringComparer.Ordinal);
         long held = 0; // the PNG bytes of every bake (flatten or plain slot) this call needs
+        var counted = new HashSet<string>(StringComparer.Ordinal); // RV-171: each cache key once, however many meshes, levels, materials or slots share it
 
         GraphSlotFiles FilesOf(Material m, string field, MaterialGraph g)
         {
@@ -148,7 +149,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
                 baked.Add(new(m.Name, f.ReadsMesh ? label : null, field, g.Size, _clock() - start, node, nodeMs, label));
                 if (GraphSlotBake.Unchanged(f)) Put(key, png);
             }
-            held += png.Length; // RV-170: a plain slot bake takes cache room too
+            if (counted.Add(key)) held += png.Length; // RV-170: a plain slot bake takes cache room too
             return new MaterialTexture(g.Path, [.. png], g.Size, g.Size);
         }
 
@@ -189,7 +190,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
                     foreach (var s in slots) baked.Add(new(m.Name, label, s, size, ms, Flatten, 0, label));
                     if (unchanged) Put(key, pngs, pngs.Values.Sum(p => (long)p.Length));
                 }
-                held += pngs.Values.Sum(p => (long)p.Length);
+                if (counted.Add(key)) held += pngs.Values.Sum(p => (long)p.Length);
                 var path = m.Textures.Select(t => t.Texture).OfType<MaterialSlot>().Concat(m.LayerGraphs).FirstOrDefault()?.Path ?? Path.GetFullPath(m.Name + ".png");
                 return LayerFlatten.Flattened(m, name, pngs.ToDictionary(p => p.Key, p => new MaterialTexture(path, [.. p.Value], size, size)));
             }
@@ -412,7 +413,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
             return $"material '{g.Key.Material}'{on} took {Seconds(g.Sum(b => b.Ms))} s to bake ({what}); lower its size or the node's rays";
         }),
         .. baked.Where(b => b.Held > 0).Take(1).Select(b =>
-            $"the bakes in this call take {b.Held >> 20} MiB, more than the bake cache keeps, so the next render flattens some again; lower the stack's sizes"),
+            $"the bakes this call needs take {b.Held >> 20} MiB, more than the bake cache keeps, so the next render bakes some again; lower their sizes"),
     ];
 
     private static string Seconds(double ms) => (ms / 1000).ToString("0.0", CultureInfo.InvariantCulture);

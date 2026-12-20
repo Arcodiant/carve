@@ -159,7 +159,7 @@ public class LayeredBakesTests : FileToolTests
         var bakes = new GraphBakes(capBytes: one.Bytes * 3 / 4); // one mesh's flatten and a slot fit, two flattens do not
         var first = bakes.Resolve(carve.Store.Current.Model, cancel);
         Assert.Equal((1, one.Bytes / 2), (bakes.Count, bakes.Bytes)); // the first mesh's slots went together, none left to half-miss
-        Assert.Contains("more than the bake cache keeps, so the next render flattens some again", GraphBakes.Text(first.Baked));
+        Assert.Contains("more than the bake cache keeps, so the next render bakes some again", GraphBakes.Text(first.Baked));
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public class LayeredBakesTests : FileToolTests
         await using var carve = await StartStripAsync();
         // RV-170: render flattens every mesh that wears the material, so "render one mesh at a time" could not help.
         var text = GraphBakes.Text(new GraphBakes(capBytes: 1).Resolve(carve.Store.Current.Model, TestContext.Current.CancellationToken).Baked);
-        Assert.Matches(@"take \d+ MiB, more than the bake cache keeps, so the next render flattens some again; lower the stack's sizes$", text.TrimEnd());
+        Assert.Matches(@"the bakes this call needs take \d+ MiB, more than the bake cache keeps, so the next render bakes some again; lower their sizes$", text.TrimEnd());
         Assert.DoesNotContain("one mesh at a time", text);
     }
 
@@ -188,6 +188,31 @@ public class LayeredBakesTests : FileToolTests
         var warned = new GraphBakes(capBytes: cap).Resolve(carve.Store.Current.Model, cancel);
         Assert.Equal(3, warned.Baked.Count); // 2 flatten slots and one plain slot
         Assert.Contains("more than the bake cache keeps", GraphBakes.Text(warned.Baked));
+    }
+
+    [Fact]
+    public async Task Six_meshes_sharing_one_graph_material_with_no_layers_count_its_shared_bake_once()
+    {
+        // RV-171: the 4096 base colour reads no mesh, so its one cache entry serves all six meshes; the curvature slot makes the material resolve per mesh.
+        File.WriteAllText(Path.Combine(Root, "planks.texgraph"), """{ "version": 2, "size": 64, "seed": 1, "nodes": { "n": { "type": "fbm", "params": { "basis": "gradient", "cells": [4, 4], "octaves": 1, "seed": 3 } }, "o": { "type": "output", "inputs": { "in": "n" }, "params": { "role": "base_colour" } } } }""");
+        File.WriteAllText(Path.Combine(Root, "curv.texgraph"), """{ "version": 2, "size": 64, "seed": 1, "nodes": { "m": { "type": "mesh_curvature" }, "o": { "type": "output", "inputs": { "in": "m" }, "params": { "role": "occlusion" } } } }""");
+        var (harness, _) = await StartAsync(BakeToolTests.Strip);
+        await using var carve = harness;
+        Ok(await carve.CallToolAsync("define_material", """{"name":"wood","base_colour_texture":{"graph":"planks.texgraph","output":"base_colour","size":4096},"occlusion_texture":{"graph":"curv.texgraph","output":"occlusion","size":64}}"""));
+        for (var i = 1; i <= 6; i++)
+        {
+            var name = i == 1 ? "strip" : $"strip{i}";
+            if (i > 1) Ok(await carve.CallToolAsync("define_mesh", BakeToolTests.Strip.Replace("\"strip\"", $"\"{name}\"")));
+            Ok(await carve.CallToolAsync("set_uvs", BakeToolTests.StripUvs().Replace("{\"faces\"", $"{{\"mesh\":\"{name}\",\"faces\"")));
+            Ok(await carve.CallToolAsync("set_material", $$"""{"mesh":"{{name}}","material":"wood","faces":[0,1,2,3]}"""));
+        }
+        var cancel = TestContext.Current.CancellationToken;
+        var all = new GraphBakes();
+        all.Resolve(carve.Store.Current.Model, cancel);
+        Assert.Equal(7, all.Count); // the shared base colour once and six curvature bakes
+        var drawn = new GraphBakes(capBytes: all.Bytes).Resolve(carve.Store.Current.Model, cancel); // the cache keeps every entry this call needs
+        Assert.Equal(7, drawn.Baked.Count);
+        Assert.DoesNotContain("more than the bake cache keeps", GraphBakes.Text(drawn.Baked));
     }
 
     [Fact]
