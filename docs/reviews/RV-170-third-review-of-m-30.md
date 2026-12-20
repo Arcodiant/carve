@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-170 — Third review of M-30
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-30
 
@@ -31,13 +31,17 @@ description: >-
 **Severity:** Minor
 RV-169's second finding (the cache thrash, raised before as RV-165 Graphs 2). B-31 adds a warning when one call's flattens take more than the cache cap (`GraphBakes.cs:257`, text at `GraphBakes.cs:413-414`): "...so the next render flattens some again; render one mesh at a time or lower the stack's sizes". But `render` always resolves the whole model: `SheetVersions.Render` calls `bakes.Resolve(store.Current.Model, cancel, view)` (`SheetVersions.cs:65`), and `Resolve` flattens the material on every mesh that wears it (`GraphBakes.cs:229-236`), whatever `mesh`, `part` or view the render names. `export` does the same (`ExportTool.cs:171`).
 Failure scenario: a layered material whose graphs name 4096 on three meshes (about 200 MB of PNGs each, by RV-165's estimate, so 600 MB against the 512 MiB cap). `render` warns. The agent follows the advice and calls `render {"mesh":"crate2"}`. `Resolve` flattens all three meshes again, the cache evicts the first flatten again, the same warning comes back, and each later render still re-flattens one or more meshes (148 s each at 4096). The only remedy that works is the second one, lowering the sizes. The warning should give only that remedy, or `Resolve` should flatten only the meshes being drawn.
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-32, by Waystone's filter's answer (2026-12-20): the warning now reads "the bakes in this call take N MiB, more than the bake cache keeps, so the next render flattens some again; lower the stack's sizes"; tested for its exact tail and the old remedy's absence. Flattening only the drawn meshes goes to T-310 (its Notes cite RV-170).
 
 ### Flattens evicted by the same call's other graph slots still thrash with no warning
 **Severity:** Minor
 RV-169's second finding. `held` counts only the flattens' PNG bytes (`GraphBakes.cs:99`, `:191`). The cache also holds every plain graph slot bake (`Put` at `GraphBakes.cs:150`) and the mask entries, and all of these count toward the same cap. A call whose flattens fit under the cap, but whose flattens plus its other graph slots do not, evicts a whole flatten (now one entry, so one 148 s miss). Nothing warns, because `held <= capBytes`.
 Failure scenario: a layered material at 4096 on two meshes (about 400 MB, under 512 MiB) and, in the same model, a plain mesh-reading graph material at 4096 (for example `weathered-iron`, three slots of 30-60 MB). The first render puts both flattens, and then the iron slots push the cap and evict the first mesh's flatten. On the next render that mesh misses and is flattened again, and its put evicts the other flatten or the iron slots, which then miss in turn. No render reaches a full hit, and the reply's warnings say nothing about the cache. RV-169 suggested warning "when one `Resolve`'s puts exceed the cap". B-31 narrowed that to the flatten bytes, and its test (`LayeredBakesTests.A_meshs_flattened_slots_are_evicted_together_and_a_call_past_the_cap_warns`) has only layered slots in the cache. Counting every key this call uses (the `keys` list already holds them) would close the gap.
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-32: the warning counts plain graph slot bakes' PNG bytes with the flattens'; tested with a call where the flatten alone fits and the flatten plus a plain slot does not. The cap is unchanged; a larger or adaptive cap goes to T-310.
 
 ## Summary
 
