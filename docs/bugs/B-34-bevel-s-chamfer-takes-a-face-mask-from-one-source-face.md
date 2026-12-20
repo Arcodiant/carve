@@ -6,7 +6,7 @@ description: >-
 
 **Status:** Open
 
-**Severity:** Major
+**Severity:** Minor
 
 **Milestone:** — (off-milestone)
 
