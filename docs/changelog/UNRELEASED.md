@@ -9,3 +9,4 @@
 - T-318: A finishing acceptance round folder, its brief, its checks by numbers and the negatives that break a reference round
 - T-317: scenario-finish shows the crate and the rover before and after finishing, exported and drawn by the viewer and render_glb, with its load checks
 - T-319: A fresh agent on a pinned model finishes an unseen grey-box prop through carve alone, and the round is checked and its frames reviewed
+- T-374: scenario-cuts: the corner and solidify frames above the contrast floor
