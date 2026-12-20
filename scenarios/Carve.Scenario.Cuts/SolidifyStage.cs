@@ -1,0 +1,161 @@
+using System.Numerics;
+using System.Text.Json;
+using Carve.Debug;
+using Carve.Scenario.Crate;
+using Carve.Scenario.Shed;
+using static Carve.Scenario.Shed.Checks;
+using static Carve.Scenario.Cuts.CutsChecks;
+using static Carve.Scenario.Cuts.CutsLook;
+
+namespace Carve.Scenario.Cuts;
+
+/// <summary>
+/// T-316, solidify: the mudguard strip (T-314: radius 0.46, 15 to 165 degrees in 8 quads, z -0.11 to 0.18) made a wall of
+/// thickness 0.03 at offset 1 (the original shell moved out to 0.49, the copy left on 0.46: 36 vertices, 34 faces, rims 16 to
+/// 33) and seen from above the front-left (a three-quarter view; the elevation keeps the quads off grazing, where the light model misses by 3), in the
+/// wireframe and smooth with the lip hard, then undone and refused at thickness 0; then three copies at offsets -1, 0 and 1
+/// side by side along x, seen end-on in orthographic projection, each wall's inner and outer radius read off the pixels.
+/// Every pixel is worked from get_mesh's positions; the radii are the spec's. Break switches (<c>CARVE_CUTS_BREAK</c>):
+/// <c>solidify-inward</c> predicts offset -1 for 1, <c>solidify-soft-lip</c> predicts the lip soft.
+/// </summary>
+internal sealed class SolidifyStage : ICutsStage
+{
+    private const double Radius = 0.46, Thickness = 0.03, Z0 = -0.11, Z1 = 0.18;
+    /// <summary>The light model is a first-order fit of the sky within 0.009 in linear light (ColourRule.SkyLight); on the inner shell, whose faces point down, it misses a dark olive by up to 4 levels in blue (measured), so those faces are held to 5.</summary>
+    private const int Downward = 5;
+    private const string Olive = "#4B5320";
+    private static readonly double[] Direction = [-0.8, 1.2, 1];
+
+    private static double[][] Strip(double shift) => Enumerable.Range(0, 9).SelectMany(k =>
+    {
+        var a = (15 + 18.75 * k) * Math.PI / 180;
+        var (x, y) = (Math.Round(Radius * Math.Cos(a), 4) + shift, Math.Round(Radius * Math.Sin(a), 4));
+        return new[] { new[] { x, y, Z0 }, [x, y, Z1] };
+    }).ToArray();
+
+    private static readonly int[][] Faces = Enumerable.Range(0, 8).Select(k => new[] { 2 * k, 2 * k + 2, 2 * k + 3, 2 * k + 1 }).ToArray();
+
+    /// <summary>The original shell's and the copy's radius at <paramref name="offset"/> (T-314: 1 moves the original out, -1 the copy in, 0 splits the wall).</summary>
+    private static (double Original, double Copy) Radii(int offset) => offset switch
+    {
+        1 => (Radius + Thickness, Radius),
+        0 => (Radius + Thickness / 2, Radius - Thickness / 2),
+        _ => (Radius, Radius - Thickness),
+    };
+
+    private static (double Original, double Copy) Predicted(int offset) => Break == "solidify-inward" && offset == 1 ? Radii(-1) : Radii(offset);
+
+    public async Task RunAsync(ScenarioDriver driver)
+    {
+        await CallJsonAsync(driver, "define_mesh", new { vertices = Strip(0), faces = Faces });
+        await CallJsonAsync(driver, "set_colour", new { faces = Enumerable.Range(0, 8).ToArray(), colour = Olive });
+        var dir = ToVector(Direction);
+        double Albedo(int _) => ColourRule.Linear(Convert.ToInt32(Olive[3..5], 16));
+
+        Solid? current = null;
+        async Task<(ScenarioFrame, Camera, (string, Vector3)[])> SeeAsync(string name, bool flat = true)
+        {
+            var solid = current!;
+            var camera = CameraOf(solid, Direction);
+            var frame = await driver.CaptureAsync(name, new { direction = Direction });
+            var live = solid.Faces.Count(f => f.Loop.Length > 0);
+            var verts = solid.Faces.SelectMany(f => f.Loop).Distinct().Count();
+            Equal($"{name}: the caption", $"512x512, direction (-0.8, 1.2, 1), {verts} vertices, {live} faces", frame.Caption);
+            var probes = Probes(solid, Direction, null, new Vector3(0, 0.3f, 0.04f), 0.5f);
+            Looked(frame, camera, solid, probes, flat ? f => Lit(Olive, solid.Normal(f), dir) : _ => null, [], name, within: f => solid.Normal(f).Y < -0.1f ? Downward : Exact);
+            Contrast(frame, camera, solid, "one olive strip whose quads turn about one axis: measured and recorded, not tuned");
+            return (frame, camera, probes);
+        }
+
+        // 1. Before.
+        current = await Solid.ReadAsync(driver);
+        var kept = await CallTextAsync(driver, "get_mesh", new { });
+        var (before, _, _) = await SeeAsync("solidify-before");
+
+        // 2. The wall: the answer's counts, the rims, and every vertex where the spec puts it.
+        var made = await CallJsonAsync(driver, "solidify", new { thickness = Thickness, offset = 1 });
+        Summary("solidify", made, 36, 34, true);
+        Equal("solidify: the rims", 18, made.GetProperty("rims").GetProperty("count").GetInt32());
+        var real = await Solid.ReadAsync(driver);
+        var (outer, inner) = Predicted(1);
+        for (var v = 0; v < 36; v++)
+        {
+            var p = real.Vertices[v];
+            var want = v < 18 ? outer : inner;
+            var r = Math.Sqrt(p.X * p.X + p.Y * p.Y);
+            if (Math.Abs(r - want) > 1e-3 || Math.Abs(p.Z - ((v % 2) == 0 ? Z0 : Z1)) > 1e-4)
+            {
+                Note($"solidify: vertex {v} is at radius {r:0.0000}, z {p.Z:0.0000}; the spec puts it at {want:0.0000}, z {((v % 2) == 0 ? Z0 : Z1)}");
+            }
+        }
+
+        // The pixels' geometry is the spec's: each vertex moved to the predicted radius.
+        current = new Solid(real.Vertices.Select((p, v) =>
+        {
+            var r = Math.Sqrt(p.X * p.X + p.Y * p.Y);
+            var want = (float)(v < 18 ? outer : inner);
+            return r < 1e-6 ? p : new Vector3((float)(p.X / r * want), (float)(p.Y / r * want), p.Z);
+        }).ToArray(), real.Faces);
+        var (_, ac, ap) = await SeeAsync("solidify-after");
+        var wire = await driver.CaptureAsync("solidify-wire", new { direction = Direction, mode = "wireframe", highlight = new { faces = Enumerable.Range(8, 26).ToArray() } });
+        Wire(wire, ac, current, Direction, ap, Enumerable.Range(8, 26).ToArray(), "512x512, direction (-0.8, 1.2, 1), wireframe, highlight 26 faces, 36 vertices, 34 faces");
+
+        // 3. Smooth: the lip, where a rim meets a shell, is hard and is a crease; the rest of a shell is not.
+        var rims = Enumerable.Range(16, 18).ToArray();
+        var shells = Enumerable.Range(0, 16).ToArray();
+        var lip = rims.SelectMany(r => shells.SelectMany(s => real.Edges([r]).Intersect(real.Edges([s])))).Distinct().Select(e => $"{e.Lo}-{e.Hi}").Order().ToArray();
+        var shaded = await CallJsonAsync(driver, "set_shading", new { shading = "smooth" });
+        SameList("the hard edges are the 36 of the lip", Break == "solidify-soft-lip" ? [] : lip,
+            shaded.GetProperty("hard_edges").EnumerateArray().Select(e => $"{Math.Min(e[0].GetInt32(), e[1].GetInt32())}-{Math.Max(e[0].GetInt32(), e[1].GetInt32())}").Order());
+        var (smooth, sc, _) = await SeeAsync("solidify-smooth", flat: false);
+        double Worst(IEnumerable<(int A, int B)> pairs) => pairs.SelectMany(p => StepAcross(smooth, sc, current!, Direction, p.A, p.B, Albedo(p.A), Albedo(p.B))).DefaultIfEmpty(-1).Max();
+        var lipStep = Worst(rims.SelectMany(r => Enumerable.Range(0, 8).Where(s => real.Edges([r]).Intersect(real.Edges([s])).Any()).Select(s => (s, r))));
+        var shellStep = Worst(Enumerable.Range(0, 7).Select(s => (s, s + 1)));
+        Console.Error.WriteLine($"STEP solidify-smooth: lip {lipStep:0.000}, between shell quads {shellStep:0.000} (light ratio off 1)");
+        Equal("the lip was measured", true, lipStep >= 0);
+        Equal($"the lip is a crease ({lipStep:0.000}) and a shell is not ({shellStep:0.000})", true, lipStep > 0.1 && shellStep < 0.1);
+
+        // 4. Undo: shading, then the wall; the frame is the frame before, byte for byte. Thickness 0 is refused and changes nothing.
+        Equal("undo: the shading", "set_shading", (await CallJsonAsync(driver, "undo", new { })).GetProperty("undone").GetString());
+        Equal("undo: the wall", "solidify", (await CallJsonAsync(driver, "undo", new { })).GetProperty("undone").GetString());
+        var undone = await driver.CaptureAsync("solidify-undone", new { direction = Direction });
+        driver.AssertBytesEqual("solidify-undone is solidify-before", before.Pixels, undone.Pixels);
+        Equal("undo: the mesh is as it was", kept, await CallTextAsync(driver, "get_mesh", new { }));
+        await ExpectToolErrorAsync(driver, "solidify", new { thickness = 0, offset = 1 }, "thickness");
+        Equal("refused: the mesh is as it was", kept, await CallTextAsync(driver, "get_mesh", new { }));
+
+        // 5. Three copies at offsets -1, 0 and 1, 1.2 apart along x, seen end-on: each wall's radii where the spec puts them.
+        var shifts = new[] { -1.2, 0, 1.2 };
+        var names = new[] { "mesh", "centre", "right" };
+        for (var i = 0; i < 3; i++)
+        {
+            await CallJsonAsync(driver, "define_mesh", new { name = names[i], vertices = Strip(shifts[i]), faces = Faces });
+            await CallJsonAsync(driver, "solidify", new { mesh = names[i], thickness = Thickness, offset = i - 1 });
+        }
+
+        var meshes = new List<Solid>();
+        foreach (var n in names) { meshes.Add(await Solid.ReadAsync(driver, n)); }
+        var all = meshes.SelectMany(m => m.Vertices).ToArray();
+        var camera = new Camera(all.Aggregate(Vector3.Min), all.Aggregate(Vector3.Max), Vector3.UnitZ, 512, orthographic: true);
+        var ends = await driver.CaptureAsync("solidify-offsets", new { direction = new[] { 0, 0, 1 }, projection = "orthographic" });
+        Size(ends, 512, 512);
+        Corners(ends);
+        for (var i = 0; i < 3; i++)
+        {
+            var (o, c) = Predicted(i - 1);
+            var (top, bottom) = (camera.Project(new Vector3((float)shifts[i], (float)o, (float)Z1)), camera.Project(new Vector3((float)shifts[i], (float)c, (float)Z1)));
+            var x = (int)MathF.Floor(top.X);
+            var band = Enumerable.Range(0, 512).Where(y => !IsBackground(ends.Pixel(x, y))).ToArray();
+            Equal($"offset {i - 1}: the column at the copy's middle holds one band", true, band.Length > 0 && band[^1] - band[0] + 1 == band.Length);
+            if (band.Length == 0) { continue; }
+
+            var (gotTop, gotBottom) = (band[0], band[^1] + 1);
+            Console.Error.WriteLine($"OFFSETS offset {i - 1}: band {gotTop}..{gotBottom}, predicted {top.Y:0.0}..{bottom.Y:0.0}");
+            Equal($"offset {i - 1}: the outer radius {o:0.000} at pixel row {top.Y:0.0}", true, Math.Abs(gotTop - top.Y) <= 1);
+            Equal($"offset {i - 1}: the inner radius {c:0.000} at pixel row {bottom.Y:0.0}", true, Math.Abs(gotBottom - bottom.Y) <= 1);
+        }
+
+        await CallJsonAsync(driver, "delete_mesh", new { mesh = "centre" });
+        await CallJsonAsync(driver, "delete_mesh", new { mesh = "right" }); // later stages start from one mesh
+    }
+}

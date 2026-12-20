@@ -24,7 +24,9 @@ public sealed class CutsScenario : IScenario
 {
     public async Task RunAsync(ScenarioDriver driver)
     {
-        foreach (var stage in CutsStages.All)
+        // CARVE_CUTS_ONLY=RoundsStage,SolidifyStage runs just those (a break run, T-316).
+        var only = Environment.GetEnvironmentVariable("CARVE_CUTS_ONLY")?.Split(',');
+        foreach (var stage in CutsStages.All.Where(s => only is null || only.Contains(s.GetType().Name)))
         {
             await stage.RunAsync(driver);
         }
