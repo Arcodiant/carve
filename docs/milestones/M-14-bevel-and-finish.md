@@ -123,6 +123,7 @@ Nine tasks, one more than the planning rule's rough eight. The run is split from
 - [ ] [T-316](../tasks/T-316-scenario-cuts-rounds-any-vertex-corners-and-solidify.md) — scenario-cuts gains rounds, any-vertex corner and solidify stages, every pixel worked from the geometry
 - [ ] [T-317](../tasks/T-317-scenario-finish-the-bevelled-crate-and-the-finished-rover.md) — scenario-finish shows the crate and the rover before and after finishing, exported and drawn by the viewer and render_glb, with its load checks
 - [ ] [T-318](../tasks/T-318-the-finishing-acceptance-round.md) — A finishing acceptance round folder, its brief, its checks by numbers and the negatives that break a reference round
+- [ ] [T-374](../tasks/T-374-scenario-cuts-the-corner-and-solidify-frames-above-the-contrast-floor.md) — The corner and solidify frames of scenario-cuts lifted over the contrast floor of 25, enforced, and the mouth bevel made readable (added 2026-12-20)
 - [ ] [T-319](../tasks/T-319-run-the-finishing-acceptance-round.md) — A fresh agent on a pinned model finishes an unseen grey-box prop through carve alone, and the round is checked and its frames reviewed
 
 ## Retrospective
