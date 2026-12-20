@@ -278,3 +278,30 @@ a ruling: T-267's grey-slot rule for `metallic`, `roughness` and `breakup` graph
   budget for them, and show the person a first frame early, before thresholds and breaks are built around it.
 - **Measure tool and flatten time at planning for any bake a render now triggers,** as M-42's retrospective asked.
 - **Give each Sonnet brief a scratch folder,** and tell it so: two agents wrote into the container root.
+
+**After the go** (2026-12-19 to 2026-12-20).
+
+- **Rebase onto `main`** (Sonnet 5.5): 45 commits, no conflicts; `main` had moved by planning only. The rebased branch
+  was published with a lease on its old tip.
+- **Refactor pass** (Sonnet 5.5): small; one dead member and one duplicated slot rule removed.
+- **Review, four rounds:**
+  - **RV-165** (four Opus 5.5 reviewers, split by area plus the whole diff): 21 findings, 3 Major. Fixed in B-29
+    (Opus) and B-30 (Sonnet); masks not cached went to T-310. The person ruled two rules there: base PNGs count
+    toward the flatten size, and a selection mask reads 0 past its padding.
+  - **RV-169**: B-29's size rule broke non-power-of-two base PNGs (Major). The person re-ruled the size (round
+    up to a power of two, cap 4096, never below 1024 without a graph size); fixed in B-31 with three Minors.
+  - **RV-170**: the over-cap cache warning, in its third round, went to the person; Waystone's filter answered (fix
+    its remedy and count every bake; the rest to T-310). Fixed in B-32 (Sonnet).
+  - **RV-171**: B-32 double-counted shared bakes, so a model with no layers could warn falsely; the filter kept the
+    count and had it fixed (B-33, Opus). **RV-172**: holds; one Nit filed to T-310.
+- **Verify noise:** `RefineTimingTests` failed under the machine's load on `main` as on the milestone (A/B measured)
+  and passed once the load dropped; `scenario-patina` crashed once in the Vulkan driver and passed on rerun.
+
+**For the next plan, from the go.**
+- **A content-keyed cache's budget is one design question, not four fixes.** The warning took four review passes
+  because each fix answered only the finding in front of it. Settle at planning what is cached, what counts against
+  the cap and what the user is told.
+- **When a person's rule meets a format constraint** (power-of-two layouts), state the constraint in the question.
+  The first size rule was ruled without it and broke an input that worked before.
+- **A Sonnet fix to subtle shared state** (cache keys) needs the key semantics in its brief; B-32's double count is
+  what was missed.

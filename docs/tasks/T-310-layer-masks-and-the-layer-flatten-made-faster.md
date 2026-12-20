@@ -42,3 +42,4 @@ name, 4096 included.
   traces occlusion again and two layers of the same rays trace it twice. Share one source per mesh and size across
   layers, and cache mask images by `LayerMaskBake.Key`.
 - RV-170 (M-30): flatten only the meshes a render draws, and/or a larger or adaptive cap; today a render over the cap re-flattens on every call (Waystone's filter, 2026-12-20).
+- RV-172 (M-30): a layer mask view (`render` with `layer` and `show: mask`) is cached but not counted in the over-cap warning's total (`GraphBakes.cs`, `Viewed`'s mask branch); count it as `Slot` does when this task works on the cache's budget.
