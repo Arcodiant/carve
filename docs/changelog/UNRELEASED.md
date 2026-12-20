@@ -3,3 +3,4 @@
 - T-313: MeshSolidify gives a mesh an even wall by a thickness and an offset from -1 (inward) to 1 (outward), with rims at its open edges, written on the atomic edits
 - T-314: solidify gives a mesh a wall by thickness and offset as an MCP edit tool, with its description, help entry, guide page and samples/mudguard.carve
 - T-311: MeshBevel bevels at a vertex with any number of edges, any of them bevelled: each unbevelled edge gets a point slid along it by the width and the corner closes with an n-gon
+- T-312: MeshBevel takes segments 1 to 8: more than one makes a quarter-circle round, with a quad patch where three bevelled edges meet and n-gon rings at other corners
