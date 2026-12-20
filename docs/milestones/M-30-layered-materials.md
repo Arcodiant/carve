@@ -305,3 +305,10 @@ a ruling: T-267's grey-slot rule for `metallic`, `roughness` and `breakup` graph
   The first size rule was ruled without it and broke an input that worked before.
 - **A Sonnet fix to subtle shared state** (cache keys) needs the key semantics in its brief; B-32's double count is
   what was missed.
+
+**The second rebase.** The first `finish` stopped on a conflict: `main` had landed M-39 (bevel) and M-11, whose
+relationships took file version 14. M-30's format became version 15 (Opus rebase; 11 commits resolved). RV-173 checked
+the integration and found a bevelled chamfer took a face mask from one source face where M-39's groups need all of
+them, plus M-11 texts naming only version 14; both fixed in B-34 (Sonnet), and RV-174 found nothing.
+- **Two milestones that each add a file version clash at the second to land.** Check `main`'s version at planning and
+  again before the go, and let a per-face layer added beside another milestone's op follow that op's carry rule.
