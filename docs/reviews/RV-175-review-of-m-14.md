@@ -267,7 +267,7 @@ Fix: B-37. Face pixels only; the crate has its own directions and reads 27 or mo
 
 **Outcome:** fixed
 
-Fix: B-37 holds the flat frames to 4 and 2. The smooth frames are held to them too, with 4 for `#4B5320`, ruled by the person on 2026-12-21.
+Fix: B-37 holds the flat frames to 4 and 2. The smooth frames are held to them too, with 4 for `#4B5320`, ruled by the person on 2026-12-21. A third, 3 levels for `#5E8A3A` on `solidify-smooth`, was ruled the same day from "4 of 15594 pixels"; the figure is 4 of the 1096 pixels of that colour (RV-179, B-46).
 
 ### `solidify-offsets` is a shaded frame with no contrast check, and its spread is 0
 

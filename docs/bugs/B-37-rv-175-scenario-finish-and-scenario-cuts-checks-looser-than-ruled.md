@@ -43,7 +43,7 @@ By Opus 5.5 (`claude-opus-5-5`), one agent.
    and 28 (they read 15), the after frames 37, 36 and 36. The samples are unchanged.
 2. Flat frames are held to T-94's 4 (`#3C3C3C`) and 2, and use both. A better prediction was tried for the smooth ones: `FinishWorld` now
    cuts a face as the product does (a fan about the last corner), so no quad may match either diagonal and no n-gon is skipped. It does not meet 4
-   and 2, so 5, 4 and 3 stay (table below).
+   and 2, so 5, 4 and 3 stay (table below). *Correction 2026-12-21 (B-46): ruled 4 and 2, with 4 for `#4B5320` on smooth frames, and 3 for `#5E8A3A` on `solidify-smooth` (4 of its 1096 pixels, not 4 of 15594); 5, 4 and 3 do not stay.*
 3. `solidify-offsets`: the copies are yellow, green and blue, their pixels are checked against those colours, and `CutsLook.Contrast` runs: 86.
 4. Probes keep 4 px from every line or spike in sight, placed from the geometry. Normals (corner colours rounded to 8 bits, as the vertices hold them)
    and fills are held to `Exact` (2); any miss fails and is named, and none is left. The two undrawn edges had a real cause: the wireframe lifts a
