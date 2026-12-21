@@ -27,4 +27,10 @@ multiplies it with its other terms at the mask's size (`samples/crate-layered.ca
 `crate-planks` is `planks` tuned for the layered crate: sixteen planks across the image (a 13.2 cm pitch at the crate's
 0.4735 UV per metre, so twenty grooves close round its 2.64 m ring), grooves about 1 cm wide in a darker wood tone (half the wood's value, not black) with a soft edge.
 `planks` itself is unchanged.
+`legend` and `screen` (T-388) are drawn by the `text` node in `samples/fonts/IBMPlexSans-Bold.ttf`, each
+with its string exposed as the parameter `label`: `legend` (256) is a key's legend, `A` at size 0.6 centred in
+`[0.1, 0.1, 0.8, 0.8]`, light plastic `#d8d4c8` with dark ink `#202020` blended by the mask and a roughness of 0.6 on
+the plastic and 0.3 on the ink; `screen` (512) is a screen label, `SATURN` at size 0.22 centred in
+`[0.05, 0.25, 0.9, 0.5]`, dark glass `#0c1410` with a named output `glow`, the mask through `gradient_map` from black
+to phosphor green `#40ff70`. `export {"folder": "out", "parameters": {"label": "B"}}` draws another string.
 `samples/graphs/faults/` holds two graphs that `check` finds faults in.

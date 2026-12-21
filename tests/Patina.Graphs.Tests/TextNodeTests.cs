@@ -208,15 +208,6 @@ public sealed class TextNodeTests : IDisposable
     }
 
     [Fact]
-    public void Lines_below_the_box_are_noted_and_not_drawn()
-    {
-        const int size = 128;
-        var graph = Graph(""" "text": "A\nB\nC", "size": 0.3, "box": [0, 0, 1, 0.4], "valign": "top" """, size);
-        Assert.Equal(["nodes['t'].params['text']: 2 of 3 lines fall below the box and are not drawn"], GraphValidator.Notes(graph).Select(n => n.Message));
-        Assert.Equal(Mask(""" "text": "A", "size": 0.3, "box": [0, 0, 1, 0.4], "valign": "top" """, size), Mask(graph, size));
-    }
-
-    [Fact]
     public void A_glyph_wider_than_the_box_is_noted()
     {
         var graph = Graph(""" "text": "W", "size": 0.5, "box": [0.4, 0.2, 0.2, 0.6] """, 128);
@@ -268,6 +259,9 @@ public sealed class TextNodeTests : IDisposable
     [InlineData("h0", "box", "its h is 0")]
     [InlineData("right", "box", "its x + w is 1.2, past the image's right edge")]
     [InlineData("bottom", "box", "its y + h is 1.1, past the image's bottom edge")]
+    // The person's ruling of 2026-12-21: a line the box cannot hold refuses the graph, rather than being dropped.
+    [InlineData("below", "text", "node 't' parameter 'text': 2 of 3 lines fall below the box, which cannot hold them; make the box taller, the size smaller or the text shorter, or set valign")]
+    [InlineData("above", "text", "node 't' parameter 'text': 1 of 2 lines falls above the box, which cannot hold it; make the box taller, the size smaller or the text shorter, or set valign")]
     public void Each_fault_names_its_parameter(string what, string parameter, string says)
     {
         File.Copy(PlexFont.Path_, Path.Combine(_dir, Font));
@@ -283,6 +277,8 @@ public sealed class TextNodeTests : IDisposable
             "w0" => Faults(""" "box": [0, 0, 0, 1] """),
             "h0" => Faults(""" "box": [0, 0, 1, 0] """),
             "right" => Faults(""" "box": [0.5, 0, 0.7, 1] """),
+            "below" => Faults(""" "text": "A\nB\nC", "size": 0.3, "box": [0, 0, 1, 0.4], "valign": "top" """),
+            "above" => Faults(""" "text": "A\nB", "size": 0.3, "box": [0, 0.3, 1, 0.3], "valign": "bottom" """),
             _ => Faults(""" "box": [0, 0.5, 1, 0.6] """),
         };
         var fault = Assert.Single(faults);

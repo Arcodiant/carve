@@ -148,7 +148,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | `define_graph` | Replaces the open graph with a whole `.texgraph` body | **`graph`** | [patina](patina/README.md) |
 | `nodes` | Lists the node types, each with a worked example | `type` | [Nodes](patina/nodes.md) |
 | `edit_graph` | Edits the open graph by a list of operations, all or nothing | **`operations`** | [patina](patina/README.md) |
-| `get_graph` | Reads the open graph back, with its faults and parameters | | [patina](patina/README.md) |
+| `get_graph` | Reads the open graph back, with its faults, notes and parameters | | [patina](patina/README.md) |
 | `save` | Writes the open graph to a `.texgraph` file | **`path`** | [patina](patina/README.md) |
 | `open` | Replaces the open graph with a `.texgraph` file's | **`path`** | [patina](patina/README.md) |
 | `push_snapshot` | Copies the open graph onto the snapshot stack | `label` | [patina](patina/README.md) |
