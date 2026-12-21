@@ -524,6 +524,25 @@ public class BulgeTests(ITestOutputHelper output)
         Run(mesh, faces, new BulgeShape(BulgeProfile.Dome, Depth: 0.1));
     }
 
+    /// <summary>A 3 x 3 grid with the middle cell and the far corner cell left out: the hole and the corner meet at one vertex,
+    /// so the one edge-connected patch's outline passes through it twice.</summary>
+    [Fact]
+    public void Rim_angle_is_refused_on_an_outline_that_touches_itself_at_a_vertex_and_depth_is_not()
+    {
+        var (mesh, faces) = GridWithout(5, (i, j) => (i == 2 && j == 2) || (i == 3 && j == 3));
+        var before = CarveFile.Write(mesh);
+        var result = Bulge.Apply(mesh, faces, new BulgeShape(BulgeProfile.Dome, RimAngle: 10), null, out var report);
+        Assert.Null(report);
+        var error = Assert.Single(result.Errors);
+        output.WriteLine(error.ToString());
+        Assert.Equal("rim_angle", error.Element);
+        Assert.StartsWith("cannot be held on patch 0", error.Message);
+        Assert.Contains("its outline touches itself at vertices[", error.Message);
+        Assert.EndsWith("give depth", error.Message);
+        Assert.Equal(before, CarveFile.Write(mesh));
+        Run(mesh, faces, new BulgeShape(BulgeProfile.Dome, Depth: 0.1));
+    }
+
     [Fact]
     public void Rim_angle_is_held_on_a_convex_square_the_disc_and_the_panel_at_every_tessellation()
     {

@@ -73,7 +73,8 @@ internal static class CutsChecks
     {
         var (r, g, b) = (Convert.ToInt32(hex[1..3], 16), Convert.ToInt32(hex[3..5], 16), Convert.ToInt32(hex[5..7], 16));
         var lit = ColourRule.Lit(ColourRule.Linear(r), ColourRule.Linear(g), ColourRule.Linear(b), normal, camera.Direction, camera.Eye - point);
-        return Srgb(lit[0], lit[1], lit[2]);
+        // The frame's pixels are clamped, so a highlight that saturates a channel predicts 255, as ColourRule.Encode does.
+        return Srgb(Math.Clamp(lit[0], 0, 1), Math.Clamp(lit[1], 0, 1), Math.Clamp(lit[2], 0, 1));
     }
 
     /// <summary>

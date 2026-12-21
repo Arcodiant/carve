@@ -153,7 +153,7 @@ only as far as its listed suites go.
 `rim_angle` is refused on an outline with an inward corner or a hole; 2,801 characters (cap 3,686). The Reference adds how
 the axis reads, the convex-outline rule and its 1 degree threshold, says the angle holds across tessellations on a convex
 outline only, and lists the errors it left out (`faces` empty, `rim_angle` with no rim edge to leave by) and the new one.
-`patches` reports depth, rim_angle and axis to 6 significant digits (were 6 and 4 decimal places). Tests: the empty
+`patches` reports depth and rim_angle to 6 significant digits and the axis components to 6 decimals (were 6 and 4 decimal places). Tests: the empty
 `faces` refusal, an axis against the top, the depth's digits, and help naming every error. `guide/meshes-colours-and-surfaces.md`
 says the same of the axis, the depth and `rim_angle`'s refusal.
 
