@@ -100,10 +100,11 @@ public static class GraphParameters
         ParamKind.GreyOrColour => "a grey value or a colour",
         ParamKind.FilePath => "a path",
         ParamKind.Text => "text",
+        ParamKind.String => "a text",
         _ => "a name",
     };
 
-    private static bool CanDrive(ParamKind kind) => kind is ParamKind.Int or ParamKind.Float or ParamKind.Enum or ParamKind.IntPair or ParamKind.Colour;
+    private static bool CanDrive(ParamKind kind) => kind is ParamKind.Int or ParamKind.Float or ParamKind.Enum or ParamKind.IntPair or ParamKind.Colour or ParamKind.String;
 
     private static bool IsNumeric(ParamKind kind) => kind is ParamKind.Int or ParamKind.Float or ParamKind.IntPair;
 
@@ -177,7 +178,7 @@ public static class GraphParameters
                 a.DrivenBy[(id, param)] = name;
                 if (!CanDrive(spec.Kind))
                 {
-                    Fault($"drives '{drive}', {KindText(spec.Kind)}, which a graph parameter cannot drive; it drives {KindText(ParamKind.Int)}, {KindText(ParamKind.Float)}, {KindText(ParamKind.Enum)}, {KindText(ParamKind.IntPair)} or {KindText(ParamKind.Colour)}");
+                    Fault($"drives '{drive}', {KindText(spec.Kind)}, which a graph parameter cannot drive; it drives {KindText(ParamKind.Int)}, {KindText(ParamKind.Float)}, {KindText(ParamKind.Enum)}, {KindText(ParamKind.IntPair)}, {KindText(ParamKind.Colour)} or {KindText(ParamKind.String)}");
                     continue;
                 }
                 driven.Add((drive, id, spec));
@@ -222,6 +223,8 @@ public static class GraphParameters
             }
             case ParamKind.Colour:
                 return ParamSpec.Colour(name, "#000000");
+            case ParamKind.String:
+                return ParamSpec.String(name, (int)driven.Min(d => d.Spec.Max), "A");
             default:
             {
                 var lo = Math.Max(driven.Max(d => d.Spec.Min), parameter.Min ?? double.NegativeInfinity);

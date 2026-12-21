@@ -93,3 +93,16 @@ graph slots in T-390.
   `Patina.Graphs` Layout row.
   - T-386 runs beside this task and also edits that Layout row. Keep both sides.
   - T-386 touches none of the other files.
+
+### As built
+
+Ran on Sonnet 5.5 (claude-sonnet-5-5).
+
+- **`ParamSpec.String(string name, int maxLength, string @default)`**, `ParamKind.String` (last in the enum). `maxLength` at least 1; an empty or too-long default throws `ArgumentException`. The node reads it with `NodeParameters.Text(name)`. `Describe()` is `a text of 1 to N characters`; `GraphParameters.KindText` is `a text`.
+- **Override wording**, unchanged form: `parameters['label']: is 3, but must be a text of 1 to 64 characters`; the other way, `parameters['gain']: is "B", but must be a number from 0 to 2`; empty or long: `is "", but must be a text of ...`.
+- **Drive rules**: a string parameter may drive only strings; its range is the smallest `maxLength`; `min`/`max` fault as `min and max narrow a number's range, but it drives a text`. A nested `graph` node's string is driven from outside through its exposed range, as numbers are. The cannot-drive fault now lists `a text` among the kinds.
+- **File**: a string is a plain JSON string; `TexGraphFile.Quote` (System.Text.Json, relaxed escaping) writes `\n` and quotes escaped and non-ASCII raw; the round trip holds for the five specified strings.
+- **Tools' schemas**: unchanged. `parameters` is an untyped object whose values `ParameterOverrides.Read` takes as a number, string or array, so a string reaches `WithOverrides` as it is; `define_graph`/`edit_graph` `params` read through the same function. `get_graph` lists a string parameter as `a text, "<value>", a text of 1 to N characters`. No tool description changed, so none grew.
+- **Tool test deferred to T-388.** `PatinaHarness` builds the host with `Program.AddTools`, which uses the fixed `Program.Registry`; it takes no registry from outside, so `export`/`swatch` with `parameters: {"label": "B"}` need T-388's real `text` node. The description-length cap test already exists and is unaffected.
+- **Tests**: `StringParametersTests` (15 cases, unit) with `LabelNode` and `TestNodes.Labelled` (`Registry` plus `label`) in `TestNodes.cs`.
+- **User docs**: `guide/patina/parameters-and-nested-graphs.md` gained a paragraph on the string kind and an example override; `CLAUDE.md`'s `Patina.Graphs` row names it.
