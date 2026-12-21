@@ -4,7 +4,7 @@ description: >-
 ---
 # T-333 — LODs acceptance round and its checks
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
