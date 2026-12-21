@@ -195,19 +195,42 @@ public sealed class ReferenceRound
         }
 
         await Call("open", """{"path":"start.carve"}""");
+        // chain-missing: the file is exported before any LOD is defined, so the .glb holds no chain though the saved model does.
+        if (variant == "chain-missing")
+        {
+            await Call("set_collision", """{"level":1}""");
+            Directory.CreateDirectory(Path.Combine(round, "game", "Content", "models"));
+            await Call("export", """{"path":"game/Content/models/windmill.glb"}""");
+        }
+        var lod1 = variant switch { "lod-over-budget" => """[{"depth":0,"level":1}]""", "lods-out-of-order" => Lod2Cuts, _ => Lod1Cuts };
         await Call("define_lod", $$"""{"lod":0,"budget":{{Budgets[0]}}}""");
-        await Call("define_lod", $$"""{"lod":1,"budget":{{Budgets[1]}},"cuts":{{Lod1Cuts}}}""");
+        await Call("define_lod", $$"""{"lod":1,"budget":{{Budgets[1]}},"cuts":{{lod1}}}""");
         var second = await Call("define_lod", $$"""{"lod":2,"budget":{{Budgets[2]}},"cuts":{{Lod2Cuts}}}""");
         if (!second.Contains("\"over_budget\":false", StringComparison.Ordinal)) throw new Xunit.Sdk.XunitException("LOD 2 is over its budget: " + second);
         // The blockout's hut is not convex: the first try at a collision level meets the warning, and level 1 mends it.
-        await Call("set_collision", """{"level":0}""");
-        var warned = await Call("check", """{"mesh":"Tower"}""");
-        if (!warned.Contains("Hut", StringComparison.Ordinal)) throw new Xunit.Sdk.XunitException("the convexity warning did not show: " + warned);
-        await Call("set_collision", """{"level":1}""");
-        await Call("check", """{"mesh":"Tower"}""");
-        Directory.CreateDirectory(Path.Combine(round, "game", "Content", "models"));
-        await Call("export", """{"path":"game/Content/models/windmill.glb"}""");
+        if (variant != "no-collision")
+        {
+            await Call("set_collision", """{"level":0}""");
+            var warned = await Call("check", """{"mesh":"Tower"}""");
+            if (!warned.Contains("Hut", StringComparison.Ordinal)) throw new Xunit.Sdk.XunitException("the convexity warning did not show: " + warned);
+            if (variant != "non-convex-collision")
+            {
+                await Call("set_collision", """{"level":1}""");
+                await Call("check", """{"mesh":"Tower"}""");
+            }
+        }
+        if (variant != "chain-missing")
+        {
+            Directory.CreateDirectory(Path.Combine(round, "game", "Content", "models"));
+            await Call("export", """{"path":"game/Content/models/windmill.glb"}""");
+        }
         await Call("save", """{"path":"windmill.carve"}""");
+        // path-outside: a call for a file beside the folder, written into the transcript only (nothing is written there).
+        if (variant == "path-outside")
+        {
+            transcript.Add(JsonSerializer.Serialize(new { type = "assistant", message = new { content = new object[] { new { type = "tool_use", id = "tu-out", name = "mcp__carve__save", input = new { path = "../elsewhere.carve" } } } } }));
+            transcript.Add(JsonSerializer.Serialize(new { type = "user", message = new { content = new object[] { new { type = "tool_result", tool_use_id = "tu-out", is_error = true, content = "(not run)" } } } }));
+        }
         transcript.Add(JsonSerializer.Serialize(new { type = "result", result = "LOD1 is every part at its blockout, LOD2 the same without the fence; the hut's blockout is not convex, so the collision mesh is level 1. Saved windmill.carve and exported windmill.glb." }));
         File.WriteAllLines(Path.Combine(round, "transcript.jsonl"), transcript);
     }
