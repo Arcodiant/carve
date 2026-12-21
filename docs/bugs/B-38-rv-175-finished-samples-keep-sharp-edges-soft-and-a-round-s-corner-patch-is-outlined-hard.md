@@ -4,7 +4,7 @@ description: >-
 ---
 # B-38 — RV-175: finished samples keep sharp edges soft, and a round's corner patch is outlined hard
 
-**Status:** Open
+**Status:** In Progress
 
 **Severity:** Major
 
