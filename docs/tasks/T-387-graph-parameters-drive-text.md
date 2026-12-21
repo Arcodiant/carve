@@ -4,7 +4,7 @@ description: >-
 ---
 # T-387 — Graph parameters drive text
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
