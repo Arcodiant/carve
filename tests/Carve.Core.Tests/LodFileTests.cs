@@ -171,8 +171,10 @@ public class LodFileTests
             var text = File.ReadAllText(path).ReplaceLineEndings("\n");
             var read = CarveFile.Read(text, folder);
             Assert.True(read.Succeeded, path + "\n" + string.Join("\n", read.Errors));
-            Assert.Empty(read.Model!.Lods);
-            Assert.Null(read.Model.CollisionLevel);
+            // rover-lods.carve (T-331) is the one sample that holds LODs and a collision level.
+            var lods = Path.GetFileName(path) == "rover-lods.carve";
+            Assert.Equal(lods ? 3 : 0, read.Model!.Lods.Count);
+            Assert.Equal((int?)(lods ? 0 : null), read.Model.CollisionLevel);
             var written = CarveFile.Write(read.Model, folder);
             if (GeneratedFileTests.HandWritten.Contains(Path.GetFileName(path))) text = CarveFile.Write(CarveFile.Read(written, folder).Model!, folder);
             Assert.True(text == written, path);
