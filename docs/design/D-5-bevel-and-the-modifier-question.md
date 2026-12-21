@@ -38,7 +38,7 @@ A bevel changes the mesh in place, like `extrude`, and is undone with `undo`; no
 Two facts from M-39 for M-14's bevel work:
 
 - `Split` marks both pieces of a split edge hard or seam, even the piece next to a vertex the edit then removes, so M-39's bevel makes its split points as `Blend`s and each remnant side's mark with `EdgeFrom` (T-255). `Split` followed by `RemoveVertex` leaves a stale edge mark.
-- A hard rim does not crease in smooth shading. `Shading.Corners` in `src/Carve.Core/Shading.cs` splits a vertex's fan only where two hard edges meet there, so a rim end with one hard edge stays joined round the other side (T-257). The rule is Carve's own, not the engine's; M-14 owns hard and smooth edges on bevels and can change it.
+- `Shading.Corners` in `src/Carve.Core/Shading.cs` splits a vertex's fan only where two hard edges meet there, so a hard rim creases where it runs on into another hard edge at both ends, and a rim end with one hard edge stays joined round the other side (T-257; B-36 corrects the earlier "never creases"). The rule is Carve's own, not the engine's; M-14 owns hard and smooth edges on bevels and can change it.
 
 **Alternatives:** a modifier kept in the file and applied on render and export, which stays editable and keeps the base mesh low-poly for LODs ([D-2](D-2-part-tree-and-hierarchical-modelling.md)).
 **Would change if:** none recorded at the ruling.
@@ -52,7 +52,7 @@ Two facts from M-39 for M-14's bevel work:
 - **Inherit always:** the rims take the edge's hard or soft mark and seam at every segment count.
 - **Solidify by thickness and offset, with *copy + hard lip*:** the second shell is a copy and its rim a hard lip (T-313, T-314).
 - **Array not built:** instances and scripts cover it.
-- **Smoothing by angle is a recipe, no argument:** `select` edges where `angle > 30`, then `mark_edges` hard with the list, in the guide and `help` (T-315). A hard rim does not crease in smooth shading (M-39's limit above).
+- **Smoothing by angle is a recipe, no argument:** `select` edges where `angle > 30`, then `mark_edges` hard with the list, in the guide and `help` (T-315). A hard rim creases where it meets another hard edge at a vertex, and stays joined at a rim end with no other hard edge (M-39's limit above). After a bevel of 2 or more segments the threshold must be above 90 / segments (`angle > 60`), as the segment edges sit at that angle (B-36).
 
 **Alternatives:** a profile argument; an `angle` argument on `set_shading`; an `array` tool.
 **Would change if:** agents need a non-circular profile, or a recipe proves too long to type.

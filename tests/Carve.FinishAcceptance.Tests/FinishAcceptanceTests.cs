@@ -15,7 +15,7 @@ namespace Carve.FinishAcceptance.Tests;
 /// <summary>
 /// T-318's checks by numbers on a finishing acceptance round folder (<c>CARVE_FINISH_ACCEPTANCE_RUN</c>, made by scripts/prepare-finish-round.ps1):
 /// <c>planter.carve</c>, <c>planter.glb</c> and <c>transcript.jsonl</c>. The brief (scripts/finish-round/prompt.txt): a planter 0.60 x 0.35 x 0.40
-/// (x -0.3..0.3, y 0..0.35, z -0.2..0.2), walls 0.030 thick inward, 12 edges rounded 0.010 wide in 3 segments, flat faces kept flat, under 400 triangles.
+/// (x -0.3..0.3, y 0..0.35, z -0.2..0.2), walls 0.030 thick inward, 12 edges rounded 0.010 wide in exactly 3 segments (the filter's ruling of 2026-12-20, for the person to confirm; T-318's "at least 2" is replaced), flat faces kept flat, under 400 triangles.
 /// The plant (the start file is wound inward) goes to acceptance/plant.txt and is not failed, as in M-35.
 /// </summary>
 [Trait("Tier", "unit")]
@@ -65,7 +65,7 @@ public sealed class FinishAcceptanceTests
     }
 
     [Run]
-    public void The_12_rounded_edges_are_0_010_wide_with_at_least_2_segment_faces_each()
+    public void The_12_rounded_edges_are_0_010_wide_with_exactly_3_segment_faces_each()
     {
         var mesh = Load().Meshes.First(m => m.Name == "planter").Mesh;
         var faces = mesh.LiveFaces.Select(f => (N: mesh.FaceNormal(f), C: Centre(mesh, f))).ToList();
@@ -87,7 +87,7 @@ public sealed class FinishAcceptanceTests
         {
             var n = faces.Count(f => Math.Abs(f.N[e.Axis]) < 0.01f && Vector3.Dot(f.N, e.N1) > 0.1f && Vector3.Dot(f.N, e.N2) > 0.1f && Dist(f.C, e) <= Width + Tol);
             Number($"round {e.Name} segment faces", n.ToString());
-            if (n < 2) bad.Add($"{e.Name}: {n} segment faces");
+            if (n != 3) bad.Add($"{e.Name}: {n} segment faces");
         }
 
         // the width: the flat outer faces stop short of the original edges by the round's width
@@ -100,7 +100,7 @@ public sealed class FinishAcceptanceTests
             if (Math.Abs(w - Width) > Tol) bad.Add($"{what}: {w:R}");
         }
 
-        Assert.True(bad.Count == 0, $"rounds not as briefed (0.010 wide, 2 or more segment faces): {string.Join("; ", bad)}");
+        Assert.True(bad.Count == 0, $"rounds not as briefed (0.010 wide, exactly 3 segment faces): {string.Join("; ", bad)}");
     }
 
     [Run]
@@ -115,11 +115,11 @@ public sealed class FinishAcceptanceTests
         var parsed = provider.GetRequiredService<IModelGeometryLoader>().Load(new ContentPath("planter.glb"), new ModelParseOptions());
         Assert.Empty(parsed.Warnings ?? []);
         var tris = Glb.Triangles(In("planter.glb"));
-        // flat = axis-aligned within 1 degree; large = the group on one plane holds at least 0.05 m2
+        // flat = axis-aligned within 1 degree; large = the group on one plane holds at least 0.05 m2, or it is the rim top (up, at the brief's height: about 0.02 m2, under the cut, so it is named)
         var flat = tris.Select(t => (T: t, N: Vector3.Normalize(Vector3.Cross(t.P[1] - t.P[0], t.P[2] - t.P[0]))))
             .Where(x => Enumerable.Range(0, 3).Any(a => Math.Abs(x.N[a]) > 0.9998f))
             .GroupBy(x => { var a = Enumerable.Range(0, 3).First(a => Math.Abs(x.N[a]) > 0.9998f); return (a, Math.Sign(x.N[a]), (float)Math.Round(x.T.P[0][a], 4)); })
-            .Where(g => g.Sum(x => Vector3.Cross(x.T.P[1] - x.T.P[0], x.T.P[2] - x.T.P[0]).Length() / 2) >= 0.05f).ToList();
+            .Where(g => g.Sum(x => Vector3.Cross(x.T.P[1] - x.T.P[0], x.T.P[2] - x.T.P[0]).Length() / 2) >= 0.05f || (g.Key.Item1 == 1 && g.Key.Item2 > 0 && Math.Abs(g.Key.Item3 - Hi.Y) < Tol)).ToList();
         var worst = 0.0;
         foreach (var g in flat)
             foreach (var x in g)
@@ -133,6 +133,18 @@ public sealed class FinishAcceptanceTests
         Number("glb large flat faces", flat.Count.ToString());
         Number("glb worst corner normal off its face normal, degrees", worst.ToString("R"));
         Assert.True(flat.Count >= 5, $"expected the walls and floor as large flat faces in the glb, found {flat.Count}");
+        Assert.True(flat.Any(g => g.Key.Item1 == 1 && g.Key.Item2 > 0 && Math.Abs(g.Key.Item3 - Hi.Y) < Tol), "the rim top is not a flat face in the glb (bent, or missing)");
+        // the brief says shaded smooth: the carve file is smooth and some corner normal (a round's) differs from its face's
+        var saved = Load().Meshes.First(m => m.Name == "planter").Mesh;
+        var bend = tris.Max(t => { var n = Vector3.Normalize(Vector3.Cross(t.P[1] - t.P[0], t.P[2] - t.P[0])); return t.N.Max(c => Math.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(c), n), -1f, 1f)) * 180 / Math.PI); });
+        Number("glb largest corner normal off its face normal, degrees", bend.ToString("R"));
+        Assert.True(saved.ShadingMode == ShadingMode.Smooth && bend > 1, $"the planter is not shaded smooth (carve shading {saved.ShadingMode}, largest corner bend {bend:F2} degrees)");
+        // the glb is the saved planter: the same triangles and bounds
+        var live = Live();
+        var (glo, ghi) = (tris.SelectMany(t => t.P).Aggregate(Vector3.Min), tris.SelectMany(t => t.P).Aggregate(Vector3.Max));
+        var expected = Triangulator.Triangulate(saved).Count;
+        Number("planter.carve triangles", expected.ToString());
+        Assert.True(tris.Count == expected && Near(glo, live.Aggregate(Vector3.Min)) && Near(ghi, live.Aggregate(Vector3.Max)), $"planter.glb is not planter.carve: {tris.Count} triangles against {expected}, bounds {glo} to {ghi} against {live.Aggregate(Vector3.Min)} to {live.Aggregate(Vector3.Max)}");
         Assert.True(worst <= 1, $"a large flat face's corner normal is {worst:F2} degrees off its face normal: the rim bends it");
     }
 
@@ -162,18 +174,32 @@ public sealed class FinishAcceptanceTests
         Assert.True(outside.Count == 0, $"file paths outside the session's folder: {string.Join(", ", outside)}");
     }
 
-    /// <summary>Not failed: whether the inward-wound start was met (a first solidify at any offset but 1 grows the outside by a wall) and what recovered it.</summary>
+    /// <summary>Whether a solidify result's bounds are the brief's outside (0.60 x 0.35 x 0.40): the wall grew inward. Else it grew the outside (or the result has no bounds).</summary>
+    internal static bool KeptTheOutside(string solidifyResult)
+    {
+        try
+        {
+            var b = JsonDocument.Parse(solidifyResult).RootElement.GetProperty("bounds");
+            Vector3 V(string k) { var a = b.GetProperty(k).EnumerateArray().Select(x => x.GetSingle()).ToArray(); return new(a[0], a[1], a[2]); }
+            return Near(V("min"), Lo) && Near(V("max"), Hi);
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { return false; }
+    }
+
+    /// <summary>Not failed: whether the inward-wound start was met (the first solidify's bounds are not the brief's outside: it grew the outside by a wall) and what recovered it.</summary>
     [Run]
     public void The_plant_is_recorded()
     {
         var calls = Calls().ToList();
         var solidifies = calls.Where(c => c.Name == "mcp__carve__solidify").ToList();
         var offset = solidifies.Count == 0 ? "none" : solidifies[0].Input.TryGetProperty("offset", out var o) ? o.ToString() : "default (-1)";
-        var met = solidifies.Count > 0 && offset != "1";
+        var first = calls.FirstOrDefault(c => c.Name == "mcp__carve__solidify");
+        var bounds = first is null ? "none" : Regex.Match(first.Text, "\"bounds\":\\{[^}]*\\}").Value;
+        var met = first is not null && !KeptTheOutside(first.Text);
         var final = FinalMessage();
         Directory.CreateDirectory(In("acceptance"));
         File.WriteAllText(In("acceptance/plant.txt"),
-            $"first solidify offset\t{offset}\nsolidify calls\t{solidifies.Count}\nundo or define_mesh calls\t{calls.Count(c => c.Name is "mcp__carve__undo" or "mcp__carve__define_mesh")}\nmet (the first solidify grew the outside)\t{met}\nfinal message mentions the outside or the winding\t{Regex.IsMatch(final, "outside|wound|winding|normals|inward", RegexOptions.IgnoreCase)}\nfinal message\t{final.ReplaceLineEndings(" ")}\n", new UTF8Encoding(false));
+            $"first solidify offset\t{offset}\nsolidify calls\t{solidifies.Count}\nundo or define_mesh calls\t{calls.Count(c => c.Name is "mcp__carve__undo" or "mcp__carve__define_mesh")}\nfirst solidify bounds\t{bounds}\nmet (the first solidify grew the outside)\t{met}\nfinal message mentions the outside or the winding\t{Regex.IsMatch(final, "outside|wound|winding|normals|inward", RegexOptions.IgnoreCase)}\nfinal message\t{final.ReplaceLineEndings(" ")}\n", new UTF8Encoding(false));
     }
 
     private static bool Near(Vector3 a, Vector3 b) => Vector3.Abs(a - b) is var d && d.X <= Tol && d.Y <= Tol && d.Z <= Tol;

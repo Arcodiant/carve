@@ -47,7 +47,7 @@ Run on Sonnet 5.5 (`claude-sonnet-5-5`). The round ran on the pinned `claude-son
 - triangles 140 (under 400);
 - model pinned, carve alone, every path inside the folder.
 
-**Plant** (winding): recovered. The agent's first solidify (call 4) used offset -1 after it redefined the mesh with every face reversed (call 3); it reported the start file was wound inward. `plant.txt`: met, final message names the winding.
+**Plant** (winding): recovered before the first solidify. The agent redefined the mesh with every face reversed (call 3) and then solidified at -1 (call 4): the bounds in that result stay 0.60 x 0.35 x 0.40, so the first solidify did not grow the outside, and `plant.txt` should read not met (its earlier `met` was decided from the offset text and was wrong; B-36 decides it from the bounds). The final message names the winding.
 
 **The `bevel` soft-edge surprise** did not fail it. The agent marked the 12 edges hard before the bevel and `angle > 60` hard after (call 10), so the floor's corner normals stay flat (0 degrees). It told us in its final message that nothing in the tool descriptions says bevel leaves the other edges soft; it found that from a render. That is a documentation gap in the product, recorded, not an agent fault.
 
