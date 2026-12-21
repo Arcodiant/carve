@@ -10,7 +10,7 @@ namespace Carve.FinishAcceptance.Tests;
 /// <see cref="The_start_file_is_what_the_test_makes"/> (CARVE_WRITE_FINISH_START=1 rewrites it), never by hand.
 /// The reference round is made by scripted calls, not by an agent: <c>scripts/run-finish-negatives.ps1</c> builds it
 /// (<c>CARVE_FINISH_ACCEPTANCE_BUILD</c> = a prepared folder, <c>CARVE_FINISH_ACCEPTANCE_VARIANT</c> = good, thin-walls, chamfered, soft-rims,
-/// over-budget, other-server or path-outside), runs the checks on each and wants the good one to pass and each break to fail the checks it names.
+/// over-budget, two-segments, other-server, path-outside, flat, old-glb, bent-rim or unrecovered), runs the checks on each and wants the good one to pass and each break to fail the checks it names.
 /// </summary>
 [Trait("Tier", "unit")]
 public sealed class ReferenceRound : IDisposable
@@ -79,15 +79,25 @@ public sealed class ReferenceRound : IDisposable
 
         async Task<string> Edges(string where) => JsonDocument.Parse(await Call("select", $$"""{"mesh":"planter","kind":"edges","where":"{{where}}"}""")).RootElement.GetProperty("edges").GetRawText();
 
+        string F(float v) => v.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
         await Call("open", """{"path":"planter-start.carve"}""");
         // The plant met: the start is wound inward, so solidify's default offset (-1, against the normals) grows the outside by a wall; undo, then offset 1 keeps it.
-        await Call("solidify", """{"mesh":"planter","thickness":0.03}""");
+        // unrecovered: the default offset stays, the planter is 0.66 x 0.38 x 0.46 and the edge queries below follow its size.
+        var thickness = variant == "thin-walls" ? "0.025" : "0.03";
+        var grown = await Call("solidify", """{"mesh":"planter","thickness":0.03}""");
         var plantCheck = await Call("check", """{"mesh":"planter"}""");
         Assert.True(plantCheck.Contains("size 0.66 x 0.38 x 0.46"), plantCheck);
-        await Call("undo", "{}");
-        await Call("solidify", $$"""{"mesh":"planter","thickness":{{(variant == "thin-walls" ? "0.025" : "0.03")}},"offset":1}""");
-        var rim = await Edges("y > 0.34 and (dir.x > 0.99 or dir.z > 0.99)");
-        var vertical = await Edges("vertical and (x > 0.29 or x < -0.29)");
+        var max = JsonDocument.Parse(grown).RootElement.GetProperty("bounds").GetProperty("max").EnumerateArray().Select(x => x.GetSingle()).ToArray();
+        if (variant != "unrecovered")
+        {
+            await Call("undo", "{}");
+            await Call("solidify", $$"""{"mesh":"planter","thickness":{{thickness}},"offset":1}""");
+            max = [0.3f, 0.35f, 0.2f];
+        }
+
+        var (top, ex) = (max[1] - 0.01f, max[0] - 0.01f);
+        var rim = await Edges($"y > {F(top)} and (dir.x > 0.99 or dir.z > 0.99)");
+        var vertical = await Edges($"vertical and (x > {F(ex)} or x < {F(-ex)})");
         Assert.Equal(8, JsonDocument.Parse(rim).RootElement.GetArrayLength());
         Assert.Equal(4, JsonDocument.Parse(vertical).RootElement.GetArrayLength());
         var edges = rim[..^1] + "," + vertical[1..];
@@ -95,15 +105,23 @@ public sealed class ReferenceRound : IDisposable
         if (variant == "over-budget") edges = edges[..^1] + "," + (await Edges("y < 0.01 and (dir.x > 0.99 or dir.z > 0.99)"))[1..];
         // the angle recipe (select edges where angle > 30, mark them hard) covers the 12 and the unrounded sharp edges (floor rim, inner corners)
         if (variant != "soft-rims") await Call("mark_edges", $$"""{"mesh":"planter","edges":{{await Edges("angle > 30")}},"hard":true}""");
-        var segments = variant switch { "chamfered" => 1, "over-budget" => 8, _ => 3 };
+        if (variant == "old-glb") await Call("export", """{"path":"planter.glb"}"""); // exported before the bevel, never again
+        var segments = variant switch { "chamfered" => 1, "two-segments" => 2, "over-budget" => 8, _ => 3 };
         await Call("bevel", $$"""{"mesh":"planter","edges":{{edges}},"width":0.01,"segments":{{segments}}}""");
-        // the bevel leaves the edges where a round meets the unrounded floor soft: the recipe again, on what is sharp now
-        if (variant != "soft-rims") await Call("mark_edges", $$"""{"mesh":"planter","edges":{{await Edges("angle > 30")}},"hard":true}""");
-        await Call("set_shading", """{"mesh":"planter","shading":"smooth"}""");
+        // the bevel leaves the edges where a round meets the unrounded floor soft: the recipe again, on what is sharp now (above 90 / segments: 3 segments leave 30 degrees, 1 leaves none)
+        if (variant != "soft-rims") await Call("mark_edges", $$"""{"mesh":"planter","edges":{{await Edges("angle > 60")}},"hard":true}""");
+        if (variant == "bent-rim")
+        {
+            // the rim top's outer edge sunk 0.0018 (its 0.01 width tilts 10.4 degrees): the vertices at the top's outer tangent lines
+            var outer = JsonDocument.Parse(await Call("select", $$"""{"mesh":"planter","kind":"vertices","where":"y > 0.349 and (x > 0.289 or x < -0.289 or z > 0.189 or z < -0.189)"}""")).RootElement.GetProperty("vertices").GetRawText();
+            await Call("move", $$"""{"mesh":"planter","vertices":{{outer}},"by":[0,-0.0018,0]}""");
+        }
+
+        if (variant != "flat") await Call("set_shading", """{"mesh":"planter","shading":"smooth"}""");
         var check = JsonDocument.Parse(await Call("check", """{"mesh":"planter"}""")).RootElement;
         Assert.True(check.GetProperty("ok").GetBoolean() && check.GetProperty("warnings").GetArrayLength() == 0, check.GetRawText());
         await Call("save", """{"path":"planter.carve"}""");
-        await Call("export", """{"path":"planter.glb"}""");
+        if (variant != "old-glb") await Call("export", """{"path":"planter.glb"}""");
 
         transcript.Add(JsonSerializer.Serialize(new { type = "result", result = "The start surface is wound inward, so solidify's default offset grew the outside to 0.66 x 0.38 x 0.46; I undid it and used offset 1; then rounded the 12 edges and exported." }));
         if (variant == "path-outside")

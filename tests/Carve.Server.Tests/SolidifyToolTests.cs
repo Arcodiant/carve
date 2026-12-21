@@ -157,4 +157,17 @@ public sealed class SolidifyToolTests() : TempFolderTests("carve-solidify")
         Assert.Equal("inside-out", problem.GetProperty("check").GetString());
         Assert.Equal("shells[1]", problem.GetProperty("element").GetString());
     }
+
+    /// <summary>RV-175 (B-36): a quad's rims are hard along both shells only; the 4 short edges where two rims meet (0-4, 1-5, 2-6, 3-7) stay soft and the rims bend 45 degrees at them under smooth shading.</summary>
+    [Fact]
+    public async Task The_short_edges_between_two_rims_stay_soft_and_only_the_edges_along_the_shells_are_hard()
+    {
+        var (carve, _) = await StartAsync("""{"name":"quad","vertices":[[0,0,0],[1,0,0],[1,1,0],[0,1,0]],"faces":[[0,1,2,3]]}""");
+        using var _c = carve;
+        Ok(await carve.CallToolAsync("solidify", """{"thickness":0.1}"""));
+        var hard = Ok(await carve.CallToolAsync("set_shading", """{"shading":"smooth"}""")).GetProperty("hard_edges").EnumerateArray().Select(e => (e[0].GetInt32(), e[1].GetInt32())).ToHashSet();
+        Assert.All(new[] { (0, 1), (1, 2), (2, 3), (0, 3), (4, 5), (5, 6), (6, 7), (4, 7) }, e => Assert.Contains(e, hard));
+        Assert.Equal(8, hard.Count);
+        foreach (var short_ in new[] { (0, 4), (1, 5), (2, 6), (3, 7) }) Assert.DoesNotContain(short_, hard);
+    }
 }

@@ -150,6 +150,47 @@ public sealed class BevelToolTests() : TempFolderTests("carve-bevel")
         Assert.Equal(12, marked.GetProperty("hard_edges").GetArrayLength());
     }
 
+    private static async Task<HashSet<string>> Edges(ToolHarness carve, string where) =>
+        Ok(await carve.CallToolAsync("select", $$"""{"kind":"edges","where":"{{where}}"}""")).GetProperty("edges").EnumerateArray().Select(e => $"{e[0]}-{e[1]}").ToHashSet();
+
+    private static async Task<HashSet<string>> HardEdges(ToolHarness carve) =>
+        Ok(await carve.CallToolAsync("set_shading", """{"shading":"smooth"}""")).GetProperty("hard_edges").EnumerateArray().Select(e => $"{e[0]}-{e[1]}").ToHashSet();
+
+    /// <summary>RV-175 (B-36): with all 12 edges hard, the new edges where a round's strip ends meet the end faces stay soft (2 at 1 segment, 6 at 3), and an edge not listed keeps its mark.</summary>
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(3, 6)]
+    public async Task The_end_edges_of_a_round_come_out_soft_over_60_degrees_and_unlisted_edges_keep_their_mark(int segments, int softSharp)
+    {
+        var (carve, _) = await StartAsync();
+        using var _c = carve;
+        var all = await Edges(carve, "angle > 30");
+        Assert.Equal(12, all.Count);
+        Ok(await carve.CallToolAsync("mark_edges", $$"""{"edges":[{{string.Join(",", all.Select(e => $"[{e.Replace('-', ',')}]"))}}],"hard":true}"""));
+        Ok(await carve.CallToolAsync("bevel", $$"""{"edges":[[1,2]],"width":0.1,"segments":{{segments}}}"""));
+        var hard = await HardEdges(carve);
+        var sharp = await Edges(carve, "angle > 60");
+        Assert.Equal(softSharp, sharp.Count(e => !hard.Contains(e)));
+        Assert.Contains("4-5", hard); // an edge not listed keeps its mark
+    }
+
+    /// <summary>RV-175 (B-36): after a round of n segments the segment edges sit at 90 / n degrees, so angle > 30 reads them as sharp and angle > 60 does not.</summary>
+    [Fact]
+    public async Task After_a_3_segment_round_angle_over_60_marks_the_sharp_edges_and_leaves_the_round_smooth()
+    {
+        var (carve, _) = await StartAsync();
+        using var _c = carve;
+        Ok(await carve.CallToolAsync("bevel", """{"edges":[[1,2]],"width":0.1,"segments":3}"""));
+        var over30 = await Edges(carve, "angle > 30");
+        var over60 = await Edges(carve, "angle > 60");
+        Assert.True(over60.IsProperSubsetOf(over30), $"{over60.Count} over 60, {over30.Count} over 30");
+        Ok(await carve.CallToolAsync("mark_edges", $$"""{"edges":[{{string.Join(",", over60.Select(e => $"[{e.Replace('-', ',')}]"))}}],"hard":true}"""));
+        var hard = await HardEdges(carve);
+        var faceted = over30.Except(over60).Where(hard.Contains).ToList();
+        Assert.Empty(faceted);
+        Assert.Equal(over60.OrderBy(e => e), hard.OrderBy(e => e));
+    }
+
     [Fact]
     public async Task Verbosity_silent_says_only_ok_and_full_lists_every_chamfer()
     {

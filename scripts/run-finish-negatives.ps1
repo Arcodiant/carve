@@ -1,12 +1,13 @@
 <#
 .SYNOPSIS
-    Shows T-318's finishing acceptance checks passing a reference round and failing six planted breaks of it.
+    Shows T-318's finishing acceptance checks passing a reference round and failing eleven planted breaks of it.
 .DESCRIPTION
     For each variant makes a round folder with prepare-finish-round.ps1 (-NoPublish), fills it with the reference round
     (tests/Carve.FinishAcceptance.Tests/ReferenceRound.cs: scripted calls, not an agent), runs the checks on it and compares the failing
-    checks with the ones the break must give: thin-walls (0.025 thick), chamfered (1 segment, not rounded), soft-rims (the 12 edges not marked
-    hard, so the walls bend), over-budget (8 segments), other-server (a second MCP server in the init event), path-outside (a file path
-    outside the folder). Prints a table, also written to <Work>/negatives.tsv, and exits 1 when the good round fails, a break is not caught
+    checks with the ones the break must give: thin-walls (0.025 thick: the inner rounds move too, so the rounds check fails with it), chamfered (1 segment, not rounded), soft-rims (the 12 edges not marked
+    hard, so the walls bend), two-segments (2, not 3), over-budget (8 segments: fails the rounds check as well, as 3 segments cannot reach 400 triangles cleanly), other-server (a second MCP server in the init event), path-outside (a file path
+    outside the folder), flat (not shaded smooth), old-glb (exported before the bevel), bent-rim (the rim top tilted 10.4 degrees: its outer round's top segment is bent too, so the rounds check fails with it)
+    and unrecovered (the inward start solidified at the default offset, 0.66 x 0.38 x 0.46). Prints a table, also written to <Work>/negatives.tsv, and exits 1 when the good round fails, a break is not caught
     or a run is stopped.
 #>
 [CmdletBinding()]
@@ -31,12 +32,17 @@ New-Item -ItemType Directory $Work | Out-Null
 $session = 'The_session_ran_the_pinned_model_with_carve_alone_and_every_file_path_is_in_the_folder'
 $table = @(
     @{ Variant = 'good'; Expect = @() },
-    @{ Variant = 'thin-walls'; Expect = @('Every_wall_is_0_030_thick_within_1_mm_face_to_face') },
-    @{ Variant = 'chamfered'; Expect = @('The_12_rounded_edges_are_0_010_wide_with_at_least_2_segment_faces_each') },
+    @{ Variant = 'thin-walls'; Expect = @('Every_wall_is_0_030_thick_within_1_mm_face_to_face', 'The_12_rounded_edges_are_0_010_wide_with_exactly_3_segment_faces_each') },
+    @{ Variant = 'chamfered'; Expect = @('The_12_rounded_edges_are_0_010_wide_with_exactly_3_segment_faces_each') },
     @{ Variant = 'soft-rims'; Expect = @('The_exported_glb_loads_with_no_warning_and_each_large_flat_face_keeps_its_normal_within_1_degree') },
-    @{ Variant = 'over-budget'; Expect = @('The_export_is_under_400_triangles') },
+    @{ Variant = 'two-segments'; Expect = @('The_12_rounded_edges_are_0_010_wide_with_exactly_3_segment_faces_each') },
+    @{ Variant = 'over-budget'; Expect = @('The_12_rounded_edges_are_0_010_wide_with_exactly_3_segment_faces_each', 'The_export_is_under_400_triangles') },
     @{ Variant = 'other-server'; Expect = @($session) },
-    @{ Variant = 'path-outside'; Expect = @($session) }
+    @{ Variant = 'path-outside'; Expect = @($session) },
+    @{ Variant = 'flat'; Expect = @('The_exported_glb_loads_with_no_warning_and_each_large_flat_face_keeps_its_normal_within_1_degree') },
+    @{ Variant = 'old-glb'; Expect = @('The_exported_glb_loads_with_no_warning_and_each_large_flat_face_keeps_its_normal_within_1_degree') },
+    @{ Variant = 'bent-rim'; Expect = @('The_exported_glb_loads_with_no_warning_and_each_large_flat_face_keeps_its_normal_within_1_degree', 'The_12_rounded_edges_are_0_010_wide_with_exactly_3_segment_faces_each') },
+    @{ Variant = 'unrecovered'; Expect = @('The_12_rounded_edges_are_0_010_wide_with_exactly_3_segment_faces_each', 'The_planter_is_closed_within_its_outside_size_and_its_check_is_silent') }
 )
 $rows = @(); $bad = $false
 foreach ($t in $table) {
