@@ -11,3 +11,4 @@
 - T-319: A fresh agent on a pinned model finishes an unseen grey-box prop through carve alone, and the round is checked and its frames reviewed
 - T-374: scenario-cuts: the corner and solidify frames above the contrast floor
 - B-36: RV-175: the edge-mark docs and the finishing round's checks miss what they claim
+- B-35: RV-175: solidify and rounded bevels go wrong on curved, folded, touching and non-square corners

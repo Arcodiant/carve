@@ -4,7 +4,7 @@ description: >-
 ---
 # B-35 — RV-175: solidify and rounded bevels go wrong on curved, folded, touching and non-square corners
 
-**Status:** In Progress
+**Status:** Fixed
 
 **Severity:** Major
 
