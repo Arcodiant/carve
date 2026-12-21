@@ -200,11 +200,17 @@ internal sealed class BulgePatch
             }
         }
 
+        var (low, high) = Bounds(solid);
+        var radius = (high - low).Length() / 2;
         var (nLattice, allowed, others) = (0, 0, 0);
         foreach (var ((lo, hi), faces) in uses)
         {
             var (a, b) = (solid.Vertices[lo], solid.Vertices[hi]);
-            var (from, to) = (camera.Project(Vector3.Lerp(a, b, 0.3f)), camera.Project(Vector3.Lerp(a, b, 0.7f)));
+            // The wireframe draws each edge lifted along the mean of its faces' normals (LookMeshes.Lifted, LineLift in drawn units);
+            // at zoom 8 that is whole pixels, and it is why the shed's Camera missed the rim frame by about 1.5 px.
+            var mean = faces.Aggregate(Vector3.Zero, (sum, f) => sum + solid.Normal(f));
+            var lift = mean.Length() < 1e-6f ? Vector3.Zero : Vector3.Normalize(mean) * LineLift * radius;
+            var (from, to) = (camera.Project(Vector3.Lerp(a, b, 0.3f) + lift), camera.Project(Vector3.Lerp(a, b, 0.7f) + lift));
             var (mx, my) = camera.Pixel(Vector3.Lerp(a, b, 0.5f));
             if (new[] { from.X, from.Y, to.X, to.Y, mx, my }.Any(c => c < 6 || c > 505))
             {
@@ -241,33 +247,11 @@ internal sealed class BulgePatch
         return (nLattice, allowed, others);
     }
 
+    /// <summary><c>LookMeshes.LineLift</c>: how far the wireframe lifts an edge off its faces, in drawn units (half the box's diagonal is 1).</summary>
+    public const float LineLift = 0.004f;
+
     /// <summary>A camera as three functions: where a point lands, the pixel it lands in, and the ray through a pixel.</summary>
     public sealed record View(Func<Vector3, Vector2> Project, Func<Vector3, (int X, int Y)> Pixel, Func<int, int, (Vector3 Origin, Vector3 Direction)> Ray);
-
-    /// <summary>
-    /// <c>render</c>'s zoom as its docs say it: the camera stays where the unzoomed frame puts it and is turned to look at
-    /// <paramref name="target"/>, the field of view narrowed by <paramref name="zoom"/> (the shed's <see cref="Camera"/> moves its eye with the target instead).
-    /// </summary>
-    public static View Aimed(Vector3 min, Vector3 max, Vector3 direction, Vector3 target, float zoom)
-    {
-        var eye = new Camera(min, max, direction, 512).Eye;
-        var f = Vector3.Normalize(target - eye);
-        var right = Vector3.Normalize(Vector3.Cross(f, Vector3.UnitY));
-        var up = Vector3.Cross(right, f);
-        var tan = MathF.Tan(0.3f) / zoom;
-        Vector2 Project(Vector3 p)
-        {
-            var v = p - eye;
-            var z = Vector3.Dot(v, f);
-            return new Vector2((Vector3.Dot(v, right) / (z * tan) + 1) / 2 * 512, (1 - Vector3.Dot(v, up) / (z * tan)) / 2 * 512);
-        }
-
-        return new View(Project, p => { var v = Project(p); return ((int)MathF.Floor(v.X), (int)MathF.Floor(v.Y)); }, (x, y) =>
-        {
-            var (nx, ny) = ((x + 0.5f) / 512 * 2 - 1, 1 - (y + 0.5f) / 512 * 2);
-            return (eye, Vector3.Normalize(f + nx * tan * right + ny * tan * up));
-        });
-    }
 
     /// <summary>get_mesh's UVs by face: one pair per corner in loop order.</summary>
     public static async Task<Dictionary<int, Vector2[]>> ReadUvsAsync(ScenarioDriver driver)
