@@ -12,3 +12,4 @@
 - T-374: scenario-cuts: the corner and solidify frames above the contrast floor
 - B-36: RV-175: the edge-mark docs and the finishing round's checks miss what they claim
 - B-35: RV-175: solidify and rounded bevels go wrong on curved, folded, touching and non-square corners
+- B-37: RV-175: scenario-finish and scenario-cuts checks looser than ruled
