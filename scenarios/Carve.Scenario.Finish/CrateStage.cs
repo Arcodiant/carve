@@ -35,7 +35,7 @@ internal static class CrateStage
         Equal("the crate's panel-mouth edges", 24, mouths.GetArrayLength());
         await CallJsonAsync(driver, "mark_edges", new { edges = mouths, hard = true });
         await CallJsonAsync(driver, "bevel", new { edges = mouths, width = 0.01, segments = 1 });
-        var shading = MeshShading.Of(await CallJsonAsync(driver, "set_shading", new { shading = "smooth" }));
+        var shading = await FinishStages.SmoothAndHardenAsync(driver, null, 87);
         var check = await CallJsonAsync(driver, "check", new { });
         Equal("check: ok", true, check.GetProperty("ok").GetBoolean());
         Equal("check: 136 vertices, 150 faces", (136, 150), (check.GetProperty("stats").GetProperty("vertices").GetInt32(), check.GetProperty("stats").GetProperty("faces").GetInt32()));
