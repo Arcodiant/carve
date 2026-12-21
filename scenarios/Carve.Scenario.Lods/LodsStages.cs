@@ -148,21 +148,31 @@ internal static partial class LodsStages
     private static void CheckWhole(ScenarioFrame frame, Placed placed, Vector3 direction, int least, bool orthographic = false, Vector3? up = null, int left = 0, int size = Size, bool tells = true)
     {
         var camera = PartsJudge.CameraFor(placed, direction, size, orthographic, up);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         LodsJudge.AllRight(frame, placed, camera, frame.Name, least, size, left);
+        var judged = clock.Elapsed.TotalSeconds;
         if (size == Size && tells) PartsJudge.TellsMirrorAndUp(frame, placed, camera, frame.Name, 500, size, left);
+        var told = clock.Elapsed.TotalSeconds;
         Contrast(frame, placed, camera, size, left);
+        Console.Error.WriteLine($"lods: time {frame.Name}: judge {judged:F1} s, mirror and up {told - judged:F1} s, contrast {clock.Elapsed.TotalSeconds - told:F1} s");
     }
 
     private static void Contrast(ScenarioFrame frame, Placed placed, Camera camera, int size, int left)
     {
-        var luma = new List<double>();
-        for (var y = 32; y < size - 4; y += 4)
-        for (var x = 4; x < size - 4; x += 4)
+        // Rows on their own threads (the ray test is read-only), kept in order.
+        var rows = Enumerable.Range(0, (size - 4 - 32 + 3) / 4).Select(i => 32 + 4 * i).ToArray();
+        var lumas = new List<double>[rows.Length];
+        Parallel.For(0, rows.Length, r =>
         {
-            if (placed.Solid.SeenNarrow(camera, size, x, y) < 0) continue;
-            var p = frame.Pixel(left + x, y);
-            luma.Add(0.2126 * p.R + 0.7152 * p.G + 0.0722 * p.B);
-        }
+            lumas[r] = [];
+            for (var x = 4; x < size - 4; x += 4)
+            {
+                if (placed.Solid.SeenNarrow(camera, size, x, rows[r]) < 0) continue;
+                var p = frame.Pixel(left + x, rows[r]);
+                lumas[r].Add(0.2126 * p.R + 0.7152 * p.G + 0.0722 * p.B);
+            }
+        });
+        var luma = lumas.SelectMany(l => l).ToList();
 
         var spread = luma.Count == 0 ? 0 : luma.Max() - luma.Min();
         Console.Error.WriteLine($"lods: contrast {frame.Name}@{left}: {spread:F0} of {ContrastFloor} over {luma.Count} pixels");
@@ -175,9 +185,14 @@ internal static partial class LodsStages
         if (placed.Occurrences.All(o => o.Part != part)) return 0;
         var faces = placed.FacesOf(part);
         var n = 0;
-        for (var y = 4; y < size - 4; y += 2)
-        for (var x = 4; x < size - 4; x += 2)
-            if (placed.Solid.Seen(camera, size, x, y) is var seen && seen >= faces.Start.Value && seen < faces.End.Value) n++;
+        Parallel.For(0, (size - 8 + 1) / 2, i =>
+        {
+            var y = 4 + 2 * i;
+            var row = 0;
+            for (var x = 4; x < size - 4; x += 2)
+                if (placed.Solid.Seen(camera, size, x, y) is var seen && seen >= faces.Start.Value && seen < faces.End.Value) row++;
+            Interlocked.Add(ref n, row);
+        });
         return n;
     }
 }
