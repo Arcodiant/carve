@@ -133,7 +133,8 @@ public static class MeshSolidify
         var folds = live.SelectMany(f => new[] { (offset + 1.0) / 2, (offset - 1.0) / 2 }.Select(share => (Face: f, Fold: Folds(f, share)))).ToArray();
         // The solve is exact where a face moves in its own plane; where it does not (a corner of more than three planes, a
         // face not flat) the wall can fold sooner, and a thinner wall need not build where a thicker one does (RV-181). So the
-        // solved value is built once and named only if it builds; a value not under the thickness asked is not tried, as that failed.
+        // solved value is built once and named only if it builds; a value not under the thickness asked
+        // is not tried, to keep a refusal to one extra build, though it may build (RV-182, B-51).
         var solved = RoundDown(folds.Min(x => x.Fold.At) * (1 - 1e-7));
         bool? builds = null;
         string Fits() => (builds ??= solved > 0 && solved < thickness && Build(solved).Succeeded) == true

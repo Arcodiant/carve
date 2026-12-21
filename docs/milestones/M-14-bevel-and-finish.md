@@ -202,6 +202,7 @@ Written 2026-12-20, before the person's go; *After the go* below covers the reba
 - B-28: `check` on a hollow mesh.
 - The engine need for zoom past 8.
 - B-47 (off-milestone): solidify gives no wall where faces at a corner look opposite ways, or fold flat onto each other. Both were there before M-14.
+- B-51 (off-milestone): solidify's refusal names no thickness on gentle meshes where the true limit is just under the solved one, nor where the solved value is not under the thickness asked.
 - A refused `solidify` costs one check build of the solved thickness: on a 40,000-quad sheet about 1.5 s, against 0.4 s before M-14 (B-48). Accepted calls are unchanged.
 - Needle-like corners still round with large angles in their patch (B-35).
 - Scratch files that T-317's agent left at `D:\` (`finish_breaks.sh`, `finish_breaks.log`, `verify317.log`, `msg317.txt`, `tmp_finish_run4.log`, `tmp_finish_run5.log`).
@@ -213,7 +214,7 @@ Written 2026-12-20, before the person's go; *After the go* below covers the reba
 - **Refactor pass** (Opus): four behaviour-preserving commits, and tests that bevel and solidify carry M-30's face masks.
 - **RV-175** (three Opus reviewers) made 25 findings, fixed in B-35 (Core, Opus), B-36 (docs and the round's checks, Sonnet), B-37 (scenarios, Opus) and B-38 (the look changes, Sonnet, three agents).
 - **RV-179** (two Opus reviewers) made 11. One was a fix of RV-175 undone by B-38's text. Nine were fixed in B-45 (Opus) and B-46 (Sonnet); two cases that were older than M-14 went to B-47.
-- **RV-181** (one reviewer) made 3, fixed in B-48 (Opus): B-45's halving had named limits it never built and had slowed refusals. RV-182 checks B-48.
+- **RV-181** (one reviewer) made 3, fixed in B-48 (Opus): B-45's halving had named limits it never built and had slowed refusals. RV-182 found two faults in the same refusal hint, after three rounds on it: the help text was corrected and the rest filed off the milestone as B-51.
 - **The person's rulings after the go:**
   - both look changes, from pictures;
   - the crate's two viewer frames at a spread of 12;
