@@ -148,7 +148,7 @@ internal static partial class LodsStages
     private static void CheckWhole(ScenarioFrame frame, Placed placed, Vector3 direction, int least, bool orthographic = false, Vector3? up = null, int left = 0, int size = Size, bool tells = true)
     {
         var camera = PartsJudge.CameraFor(placed, direction, size, orthographic, up);
-        PartsJudge.AllRight(frame, placed, camera, frame.Name, least, size, left);
+        LodsJudge.AllRight(frame, placed, camera, frame.Name, least, size, left);
         if (size == Size && tells) PartsJudge.TellsMirrorAndUp(frame, placed, camera, frame.Name, 500, size, left);
         Contrast(frame, placed, camera, size, left);
     }

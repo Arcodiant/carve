@@ -104,8 +104,8 @@ internal static partial class LodsStages
             var (live, lod) = (world.Draw(null, 0), world.Draw(null, n));
             var camera = PartsJudge.CameraFor(live, Front, size);
             var least = size == Size ? 4000 : 1000;
-            PartsJudge.AllRight(frame, live, camera, $"{name} panel 0", least, size);
-            PartsJudge.AllRight(frame, lod, camera, $"{name} panel 1", least, size, left: size);
+            LodsJudge.AllRight(frame, live, camera, $"{name} panel 0", least, size);
+            LodsJudge.AllRight(frame, lod, camera, $"{name} panel 1", least, size, left: size);
             if (size == Size) PartsJudge.TellsMirrorAndUp(frame, live, camera, $"{name} panel 0", 500, size);
             Contrast(frame, live, camera, size, 0);
             Contrast(frame, lod, camera, size, size);
