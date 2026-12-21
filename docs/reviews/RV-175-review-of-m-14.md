@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-175 — Review of M-14
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-14
 
@@ -41,7 +41,9 @@ The message says no thickness fits, so an agent has no way forward. `SolidifyTes
 
 Fix: judge the corner by how far it runs (the length of `Move`, for example over 100 shares), not by the eigenvalue, and change the test to a corner that really runs off. The fold check stays behind it.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-35. A corner is judged by how far it runs; the domes and the 64 x 64 sphere solidify.
 
 ### Solidify returns a shell with a face turned over, and nothing reports it
 
@@ -51,7 +53,9 @@ Confirmed in a scratch run: a horizontal sheet and a wall meet at a 90-degree cr
 
 Fix: in `Turns`, also compare the moved loop's Newell vector with the face's normal and call it folded at or below 0. The area is not linear in the share, so the bisection's "folds once" shortcut then needs a second look. Add this mesh as a test.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-35. The first fold is solved exactly, for edges and for area, and refused.
 
 ### Rounded corners on prisms of other than 4 sides crease and bulge outside the solid as segments rise
 
@@ -71,7 +75,9 @@ So on an octagonal prism at 8 segments the round has 54-degree creases and stand
 
 Fix: blend the inner points from the arcs themselves (a Coons-style or triangular patch over the three boundary arcs, which keeps the sphere on a box corner), or use the n-gon rings where the three arcs do not share a sphere within a tolerance. The second changes a ruled outcome, so it is the person's call. Add a hexagonal prism at 4 and 8 segments, asserting that no point lies outside the original planes and that the largest angle falls as segments rise.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-35. The ruled quad patch stays, blended from the three arcs; prisms of 5, 6 and 8 sides at 2 to 8 segments are tested. Needle-like corners still have large angles, recorded there.
 
 ### Solidify gives no wall where two closed parts of a mesh touch at one vertex
 
@@ -81,7 +87,9 @@ Confirmed in a scratch run: two unit cubes sharing the corner (0.5, 0.5, 0.5), t
 
 Bevel refuses such a vertex (`Fan`); solidify checks edges only. Fix: refuse a vertex whose faces form more than one fan, as `vertices[n]`, or make one second-shell vertex per fan. Add a test.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-35. Refused as `vertices[n]`.
 
 ### Bevel at segments 2 or more refuses a flat 3-edge vertex with a message that names no input element
 
@@ -91,7 +99,9 @@ Confirmed in a scratch run: a triangle split into three about an inner vertex, i
 
 Fix: where the determinant is near 0 relative to the edge lengths, close the corner with the rings, which need no solve, or refuse by the real vertex. Add a test.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-35. A flat 3-edge vertex works at every segment count.
 
 ### The fillet on a concave edge, ruled by the person, has no test
 
@@ -99,7 +109,9 @@ Fix: where the determinant is near 0 relative to the edge lengths, close the cor
 
 Fix: add the hollow cube's inner edges at segments 3, asserting the arc's centre and radius and that the volume grows.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-35. The hollow cube's inner edges at 3 segments are tested.
 
 ### Every rounded corner patch on an all-hard box is outlined in hard edges
 
@@ -109,7 +121,9 @@ Confirmed in a scratch run: a cube with all 12 edges hard, bevelled at 0.1 with 
 
 Fix, if the person agrees: at segments above 1, give the strip-to-patch segments no origin, so only the rims are hard.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-38, the person approved it from pictures on 2026-12-20. At 2 or more segments the lines between a strip and a corner face are soft.
 
 ### Solidify's doc comment promises an exact wall that a corner of 4 or more planes does not get
 
@@ -119,7 +133,9 @@ Confirmed in a scratch run: a pyramid on a 4 x 2 base, 1 high, thickness 0.1, of
 
 Fix: say in the comment that the wall is exact where at most three distinct planes meet and approximate elsewhere.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-35 (the comment) and B-38 (the tool text that said the same).
 
 ## Findings: the tools, docs, samples and acceptance round, T-314, T-315, T-318, T-319 (claude-opus-5-5)
 
@@ -134,7 +150,9 @@ Fix: say in the comment that the wall is exact where at most three distinct plan
 
 T-315 did use the angle recipe on `Mast` and `Lamp`, "so their corners do not melt" (its departure 1), but not on these meshes. T-315's Scope asks for only the bevelled edges hard, so this follows the letter of the spec, but it misses the milestone's aim (which edges are hard, which smooth), and the milestone file says no person has seen the frames. The byte-equality test and scenario-finish both take the marks as they are, so neither can catch it. Confirmed by a scratch run on the numbers; I rendered no frame. Fix: put it to the person; after the bevels, mark the remaining sharp edges hard (`angle > 60`, as T-319's agent did), rewrite both samples and re-review the frames.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-38, the person approved it from pictures on 2026-12-20. Every edge over 60 degrees is hard in both samples.
 
 ### `bevel` says marking the edge hard keeps its neighbours flat, but the faces at the ends of the round still bend
 
@@ -145,7 +163,9 @@ T-315 did use the angle recipe on `Mast` and `Lamp`, "so their corners do not me
 
 The help's list of soft edges ("between segments, inside a patch and between rings") omits these. This is a more exact form of the retrospective's documentation gap: T-318 measured it (49 degrees on the planter's floor) and T-319's agent found it only by render. Any other unmarked edge also stays soft, which is not said either. Fix: say in the description, the help and the guide that the round's end edges come out soft and unlisted edges keep their mark, so mark the sharp ones hard after the bevel. The description is 3,199 characters, so it has room. Whether the Core should mark the end edges instead is a question for the person.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-36. The description, help and guide say which edges stay soft; tested.
 
 ### The smoothing-by-angle recipe in `bevel`'s help makes the round's own segment edges hard
 
@@ -157,7 +177,9 @@ The help's list of soft edges ("between segments, inside a patch and between rin
 
 `BevelToolTests` runs the recipe only on an unbevelled block. The person ruled the 30, so keep it for a mesh with no rounds. Fix: add that after a bevel the threshold must be above 90/segments (`angle > 60` for 2 or more), use that in `ReferenceRound`, and test the recipe on a 3-segment round. `HelpTool.cs:44`'s index line for `bevel` also omits the recipe that the description promises.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-36. The note, `angle > 60` in `ReferenceRound`, a test on a 3-segment round and the index line.
 
 ### Four planters that break the brief pass all the acceptance checks
 
@@ -170,31 +192,41 @@ The help's list of soft edges ("between segments, inside a patch and between rin
 
 T-319's result still stands: I read its transcript, and it set smooth shading, used 3 segments, exported after its last edit, and its rim top measures 0 degrees off. Fix: require smooth shading, compare the `.glb`'s triangles and bounds with the saved mesh, include the rim top, ask the person about 3 against 2 segments, and add each as a negative.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-36. Each fault now fails, with a negative for each. Exactly 3 segments is Waystone's filter's ruling, for the person to confirm.
 
 ### `solidify`'s description says every edge round a rim is hard, but the short edges between rims are soft
 
 `src/Carve.Server/SolidifyTool.cs:24` ("every edge round them is hard"), `guide/cutting.md:9` ("hard-edged"). Rubric 1. Only the two long edges of a rim are hard, as ruled ("hard along both long edges") and as the tool's own help says. Where two rims meet at a corner of the opening, the edge through the wall is soft. Confirmed by a scratch run: a quad solidified at 0.1 leaves 0-4, 1-5, 2-6 and 3-7 soft at 90 degrees, and under smooth shading all four rims bend 45 degrees. On the worked mudguard, 0-18 and its like are also missing from `hard_edges`. Fix: say "hard along both shells; the short edges where two rims meet stay soft, so mark them hard if the opening has corners".
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-36.
 
 ### Help, guide and D-5 say a bevel's hard rims never crease, but they do wherever rims run on
 
 `src/Carve.Server/BevelTool.cs:51`, `guide/meshes-colours-and-surfaces.md:13` ("draw no line of their own"), `docs/design/D-5-bevel-and-the-modifier-question.md:41, 55`. Rubric 1. `Shading.Corners` splits a vertex where two hard edges meet, which is every vertex of a rim that continues into another rim. That split is also what keeps the neighbour flat, so "keeps neighbours flat, but no crease" contradicts itself. Confirmed by a scratch run: the block with all 12 edges hard and bevelled at 1 segment steps 35 to 45 degrees across each of the six rims I sampled. The statement is true only at a rim end with one hard edge, which is M-39's case. The D-5 line 41 text predates this milestone; line 55, the help and the guide repeat it. Fix: "a hard rim creases where it meets another hard edge at both ends; a rim end with no other hard edge stays joined".
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-36.
 
 ### `plant.txt` records that T-319's first solidify grew the outside, and it did not
 
 `tests/Carve.FinishAcceptance.Tests/FinishAcceptanceTests.cs:172`. Rubric 1 and 7. `met` is true for any first offset other than the text `1`. It ignores a winding fixed beforehand, and `1.0` would also count as met. In T-319's transcript the agent reversed the faces with `define_mesh` (call 3) and then solidified at -1 (call 4), with bounds still 0.60 x 0.35 x 0.40. `plant.txt` nevertheless says `met (the first solidify grew the outside) True`, and T-319's As built repeats "met". The milestone note, "recovered before the first solidify", is right. Confirmed from the round folder. Fix: decide it from the bounds in the first solidify's result, and correct T-319's line.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-36. `met` is read from the first solidify's bounds; T-319's record is corrected.
 
 ### No negative breaks the size, closed and `check` test, the only one that catches the plant
 
 `scripts/run-finish-negatives.ps1:33-39`. Rubric 2. I ran the script on a scratch copy: 7 of 7 rows came out as expected. But no row expects `The_planter_is_closed_within_its_outside_size_and_its_check_is_silent` to fail, so the check that is meant to stop an unrecovered plant has never been shown failing. T-318's As built admits the missing negative. Fix: add a variant that keeps the default offset on the inward start (outside 0.66 x 0.38 x 0.46), with the reference's edge queries made independent of the size.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-36. Negative `unrecovered`.
 
 ## Findings: the scenarios, T-316, T-317, T-374 (claude-opus-5-5)
 
@@ -214,7 +246,9 @@ In `crate-before-front-right` the crate's two upright sides are the same shade a
 
 Fix: count only pixels with `id >= 0`. The three crate-before frames will then fail, so they need a colour or another direction (as T-374 did), or a ruling from the person.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-37. Face pixels only; the crate has its own directions and reads 27 or more.
 
 ### scenario-finish loosens the colour tolerance for every face, flat frames included; the retrospective reports only part of it
 
@@ -231,7 +265,9 @@ Fix: count only pixels with `id >= 0`. The three crate-before frames will then f
 
 *Ask, don't land*. Fix: use 4 and 2 on the flat frames, and put all three smooth numbers to the person with the measured worst per colour (the after frames read 3 on the crate and 5, 5, 3 on the rover).
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-37 holds the flat frames to 4 and 2. The smooth frames are held to them too, with 4 for `#4B5320`, ruled by the person on 2026-12-21.
 
 ### `solidify-offsets` is a shaded frame with no contrast check, and its spread is 0
 
@@ -241,7 +277,9 @@ Confirmed on the suite's frame: every face pixel I measured has luma 211, a spre
 
 Fix: colour the three copies differently and check the frame, or record the exemption with the person's agreement. Correct the retrospective's sentence.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-37. Three colours, checked, spread 86; the retrospective is corrected.
 
 ### scenario-finish's normals and wireframe checks let 5 to 10 % of their probes be wrong, and this is not reported
 
@@ -258,7 +296,9 @@ The misses are discarded without being named, and the lost fills are not listed 
 
 Fix: skip probes within a few pixels of a projected edge, as `CutsLook.Looked` does with `exclusion`, then fail on any miss. If some must stay, put the number to the person.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-37. Probes keep clear of drawn lines and any miss fails.
 
 ### The crate's viewer check would pass a flat white silhouette
 
@@ -268,7 +308,9 @@ T-317's Scope asks for the viewer frames "by hue and order (as `PartsLoad` does)
 
 Fix: take the percentiles over the crate's pixels (they pass 25 today), and either check the handles' side or remove `sum`.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-37. The crate's own pixels, and the order of its sides. The spread floor of those two frames is 12 since B-38, ruled by the person on 2026-12-21.
 
 ### Solidify's copied colours are predicted from the product's own answer
 
@@ -278,7 +320,9 @@ Found by reading; I did not run a broken product. `tests/Carve.Core.Tests/Solidi
 
 Fix: predict the colours in the stage (faces 0 to 7 `Quad[k % 2]`, copy `8 + k` the same, each rim its neighbour's) and compare `get_mesh` with that first.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-37.
 
 ### The soft-rim breaks never reach the smooth frames, and two crease checks pass when nothing was measured
 
@@ -290,7 +334,9 @@ Rubric 2. The checks did measure in the suite's run (0.030, 0.032 and 0.018), so
 
 Fix: require every step to be `>= 0`, and add a break that draws the frame with the edges soft (`mark_edges hard: false` before the capture) and must fail the crease check.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-37. Every step must be measured, and two breaks draw the changed frame.
 
 ### The width of the mouth bevel and the arc of the 2-segment corner are not checked against the geometry
 
@@ -300,7 +346,9 @@ Found by reading. I did confirm that the new faces are sampled: I worked the ray
 
 Fix: check that the mouth's rim points lie 0.01 from the old edge, and hold the 2-segment strips to `RoundsPlan.Off` with k = 2.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-37.
 
 ### A misspelt `CARVE_CUTS_ONLY` runs no stage and passes
 
@@ -308,7 +356,9 @@ Fix: check that the mouth's rim points lie 0.01 from the old edge, and hold the 
 
 Fix: fail when a name matches no stage, and print which stages ran.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-37.
 
 ## Summary
 
