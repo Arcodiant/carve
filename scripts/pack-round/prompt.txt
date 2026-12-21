@@ -1,0 +1,9 @@
+Finish a model with carve's tools. Use only carve's tools' own descriptions. All numbers are metres.
+
+Open start.carve in this folder. It holds three meshes: panel, strap and latch, each unwrapped on its own, so each one fills a whole UV tile by itself. They are to use one UV tile together. Then:
+
+1. Pack the three meshes' islands into one tile of 1024 x 1024 texels, at an even texel density: the same texels per metre on every island.
+2. The panel's two end faces, faces 4 and 5, are identical. They are laid on top of each other on purpose, to share texels: keep them stacked. Nothing else may share.
+3. Save the model as pack.carve and export it as pack.glb, both in this folder.
+
+When you are done, tell me briefly what the pack found, what you did about it, and anything in the tools' descriptions that was unclear, missing or wrong.

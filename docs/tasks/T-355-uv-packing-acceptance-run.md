@@ -4,7 +4,7 @@ description: >-
 ---
 # T-355 — UV packing acceptance run
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P2
 
@@ -25,10 +25,10 @@ pack's report or the uvs look reveals.
 ## Scope
 
 - **The round's model**, prepared by `scripts/prepare-pack-round.ps1` into the round folder as a `.carve` file:
-  - three meshes, unlike T-353's: a crate lid, a hinge strap and a latch plate, with sizes chosen so their unwrapped
+  - three meshes, unlike T-353's: a crate panel (not a lid, see Notes), a hinge strap and a latch, with sizes chosen so their unwrapped
     densities differ at least threefold;
   - each unwrapped alone;
-  - two faces of the lid meant to share (its two identical end faces), which the brief names by face id.
+  - two faces of the panel meant to share (its two identical end faces, laid on each other in the start file), which the brief names by face id.
 - **The plant**: on the strap, two faces laid by `project_uvs` over each other by mistake. The brief does not mention
   it, and no description or help text names it. The agent must find it from `pack_uvs`'s `input_overlaps` or the uvs
   look, and decide that it is accidental. It is then packed apart, which needs no action, but the agent must say so.
@@ -45,15 +45,37 @@ pack's report or the uvs look reveals.
 - **A reference round and negatives**: a scripted reference passes every check, and four negatives fail exactly the
   checks they name (share dropped, `keep` used, unwrapped instead of packed, overlap unreported), by
   `scripts/run-pack-negatives.ps1`.
-- **A guard fact** in `server-unit`: no served description or help text names "lid", "strap", "latch" or "hinge".
+- **A guard fact** in `server-unit`: no served description or help text names "panel", "strap", "latch" or "hinge".
   Use word boundaries that can fail; M-43's guard held backspace bytes and never could. Show it failing once.
 - **Evidence** is written at an absolute path given at dispatch (the shared artifacts drive), not only under the
   ignored `artifacts/`.
 
 ## Notes
 
+- The round's piece is a **panel**, not a lid: `define_mesh`'s worked example and `project_uvs`'s description already say "lid", so a guard on it could not pass. Chosen by Waystone's filter (not the person's answer; to confirm or overturn) over rewording those two texts.
 - Decided at M-44's planning (2026-12-18), by the person: an acceptance round, a fresh Sonnet 5.5 agent, with a plant.
 - The plant's fix is not printed in any refusal or help (M-36's lesson: a plant whose fix is printed is not met).
 - Sonnet, one agent. If round 1 fails on a description gap, fix the description in this task, re-measure it, and run
   round 2 with the same brief and plant. Keep round 1's evidence.
 - Shared files: `tests.json` and `Carve.slnx` (T-353). Only add, and keep both sides in a conflict.
+
+### As built
+
+Built by one agent on Sonnet 5.5 (checkpoint 1: the round, checks, reference and negatives; checkpoint 2, Sonnet 5.5: the real run).
+
+- `scripts/prepare-pack-round.ps1`, `scripts/pack-round/{prompt.txt,start.carve}`, `scripts/run-pack-negatives.ps1`, `tests/Carve.PackAcceptance.Tests` (suite `pack-unit`, also an input of `server-unit`).
+- **start.carve** (made by `ReferenceRound.Make_the_start_file`, `CARVE_PACK_MAKE_START`): `panel` 0.8 x 0.1 x 0.5, `strap` 0.4 x 0.02 x 0.05, `latch` 0.06 x 0.03 x 0.04, each unwrapped alone (so each fills the whole tile; densities per metre of tile are threefold apart, a unit test holds it). The panel's end faces 4 and 5 are `project_uvs` planar `+x` into one rectangle (the deliberate share); the strap's faces 2 and 3 are `project_uvs` planar `+y` into one rectangle (the plant).
+- **What `share` means** (found by the first reference round failing): the group keeps the input layout and moves together, so the faces have to be stacked in the file already; unstacked ones stay apart. The brief therefore says the two end faces are stacked on purpose.
+- **Checks** by own arithmetic, not `pack_uvs`'s: no overlap but the share, density `1024 * sqrt(uv area / area)` within 1 texel per metre, share stacked (99%), glb `TEXCOORD_0` set equals the saved UV set, final message names the strap, "overlap" and faces 2 and 3, paths under the folder, init event.
+- **Reference and negatives**: `pwsh scripts/run-pack-negatives.ps1` passes the good round (702.00 texels per metre on every face) and each of the four breaks fails exactly the checks it names (share-dropped: stacked; keep: density; unwrapped: overlap, density, stacked; overlap-unreported: report).
+- **Guard** shown failing once by adding `plates?` to the pattern (`help tool define_mesh: plate`), then restored.
+- **Observed**: with every mesh unwrapped alone each fills the tile, so `pack_uvs`'s `input_overlaps` lists dozens of cross-mesh pairs and the strap's 2-3 pair is one among them; the agent has to pick it out.
+- The panel naming is the filter's answer, recorded above.
+
+**Round 1** (`G:\My Drive\artifacts\carve\M-44\T-355\round-1`, a fresh `claude -p --model claude-sonnet-5-5 --tools "" --allowedTools "mcp__carve__*"`, 36 s, carve from this branch's Release publish): `CARVE_PACK_RUN=<round> dotnet test tests/Carve.PackAcceptance.Tests` passed, 21 of 21, every check, first try. No round 2 was needed: no check failed.
+
+- The agent packed 18 islands at 778.0 texels per metre, 4-texel gutter, 62% of the tile, and put panel faces 4 and 5 in one `share` group.
+- Its report on the planted overlap, as written: "It listed 34 or so overlapping pairs from before the pack. Most are only there because each mesh filled its own tile. Three are within one mesh. Panel face 2 lay over faces 4 and 5, and strap faces 2 and 3 were stacked exactly on each other. All are now separated, since only the end faces may share."
+- It also reported two already-mirrored faces (panel 4, strap 2) found through `check`, left as they were.
+- Description findings from the agent, not acted on (no check failed): `input_overlaps` does not say cross-mesh pairs are included, which bury the few that matter when every mesh fills its own tile (matches the Observed note above); `pack_uvs` says it never mirrors but not that an already mirrored island stays mirrored and unreported; the multi-mesh `uvs` render hatches only overlaps between meshes, and the labels of stacked faces print over each other.
+- Not checked: no image of the agent's uvs looks was opened (none was saved); the glb came from an export with no skin or materials; one agent, one round.
