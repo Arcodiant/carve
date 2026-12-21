@@ -65,7 +65,8 @@ self-intersecting; the old code refused two. No tool text was edited (B-36 has t
 
 ## Verified by
 
-By claude-opus-5-5 (Opus). Each new test but the fillet's and the blade's failed on the old code (19 cases):
+By claude-opus-5-5 (Opus). On the old code 19 of the new cases failed; the fillet's, the blade's, the
+off-square corner's and the 0.01 and 2 degree rows passed there too:
 
 - `SolidifyTests`: `Two_faces_that_turn_a_little_get_an_even_wall`, `Gently_curved_meshes_get_an_even_wall` (the three domes
   and the 64 x 64 sphere), `A_blade_whose_corner_runs_far_off_is_refused_at_its_shared_vertices` (replaces the 0.5 degree
@@ -78,4 +79,5 @@ By claude-opus-5-5 (Opus). Each new test but the fillet's and the blade's failed
 
 The old and new Core run side by side: 768 bevels of boxes (4 sizes, 2 places, 4 turns, segments 1 to 8, 3 widths) and the
 solidify of those boxes, a cylinder, a cone and a sphere give equal bytes and equal refusals. Over 900 random 3-edge corners
-at 2, 3, 4 and 8 segments the old code had points outside the solid on most, and the new one on none.
+at 2, 3, 4 and 8 segments the old code put
+points outside the solid on 82 to 145 of each 150 raised ones at 8 segments, and the new one on none.
