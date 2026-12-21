@@ -132,23 +132,16 @@ public static class MeshSolidify
         }
         var folds = live.SelectMany(f => new[] { (offset + 1.0) / 2, (offset - 1.0) / 2 }.Select(share => (Face: f, Fold: Folds(f, share)))).ToArray();
         // The solve is exact where a face moves in its own plane; where it does not (a corner of more than three planes, a
-        // face not flat) the wall can still fold a little sooner, so the thickness named is one a build accepts, halved
-        // down to it if need be (RV-179).
-        float? named = null;
-        float Fits() => named ??= Largest();
-        float Largest()
-        {
-            var fits = RoundDown(Math.Min(folds.Min(x => x.Fold.At) * (1 - 1e-7), thickness));
-            double lo = 0, hi = fits;
-            if (Build(fits).Succeeded) return fits;
-            for (var i = 0; i < 40 && hi - lo > 1e-5 * hi; i++)
-                if (Build((float)((lo + hi) / 2)).Succeeded) lo = (lo + hi) / 2; else hi = (lo + hi) / 2;
-            for (fits = RoundDown(lo); fits > 0 && !Build(fits).Succeeded;) fits = RoundDown(fits * 0.999);
-            return fits;
-        }
+        // face not flat) the wall can fold sooner, and a thinner wall need not build where a thicker one does (RV-181). So the
+        // solved value is built once and named only if it builds; a value not under the thickness asked is not tried, as that failed.
+        var solved = RoundDown(folds.Min(x => x.Fold.At) * (1 - 1e-7));
+        bool? builds = null;
+        string Fits() => (builds ??= solved > 0 && solved < thickness && Build(solved).Succeeded) == true
+            ? MeshEdits.Invariant($"the largest thickness that fits is {solved}")
+            : "no thickness that fits was found, but a thinner wall may fit";
         foreach (var bad in folds.Where(x => thickness >= x.Fold.At).GroupBy(x => x.Face, x => x.Fold))
             errors.Add(new MeshError(MeshEdits.Invariant($"faces[{bad.Key}]"), MeshEdits.Invariant(
-                $"a thickness of {thickness} folds the wall here ({bad.Min().Why}): the largest thickness that fits is {Fits()}")));
+                $"a thickness of {thickness} folds the wall here ({bad.Min().Why}): {Fits()}")));
         if (errors.Count > 0) return EditResult.Refused(errors);
 
         var result = Build(thickness);
@@ -159,7 +152,7 @@ public static class MeshSolidify
             e.Element.StartsWith("faces[", StringComparison.Ordinal) && int.TryParse(e.Element[6..e.Element.IndexOf(']', StringComparison.Ordinal)], out var n)
                 && n >= mesh.Faces.Count && n - mesh.Faces.Count < copied.Length
                 ? new MeshError(MeshEdits.Invariant($"faces[{copied[n - mesh.Faces.Count]}]"), MeshEdits.Invariant(
-                    $"a thickness of {thickness} folds the wall here (its copy, {e.Element}: {e.Message}): the largest thickness that fits is {Fits()}"))
+                    $"a thickness of {thickness} folds the wall here (its copy, {e.Element}: {e.Message}): {Fits()}"))
                 : e)]);
 
         EditResult Build(float thickness)

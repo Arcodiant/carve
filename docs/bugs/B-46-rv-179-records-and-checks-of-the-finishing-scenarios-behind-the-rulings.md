@@ -32,6 +32,8 @@ The rulings of 2026-12-21 reached the code (`FinishJudge.Allowed`) but not the r
 
 (Sonnet 5.5, `claude-sonnet-5-5`.) Rulings, as given: colour levels 4 for `#3C3C3C` and 2 for the rest (T-94); 4 for `#4B5320` on scenario-finish's smooth frames (2026-12-21, 22 pixels); 3 for `#5E8A3A` on `solidify-smooth` (2026-12-21), approved from "4 of 15594 pixels" where the true figure is 4 of the 1096 pixels of that colour (the person was told the wrong denominator); a spread of 12 for the crate's two viewer frames (2026-12-21); 25 for every shaded frame with a contrast check.
 
+*Ruling 2026-12-21 (B-48): asked again with the true figure, 4 of the 1,096 pixels of `#5E8A3A` on `solidify-smooth` (worst 3), the person ruled that the 3 levels stand.*
+
 1. `FinishJudge.Allowed`'s comment, `CLAUDE.md`'s scenario-finish row, the M-14 retrospective (the third tolerance and the denominator) and RV-175's outcome say what the code holds and who ruled it.
 2. B-37 and B-38 carry dated correction lines (5, 4 and 3 did not stay).
 3. `CrateHasLightAndShade` finds the top face (crate pixels above both lateral top corners) and orders top, +Z, +X by normal . `toSun` from the run's `view.json` (the viewer's own sun and each view's direction, all three faces in sight), each commonest luma 3 or more over the next. New breaks: a darkened top (-40) and an evenly lit crate (deviation divided by 4, a spread between 1 and 11) that fails the floor of 12.
