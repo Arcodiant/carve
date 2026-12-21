@@ -4,7 +4,7 @@ description: >-
 ---
 # T-356 — Bulge in the Core: a membrane shape over a selection with its rim fixed
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
