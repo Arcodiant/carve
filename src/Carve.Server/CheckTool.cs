@@ -73,7 +73,7 @@ public sealed class CheckTool(ModelStore store)
     {
         var name = model.Meshes.FirstOrDefault(n => ReferenceEquals(n.Mesh, target))?.Name;
         foreach (var m in Model.MaterialsUsedBy(target).Select(model.FindMaterial).OfType<Material>().Where(GraphBakes.Bakes))
-            foreach (var w in GraphSlotProblem.Slots(m).Concat(name is null ? [] : GraphSlotProblem.OnMesh(model, m, name)).Concat(LayerWarnings(model, m, name)))
+            foreach (var w in GraphSlotProblem.Slots(m).Concat(GraphSlotProblem.Notes(m)).Concat(name is null ? [] : GraphSlotProblem.OnMesh(model, m, name)).Concat(LayerWarnings(model, m, name)))
                 yield return w;
     }
 

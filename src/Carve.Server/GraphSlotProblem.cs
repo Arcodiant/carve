@@ -125,6 +125,23 @@ internal static class GraphSlotProblem
     }
 
     /// <summary>
+    /// The graph's notes (T-388) for each graph slot of <paramref name="m"/>, as warnings (M-47, T-390), in slot order and the graph's note order:
+    /// <c>base_colour_texture: legend.texgraph: nodes['label'].params['text']: ... has no glyph for U+4E2D ...</c>. The notes are those of the graph
+    /// with the slot's parameters set; a note never refuses, and a slot that cannot be read gives none (<see cref="Slots"/> says why).
+    /// </summary>
+    public static IEnumerable<string> Notes(Material m)
+    {
+        foreach (var (field, slot) in m.Textures)
+        {
+            if (slot is not MaterialGraph graph) continue;
+            IReadOnlyList<Patina.Graphs.GraphNote> notes;
+            try { notes = Patina.Graphs.GraphValidator.Notes(GraphSlotBake.Load(graph, GraphSlotBake.Unbound), GraphSlotBake.Unbound); }
+            catch (Exception e) when (IsCause(e)) { continue; }
+            foreach (var note in notes) yield return $"{field}: {Path.GetFileName(graph.Path)}: {note.Message}";
+        }
+    }
+
+    /// <summary>
     /// What stops <paramref name="m"/>'s graph slots reading <paramref name="mesh"/> as it is now (no casting, no evaluating): no UVs,
     /// overlapping UVs, a <c>mesh_mask</c> naming a group or material it lacks, and the faces that use the material but are unmapped.
     /// Empty for a material with no slot that reads the mesh, and for a slot whose file cannot be read (<see cref="Slots"/> says so).

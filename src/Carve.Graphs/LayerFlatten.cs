@@ -238,7 +238,7 @@ public static class LayerFlatten
     {
         var files = read(g.Path);
         var registry = MeshNodes.Register(NodeRegistry.BuiltIn, files.ReadsMesh ? source : null);
-        var evaluator = new GraphEvaluator(GraphSlotBake.Load(g.Path, registry), registry);
+        var evaluator = new GraphEvaluator(GraphSlotBake.Load(g, registry), registry);
         var role = GraphSlotBake.PackingOf(slot, evaluator, g.Output);
         var image = new BakeImage(size, size, ch);
         evaluator.Evaluate(g.Output, size, tile =>
@@ -373,7 +373,7 @@ public static class LayerFlatten
         switch (slot)
         {
             case MaterialGraph g:
-                w.Write(1); w.Write(At(at, () => read(g.Path)).Hash); w.Write(g.Output); w.Write(g.Size);
+                w.Write(1); w.Write(At(at, () => read(g.Path)).Hash); w.Write(g.Output); w.Write(g.Size); GraphSlotBake.WriteParameters(w, g.Parameters);
                 break;
             case MaterialTexture t:
                 w.Write(2); w.Write(Convert.ToHexString(SHA256.HashData(t.Png.AsSpan())));
