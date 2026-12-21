@@ -180,25 +180,49 @@ public class FinishLoadTests
         }
     }
 
+    /// <summary>
+    /// The crate's own pixels (the viewer's background is black) hold a luma spread of 25 from the 2nd to the 98th percentile. In both views the
+    /// +Z side is left of the corner nearest the eye and the +X side right of it, and the +Z side's frame, its commonest luma, is the lighter: a
+    /// mirrored crate has them the other way.
+    /// </summary>
+    private static void CrateHasLightAndShade(string name, FramePixels frame, bool mirror = false, bool flat = false)
+    {
+        var (crate, bright) = (new List<(int X, int Y, int Luma)>(), 0);
+        for (var y = 0; y < frame.Height; y++)
+            for (var x = 0; x < frame.Width; x++)
+            {
+                var (r, g, b) = frame.Pixel(mirror ? frame.Width - 1 - x : x, y);
+                if (r > 120 && g > 120 && b > 120) bright++;
+                if (Math.Max(r, Math.Max(g, b)) > 12) crate.Add((x, y, flat ? 218 : (int)((0.2126 * r) + (0.7152 * g) + (0.0722 * b))));
+            }
+
+        Assert.True(bright >= 8000, $"{name}: {bright} crate pixels, at least 8000");
+        var lumas = crate.Select(p => p.Luma).Order().ToArray();
+        var spread = lumas[(int)(lumas.Length * 0.98)] - lumas[(int)(lumas.Length * 0.02)];
+        Assert.True(spread >= 25, $"{name}: the crate's luma spread {spread} is under 25");
+
+        var (top, bottom) = (crate.Min(p => p.Y), crate.Max(p => p.Y));
+        var corner = crate.Where(p => p.Y == bottom).Average(p => p.X);
+        var sides = crate.Where(p => p.Y > top + ((bottom - top) / 3)).ToLookup(p => p.X < corner, p => p.Luma);
+        int Frame(bool left) => sides[left].GroupBy(l => l).MaxBy(g => g.Count())!.Key;
+        Assert.True(Frame(true) - Frame(false) >= 3, $"{name}: the left side's frame reads {Frame(true)} and the right's {Frame(false)}, expected +Z on the left, 3 or more lighter than +X");
+    }
+
+    private static FramePixels CrateFrame(string name) => new(Path.Combine(RunFolder, "viewer", "crate", name + ".png"));
+
     [SkippableOrRun]
     public void The_crate_frames_are_a_crate_with_light_and_shade()
     {
+        foreach (var name in new[] { "viewer-front", "viewer-angle" }) CrateHasLightAndShade(name, CrateFrame(name));
+    }
+
+    [SkippableOrRun]
+    public void A_flat_silhouette_or_a_mirrored_crate_fails_the_crate_check()
+    {
         foreach (var name in new[] { "viewer-front", "viewer-angle" })
         {
-            var frame = new FramePixels(Path.Combine(RunFolder, "viewer", "crate", name + ".png"));
-            var lumas = new List<int>();
-            var (sum, count) = (0.0, 0);
-            for (var y = 0; y < frame.Height; y += 2)
-                for (var x = 0; x < frame.Width; x += 2)
-                {
-                    var (r, g, b) = frame.Pixel(x, y);
-                    lumas.Add((int)((0.2126 * r) + (0.7152 * g) + (0.0722 * b)));
-                    if (r > 120 && g > 120 && b > 120) { sum += x; count++; }
-                }
-
-            Assert.True(count >= 2000, $"{name}: {count} crate pixels, at least 2000");
-            lumas.Sort();
-            Assert.True(lumas[(int)(lumas.Count * 0.98)] - lumas[(int)(lumas.Count * 0.02)] >= 25, $"{name}: the luma spread is under 25");
+            Assert.Contains("luma spread", Assert.ThrowsAny<Exception>(() => CrateHasLightAndShade(name, CrateFrame(name), flat: true)).Message);
+            Assert.Contains("expected +Z on the left", Assert.ThrowsAny<Exception>(() => CrateHasLightAndShade(name, CrateFrame(name), mirror: true)).Message);
         }
     }
 }

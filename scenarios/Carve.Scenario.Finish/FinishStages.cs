@@ -39,22 +39,22 @@ internal static class FinishStages
     }
 
     /// <summary>
-    /// The five frames of one model in one state: front-right and back-left three-quarters, a close on a corner (zoom 6), the normals look
-    /// and the wireframe, each judged against <paramref name="world"/>. In the <c>after</c> state each shaded frame must also differ from
+    /// The five frames of one model in one state: front-right and back-left along <paramref name="views"/>, and along the first of them a close
+    /// on a corner (zoom 6), the normals look and the wireframe, each judged against <paramref name="world"/>. In the <c>after</c> state each shaded frame must also differ from
     /// the <c>before</c> one. Under the <c>before-as-after</c> break the after frames are the before ones.
     /// </summary>
-    public static async Task<Dictionary<string, ScenarioFrame>> ShootAsync(ScenarioDriver driver, string model, string state, FinishWorld world, Vector3 corner, Dictionary<string, ScenarioFrame>? before)
+    public static async Task<Dictionary<string, ScenarioFrame>> ShootAsync(ScenarioDriver driver, string model, string state, FinishWorld world, (Vector3 FrontRight, Vector3 BackLeft) views, Vector3 corner, Dictionary<string, ScenarioFrame>? before)
     {
         var frames = new Dictionary<string, ScenarioFrame>();
-        var views = new (string Name, Vector3 Direction, float Zoom, Vector3? Target, string? Mode)[]
+        var shots = new (string Name, Vector3 Direction, float Zoom, Vector3? Target, string? Mode)[]
         {
-            ("front-right", FrontRight, 1, null, null),
-            ("back-left", BackLeft, 1, null, null),
-            ("corner", FrontRight, 6, corner, null),
-            ("normals", FrontRight, 1, null, "normals"),
-            ("wire", FrontRight, 1, null, "wireframe"),
+            ("front-right", views.FrontRight, 1, null, null),
+            ("back-left", views.BackLeft, 1, null, null),
+            ("corner", views.FrontRight, 6, corner, null),
+            ("normals", views.FrontRight, 1, null, "normals"),
+            ("wire", views.FrontRight, 1, null, "wireframe"),
         };
-        foreach (var (name, direction, zoom, target, mode) in views)
+        foreach (var (name, direction, zoom, target, mode) in shots)
         {
             var frame = await driver.CaptureAsync($"{model}-{state}-{name}", Args(direction, zoom, target, mode));
             frames[name] = frame;
@@ -66,7 +66,7 @@ internal static class FinishStages
             {
                 case "normals": FinishJudge.Normals(judged, world, camera, what); break;
                 case "wireframe": FinishJudge.Wire(judged, world, camera, what); break;
-                default: FinishJudge.Shaded(judged, world, camera, what, name == "corner" ? 10000 : 2000, 3); break;
+                default: FinishJudge.Shaded(judged, world, camera, what, name == "corner" ? 10000 : 2000, state == "after"); break;
             }
 
             if (state == "after" && mode is null)
