@@ -16,3 +16,4 @@
 - B-38: RV-175: finished samples keep sharp edges soft, and a round's corner patch is outlined hard
 - B-46: RV-179: records and checks of the finishing scenarios behind the rulings
 - B-45: RV-179: bevel's end-edge text lost, the angle advice too narrow, a named solidify limit refused, guide lists without solidify
+- B-48: RV-181: solidify's halving names false limits and slows refusals; the leaf-green ruling restated
