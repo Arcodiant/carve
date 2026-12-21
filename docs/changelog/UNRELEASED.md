@@ -5,3 +5,4 @@
 - T-329: render draws an LOD, and with compare draws LOD0, the LOD and their silhouette difference side by side, with the share of pixels lost and gained in the caption
 - T-330: export writes each kept node's LODs as sibling <node>_LODn nodes that Empyrean loads as LOD groups, and the collision level as <stem>_collision.glb, one node per part
 - T-392: render_glb draws only LOD0 of an exported file that carries an LOD chain, where today it draws every level on top of the others
+- T-333: A round folder, brief and checks by numbers for a fresh agent who gives a part tree three LODs within budget and a collision mesh, with the checks shown failing broken copies

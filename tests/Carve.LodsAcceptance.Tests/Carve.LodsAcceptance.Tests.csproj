@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- T-333 checks on an LODs acceptance round folder (CARVE_LODS_ACCEPTANCE_RUN); skipped when it is unset. -->
+  <PropertyGroup>
+    <RootNamespace>Carve.LodsAcceptance.Tests</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="$(MicrosoftNETTestSdkVersion)" />
+    <PackageReference Include="xunit.v3" Version="$(XunitV3Version)" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="$(XunitRunnerVisualStudioVersion)" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="$(MicrosoftExtensionsHostingVersion)" />
+    <!-- The engine's own loader reads the .glb back, as a game would. -->
+    <PackageReference Include="Arcodiant.Empyrean.Graphics" Version="$(EmpyreanVersion)" />
+    <PackageReference Include="Arcodiant.Empyrean.Animation" Version="$(EmpyreanVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The unit harness serves carve's real tools in this process; it is linked, with the two names it needs from CarveProcess.cs in Harness.cs. -->
+    <ProjectReference Include="../../src/Carve.Server/Carve.Server.csproj" Aliases="carve" />
+    <ProjectReference Include="../../src/Carve.Core/Carve.Core.csproj" />
+    <Compile Include="../Carve.Server.Tests/ToolHarness.cs" Link="ToolHarness.cs" />
+    <Compile Include="../Carve.ScriptAcceptance.Tests/Harness.cs" Link="Harness.cs" />
+  </ItemGroup>
+
+</Project>
