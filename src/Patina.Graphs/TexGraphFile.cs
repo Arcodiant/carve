@@ -425,7 +425,7 @@ public sealed class TexGraphFormat
     public static TexGraphFormat Version1 { get; } = new([], ImmutableSortedDictionary.Create<string, int>(StringComparer.Ordinal));
 
     /// <summary>The format this build uses: version 2 adds <c>parameters</c> (T-139).</summary>
-    public static TexGraphFormat Current { get; } = Version1.With(ParametersField.Instance).WithNodeType(NestedGraphNode.TypeName, 2).WithNodeType(InputNode.TypeName, 2).WithNodeType(ImageNode.TypeName, 2);
+    public static TexGraphFormat Current { get; } = Version1.With(ParametersField.Instance).WithNodeType(NestedGraphNode.TypeName, 2).WithNodeType(InputNode.TypeName, 2).WithNodeType(ImageNode.TypeName, 2).WithNodeType(TextNode.TypeName, 2);
 
     public ImmutableArray<TexGraphField> Fields { get; }
 

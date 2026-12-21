@@ -1,0 +1,15 @@
+{
+  "version": 2,
+  "size": 512,
+  "seed": 0,
+  "parameters": {
+    "label": { "value": "SATURN", "drives": ["label.text"] }
+  },
+  "nodes": {
+    "base_out": { "type": "output", "inputs": { "in": "glass" }, "params": { "role": "base_colour" } },
+    "glass": { "type": "colour", "params": { "colour": "#0c1410" } },
+    "glow": { "type": "gradient_map", "inputs": { "in": "label" }, "params": { "colours": ["#000000", "#40ff70"] } },
+    "glow_out": { "type": "output", "inputs": { "in": "glow" }, "params": { "name": "glow" } },
+    "label": { "type": "text", "params": { "box": [0.05, 0.25, 0.9, 0.5], "font": "../fonts/IBMPlexSans-Bold.ttf", "size": 0.22 } }
+  }
+}

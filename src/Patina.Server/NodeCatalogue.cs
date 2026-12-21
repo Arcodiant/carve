@@ -35,6 +35,7 @@ public static class NodeCatalogue
         ["input"] = "one of the graph's image inputs (version 2), a port of a graph node that uses this graph: name is the port, kind grey or colour, default the value used when the graph is evaluated on its own (a number 0 to 1, or \"#rrggbb\"); a graph with an input lacking a default saves but cannot be evaluated on its own. Its value input is wired only by the graph node using it, so leave it unconnected",
         ["transform"] = "moves, repeats, mirrors, turns and scales in, about the image centre, applied in this order: tile [x, y] whole repeats; scale the image's size (2 doubles it so a half shows, 0.5 halves it so it shows twice); rotation degrees clockwise as seen; mirror none, u (left for right), v (top for bottom) or both; offset [u, v] fractions of the image, wrapping (positive u moves it right); filter bilinear or nearest, reading wrapping. It still tiles at a whole number of quarter turns (0, 90, 180, 270, -90 ...) with scale 1 or 1/n (0.5, 0.25: n repeats); a whole-number scale above 1 zooms in and does not tile, and any other rotation or scale generally does not tile, and check's seam rule reports it",
         ["distance"] = "each texel's distance to the edge of the mask in (inside at 0.5 or more), from its centre to the nearest texel centre on the other side, as a fraction of range (a part of the image width, 0 to 0.25), clamped to 1; side inside (outside texels 0), outside (inside texels 0) or both; exact Euclidean and wrapping, so it tiles: a bevel is the inside distance",
+        ["text"] = "a string drawn in a font into a greyscale mask (version 2), antialiased, 1 in the glyphs and 0 elsewhere: text is 1 to 512 characters, \n breaks a line; font a .ttf or .otf relative to this graph's file, as image's path is (there is no default font, and the file is the weight: name a bold file for bold); size the em height as a part of the image height, 0.005 to 1; box [x, y, w, h] in 0..1, y down, the text laid out in it and clipped to it, never wrapped across the image edge; align left, centre or right; valign top, middle or bottom; spacing added after each letter, a part of the em, -0.5 to 1. Lines break at spaces past the box's width, with the font's kerning; all in UV units, so the same at every size. Expose text as a string parameter to set it per call. A glyph the font lacks is drawn as .notdef and named in the notes get_graph, open, export, swatch and check give, as are lines outside the box's height (not drawn) and a glyph wider than the box (clipped)",
         ["mesh_curvature"] = "grey from the mesh, not an image: 0.5 on flat surface, toward 1 at convex edges, toward 0 at concave ones; width is metres on the mesh (above 0 to 1), so the picture is the same at every size. In patina a stand-in: 0.5 everywhere, and the real map comes from the mesh when a carve material names the graph",
         ["mesh_occlusion"] = "grey from the mesh: 1 where open, toward 0 where other geometry shadows it; rays 1 to 1024 cast per texel, reach in metres (above 0 to 10). In patina a stand-in: 1 everywhere, and the real map comes from the mesh when a carve material names the graph",
         ["mesh_mask"] = "grey from the mesh: 1 on the faces of one group or one material, 0 elsewhere; give exactly one of group or material, a name as carve has it. In patina a stand-in: 1 everywhere, and the real map comes from the mesh when a carve material names the graph",
@@ -53,16 +54,17 @@ public static class NodeCatalogue
         ["height_to_normal"] = "a normal from a height",
         ["normal_blend"] = "bump on a normal",
         ["tiles"] = "tiles or bricks",
-        ["stripes"] = "stripes",
+        ["stripes"] = "bands",
         ["shape"] = "a shape per cell",
         ["worley"] = "cells and their edges",
         ["fbm"] = "fractal noise",
         ["warp"] = "bend by another image",
         ["blur"] = "a wrapping blur",
-        ["gradient_map"] = "colour a grey by stops",
+        ["gradient_map"] = "colour a grey",
         ["graph"] = ".texgraph as a node",
         ["image"] = "a PNG read in",
-        ["input"] = "an image input of this graph",
+        ["text"] = "a string's mask",
+        ["input"] = "an input of this graph",
         ["transform"] = "move, repeat, mirror, turn, scale",
         ["distance"] = "distance to a mask's edge",
         ["mesh_curvature"] = "curvature of the mesh (stand-in)",
@@ -115,6 +117,9 @@ public static class NodeCatalogue
     public const string WorkedImage =
         """{"graph":{"version":2,"size":256,"seed":0,"nodes":{"baked":{"type":"image","params":{"path":"bricks/normal.png","kind":"normal"}},"out":{"type":"output","inputs":{"in":"baked"},"params":{"role":"normal"}}}}}""";
 
+    public const string WorkedText =
+        """{"graph":{"version":2,"size":256,"seed":0,"nodes":{"label":{"type":"text","params":{"text":"A","font":"fonts/IBMPlexSans-Bold.ttf","size":0.6,"box":[0.1,0.1,0.8,0.8]}},"out":{"type":"output","inputs":{"in":"label"},"params":{"name":"label"}}}}}""";
+
     /// <summary>What a fault-free define_graph of <paramref name="nodes"/> nodes at size 256 returns.</summary>
     public static string Evaluates(int nodes) => $"define_graph: the open graph is now {nodes} nodes, size 256, seed 0; no faults: it evaluates";
 
@@ -138,6 +143,7 @@ public static class NodeCatalogue
             ("the same with mortar an exposed parameter of this graph driving \"wall.mortar\", taking bricks' range for it, 0 to 0.45 (swatch and export then set it by name)", DefineGraphTool.WorkedPassThrough, DefineGraphTool.WorkedNestedResult),
         ],
         "image" => [("a normal map read from bricks/normal.png (beside the graph, or in the tool folder for a graph never saved) as the graph's normal", WorkedImage, Evaluates(2))],
+        "text" => [("the letter A in IBM Plex Sans Bold (fonts/IBMPlexSans-Bold.ttf beside the graph, or in the tool folder for a graph never saved), its em 0.6 of the image, centred in the box [0.1, 0.1, 0.8, 0.8], as the named output label", WorkedText, Evaluates(2))],
         "input" => [("a filter darkening its input in (a graph node using this file connects it; on its own it evaluates at the default)", WorkedInput, Evaluates(3))],
         "transform" => [("stripes turned 30 degrees. It evaluates, but a turn that is not a quarter turn does not tile, so the image shows a seam where it repeats and check's seam rule reports it; rotation 90 would tile", DefineGraphTool.WorkedTurn, DefineGraphTool.WorkedTurnResult)],
         "distance" => [("a bevel inside each tile, written as the named output bevel", WorkedDistance, Evaluates(3))],
