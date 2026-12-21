@@ -4,7 +4,7 @@ description: >-
 ---
 # T-349 — UV islands packed across meshes, in the Core
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
