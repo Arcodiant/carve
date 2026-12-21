@@ -182,6 +182,7 @@ Written 2026-12-20, before the person's go. The rebase onto `main`, the refactor
   - T-317's colour tolerances were 5 levels (`#3C3C3C`), 4 (`#4B5320`) and 3 (every other colour) against the planned 4 and 2, on flat and smooth
     frames alike. Its review was put to the person and declined. B-37 holds the flat frames to 4 and 2; the smooth frames keep 5, 4 and 3, and use
     them: measured worst 5, 4 and 3. Those three numbers are still unruled.
+  - B-38 (RV-175, the person's ruling of 2026-12-20): the finished samples mark every edge over 60 degrees hard as well as the bevelled ones, and a round's lines between its strips and corner patches are soft at 2 or more segments. By the person's ruling of 2026-12-21 the crate's two viewer frames (`viewer-front`, `viewer-angle`) need a luma spread of 12, not 25, in `Carve.FinishLoad.Tests`: with flat faces after the hard marks, an uncoloured crate in the viewer's light has its sides 5 to 6 levels apart and the spread measures 23 and 15. Every render frame keeps the floor of 25.
   - T-318 corrected the plant's symptom: `check` is silent on an inward-wound mesh, and the outside size catches it.
 - **A documentation gap.** `bevel` leaves the neighbouring edges soft, and no tool description says so. T-319's agent found this by render and marked the edges hard itself.
 

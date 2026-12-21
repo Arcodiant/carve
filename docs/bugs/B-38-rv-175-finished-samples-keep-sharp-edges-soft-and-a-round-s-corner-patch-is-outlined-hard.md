@@ -39,6 +39,8 @@ It runs after B-35, B-36 and B-37, which edit the same files.
 - Samples: `HardenSharp` in `FinishSamplesTests` marks every `angle > 60` edge hard on each smooth mesh after the bevels and solidify; newly hard 87 (crate), Cab 12, Wheel_FL 32, Mudguard_FL 12, Chassis, Mast, Lamp 0, asserted; the counts equal those measured before the core change, so no round-internal line is over 60 degrees.
 - Tool text, guide `cutting.md`, D-5 and the CLAUDE.md sample row updated.
 
+- Viewer check: by the person's ruling (2026-12-21) the crate's `viewer-front` and `viewer-angle` frames need a luma spread of 12, not 25, in `Carve.FinishLoad.Tests`, because the faces are flat after the hard marks and the crate is uncoloured in the viewer's light (measured 23 and 15; the sides read 5 to 6 levels apart, the 3-level side check stays). Every render frame keeps 25.
+
 ## Verified by
 
 ### Hand-off

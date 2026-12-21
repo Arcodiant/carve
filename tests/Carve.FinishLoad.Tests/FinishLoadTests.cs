@@ -181,7 +181,9 @@ public class FinishLoadTests
     }
 
     /// <summary>
-    /// The crate's own pixels (the viewer's background is black) hold a luma spread of 25 from the 2nd to the 98th percentile. In both views the
+    /// The crate's own pixels (the viewer's background is black) hold a luma spread of 12 from the 2nd to the 98th percentile (B-38, the person's ruling
+    /// of 2026-12-21, for these two viewer frames only: the faces are flat after the hard marks and the crate is uncoloured in the viewer's light, so
+    /// the sides differ by 5 or 6 levels and the spread measures 23 and 15; every render frame keeps its floor of 25). In both views the
     /// +Z side is left of the corner nearest the eye and the +X side right of it, and the +Z side's frame, its commonest luma, is the lighter: a
     /// mirrored crate has them the other way.
     /// </summary>
@@ -199,7 +201,7 @@ public class FinishLoadTests
         Assert.True(bright >= 8000, $"{name}: {bright} crate pixels, at least 8000");
         var lumas = crate.Select(p => p.Luma).Order().ToArray();
         var spread = lumas[(int)(lumas.Length * 0.98)] - lumas[(int)(lumas.Length * 0.02)];
-        Assert.True(spread >= 25, $"{name}: the crate's luma spread {spread} is under 25");
+        Assert.True(spread >= 12, $"{name}: the crate's luma spread {spread} is under 12");
 
         var (top, bottom) = (crate.Min(p => p.Y), crate.Max(p => p.Y));
         var corner = crate.Where(p => p.Y == bottom).Average(p => p.X);
