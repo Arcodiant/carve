@@ -12,6 +12,9 @@
     <!-- What the engine itself depends on: the encoder of engine need 2, and a decoder for the tests. -->
     <StbImageWriteSharpVersion>1.16.7</StbImageWriteSharpVersion>
     <StbImageSharpVersion>2.30.15</StbImageSharpVersion>
+    <!-- Patina.Graphs reads fonts with it (T-386): the version Empyrean.Graphics 0.129.0 depends on. A later engine bump may raise it (NuGet unifies upward),
+         which would change the rasteriser's bytes; T-388's text canary catches that. -->
+    <StbTrueTypeSharpVersion>1.26.12</StbTrueTypeSharpVersion>
     <SystemReflectionMetadataLoadContextVersion>10.0.14</SystemReflectionMetadataLoadContextVersion>
     <!-- The .glb writer (T-16): Carve.Server and its tests, and the viewer tests. 1.0.7 is what the M-3 planning probe found deterministic. -->
     <SharpGLTFVersion>1.0.7</SharpGLTFVersion>
