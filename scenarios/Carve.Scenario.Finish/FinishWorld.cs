@@ -175,12 +175,6 @@ internal sealed class FinishWorld
             }
         }
 
-        if (FinishBreak.Value == "one-miss")
-        {
-            var widest = tris.MaxBy(t => Vector3.Cross(t.B - t.A, t.C - t.A).LengthSquared())!; // its middle line is no edge of the mesh
-            lines.Insert(0, ((widest.A + widest.B) / 2, (widest.A + widest.C) / 2, widest.Face, widest.Id));
-        }
-
         var radius = (max - min).Length() / 2;
         return new FinishWorld
         {
