@@ -15,7 +15,13 @@ namespace Carve.Scenario.Cuts;
 /// </summary>
 internal static class CutsChecks
 {
-    /// <summary><c>CARVE_CUTS_BREAK</c>: a stage's scenario-side break, making what it predicts wrong on purpose (<c>bevel-mirror</c>, <c>bevel-soft</c>); its checks must then fail.</summary>
+    /// <summary>
+    /// <c>CARVE_CUTS_BREAK</c>, read here once: a stage's scenario-side break, making what it predicts wrong on purpose; its checks
+    /// must then fail. The names: <c>bevel-mirror</c> and <c>bevel-soft</c> (<see cref="BevelStage"/>), <c>bulge-flat</c>, <c>bulge-sign</c>
+    /// and <c>bulge-rim-moved</c> (the CRT face, <see cref="BulgeStage"/>), <c>dish-sign</c> and <c>dish-rim-moved</c> (the key top,
+    /// <see cref="DishStage"/>); <see cref="BulgePatch"/> maps the bulge and dish names to <see cref="BulgeBreak"/>, and a name in
+    /// none of those lists fails the run (<see cref="BulgePatch.CheckName"/>), not silently no break.
+    /// </summary>
     public static string? Break { get; } = Environment.GetEnvironmentVariable("CARVE_CUTS_BREAK");
 
     public static Vector3 ToVector(double[] d) => new((float)d[0], (float)d[1], (float)d[2]);
@@ -65,30 +71,9 @@ internal static class CutsChecks
     /// </summary>
     public static Rgb Lit(string hex, Vector3 normal, Camera camera, Vector3 point)
     {
-        var n = Vector3.Normalize(normal);
-        var v = Vector3.Normalize(camera.Eye - point);
-        var l = ColourRule.ToLight(camera.Direction);
-        var nl = Math.Max(0, Vector3.Dot(n, l));
-        var diffuse = 0.25 + (ColourRule.Light * nl / Math.PI);
-        var sky = ColourRule.SkyLight(n);
-        var nv = Vector3.Dot(n, v);
-        double spec = 0;
-        if (nl > 0 && nv > 0)
-        {
-            var h = Vector3.Normalize(l + v);
-            var nh = Vector3.Dot(n, h);
-            var a2 = Math.Pow(ColourRule.Roughness, 4);
-            var d = a2 / (Math.PI * Math.Pow((nh * nh * (a2 - 1)) + 1, 2));
-            var k = Math.Pow(ColourRule.Roughness + 1, 2) / 8;
-            var g = nl / ((nl * (1 - k)) + k) * (nv / ((nv * (1 - k)) + k));
-            var f = ColourRule.F0 + ((1 - ColourRule.F0) * Math.Pow(1 - Vector3.Dot(v, h), 5));
-            spec = ColourRule.Light * d * g * f / (4 * nv);
-        }
-
-        var sky2 = ColourRule.SkySpecular(n, v);
-        double Channel(int c, double light, double reflected) => ColourRule.Linear(c) * (diffuse + light) + spec + reflected;
-        var (r, g2, b) = (Convert.ToInt32(hex[1..3], 16), Convert.ToInt32(hex[3..5], 16), Convert.ToInt32(hex[5..7], 16));
-        return (ColourRule.Encode(Channel(r, sky[0], sky2[0])), ColourRule.Encode(Channel(g2, sky[1], sky2[1])), ColourRule.Encode(Channel(b, sky[2], sky2[2])));
+        var (r, g, b) = (Convert.ToInt32(hex[1..3], 16), Convert.ToInt32(hex[3..5], 16), Convert.ToInt32(hex[5..7], 16));
+        var lit = ColourRule.Lit(ColourRule.Linear(r), ColourRule.Linear(g), ColourRule.Linear(b), normal, camera.Direction, camera.Eye - point);
+        return Srgb(lit[0], lit[1], lit[2]);
     }
 
     /// <summary>
@@ -176,16 +161,18 @@ internal static class CutsChecks
 
     /// <summary>
     /// The luma of the lightest sure face pixel less the darkest is at least <see cref="ContrastFloor"/>: a frame too flat
-    /// to show its point fails. Every eighth pixel, a face counted where its eight neighbours agree. Returns the spread.
+    /// to show its point fails. Every eighth pixel, a face counted where its eight neighbours agree (and, when
+    /// <paramref name="only"/> is given, it is a face it accepts: a control that looks at one flat face must fail). Returns the spread.
     /// </summary>
-    public static double Contrast(ScenarioFrame frame, Camera camera, Solid solid)
+    public static double Contrast(ScenarioFrame frame, Camera camera, Solid solid, Func<int, bool>? only = null)
     {
         var luma = new List<double>();
         for (var x = 4; x < frame.Width - 4; x += 8)
         {
             for (var y = 4; y < frame.Height - 4; y += 8)
             {
-                if (solid.SeenNarrow(camera, frame.Width, x, y) >= 0)
+                var seen = solid.SeenNarrow(camera, frame.Width, x, y);
+                if (seen >= 0 && (only is null || only(seen)))
                 {
                     var p = frame.Pixel(x, y);
                     luma.Add(0.2126 * p.R + 0.7152 * p.G + 0.0722 * p.B);

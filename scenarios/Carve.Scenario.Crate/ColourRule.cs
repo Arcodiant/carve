@@ -96,10 +96,13 @@ internal static class ColourRule
     }
 
     /// <summary>All the light a face reflects that does not scale with its colour: the light's <see cref="Specular"/> plus <see cref="SkySpecular"/>.</summary>
-    public static double[] Reflected(Vector3 normal, Vector3 direction)
+    public static double[] Reflected(Vector3 normal, Vector3 direction) => Reflected(normal, direction, direction);
+
+    /// <summary>As above, the eye at <paramref name="toEye"/> (the unit vector from the surface point to the camera) rather than along <paramref name="direction"/>: a perspective camera's eye vector turns across a face. The light still turns with <paramref name="direction"/>, the camera's axis.</summary>
+    public static double[] Reflected(Vector3 normal, Vector3 direction, Vector3 toEye)
     {
-        var s = Specular(normal, direction);
-        var sky = SkySpecular(normal, direction);
+        var s = Specular(normal, direction, toEye);
+        var sky = SkySpecular(normal, toEye);
         return [s + sky[0], s + sky[1], s + sky[2]];
     }
 
@@ -108,10 +111,13 @@ internal static class ColourRule
     /// (towards the eye, as <c>render</c> takes it): D G F / (4 n.l n.v) x n.l x the light, with the light turned with
     /// the camera as <c>render</c> turns it.
     /// </summary>
-    public static double Specular(Vector3 normal, Vector3 direction)
+    public static double Specular(Vector3 normal, Vector3 direction) => Specular(normal, direction, direction);
+
+    /// <summary>As above, seen from <paramref name="toEye"/> (from the surface point to the camera) while the light turns with <paramref name="direction"/>.</summary>
+    public static double Specular(Vector3 normal, Vector3 direction, Vector3 toEye)
     {
         var n = Vector3.Normalize(normal);
-        var v = Vector3.Normalize(direction);
+        var v = Vector3.Normalize(toEye);
         var l = ToLight(direction);
         var nl = Vector3.Dot(n, l);
         var nv = Vector3.Dot(n, v);
@@ -176,12 +182,15 @@ internal static class ColourRule
     /// under T-82's light model with the sky: albedo x (ambient 0.25 + the light x n.l / pi + the sky's light) plus <see cref="Reflected"/>,
     /// n.l taken toward <see cref="ToLight"/> of <paramref name="direction"/>. The one place the lit surface is worked; the sky scenario holds it to the measured sky.
     /// </summary>
-    public static double[] Lit(double r, double g, double b, Vector3 normal, Vector3 direction)
+    public static double[] Lit(double r, double g, double b, Vector3 normal, Vector3 direction) => Lit(r, g, b, normal, direction, direction);
+
+    /// <summary>As above, the eye at <paramref name="toEye"/> (<see cref="Reflected(Vector3, Vector3, Vector3)"/>): the one copy of the maths, for a perspective camera's per-point eye vector too.</summary>
+    public static double[] Lit(double r, double g, double b, Vector3 normal, Vector3 direction, Vector3 toEye)
     {
         var nl = Math.Max(0, Vector3.Dot(Vector3.Normalize(normal), ToLight(direction)));
         var diffuse = 0.25 + (Light * nl / Math.PI);
         var sky = SkyLight(normal);
-        var s = Reflected(normal, direction);
+        var s = Reflected(normal, direction, toEye);
         return [(r * (diffuse + sky[0])) + s[0], (g * (diffuse + sky[1])) + s[1], (b * (diffuse + sky[2])) + s[2]];
     }
 

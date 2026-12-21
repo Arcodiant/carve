@@ -24,6 +24,7 @@ public sealed class CutsScenario : IScenario
 {
     public async Task RunAsync(ScenarioDriver driver)
     {
+        BulgePatch.CheckName();
         // CARVE_CUTS_ONLY=RoundsStage,SolidifyStage runs just those (a break run, T-316).
         var only = Environment.GetEnvironmentVariable("CARVE_CUTS_ONLY")?.Split(',');
         var names = CutsStages.All.Select(s => s.GetType().Name).ToArray();

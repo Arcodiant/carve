@@ -19,7 +19,7 @@ internal enum BulgeBreak
     /// <summary><c>bulge-sign</c>: every offset of the patch predicted with its sign flipped.</summary>
     Sign,
 
-    /// <summary><c>bulge-rim-moved</c>: one rim vertex predicted moved 1 mm along the axis.</summary>
+    /// <summary><c>bulge-rim-moved</c> (<c>dish-rim-moved</c>): the rim vertex nearest the rim frame's target predicted moved 1 mm along the axis.</summary>
     RimMoved,
 }
 
@@ -30,22 +30,38 @@ internal enum BulgeBreak
 /// </summary>
 internal sealed class BulgePatch
 {
-    /// <summary>The breaks, by the value of <c>CARVE_CUTS_BREAK</c>.</summary>
-    public static BulgeBreak Selected { get; } = Environment.GetEnvironmentVariable("CARVE_CUTS_BREAK") switch
+    /// <summary>Every value of <c>CARVE_CUTS_BREAK</c> some Cuts stage reads: the bevel's, the CRT face's (<c>bulge-*</c>) and the key top's (<c>dish-*</c>).</summary>
+    public static readonly string[] Names = ["bevel-mirror", "bevel-soft", "bulge-flat", "bulge-sign", "bulge-rim-moved", "dish-sign", "dish-rim-moved"];
+
+    /// <summary>Notes a <c>CARVE_CUTS_BREAK</c> that no stage knows: a misspelt name would otherwise mean "no break" and a run that proves nothing.</summary>
+    public static void CheckName()
     {
-        "bulge-flat" => BulgeBreak.Flat,
-        "bulge-sign" => BulgeBreak.Sign,
-        "bulge-rim-moved" => BulgeBreak.RimMoved,
-        _ => BulgeBreak.None,
+        if (Break is { Length: > 0 } name && !Names.Contains(name))
+        {
+            Note($"CARVE_CUTS_BREAK={name} is not a break of any Cuts stage: {string.Join(", ", Names)}");
+        }
+    }
+
+    /// <summary>
+    /// The one parse of <c>CARVE_CUTS_BREAK</c> (read once, <see cref="CutsChecks.Break"/>) for the two bulge stages: the CRT face's
+    /// breaks (<c>bulge-flat</c>, <c>bulge-sign</c>, <c>bulge-rim-moved</c>) and the key top's (<c>dish-sign</c> predicts the dish as a
+    /// dome, <c>dish-rim-moved</c> one rim vertex moved 1 mm).
+    /// </summary>
+    private static readonly (BulgeBreak Crt, BulgeBreak Dish) Parsed = Break switch
+    {
+        "bulge-flat" => (BulgeBreak.Flat, BulgeBreak.None),
+        "bulge-sign" => (BulgeBreak.Sign, BulgeBreak.None),
+        "bulge-rim-moved" => (BulgeBreak.RimMoved, BulgeBreak.None),
+        "dish-sign" => (BulgeBreak.None, BulgeBreak.Sign),
+        "dish-rim-moved" => (BulgeBreak.None, BulgeBreak.RimMoved),
+        _ => (BulgeBreak.None, BulgeBreak.None),
     };
 
-    /// <summary>The breaks of the key top's stage (T-359), by the value of <c>CARVE_CUTS_BREAK</c>: <c>dish-sign</c> predicts the dish as a dome, <c>dish-rim-moved</c> one rim vertex moved 1 mm.</summary>
-    public static BulgeBreak SelectedDish { get; } = Environment.GetEnvironmentVariable("CARVE_CUTS_BREAK") switch
-    {
-        "dish-sign" => BulgeBreak.Sign,
-        "dish-rim-moved" => BulgeBreak.RimMoved,
-        _ => BulgeBreak.None,
-    };
+    /// <summary>The break the CRT face's stage predicts wrongly by, if any.</summary>
+    public static BulgeBreak Selected => Parsed.Crt;
+
+    /// <summary>The break the key top's stage predicts wrongly by, if any.</summary>
+    public static BulgeBreak SelectedDish => Parsed.Dish;
 
     public Solid Before { get; }
 
@@ -61,9 +77,12 @@ internal sealed class BulgePatch
 
     public double Depth { get; }
 
-    public BulgePatch(Solid before, IEnumerable<int> faces, Vector3 axis, double depth)
+    /// <summary>Where the rim frame looks: <see cref="BulgeBreak.RimMoved"/> moves the rim vertex nearest it, one the frame shows.</summary>
+    public Vector3 Focus { get; }
+
+    public BulgePatch(Solid before, IEnumerable<int> faces, Vector3 axis, double depth, Vector3 focus)
     {
-        (Before, Axis, Depth) = (before, axis, depth);
+        (Before, Axis, Depth, Focus) = (before, axis, depth, focus);
         Faces = [.. faces];
         Inside = [.. Faces.SelectMany(f => before.Faces[f].Loop)];
         var outside = Enumerable.Range(0, before.Faces.Length).Where(f => !before.IsDeleted(f) && !Faces.Contains(f)).SelectMany(f => before.Faces[f].Loop).ToHashSet();
@@ -83,11 +102,12 @@ internal sealed class BulgePatch
                 foreach (var i in Inside.Where(i => !Rim.Contains(i))) v[i] = Before.Vertices[i] - (after.Vertices[i] - Before.Vertices[i]);
                 break;
             case BulgeBreak.RimMoved:
-                v[Rim.Min()] += Axis * 0.001f;
+                v[Rim.MinBy(i => Vector3.Distance(Before.Vertices[i], Focus))] += Axis * 0.001f;
                 break;
         }
 
-        return after with { Vertices = v };
+        // A new Solid, not `after with`: a record's copy carries FirstHit's cache of face normals, filled from the real bulge.
+        return new Solid(v, after.Faces);
     }
 
     /// <summary>
@@ -338,6 +358,17 @@ internal sealed class BulgePatch
         var up = Vector3.Cross(n, right);
         var steps = Enumerable.Range(0, 40).Select(i => (i / 39f * 2 - 1) * radius).ToArray();
         return [.. Grid("the plane", steps, (u, v) => centre + right * u + up * v)];
+    }
+
+    /// <summary>
+    /// The checker's control: the same check on UVs mirrored in u (a column's hue where another's is) must note failures. Returns how many.
+    /// </summary>
+    public static int CheckerControl(ScenarioFrame frame, Camera camera, Solid solid, int[] faces, Dictionary<int, Vector2[]> uvs)
+    {
+        var mirrored = uvs.ToDictionary(p => p.Key, p => p.Value.Select(u => new Vector2(0.5f - u.X, u.Y)).ToArray());
+        var failed = Noted(() => Checker(frame, camera, solid, faces, mirrored));
+        if (failed == 0) Note($"{frame.Name}: the checker held with its UVs mirrored: the check cannot tell a wrong prediction");
+        return failed;
     }
 
     /// <summary>

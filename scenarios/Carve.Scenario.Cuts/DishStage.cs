@@ -67,7 +67,7 @@ internal sealed class DishStage : ICutsStage
 
         var after = await Solid.ReadAsync(driver);
         var top = Enumerable.Range(0, before.Faces.Length).Where(f => f == 3 || f >= 6).ToArray();
-        var patch = new BulgePatch(before, top, axis, Depth);
+        var patch = new BulgePatch(before, top, axis, Depth, ToVector(CornerTarget));
         Equal("bulge: the faces of the top", top.Length, dished.GetProperty("faces").GetInt32() - 6 + 1);
         Equal("bulge: the vertices moved", patch.Inside.Count - patch.Rim.Count, dished.GetProperty("moved").GetProperty("count").GetInt32());
         var main = patch.Predicted(after, BulgePatch.SelectedDish);
@@ -78,13 +78,13 @@ internal sealed class DishStage : ICutsStage
         // The frames.
         var (min, max) = BulgePatch.Bounds(after);
         var lattice = new HashSet<int>(top);
-        await ShadedAsync(driver, min, max, main);
+        var shaded = await ShadedAsync(driver, min, max, main);
         var profile = await ProfileAsync(driver, min, max, main, patch, after);
         var wire = await WireAsync(driver, min, max, main, lattice);
-        await CheckerAsync(driver, min, max, after, top);
+        var checker = await CheckerAsync(driver, min, max, after, top);
         var rim = await RimAsync(driver, min, max, main, lattice, patch, after);
         var section = await SectionAsync(driver, min, max, main, after);
-        Table(driver, patch, after, profile, wire, rim, section, lattice);
+        Table(driver, patch, after, shaded, profile, wire, rim, section, checker, lattice);
 
         // Saved, the file is the sample; reopened, the numbers hold.
         var saved = Path.Combine(driver.RunFolder, "key-top.carve");
@@ -111,10 +111,17 @@ internal sealed class DishStage : ICutsStage
     }
 
     /// <summary>A flat-shaded face's colour at a point: the blue -z side (0) and the key's other faces, the dish's triangles each by its own normal.</summary>
-    private static Func<int, Vector3, Rgb?> Colours(Solid solid, Camera camera) => (face, p) => Lit(face == 0 ? Blue : Key, solid.Normal(face), camera, p);
+    private static Func<int, Vector3, Rgb?> Colours(Solid solid, Camera camera, bool markOnTheOtherSide = false) =>
+        (face, p) => Lit(face == (markOnTheOtherSide ? 1 : 0) ? Blue : Key, solid.Normal(face), camera, p);
+
+    /// <summary>The shaded frame, its camera and the probes it was looked at by, for the break table.</summary>
+    private sealed record Shaded(ScenarioFrame Frame, Camera Camera, (string, Vector3)[] Probes);
+
+    /// <summary>The checker frame, its camera and the UVs it was held to, for the break table.</summary>
+    private sealed record Checked(ScenarioFrame Frame, Camera Camera, Dictionary<int, Vector2[]> Uvs);
 
     // 1. Shaded from the three-quarter view above: the blue -z side in sight, the dish's triangles, contrast.
-    private static async Task ShadedAsync(ScenarioDriver driver, Vector3 min, Vector3 max, Solid solid)
+    private static async Task<Shaded> ShadedAsync(ScenarioDriver driver, Vector3 min, Vector3 max, Solid solid)
     {
         var camera = new Camera(min, max, ToVector(ThreeQuarterView), 512);
         var frame = await driver.CaptureAsync("dish-key-shaded", new { direction = ThreeQuarterView });
@@ -128,6 +135,16 @@ internal sealed class DishStage : ICutsStage
         var failed = Noted(() => Look(frame, mirrored, solid, probes, Colours(solid, mirrored), [], "the mirrored camera"));
         if (failed == 0) Note($"{frame.Name}: a mirrored camera matched the frame: the blue side does not tell the view's sides apart");
         Console.Error.WriteLine($"DISH shaded: the mirrored camera noted {failed} failures");
+
+        // The mark's own part: the same camera, the blue predicted on the +z side (the opposite one) instead of the -z side.
+        var swapped = Noted(() => Look(frame, camera, solid, probes, Colours(solid, camera, true), [], "the mark on the +z side"));
+        if (swapped == 0) Note($"{frame.Name}: the blue predicted on the +z side matched the frame: the mark does not tell the sides apart");
+        Console.Error.WriteLine($"DISH shaded: the blue on the +z side noted {swapped} failures");
+
+        // The contrast control: the blue side alone is flat, its luma spread under the floor.
+        var flat = Noted(() => Contrast(frame, camera, solid, f => f == 0));
+        if (flat == 0) Note($"{frame.Name}: the contrast of one flat face passed: the contrast check cannot fail");
+        return new Shaded(frame, camera, probes);
     }
 
     private static Camera ProfileCamera(Vector3 min, Vector3 max) => new(min, max, ToVector(ProfileView), 512, false, null, ProfileZoom, ToVector(ProfileTarget));
@@ -207,16 +224,20 @@ internal sealed class DishStage : ICutsStage
     }
 
     // 4. The checker from above: each cell of the top's columns is its column's hue, and the cells alternate in light.
-    private static async Task CheckerAsync(ScenarioDriver driver, Vector3 min, Vector3 max, Solid solid, int[] top)
+    private static async Task<Checked> CheckerAsync(ScenarioDriver driver, Vector3 min, Vector3 max, Solid solid, int[] top)
     {
         var camera = new Camera(min, max, ToVector(Straight), 512);
         var frame = await driver.CaptureAsync("dish-key-checker", new { direction = Straight, mode = "checker" });
         Caption(frame, $"512x512, direction (0.15, 1, -0.45), checker, {solid.Vertices.Length} vertices, {solid.Faces.Length} faces");
         Size(frame, 512, 512);
         Corners(frame);
-        var (tested, cells, pairs) = BulgePatch.Checker(frame, camera, solid, top, await BulgePatch.ReadUvsAsync(driver));
+        var uvs = await BulgePatch.ReadUvsAsync(driver);
+        var (tested, cells, pairs) = BulgePatch.Checker(frame, camera, solid, top, uvs);
         Console.Error.WriteLine($"DISH checker: {tested} samples in {cells} cells, {pairs} light-over-dark pairs");
         if (cells < 8 || pairs < 3) Note($"{frame.Name}: only {cells} cells and {pairs} pairs were in clear sight");
+        var failed = BulgePatch.CheckerControl(frame, camera, solid, top, uvs);
+        Console.Error.WriteLine($"DISH checker: the mirrored UVs noted {failed} failures");
+        return new Checked(frame, camera, uvs);
     }
 
     private static Camera RimCamera(Vector3 min, Vector3 max) => new(min, max, ToVector(RimView), 512, false, null, CornerZoom, ToVector(CornerTarget));
@@ -261,30 +282,46 @@ internal sealed class DishStage : ICutsStage
         BulgePatch.SameVertices("section: undo", after, undone);
         var scans = SectionScans(camera);
         var held = Section.Check(frame, camera, solid, scans, Beyond, SectionColours(solid), "the key top's section");
-        var (curve, _) = Section.Legible(frame, camera, solid, scans, Beyond);
+        var (curve, _) = Section.Legible(frame, camera, solid, scans);
         Console.Error.WriteLine($"DISH section: {held} pixels held by the cap's edge, the edge moves {curve} px from the rim columns to the middle, {clock.Elapsed.TotalSeconds:F1} s with the capture");
         return (frame, camera);
     }
 
-    private static void Table(ScenarioDriver driver, BulgePatch patch, Solid after, ScenarioFrame profile, ScenarioFrame wire, ScenarioFrame rim, (ScenarioFrame Frame, Camera Camera) section, HashSet<int> lattice)
+    private static void Table(ScenarioDriver driver, BulgePatch patch, Solid after, Shaded shaded, ScenarioFrame profile, ScenarioFrame wire, ScenarioFrame rim, (ScenarioFrame Frame, Camera Camera) section, Checked checker, HashSet<int> lattice)
     {
         var (min, max) = BulgePatch.Bounds(after);
-        var lines = new List<string> { "| break | numbers | profile | wireframe | rim corner | section | caught |", "|---|---|---|---|---|---|---|" };
+        var lines = new List<string> { "| break | numbers | shaded | profile | wireframe | rim corner | section | legible | contrast | checker | caught |", "|---|---|---|---|---|---|---|---|---|---|---|" };
         foreach (var wrong in new[] { BulgeBreak.None, BulgeBreak.Flat, BulgeBreak.Sign, BulgeBreak.RimMoved })
         {
             var predicted = patch.Predicted(after, wrong);
             var n = Noted(() => patch.Numbers("break", predicted));
             var camera = ProfileCamera(min, max);
+            var sh = Noted(() => Look(shaded.Frame, shaded.Camera, predicted, shaded.Probes, Colours(predicted, shaded.Camera), [], "break"));
             var p = Noted(() => Columns(profile, camera, predicted, Colours(predicted, camera), "break"));
             var w = Noted(() => BulgePatch.Wire(wire, new Camera(min, max, ToVector(WireView), 512), predicted, lattice, "break"));
             var r = Noted(() => BulgePatch.Wire(rim, RimCamera(min, max), predicted, lattice, "break"));
             var c = Noted(() => Section.Check(section.Frame, section.Camera, predicted, SectionScans(section.Camera), Beyond, SectionColours(predicted), "break"));
-            var caught = n + p + w + r + c > 0;
+            var l = Noted(() => Section.Legible(section.Frame, section.Camera, predicted, SectionScans(section.Camera)));
+            var caught = n + sh + p + w + r + c + l > 0;
             if (wrong is BulgeBreak.Flat or BulgeBreak.Sign && c == 0) Note($"the break table: the section did not catch {wrong}");
+            if (wrong is BulgeBreak.Flat or BulgeBreak.Sign && l == 0) Note($"the break table: the section's legibility did not catch {wrong}");
+            if (wrong == BulgeBreak.RimMoved && r == 0) Note($"the break table: the rim frame did not catch {wrong}");
             var name = wrong switch { BulgeBreak.None => "none (the real prediction)", BulgeBreak.Flat => "flat top (control)", BulgeBreak.Sign => "dish-sign (a dome)", _ => "dish-rim-moved" };
-            lines.Add($"| {name} | {n} | {p} | {w} | {r} | {c} | {(caught ? "yes" : "no")} |");
-            if (wrong == BulgeBreak.None && caught) Note($"the break table: the real prediction noted {n + p + w + r + c} failures");
+            lines.Add($"| {name} | {n} | {sh} | {p} | {w} | {r} | {c} | {l} | - | - | {(caught ? "yes" : "no")} |");
+            if (wrong == BulgeBreak.None && caught) Note($"the break table: the real prediction noted {n + sh + p + w + r + c + l} failures");
             if (wrong != BulgeBreak.None && !caught) Note($"the break table: {wrong} was not caught by any check");
+        }
+
+        // The controls of the checks that no wrong mesh reaches: each must fail.
+        var mirrored = new Camera(min, max, new Vector3(0.5f, 0.8f, 1), 512);
+        var side = Noted(() => Look(shaded.Frame, mirrored, after, shaded.Probes, Colours(after, mirrored), [], "break"));
+        var mark = Noted(() => Look(shaded.Frame, shaded.Camera, after, shaded.Probes, Colours(after, shaded.Camera, true), [], "break"));
+        var contrast = Noted(() => Contrast(shaded.Frame, shaded.Camera, after, f => f == 0));
+        var uvs = Noted(() => BulgePatch.Checker(checker.Frame, checker.Camera, after, [.. lattice], checker.Uvs.ToDictionary(u => u.Key, u => u.Value.Select(v => new Vector2(0.5f - v.X, v.Y)).ToArray())));
+        foreach (var (name, cells, count) in new[] { ("control: the mirrored camera", "| - | " + side + " | - | - | - | - | - | - | - |", side), ("control: the mark on the +z side", "| - | " + mark + " | - | - | - | - | - | - | - |", mark), ("control: contrast of the blue side alone", "| - | - | - | - | - | - | - | " + contrast + " | - |", contrast), ("control: the checker's UVs mirrored", "| - | - | - | - | - | - | - | - | " + uvs + " |", uvs) })
+        {
+            lines.Add($"| {name} {cells} {(count > 0 ? "yes" : "no")} |");
+            if (count == 0) Note($"the break table: {name} was not caught");
         }
 
         File.WriteAllLines(Path.Combine(driver.RunFolder, "dish-breaks.md"), lines);
