@@ -155,7 +155,7 @@ public class ExposedParametersTests
         var g = TextureGraph.Empty(64).WithNode("c", GraphNode.Of("colour")).WithNode("out", GraphNode.Of("output", [new("in", "c")], [new("role", ParamValue.Of("normal"))]))
             .WithNode("name_out", GraphNode.Of("output", [new("in", "c")], [new("name", ParamValue.Of("edge"))]))
             .WithParameter("p", GraphParameter.Of(ParamValue.Of("edge"), "name_out.name"));
-        Assert.Equal("parameters['p']: drives 'name_out.name', a name, which a graph parameter cannot drive; it drives a whole number, a number, a choice, two whole numbers or a colour", Faults(g));
+        Assert.Equal("parameters['p']: drives 'name_out.name', a name, which a graph parameter cannot drive; it drives a whole number, a number, a choice, two whole numbers, a colour or a text", Faults(g));
     }
 
     /// <summary>A node carrying both list kinds, for the person's ruling (2026-11-20): a list stays a fault when driven.</summary>
