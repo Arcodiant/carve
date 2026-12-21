@@ -4,7 +4,7 @@ description: >-
 ---
 # T-390 — Graph slot parameters in carve
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
