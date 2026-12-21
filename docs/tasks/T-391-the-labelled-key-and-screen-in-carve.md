@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-389, T-390
 
-**Verify:** server-unit, scenario-materials
+**Verify:** server-unit, scenario-materials, scenario-labels
 
 ## Goal
 
