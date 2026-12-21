@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-351, T-353
 
-**Verify:** server-unit, server-regression
+**Verify:** server-unit, server-regression, scenario-pack
 
 ## Goal
 
