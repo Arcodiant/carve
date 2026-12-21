@@ -127,8 +127,8 @@ Written 2026-12-21, before the person's go. The rebase onto `main`, the refactor
   1e-6 m, and the rim is unmoved bit for bit. 188,697 vertices take 9–10 s in Release.
 - **Content:** `samples/crt-face.carve` and `samples/key-top.carve`, kept equal to `BulgeSamplesTests`, and
   `BulgeStage` and `DishStage` in scenario-cuts. Each builds its piece through the tools and compares the save with
-  the sample byte for byte. After save and reopen, each checks the depth and the unmoved rim and shows the piece in six
-  frames worked from the geometry, with break tables in which every deliberate break is caught.
+  the sample byte for byte. After save and reopen, each checks the depth and the unmoved rim and shows the piece in frames
+  worked from the geometry (seven for the CRT face, six for the key top, after RV-180), with break tables in which every deliberate break is caught.
 - **The order held**: T-356, T-357, T-358, T-359, one after another, then T-393.
 - **`cairn milestone M-45 verify`** (2026-12-21, at fa64ab27): every check passes but two.
   - `review` fails because the review is written after the go.
