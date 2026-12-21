@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-330, T-331
 
-**Verify:** viewer-cube, server-unit
+**Verify:** viewer-cube, server-unit, scenario-lods
 
 ## Goal
 

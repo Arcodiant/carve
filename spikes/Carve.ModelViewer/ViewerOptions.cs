@@ -8,10 +8,10 @@ namespace Carve.ModelViewer;
 internal sealed record ViewSpec(string Name, Vector3 Direction);
 
 /// <summary>The viewer's own command line. Anything under <c>--Empyrean:</c> belongs to the engine.</summary>
-internal sealed partial record ViewerOptions(string Content, string Model, string Out, IReadOnlyList<ViewSpec> Views, bool Sky = false, IReadOnlyList<KeyValuePair<string, float>>? Targets = null)
+internal sealed partial record ViewerOptions(string Content, string Model, string Out, IReadOnlyList<ViewSpec> Views, bool Sky = false, IReadOnlyList<KeyValuePair<string, float>>? Targets = null, int? Lod = null)
 {
     public const string Usage =
-        "usage: Carve.ModelViewer --content <folder> --model <content path> --out <folder> [--view <name>=<x,y,z>]... [--sky] [--targets <name>=<0..1>,...]";
+        "usage: Carve.ModelViewer --content <folder> --model <content path> --out <folder> [--view <name>=<x,y,z>]... [--sky] [--targets <name>=<0..1>,...] [--lod <n>]";
 
     private static readonly ViewSpec DefaultView = new("front", new Vector3(1.6f, 1.2f, 2.2f));
 
@@ -29,6 +29,7 @@ internal sealed partial record ViewerOptions(string Content, string Model, strin
         var views = new List<ViewSpec>();
         var engine = new List<string>();
         var sky = false;
+        int? lod = null;
         IReadOnlyList<KeyValuePair<string, float>>? targets = null;
 
         for (var i = 0; i < args.Length; i++)
@@ -52,7 +53,7 @@ internal sealed partial record ViewerOptions(string Content, string Model, strin
                 continue;
             }
 
-            if (arg is not ("--content" or "--model" or "--out" or "--view" or "--targets"))
+            if (arg is not ("--content" or "--model" or "--out" or "--view" or "--targets" or "--lod"))
             {
                 throw new ArgumentException($"unknown argument \"{arg}\"");
             }
@@ -69,6 +70,11 @@ internal sealed partial record ViewerOptions(string Content, string Model, strin
                 case "--model": model = value; break;
                 case "--out": output = value; break;
                 case "--targets": targets = ParseTargets(value); break;
+                case "--lod":
+                    // The engine takes at most 8 levels in a group (LodGroup.MaxLevels).
+                    lod = int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n < 8
+                        ? n : throw new ArgumentException($"--lod \"{value}\" is not a level from 0 to 7");
+                    break;
                 default: views.Add(ParseView(value, views)); break;
             }
         }
@@ -80,7 +86,7 @@ internal sealed partial record ViewerOptions(string Content, string Model, strin
 
         engineArgs = engine.ToArray();
         return new ViewerOptions(
-            Path.GetFullPath(content), model, Path.GetFullPath(output), views.Count > 0 ? views : [DefaultView], sky, targets);
+            Path.GetFullPath(content), model, Path.GetFullPath(output), views.Count > 0 ? views : [DefaultView], sky, targets, lod);
     }
 
     /// <summary>The starting morph weights: <c>Bulk=0.5,Lean=0</c>, each from 0 to 1, a name once.</summary>
