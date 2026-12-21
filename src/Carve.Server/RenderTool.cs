@@ -190,8 +190,8 @@ internal static class RenderTool
         + "'views' (2 to 6 view names or {view or direction, zoom, target}; 'columns' 1 to 3) draws a contact sheet in one image: the six axis views are {\"views\": [\"+x\", \"-x\", \"+y\", \"-y\", \"+z\", \"-z\"], \"projection\": \"orthographic\", \"size\": 256}. "
         + "Faces wound the wrong way (clockwise seen from outside) show as MISSING: you see through them. An EMPTY result (only the dark background, no error) means no face points at the camera. "
         + "'layer' {material, name} draws one layer of a layered material alone over grey, or with show 'mask' its mask. "
-        + "'pose', 'clip' with 'time', 'targets', 'bones' and 'weights' draw the model posed, morphed, with its skeleton or a bone's weights; 'part' and 'level' draw one part or kept level of the placed model. "
-        + "More: help {\"tool\":\"render\"} gives the caption formats, the normals and checker colour codes, the uvs look's rules, labels, sheets, pose, targets, bones and weights, parts and levels, layers and masks, and every error.";
+        + "'pose', 'clip' with 'time', 'targets', 'bones' and 'weights' draw the model posed, morphed, with its skeleton or a bone's weights; 'part' and 'level' draw one part or kept level of the placed model; 'lod' an LOD, 'compare' it with LOD 0. "
+        + "More: help {\"tool\":\"render\"} gives the caption formats, the normals and checker colour codes, the uvs look's rules, labels, sheets, pose, targets, bones and weights, parts, levels and LODs, layers and masks, and every error.";
 
     /// <summary>What left render's description (T-207), served by help {"tool":"render"}: the same sentences, and the part and level paragraph last.</summary>
     public const string Reference =
@@ -260,6 +260,7 @@ internal static class RenderTool
         + "'weights' is a bone's name: the model is drawn unlit, each face corner coloured by that bone's weight at its vertex: dark blue at 0, through green at 0.5, to red at 1, so red is what the bone wholly moves and blue what it leaves alone. A vertex with no weight at all (not even to another bone) is magenta, and magenta means the vertex needs fixing: call set_weights or weigh, since export refuses it. It follows the frame's pose or clip, replaces mode (not with wireframe, normals or checker), and draws on the model's faces, so with bones: true the magenta bone lines are on top of the same magenta a bad vertex has: tell them apart by shape, the bone lines being thin lines with dots at the joints and an unweighted vertex a patch of a face. The caption says 'weights <bone>' where the mode would be. Errors: no skeleton, a bone the skeleton lacks (the bones are listed). "
         + "'clip' and 'time' draw the model as the clip of that name (define_clip) poses it at that time in seconds, interpolated as define_clip says; framed on the rest pose like pose. Errors: clip together with pose, clip without time or time without clip, no clip of that name, a time outside 0 to the clip's duration. "
         + PartsText
+        + LodText
         + LayerText
         + "Calling render with no mesh (before define_mesh or open) is a tool error saying so. A machine with no working Vulkan device gives a tool error naming Vulkan; "
         + "define_mesh, open, save, export, move, extrude, get_mesh, undo, select, check, define_group, set_colour, define_skeleton, get_skeleton, set_weights, weigh, get_weights, define_clip and delete_clip still work there.";
@@ -288,6 +289,22 @@ internal static class RenderTool
 
     /// <summary>The description of render's <c>level</c>.</summary>
     public const string LevelArgumentText = "A kept level (keep_level), 0 or more: each part at its newest kept level at or below it; a part with none is not drawn. Not with pose, clip, targets or weights.";
+
+    /// <summary>The description of render's <c>lod</c> (T-329).</summary>
+    public const string LodArgumentText = "An LOD the model has, or 0 for the live model: draws what that LOD draws, at rest. Not with level, pose, clip, targets or weights.";
+
+    /// <summary>The description of render's <c>compare</c> (T-329).</summary>
+    public const string CompareArgumentText = "true, with lod 1 or more: LOD 0, the LOD and their silhouette difference side by side, each 'size' square. Not with views, labels, highlight, layer or a mode but 'shaded'.";
+
+    /// <summary>T-329's paragraph of render's Reference: an LOD and the comparison.</summary>
+    public const string LodText =
+        "'lod' draws one LOD of the model: each part a cut covers at its newest kept level at or below the cut's, or left out, and every other part live; lod 0 is the live model. Not with level, pose, clip, targets or weights, since an LOD is drawn at rest. It works with part, the views and every look but uvs; labels and highlight take the ids of the mesh the LOD draws for that part. "
+        + "The caption names it before the counts and gives its triangles, instances counted, and its budget if it has one: '512x512, view front, lod 1, 520 vertices, 400 faces, 608 triangles (budget 700)'. With part, it gives the part's triangles out of the whole LOD's, which the budget is for: '96 of 608 triangles (budget 700)'. "
+        + "'compare': true, with lod 1 or more, measures whether the LOD still reads at the size it will be seen at: one image, three panels wide with no gap, each 'size' square: LOD 0, the LOD, and the difference of their silhouettes, grey where both cover a pixel, red where only LOD 0 does (lost), cyan where only the LOD does (gained), black where neither does. "
+        + "All three share one camera, framed on LOD 0, so a dropped part does not move the picture; 'target' is inside LOD 0's bounds. Use size 256 for a distant look. "
+        + "The caption: '1536x512, view front, lod 1 against lod 0, silhouette 312 of 18,420 px differ (1.69%): 280 lost, 32 gained; 608 triangles (budget 700)'. The share is lost and gained together over the pixels LOD 0 covers. A pixel is covered when any of the model shows in it, edges included, and only what falls inside the frame is counted. It is a measurement: nothing says pass or fail. "
+        + "view, direction, zoom, target, projection, size and part work with compare; bones are drawn on the first two panels and never counted. "
+        + "Errors: a lod below 0 or that the model lacks (its LODs are listed), a lod that draws nothing, compare without lod or with lod 0, and compare with views, labels, highlight, layer or a mode other than shaded. ";
 
     /// <summary>The text of render's <c>mesh</c>: it aims labels and highlight, never what is drawn.</summary>
     private const string MeshArgumentText =
@@ -332,13 +349,15 @@ internal static class RenderTool
         [Description("A bone's name: draws the model unlit with that bone's weight at each vertex, dark blue at 0 through green (0.5) to red at 1; a vertex with no weight at all is magenta and needs fixing (set_weights or weigh). Needs a skeleton; follows pose or clip; not with mode wireframe, normals or checker.")] string? weights = null,
         [Description(PartArgumentText)] string? part = null,
         [Description(LevelArgumentText)] int? level = null,
+        [Description(LodArgumentText)] int? lod = null,
+        [Description(CompareArgumentText)] bool? compare = null,
         [Description(ImageArgumentText)] JsonElement? image = null,
         [Description(LayerArgumentText)] JsonElement? layer = null,
         [Description("With layer: 'layer' (the default) draws that layer alone over mid-grey, 'mask' draws its mask unlit, white 1, black 0."), AllowedValues("layer", "mask")] string? show = null,
         ToolFolder? toolFolder = null,
         CancellationToken cancellationToken = default)
     {
-        if (UnknownArguments("render", context, "view", "direction", "zoom", "target", "projection", "size", "mode", "highlight", "labels", "views", "columns", "mesh", "pose", "clip", "time", "targets", "bones", "bone_labels", "weights", "part", "level", "image", "layer", "show") is { Count: > 0 } unknown)
+        if (UnknownArguments("render", context, "view", "direction", "zoom", "target", "projection", "size", "mode", "highlight", "labels", "views", "columns", "mesh", "pose", "clip", "time", "targets", "bones", "bone_labels", "weights", "part", "level", "lod", "compare", "image", "layer", "show") is { Count: > 0 } unknown)
         {
             return Failed("render", unknown);
         }
@@ -424,6 +443,21 @@ internal static class RenderTool
                 if (on) problems.Add($"level: not with {name}; a kept level is drawn as it was kept, at rest");
         }
 
+        if (lod is < 0) problems.Add($"lod: {lod} is not an LOD; 0 is the live model, and an LOD cut from it is 1 or more");
+        if (lod is not null)
+        {
+            foreach (var (name, on) in new[] { ("level", level is not null), ("pose", !Absent(pose)), ("clip", !Absent(clip)), ("targets", !Absent(targets)), ("weights", weights is not null) })
+                if (on) problems.Add($"lod: not with {name}; an LOD is drawn at rest, each part live or at the level its cut names");
+        }
+
+        if (compare == true)
+        {
+            if (lod is null) problems.Add("compare: needs lod, the LOD to set against LOD 0");
+            else if (lod == 0) problems.Add("compare: lod 0 is the live model, which every LOD is compared with; give lod 1 or more");
+            foreach (var (name, on) in new[] { ("views", sheet), ("labels", labels is not (null or "none")), ("highlight", !Absent(highlight)), ($"mode '{mode}'", mode is not (null or "shaded")), ("layer", !Absent(layer)) })
+                if (on) problems.Add($"compare: not with {name}; it draws LOD 0 and the LOD shaded, from one camera, beside their silhouette difference");
+        }
+
         if (imageProblem is not null) problems.Insert(0, imageProblem);
         if (problems.Count > 1 || (problems.Count == 1 && imageProblem is null))
         {
@@ -438,6 +472,11 @@ internal static class RenderTool
         if (part is not null && PartRefusal(store.Current.Model, part, meshName) is { } partRefused)
         {
             return Failed("render", [partRefused]);
+        }
+
+        if (lod is not null && LodRefusal(store.Current.Model, lod.Value) is { } lodRefused)
+        {
+            return Failed("render", [lodRefused]);
         }
 
         var projected = projection == "orthographic" ? Projection.Orthographic : Projection.Perspective;
@@ -478,16 +517,35 @@ internal static class RenderTool
             return Failed("render", [partGone]);
         }
 
-        if (part is not null || level is not null)
+        if (lod is not null && LodRefusal(current.Model, lod.Value) is { } lodGone)
         {
-            if (current.Model.CombinedOf(part, level) is not { } selected)
+            return Failed("render", [lodGone]);
+        }
+
+        if (part is not null || level is not null || lod is not null)
+        {
+            if ((lod is { } cut ? current.Model.CombinedAtLod(cut, part) : current.Model.CombinedOf(part, level)) is not { } selected)
             {
-                return Failed("render", [level is { } none
+                return Failed("render", [lod is > 0
+                    ? $"lod: nothing is drawn at lod {lod}{(part is null ? "" : $" under '{part}'")}: its cuts drop every part there or ask for a level none has kept"
+                    : level is { } none
                     ? $"level: nothing is drawn at level {none}: no part{(part is null ? "" : $" under '{part}'")} has a kept level at or below {none}; keep_level keeps one"
                     : $"part: '{part}' draws nothing: neither it nor any part under it has geometry"]);
             }
 
             drawn = selected;
+        }
+
+        // A comparison is framed on LOD 0, so its target is held to those bounds.
+        var framed = drawn;
+        if (compare == true)
+        {
+            if (current.Model.CombinedOf(part, null) is not { } live)
+            {
+                return Failed("render", [$"compare: lod 0 draws nothing{(part is null ? "" : $" under '{part}'")}, so there is no silhouette to compare with"]);
+            }
+
+            framed = live;
         }
 
         if (posed is not null)
@@ -522,17 +580,17 @@ internal static class RenderTool
         var aimName = meshName ?? (part is not null && wantsIds ? SoleOwner(current.Model, part) : null);
         // A single mesh drawn as more than itself (its instances, or its placement) is aimed too: its ids are its own occurrence's (RV-71).
         var alone = current.Model.Meshes is [var only] && ReferenceEquals(drawn, only.Mesh);
-        if (aimName is not null || (wantsIds && (part is not null || level is not null || !alone)))
+        if (aimName is not null || (wantsIds && (part is not null || level is not null || lod is not null || !alone)))
         {
             if (current.Model.Target(aimName, out var aimed) is not { } named)
             {
                 return Failed("render", [aimName is null ? aimed + "; labels and highlight name ids within one mesh" : aimed!]);
             }
 
-            var own = level is { } at ? current.Model.LevelMesh(named.Name, at) : named.Mesh;
+            var own = lod is { } cutAt ? current.Model.LodMesh(named.Name, cutAt) : level is { } at ? current.Model.LevelMesh(named.Name, at) : named.Mesh;
             if (own is null || (part is not null && !current.Model.SubtreeOf(part).Contains(named.Name)))
             {
-                return Failed("render", [own is null
+                return Failed("render", [own is null && lod is not null ? $"mesh: '{named.Name}' is not drawn at lod {lod}" : own is null
                     ? $"mesh: '{named.Name}' has no kept level at or below {level}, so it is not drawn at level {level}"
                     : $"mesh: '{named.Name}' is not drawn with part '{part}'; the parts under it are {NameList.Quoted(current.Model.SubtreeOf(part!))}"]);
             }
@@ -540,14 +598,14 @@ internal static class RenderTool
             if (!ReferenceEquals(drawn, own))
             {
                 idsIn = own;
-                offset = current.Model.OffsetOf(named.Name, part, level)!.Value;
+                offset = (lod is { } from ? current.Model.OffsetAtLod(named.Name, from, part) : current.Model.OffsetOf(named.Name, part, level))!.Value;
                 window = new ElementWindow(offset.Vertices, offset.Faces, own.Faces.Count);
                 // Only ids asked for are shifted; a render naming the mesh with none has nothing a later model could misplace.
                 shiftedFor = wantsIds ? named.Name : null;
             }
         }
 
-        var bounds = MeshReport.Create(drawn);
+        var bounds = MeshReport.Create(framed);
         // The checker's note, over the mesh named, else every mesh drawn.
         var noUvs = idsIn.Uvs is not { MappedFaces.Count: > 0 };
         for (var k = 0; k < tiles.Count; k++)
@@ -568,7 +626,15 @@ internal static class RenderTool
             listed.Edges.Select(e => (e.A + offset.Vertices, e.B + offset.Vertices)),
             listed.Faces.Select(f => f + offset.Faces));
         var baked = new List<GraphBakes.Baked>();
-        var specs = tiles.Select(tile => new RenderSpec(tile.Camera, projected, (int)size, look, labelled) { Pose = posed, Targets = morph, Highlight = picked, TileCaption = sheet ? tile.Caption : null, LabelWindow = window, Bones = skeleton, Weights = weights, Part = part, Level = level }).ToList();
+        var specs = tiles.Select(tile => new RenderSpec(tile.Camera, projected, (int)size, look, labelled) { Pose = posed, Targets = morph, Highlight = picked, TileCaption = sheet ? tile.Caption : null, LabelWindow = window, Bones = skeleton, Weights = weights, Part = part, Level = level, Lod = lod }).ToList();
+        if (compare == true)
+        {
+            // Each LOD's mask follows its shaded frame, so each mesh is put in the scene once. The bones are no part of a silhouette.
+            var there = specs[0] with { FrameOnLive = true };
+            var live = specs[0] with { Lod = null };
+            specs = [live, live with { Mode = Look.Mask, Bones = null }, there, there with { Mode = Look.Mask, Bones = null }];
+        }
+
         // Graph slots are baked there, off the frame thread, before the frames are queued (T-163); the frame thread finds them cached.
         var (rendered, failure) = await SheetVersions.Render(bakes, store, queue, specs, status.WhenStopped, () => status.FaultMessage, baked, SheetAttempts, cancellationToken, layerView);
         if (rendered is not { } frames)
@@ -580,6 +646,21 @@ internal static class RenderTool
         {
             return Error(stale);
         }
+        if (compare == true)
+        {
+            var panels = frames.Select(f => f.Pixels.ToDecodedImage().Pixels).ToArray();
+            var silhouettes = Silhouettes.Of(panels[1], panels[3]);
+            var triptych = SheetComposer.Compose([panels[0], panels[2], silhouettes.Map], 3, (int)size, SheetComposer.Srgb(RenderComposition.Background), gutter: 0);
+            return new CallToolResult
+            {
+                Content =
+                [
+                    ImageContentBlock.FromBytes(EncodePng(triptych.Pixels, triptych.Width, triptych.Height), "image/png"),
+                    new TextContentBlock { Text = CompareCaption(frames[2].Model!, (int)size, tiles[0], projected, skeleton, part, lod!.Value, silhouettes) + GraphBakes.Text(baked) },
+                ],
+            };
+        }
+
         if (sheet)
         {
             var across = (int)(columns ?? Math.Min(3, tiles.Count));
@@ -590,7 +671,7 @@ internal static class RenderTool
                 Content =
                 [
                     ImageContentBlock.FromBytes(EncodePng(composed.Pixels, composed.Width, composed.Height), "image/png"),
-                    new TextContentBlock { Text = SheetCaption(frames[^1], across, tiles, projected, look, labelled, picked, skeleton, weights, noUvs, part, level) + LayerCaption(current.Model, layerView) + GraphBakes.Text(baked) },
+                    new TextContentBlock { Text = SheetCaption(frames[^1], across, tiles, projected, look, labelled, picked, skeleton, weights, noUvs, part, level, lod) + LayerCaption(current.Model, layerView) + GraphBakes.Text(baked) },
                 ],
             };
         }
@@ -602,7 +683,7 @@ internal static class RenderTool
             Content =
             [
                 ImageContentBlock.FromBytes(EncodePng(pixels.Pixels, pixels.Width, pixels.Height), "image/png"),
-                new TextContentBlock { Text = Caption(frame, view, direction, projected, look, labelled, picked, zoom, target, skeleton, weights, noUvs, part, level) + LayerCaption(current.Model, layerView) + GraphBakes.Text(baked) },
+                new TextContentBlock { Text = Caption(frame, view, direction, projected, look, labelled, picked, zoom, target, skeleton, weights, noUvs, part, level, lod) + LayerCaption(current.Model, layerView) + GraphBakes.Text(baked) },
             ],
         };
     }
@@ -677,6 +758,8 @@ internal static class RenderTool
         ("weights", "the layout draws the checker, not weights"),
         ("part", "the layout is one mesh's, named by mesh"),
         ("level", "the layout is the live mesh's"),
+        ("lod", "the layout is the live mesh's"),
+        ("compare", "the layout has no silhouette"),
     ];
 
     /// <summary>
@@ -1032,7 +1115,7 @@ internal static class RenderTool
     /// each thing asked for beyond the default, only where set: the projection, the mode, the labels, the
     /// highlight, zoom, target. The counts close it, so a part added here goes before them.
     /// </summary>
-    internal static string Caption(RenderedFrame frame, string? view, double[]? direction, Projection projection, Look look, LabelSet labels, Highlight highlight, double zoom, double[]? target, BoneDraw? bones = null, string? weights = null, bool noUvs = false, string? part = null, int? level = null)
+    internal static string Caption(RenderedFrame frame, string? view, double[]? direction, Projection projection, Look look, LabelSet labels, Highlight highlight, double zoom, double[]? target, BoneDraw? bones = null, string? weights = null, bool noUvs = false, string? part = null, int? level = null, int? lod = null)
     {
         var parts = new List<string>
         {
@@ -1042,28 +1125,61 @@ internal static class RenderTool
 
         AddLookParts(parts, projection, look, labels, highlight, bones, weights, noUvs);
         AddZoomAndTarget(parts, zoom, target);
-        AddPartAndLevel(parts, part, level);
-        return WithCounts(parts, frame);
+        AddPartAndLevel(parts, part, level, lod);
+        return WithCounts(parts, frame, part, lod);
     }
 
     /// <summary>
     /// <c>3x2 tiles of 256x256</c>, columns by rows; the parts every tile shares, as the single caption has them;
     /// then <c>views</c> and each tile's own caption, so a caption cut off at a tile's edge is whole here; the counts.
     /// </summary>
-    private static string SheetCaption(RenderedFrame frame, int columns, IReadOnlyList<Tile> tiles, Projection projection, Look look, LabelSet labels, Highlight highlight, BoneDraw? bones = null, string? weights = null, bool noUvs = false, string? part = null, int? level = null)
+    private static string SheetCaption(RenderedFrame frame, int columns, IReadOnlyList<Tile> tiles, Projection projection, Look look, LabelSet labels, Highlight highlight, BoneDraw? bones = null, string? weights = null, bool noUvs = false, string? part = null, int? level = null, int? lod = null)
     {
         var parts = new List<string> { $"{columns}x{SheetComposer.Rows(tiles.Count, columns)} tiles of {frame.Pixels.Width}x{frame.Pixels.Height}" };
         AddLookParts(parts, projection, look, labels, highlight, bones, weights, noUvs);
         parts.Add($"views {string.Join(", ", tiles.Select(t => t.Caption))}");
-        AddPartAndLevel(parts, part, level);
-        return WithCounts(parts, frame);
+        AddPartAndLevel(parts, part, level, lod);
+        return WithCounts(parts, frame, part, lod);
     }
 
-    /// <summary>What is drawn, when not the whole live model (T-94): <c>part Axle_F, level 0</c>, before the counts.</summary>
-    private static void AddPartAndLevel(List<string> parts, string? part, int? level)
+    /// <summary>
+    /// The comparison's caption (T-329): <c>1536x512, view front, lod 1 against lod 0, silhouette 312 of 18,420 px differ (1.69%):
+    /// 280 lost, 32 gained; 608 triangles (budget 700)</c>, with the projection, bones, zoom, target and part where a single caption has them.
+    /// </summary>
+    private static string CompareCaption(Model model, int size, Tile camera, Projection projection, BoneDraw? bones, string? part, int lod, Silhouettes silhouettes)
+    {
+        var parts = new List<string> { $"{3 * size}x{size}", camera.Direction is null ? $"view {camera.View ?? "front"}" : $"direction ({Join(camera.Direction)})" };
+        AddLookParts(parts, projection, Look.Shaded, LabelSet.None, Highlight.None, bones);
+        AddZoomAndTarget(parts, camera.Zoom, camera.Target);
+        AddPartAndLevel(parts, part, null, null);
+        parts.Add($"lod {lod} against lod 0");
+        parts.Add(silhouettes.Caption);
+        return $"{string.Join(", ", parts)}; {LodTriangles(model, lod, part)}";
+    }
+
+    /// <summary>
+    /// What an LOD draws against its budget (T-329): <c>608 triangles (budget 700)</c>, instances counted, or with a part, whose
+    /// triangles are not what the budget is for, <c>96 of 608 triangles (budget 700)</c>.
+    /// </summary>
+    internal static string LodTriangles(Model model, int lod, string? part)
+    {
+        var whole = model.LodTriangles(lod);
+        var drawn = part is null ? "" : FormattableString.Invariant($"{model.CombinedAtLod(lod, part)?.Faces.Sum(f => f.TriangleCount) ?? 0:N0} of ");
+        return drawn + FormattableString.Invariant($"{whole:N0} triangles") + (model.FindLod(lod)?.Budget is { } budget ? FormattableString.Invariant($" (budget {budget:N0})") : "");
+    }
+
+    /// <summary>Why <c>lod</c> cannot be drawn on <paramref name="model"/>, or null; LOD 0 is the live model, defined or not.</summary>
+    private static string? LodRefusal(Model model, int lod) =>
+        lod == 0 || model.FindLod(lod) is not null ? null
+        : model.Lods.LastOrDefault() is { Number: > 0 and var last } ? $"lod: there is no LOD {lod}; the model's LODs are 0 to {last}"
+        : $"lod: there is no LOD {lod}; the model has none but LOD 0, the live model";
+
+    /// <summary>What is drawn, when not the whole live model (T-94, T-329): <c>part Axle_F, level 0</c> or <c>part Axle_F, lod 1</c>, before the counts.</summary>
+    private static void AddPartAndLevel(List<string> parts, string? part, int? level, int? lod)
     {
         if (part is not null) parts.Add($"part {part}");
         if (level is not null) parts.Add($"level {level}");
+        if (lod is not null) parts.Add($"lod {lod}");
     }
 
     /// <summary>Why <c>part</c> cannot be drawn on <paramref name="model"/>, with <c>mesh</c> as given, or null.</summary>
@@ -1083,10 +1199,12 @@ internal static class RenderTool
         model.SubtreeOf(part).Where(n => model.FindPart(n)!.InstanceOf is null && model.Find(n) is not null).ToArray() is [var only] ? only : null;
 
     /// <summary>The caption's parts closed by the counts, joined.</summary>
-    private static string WithCounts(List<string> parts, RenderedFrame frame)
+    private static string WithCounts(List<string> parts, RenderedFrame frame, string? part, int? lod)
     {
         parts.Add($"{frame.Vertices} vertices");
         parts.Add($"{frame.Faces} faces");
+        // Counted on the model the frame drew, which an edit may have made newer than the call's.
+        if (lod is { } cut) parts.Add(LodTriangles(frame.Model!, cut, part));
         return string.Join(", ", parts);
     }
 

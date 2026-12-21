@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-327
 
-**Verify:** server-unit, server-regression, scenario-parts, scenario-cube
+**Verify:** server-unit, server-regression, scenario-parts, scenario-cube, scenario-replay, scenario-sky, scenario-rig, scenario-crate, scenario-uvs, scenario-shed, scenario-export, scenario-character, scenario-soft, scenario-materials, scenario-planks, scenario-weathered, scenario-weathered-sizes, scenario-layered, scenario-cuts, scenario-shapes, scenario-stairs, scenario-room, scenario-measure, scenario-morph, scenario-gatehouse, scenario-orcward, scenario-bakes, core-unit
 
 ## Goal
 
