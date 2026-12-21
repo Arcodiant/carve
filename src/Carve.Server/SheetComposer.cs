@@ -17,7 +17,7 @@ public static class SheetComposer
     public static int Rows(int tiles, int columns) => (tiles + columns - 1) / columns;
 
     /// <summary>The width of n columns, or the height of n rows, of tiles of a size.</summary>
-    public static int Extent(int count, int size) => count * size + (count - 1) * Gutter;
+    public static int Extent(int count, int size, int gutter = Gutter) => count * size + (count - 1) * gutter;
 
     /// <summary>A linear colour as a frame shows it: through the target's half floats, then sRGB, alpha opaque.</summary>
     public static byte[] Srgb(Vector4 linear)
@@ -35,10 +35,11 @@ public static class SheetComposer
     /// <param name="columns">Tiles to a row; a row left short is filled with the background.</param>
     /// <param name="size">The tiles' width and height.</param>
     /// <param name="background">RGBA, as <see cref="Srgb"/> gives it.</param>
-    public static Sheet Compose(IReadOnlyList<byte[]> tiles, int columns, int size, byte[] background)
+    /// <param name="gutter">The pixels between tiles: none in a comparison's triptych (T-329).</param>
+    public static Sheet Compose(IReadOnlyList<byte[]> tiles, int columns, int size, byte[] background, int gutter = Gutter)
     {
-        var width = Extent(columns, size);
-        var height = Extent(Rows(tiles.Count, columns), size);
+        var width = Extent(columns, size, gutter);
+        var height = Extent(Rows(tiles.Count, columns), size, gutter);
         var pixels = new byte[width * height * 4];
         for (var at = 0; at < pixels.Length; at += 4)
         {
@@ -47,8 +48,8 @@ public static class SheetComposer
 
         for (var tile = 0; tile < tiles.Count; tile++)
         {
-            var left = tile % columns * (size + Gutter);
-            var top = tile / columns * (size + Gutter);
+            var left = tile % columns * (size + gutter);
+            var top = tile / columns * (size + gutter);
             for (var row = 0; row < size; row++)
             {
                 Buffer.BlockCopy(tiles[tile], row * size * 4, pixels, ((top + row) * width + left) * 4, size * 4);
