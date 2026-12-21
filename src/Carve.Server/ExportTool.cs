@@ -17,7 +17,7 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         "Writes the current mesh to a .glb file (binary glTF 2.0) that a game on the Empyrean engine loads as it is. Takes path, the file to write, and overwrite (default false), which must be true to replace a file that is already there, in either mode. "
         + "mode: 'model' (the default) writes the meshes, and with a skeleton the skin and its clips; 'clips' writes the armature and the animations with no mesh, one file of clips for every character that shares the skeleton (it needs no mesh); 'piece' with meshes writes just those meshes with the whole skeleton and no animations, a costume piece swapped at runtime; 'scene' writes every part as a named node for a game's split load. "
         + "Colours (set_colour) and materials (set_material) are written as glTF primitives and materials, UVs as Carve holds them, morph targets (define_target) as glTF morph targets, one mesh on one node with flat normals. "
-        + "Parts (define_part): the .glb keeps a node only where a part moves or is marked keep, the rest merged into the root's mesh; mode 'scene' gives every part a node. "
+        + "Parts (define_part): the .glb keeps a node only where a part moves or is marked keep, the rest merged into the root's mesh; mode 'scene' gives every part a node. LODs are written as '<node>_LOD0..n' nodes, which the engine groups. "
         + "With a skeleton (define_skeleton) the file is skinned, one mesh with JOINTS_0 and WEIGHTS_0 from set_weights, an 'Armature' node and one animation per clip (define_clip); a vertex with no weight is refused unless allow_unweighted: true. "
         + "Game limits: export warns, and still writes, past the limits in carve-limits.json (found above the .glb, or named by limits); write_limits: true creates it. "
         + "Axes and units are the mesh's own: +Y up, +Z front, 1 unit = 1 m, the origin where you authored it. Nothing is scaled, turned, recentred or converted, "
@@ -54,7 +54,9 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         + "its transform its own composed with every static ancestor's up to that node, its mesh its own geometry plus its static descendants' folded in the same way; moving instances of one part share one glTF mesh of that part's own geometry (an instance with static descendants of its own gets its own mesh), and a moving empty is a node with no mesh. "
         + "Worked example, the rover: root 'rover' holds the Chassis and the Cab merged (the static empties Axle_F and Axle_R draw nothing), with children 'Mast' (holding the Lamp, folded in) and 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR', the four wheels sharing one mesh, each axle's translation folded into its wheels' (Wheel_FL at 0.7, 0.4, 0.72); a game reads them back as parts with ModelParseOptions(SplitParts: true). "
         + "A moving part under a static ancestor with a non-uniform scale, turned so the scale would shear it, is refused, writing nothing, since a glTF node cannot hold a shear: give the ancestor a uniform scale or mark it moves too. "
-        + "Game limits count the whole file as drawn (four shared wheels are four wheels' triangles). Morph targets with moving parts are written on each mesh that holds them, and export warns that a split load refuses a file with morph targets. "
+        + "Game limits count the whole file as drawn (four shared wheels are four wheels' triangles). LODs (an LOD 1 or higher): each node the file keeps holds no mesh of its own and gets children '<node>_LOD0', '<node>_LOD1', ... at its own place, each what the node holds drawn at that LOD, in modes model and scene; moving instances that draw the same share one glTF mesh per level. The engine groups them by name: a scene places one with \"LodGroup\": \"models/rover.glb#Mast\", or a game loads the file with ModelLoadOptions.LodGroups; a default load, and so render_glb, merges every level into one overlapped mesh. "
+        + "A node that draws nothing at an LOD ends its group at the level before, and the result notes it. The result gives each LOD's triangles and budget, and the groups; over budget is a warning, and so are moving parts, whose groups stand at rest. A skinned model, or one with morph targets, writes LOD0 only, with a warning; modes piece and clips write no LODs. "
+        + "Morph targets with moving parts are written on each mesh that holds them, and export warns that a split load refuses a file with morph targets. "
         + "A skinned model bakes its parts: each part's geometry at its place in the model and each instance a copy, written as below; moves has no effect there, and export warns, naming the moving parts; keep has no effect there either, with no warning. A piece (mode piece) is each named part's own geometry; naming an instance or an empty part is refused as save's mesh is, an instance's refusal naming its source. "
         + "With a skeleton (define_skeleton) the file is skinned, for a character: one glTF mesh named after the file holding every mesh of the model as primitives, "
         + "one per mesh and colour (meshes in order, colours by first face), each with its own material: '<mesh>' for uncoloured faces, '<mesh>:<group>' when a face group holds exactly that colour's faces, else '<mesh>:<rrggbb>' (also when the group's name is another colour's rrggbb in that mesh, so no two materials share a name); then the materials the mesh's faces use, one primitive each named for the material (a material two meshes use is one glTF material and one primitive, with both meshes' faces; a material named like a mesh renames that mesh's uncoloured material to '<mesh>:uncoloured' only when the names clash); "
@@ -209,14 +211,14 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
     /// <summary>A model with no skeleton: every mesh merged into one, as T-30 writes it, warned on the game's limits.</summary>
     private static CallToolResult Static(Model model, PolygonMesh mesh, ToolPath target, bool overwrite, LimitsSource source, string? copies, Verbosity level)
     {
-        if (GlbParts.HasMoving(model)) return Tree(model, mesh, target, overwrite, source, copies, level);
+        if (GlbParts.HasMoving(model) || GlbParts.Chained(model)) return Tree(model, mesh, target, overwrite, source, copies, level);
         var triangles = Shading.Triangles(mesh);
         var bytes = GlbExport.Write(mesh, triangles, target.Stem, model.Materials);
         if (!ToolPaths.Write("export", target, bytes, out var replaced, out var writeError, overwrite)) return Error(writeError!);
 
         var warnings = source.Limits.Warnings(model, triangles.Count, GlbExport.MaterialNames(mesh, model.Materials).Length);
         return Line(Summary(mesh, GlbExport.MaterialNames(mesh, model.Materials), target, replaced, triangles.Count, TargetsPart(model) + source.Describe(written: false), warnings,
-            [.. GlbExport.UvWarnings(model), .. GlbExport.MaterialUvWarnings(model), .. Copy(copies)], level));
+            [.. GlbExport.UvWarnings(model), .. GlbExport.MaterialUvWarnings(model), .. Copy(copies), .. LodWarnings(model)], level));
     }
 
     /// <summary>T-95: a model with parts marked moves, a node per moving part (<see cref="GlbParts"/>), counted on the game's limits as drawn.</summary>
@@ -228,11 +230,12 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
 
         var triangles = Shading.Triangles(mesh).Count;
         var names = GlbExport.MaterialNames(mesh, model.Materials);
-        var warnings = source.Limits.Warnings(model, triangles, names.Length);
-        List<string> more = [.. GlbExport.UvWarnings(model), .. GlbExport.MaterialUvWarnings(model), .. Copy(copies)];
+        var warnings = source.Limits.Warnings(model, triangles, names.Length); // the limits are on what is drawn at once: LOD 0 at most
+        if (layout.Groups is not null) names = [.. names.Concat(layout.Meshes.SelectMany(m => GlbExport.MaterialNames(m.Mesh, model.Materials))).Distinct()];
+        List<string> more = [.. GlbExport.UvWarnings(model), .. GlbExport.MaterialUvWarnings(model), .. Copy(copies), .. LodWarnings(model)];
         if (model.TargetNames.Count > 0)
             more.Add("the file has morph targets and moving parts: a split load (ModelParseOptions SplitParts) refuses a file with morph targets, so a game reads this one with the merged load");
-        return Line(Summary(mesh, names, target, replaced, triangles, GlbParts.Describe(layout) + TargetsPart(model) + source.Describe(written: false), warnings, more, level));
+        return Line(Summary(mesh, names, target, replaced, triangles, GlbParts.Describe(layout) + GlbParts.DescribeChain(model, layout) + TargetsPart(model) + source.Describe(written: false), warnings, more, level));
     }
 
     /// <summary>T-292: mode scene, every part a node. The engine's split load refuses morph targets and a skin, so each is refused here, naming the cause.</summary>
@@ -273,6 +276,7 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         static string N(int x) => x.ToString(CultureInfo.InvariantCulture);
         // T-95: the parts baked into placed meshes, instances copied; moves has no effect, said in one warning.
         var movesWarning = SkinnedExport.MovesWarning(model);
+        string[] lodWarnings = asPiece ? [] : LodWarnings(model);
         model = SkinnedExport.Baked(model);
         var unweighted = SkinnedExport.Unweighted(model);
         if (unweighted.Count > 0 && !allowUnweighted)
@@ -308,9 +312,27 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         warnings.AddRange(Copy(copies));
         warnings.AddRange(ClipChecks.Check(model));
         if (movesWarning is not null) warnings.Add(movesWarning);
+        warnings.AddRange(lodWarnings);
         foreach (var piece in model.Meshes)
             warnings.AddRange(WarningLines(MeshReport.Create(piece.Mesh).Warnings, level).Select(w => $"mesh '{piece.Name}': " + w.ReplaceLineEndings(" ")));
         return Line(line + WarningsSuffix(warnings));
+    }
+
+    /// <summary>T-330: the LODs written that are over budget, then what a game cannot do with the file's chain yet, or why there is none.</summary>
+    private static string[] LodWarnings(Model model)
+    {
+        static string N(int x) => x.ToString(CultureInfo.InvariantCulture);
+        var chained = GlbParts.Chained(model);
+        var warnings = model.Lods.Where(l => chained || l.Number == 0)
+            .Select(l => (l.Number, l.Budget, Triangles: model.LodTriangles(l.Number))).Where(l => l.Triangles > l.Budget)
+            .Select(l => $"LOD{N(l.Number)}: {N(l.Triangles)} triangles against a budget of {N(l.Budget!.Value)}, {N(l.Triangles - l.Budget.Value)} over").ToList();
+        // Interim until engine need 14: LOD groups from a skinned or morphed file; until then only LOD 0 is written.
+        if (GlbParts.HasLods(model) && !chained)
+            warnings.Add($"the model has LODs, and only LOD0 is written: the engine cannot load LOD groups from a file with {(model.Skeleton is not null ? "a skeleton" : "morph targets")}");
+        // Interim until engine need 13: LOD groups that move with their part under a split load.
+        if (chained && model.Parts.Where(p => p.Moves).Select(p => p.Name).ToList() is { Count: > 0 } moving)
+            warnings.Add($"the LOD groups are in the model's root space, so they draw the moving part(s) {NameList.Quoted(moving)} at rest: a game that moves a part under ModelParts draws all its levels at once, overlapped");
+        return [.. warnings];
     }
 
     private static string[] Copy(string? copies) => copies is null ? [] : [copies];
