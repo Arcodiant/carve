@@ -8,8 +8,9 @@ namespace Carve.Core;
 /// <remarks>
 /// <para><b>Placement.</b> Along each face's own normal the wall spans <c>(offset - 1) / 2 * thickness</c> (the second shell)
 /// to <c>(offset + 1) / 2 * thickness</c> (the original shell, whose ids stay), so -1 builds wholly against the normals
-/// and 1 wholly along them. Each shell's faces lie in the plane of the original moved along its normal by exactly that
-/// share (as <c>extrude</c> places a cap). A vertex goes where the moved planes of its faces meet: <c>v + P * share</c>
+/// and 1 wholly along them. Each shell's faces lie in the plane of the original moved along its normal by that share (as
+/// <c>extrude</c> places a cap): exactly where at most three distinct planes meet at each corner, and approximately at a
+/// corner of more (a pyramid's apex on an oblong base), whose moved planes need not meet in one point. A vertex goes where the moved planes of its faces meet: <c>v + P * share</c>
 /// where <c>P = N+ * (sum of the distinct unit normals)</c>, <c>N = sum of n nT</c> over them and <c>N+</c> its pseudo-inverse
 /// (eigenvalues under 1e-9 dropped). One plane gives <c>n</c>, two the line of their meeting, three their point, and more
 /// the least-squares point. Normals within 1e-6 of equal are one plane.</para>
@@ -27,8 +28,8 @@ public static class MeshSolidify
     /// <summary>Normals this close (dot above 1 less this) are one plane.</summary>
     private const double SamePlane = 1e-6;
 
-    /// <summary>A corner whose planes leave a weaker direction than this would run far off along it.</summary>
-    private const double TooParallel = 1e-4;
+    /// <summary>A corner that moves more than this many times its share runs far off: two faces folded back to 0.81 degrees apart.</summary>
+    private const double FarOff = 141.4;
 
     public static EditResult Solidify(PolygonMesh mesh, float thickness, float offset)
     {
@@ -47,6 +48,10 @@ public static class MeshSolidify
             if (e.Faces.Count > 2 || (e.Faces.Count == 2 && !e.IsManifold))
                 errors.Add(new MeshError(e.Name, MeshEdits.Invariant(
                     $"is on {e.Faces.Count} faces{(e.Faces.Count == 2 ? " that wind the same way along it" : "")}: solidify walls an edge on one face or on two that agree")));
+        foreach (var v in live.SelectMany(f => mesh.Faces[f].Loop).Distinct().Order())
+            if (!OneFan(topology, v))
+                errors.Add(new MeshError(MeshEdits.Invariant($"vertices[{v}]"), MeshEdits.Invariant(
+                    $"its {topology.VertexFaces(v).Count} faces form more than one fan round it: solidify walls a vertex only where its faces join edge to edge")));
         if (errors.Count > 0) return EditResult.Refused(errors);
 
         var verts = mesh.Vertices;
@@ -64,8 +69,8 @@ public static class MeshSolidify
         var unit = new Dictionary<int, double[]>();
         foreach (var v in used)
         {
-            var (u, weakest) = Mitre(topology.VertexFaces(v).Select(f => normal[f]).ToArray());
-            if (weakest < TooParallel)
+            var u = Mitre(topology.VertexFaces(v).Select(f => normal[f]).ToArray());
+            if (Math.Sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]) > FarOff)
                 errors.Add(new MeshError(MeshEdits.Invariant($"vertices[{v}]"), "its faces' planes are too near parallel to meet at a corner of the wall, which would run far off: no thickness fits here"));
             unit[v] = u;
         }
@@ -76,35 +81,41 @@ public static class MeshSolidify
         Vector3 At(int v, float share) => share == 0 ? verts[v]
             : new Vector3((float)(verts[v].X + unit[v][0] * share), (float)(verts[v].Y + unit[v][1] * share), (float)(verts[v].Z + unit[v][2] * share));
 
-        // A wall folds where an edge of a moved face turns back on itself (a face past its own collapse): the first thickness
-        // at which that happens is found by bisection, shortcut: it assumes the faces fold once, going up from 0.
-        bool Turns(int f, float share)
+        // A wall folds where an edge of a moved face turns back on itself or the face turns over. Corners move in proportion to
+        // the thickness, so an edge's run along its old direction is linear in it and the area along the old normal
+        // quadratic: each face's first fold is solved for, stopping 1e-6 short of a collapse.
+        (double At, bool Over) Folds(int f, double perThickness)
         {
             var loop = mesh.Faces[f].Loop;
+            var p = loop.Select(v => new[] { (double)verts[v].X - verts[loop[0]].X, (double)verts[v].Y - verts[loop[0]].Y, (double)verts[v].Z - verts[loop[0]].Z }).ToArray();
+            var u = loop.Select(v => unit[v].Select(x => x * perThickness).ToArray()).ToArray();
+            double Det(double[] a, double[] b) => normal[f][0] * (a[1] * b[2] - a[2] * b[1]) + normal[f][1] * (a[2] * b[0] - a[0] * b[2]) + normal[f][2] * (a[0] * b[1] - a[1] * b[0]);
+            double edge = double.PositiveInfinity, a0 = 0, a1 = 0, a2 = 0;
             for (var i = 0; i < loop.Count; i++)
             {
-                int a = loop[i], b = loop[(i + 1) % loop.Count];
-                var was = verts[b] - verts[a];
-                if (Vector3.Dot(At(b, share) - At(a, share), was) <= 1e-6f * was.LengthSquared()) return true;
+                var j = (i + 1) % loop.Count;
+                double length = 0, closing = 0;
+                for (var x = 0; x < 3; x++)
+                {
+                    length += (p[j][x] - p[i][x]) * (p[j][x] - p[i][x]);
+                    closing -= (p[j][x] - p[i][x]) * (u[j][x] - u[i][x]);
+                }
+                if (closing > 0) edge = Math.Min(edge, length / closing);
+                a0 += Det(p[i], p[j]);
+                a1 += Det(p[i], u[j]) + Det(u[i], p[j]);
+                a2 += Det(u[i], u[j]);
             }
-            return false;
+            // The smallest root above 0 of a0 + a1 t + a2 t^2, a0 > 0.
+            var root = Math.Sqrt(a1 * a1 - 4 * a0 * a2) - a1;
+            var over = root > 0 ? 2 * a0 / root : double.PositiveInfinity;
+            return (Math.Min(edge, over) * (1 - 1e-6), over < 0.999 * edge);
         }
-        List<int> Folded(float t) => [.. live.Where(f => Turns(f, Outer(t)) || Turns(f, Inner(t)))];
-        var bad = Folded(thickness);
-        if (bad.Count > 0)
-        {
-            float lo = 0, hi = thickness;
-            for (var i = 0; i < 40; i++)
-            {
-                var mid = (lo + hi) / 2;
-                if (Folded(mid).Count == 0) lo = mid; else hi = mid;
-            }
-            var fits = RoundDown(lo);
-            foreach (var f in bad)
-                errors.Add(new MeshError(MeshEdits.Invariant($"faces[{f}]"), MeshEdits.Invariant(
-                    $"a thickness of {thickness} folds the wall here (an edge of it would turn back on itself): the largest thickness that fits is {fits}")));
-            return EditResult.Refused(errors);
-        }
+        var folds = live.SelectMany(f => new[] { (offset + 1.0) / 2, (offset - 1.0) / 2 }.Select(share => (Face: f, Fold: Folds(f, share)))).ToArray();
+        var fits = RoundDown(folds.Min(x => x.Fold.At) * (1 - 1e-7));
+        foreach (var bad in folds.Where(x => thickness >= x.Fold.At).GroupBy(x => x.Face, x => x.Fold))
+            errors.Add(new MeshError(MeshEdits.Invariant($"faces[{bad.Key}]"), MeshEdits.Invariant(
+                $"a thickness of {thickness} folds the wall here ({(bad.Min().Over ? "the face would turn over" : "an edge of it would turn back on itself")}): the largest thickness that fits is {fits}")));
+        if (errors.Count > 0) return EditResult.Refused(errors);
 
         var editor = new MeshEditor(mesh);
         if (Outer(thickness) != 0) foreach (var v in used) editor.Place(v, At(v, Outer(thickness)));
@@ -134,15 +145,27 @@ public static class MeshSolidify
     }
 
     /// <summary>The largest 4-significant-figure number not above <paramref name="x"/>.</summary>
-    private static float RoundDown(float x)
+    private static float RoundDown(double x)
     {
-        if (x <= 0) return 0;
+        if (x <= 0 || double.IsInfinity(x)) return 0;
         var scale = Math.Pow(10, 3 - Math.Floor(Math.Log10(x)));
         return (float)(Math.Floor(x * scale) / scale);
     }
 
-    /// <summary>The move per unit share, and the weakest direction the planes fix (1 for one plane; small when two are near parallel).</summary>
-    private static (double[] Move, double Weakest) Mitre(IReadOnlyList<double[]> normals)
+    /// <summary>Whether the faces at <paramref name="v"/> join edge to edge round it, all from the first.</summary>
+    private static bool OneFan(MeshTopology topology, int v)
+    {
+        var around = topology.VertexFaces(v);
+        var reached = new HashSet<int> { around[0] };
+        var next = new Stack<int>(reached);
+        while (next.TryPop(out var f))
+            foreach (var use in topology.FaceEdges(f).Where(e => e.Lo == v || e.Hi == v).SelectMany(e => e.Faces))
+                if (reached.Add(use.Face)) next.Push(use.Face);
+        return reached.Count == around.Count;
+    }
+
+    /// <summary>The move per unit share.</summary>
+    private static double[] Mitre(IReadOnlyList<double[]> normals)
     {
         var planes = new List<double[]>();
         foreach (var n in normals)
@@ -172,14 +195,12 @@ public static class MeshSolidify
                 for (var k = 0; k < 3; k++) (m[p, k], m[q, k]) = (c * m[p, k] - s * m[q, k], s * m[p, k] + c * m[q, k]);
             }
         var move = new double[3];
-        var weakest = double.MaxValue;
         for (var k = 0; k < 3; k++)
         {
             if (m[k, k] < 1e-9) continue;
-            weakest = Math.Min(weakest, m[k, k]);
             var along = (v[0, k] * sum[0] + v[1, k] * sum[1] + v[2, k] * sum[2]) / m[k, k];
             for (var i = 0; i < 3; i++) move[i] += along * v[i, k];
         }
-        return (move, weakest);
+        return move;
     }
 }

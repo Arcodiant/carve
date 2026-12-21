@@ -872,4 +872,97 @@ public class BevelTests
         Closed(Round(Pyramid(), [(0, 5)], 0.05f, k), k);
         TurnedAlike(Pyramid, [(0, 5)], 0.05f, k);
     }
+
+    // ---- B-35 (RV-175) --------------------------------------------------------------------------------------------------
+
+    private static float LargestAngle(PolygonMesh m) =>
+        m.Topology.Edges.Max(e => MathF.Acos(Math.Clamp(Vector3.Dot(m.FaceNormal(e.Faces[0].Face), m.FaceNormal(e.Faces[1].Face)), -1, 1))) * 180 / MathF.PI;
+
+    /// <summary>No crease beyond a round's own step of 90 / k degrees (and 5% of it), and no point outside the solid.</summary>
+    [Theory]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(8)]
+    public void A_corner_that_is_not_square_rounds_smoothly_inside_the_solid(int sides)
+    {
+        var prism = Prism([.. Enumerable.Range(0, sides).Select(i => (MathF.Cos(2 * MathF.PI * i / sides), MathF.Sin(2 * MathF.PI * i / sides)))], Vector3.UnitY);
+        (int, int)[] edges = [.. prism.Topology.Edges.Select(e => (e.Lo, e.Hi))];
+        var last = 90f;
+        foreach (var k in new[] { 2, 3, 4, 8 })
+        {
+            var result = Round(prism, edges, 0.05f, k);
+            var m = result.Mesh!;
+            Closed(result, edges.Length * k);
+            foreach (var f in prism.LiveFaces)
+                Assert.True(m.LiveVertices.Max(v => Vector3.Dot(m.Vertices[v] - prism.Vertices[prism.Faces[f].Loop[0]], prism.FaceNormal(f))) < 1e-6f, $"outside faces[{f}] at {k} segments");
+            var angle = LargestAngle(m);
+            Assert.True(angle < last && angle <= 90f / k * 1.05f, $"{angle} degrees at {k} segments, {last} before");
+            last = angle;
+        }
+    }
+
+    /// <summary>The blend of a corner just off square stands by the sphere a square corner is given: no jump between the two.</summary>
+    [Fact]
+    public void A_corner_just_off_square_stands_by_the_square_ones_sphere()
+    {
+        var cube = TestMeshes.Make(TestMeshes.CubeVertices, TestMeshes.CubeFaces);
+        var leant = TestMeshes.Make(TestMeshes.CubeVertices.Select(p => p + new Vector3(0.001f * p.Y, 0, 0)), TestMeshes.CubeFaces);
+        (int, int)[] edges = [.. cube.Topology.Edges.Select(e => (e.Lo, e.Hi))];
+        var (square, off) = (Round(cube, edges, 0.2f, 5).Mesh!, Round(leant, edges, 0.2f, 5).Mesh!);
+        foreach (var v in square.LiveVertices) Assert.InRange(Vector3.Distance(square.Vertices[v], off.Vertices[v]), 0, 0.0015f);
+    }
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(1e-6f)]
+    [InlineData(1e-5f)]
+    [InlineData(1e-4f)]
+    [InlineData(1e-3f)]
+    [InlineData(1e-2f)]
+    public void A_flat_3_edge_vertex_rounds_flat(float raised)
+    {
+        var fan = PolygonMesh.Create([new(0, 0, 0), new(3, 0, 0), new(0, 3, 0), new(1, 0.8f, raised)],
+            new Face[] { new([0, 1, 3]), new([1, 2, 3]), new([2, 0, 3]) }).Mesh!;
+        // The outer corners are on open fans, so a base closes the triangle a unit below.
+        var solid = PolygonMesh.Create([.. fan.Vertices, new(0, 0, -1), new(3, 0, -1), new(0, 3, -1)],
+            [.. fan.Faces, new Face([0, 4, 5, 1]), new Face([1, 5, 6, 2]), new Face([2, 6, 4, 0]), new Face([4, 6, 5])]).Mesh!;
+        foreach (var k in new[] { 2, 3, 8 })
+        {
+            var result = Round(solid, [(0, 3), (1, 3), (2, 3)], 0.1f, k);
+            var m = result.Mesh!;
+            Assert.Empty(MeshHealth.Create(m).Problems);
+            // The strips and the patch at vertex 3 lie flat; the outer corners' polygons, away from it, reach down their walls.
+            int[] patch = [.. result.NewFaces.Skip(3 * k).Where(f => m.Faces[f].Loop.All(v => Vector3.Distance(m.Vertices[v], solid.Vertices[3]) < 0.4f))];
+            Assert.Equal(k == 2 ? 3 : k == 3 ? 7 : 48, patch.Length);
+            int[] flat = [.. result.NewFaces.Take(3 * k), .. patch];
+            Assert.All(flat, f => Assert.True(m.FaceNormal(f).Z > 0.99f, $"faces[{f}] {m.FaceNormal(f)}"));
+            Assert.All(result.NewVertices, v => Assert.True(m.Vertices[v].Z <= raised + 1e-6f));
+        }
+    }
+
+    /// <summary>The person's T-312 ruling: a concave edge takes the same arc, which adds material (a fillet).</summary>
+    [Fact]
+    public void A_hollow_cubes_inner_edges_fill_with_the_same_arc()
+    {
+        var hollow = MeshSolidify.Solidify(TestMeshes.Make(TestMeshes.CubeVertices, TestMeshes.CubeFaces), 0.1f, -1).Mesh!;
+        (int, int)[] inner = [.. hollow.Topology.Edges.Where(e => e.Lo >= 8).Select(e => (e.Lo, e.Hi))];
+        Assert.Equal(12, inner.Length);
+        var result = Round(hollow, inner, 0.1f, 3);
+        var m = result.Mesh!;
+        Assert.All(m.Topology.Edges, e => Assert.Equal(2, e.Faces.Count));
+        // The cavity is 0.1 to 0.9: an edge's arc is a quarter circle of radius 0.1 about the line 0.2 in from the outside.
+        var c = new Vector3(0.2f, 0.2f, 0.2f);
+        OnArc(m, new(0.1f, 0.2f, 0.2f), new(0.2f, 0.1f, 0.2f), c, 3);
+        OnArc(m, new(0.1f, 0.2f, 0.2f), new(0.2f, 0.2f, 0.1f), c, 3);
+        foreach (var v in result.NewVertices)
+        {
+            var p = m.Vertices[v];
+            Assert.Equal(0.1f, Vector3.Distance(p, new(p.X < 0.5f ? 0.2f : 0.8f, p.Y < 0.5f ? 0.2f : 0.8f, p.Z < 0.5f ? 0.2f : 0.8f)), 5);
+        }
+        static double Volume(PolygonMesh m) => m.LiveFaces.Sum(f => Enumerable.Range(1, m.Faces[f].Loop.Count - 2).Sum(i =>
+            Vector3.Dot(m.Vertices[m.Faces[f].Loop[0]], Vector3.Cross(m.Vertices[m.Faces[f].Loop[i]], m.Vertices[m.Faces[f].Loop[i + 1]])) / 6.0));
+        Assert.Equal(1 - 0.512, Volume(hollow), 5);
+        // Each edge's fillet fills 0.01 less a 3-chord quarter circle, 0.0025; its 0.6 of straight run alone is this much.
+        Assert.InRange(Volume(m), Volume(hollow) + 12 * 0.6 * 0.0025, Volume(hollow) + 12 * 0.8 * 0.0025);
+    }
 }
