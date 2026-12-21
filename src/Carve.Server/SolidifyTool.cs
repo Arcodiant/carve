@@ -47,8 +47,8 @@ public sealed class SolidifyTool(ModelStore store)
         + "edges[a-b]: is on {k} faces[ that wind the same way along it]: solidify walls an edge on one face or on two that agree. faces[n]: has no area, so no side to thicken. "
         + "vertices[n]: its {k} faces form more than one fan round it: solidify walls a vertex only where its faces join edge to edge. "
         + "vertices[n]: its faces' planes are too near parallel to meet at a corner of the wall, which would run far off: no thickness fits here. "
-        + "faces[n]: a thickness of {t} folds the wall here (an edge of it would turn back on itself, a corner of it would cross a side not next to it, the face would turn over, or its copy, faces[m], crosses itself): the largest thickness that fits is {x}. "
-        + "faces[n] is always a face of the input, and {x} is one solidify has built: exact to 4 figures where each face moves in its own plane; where a corner meets more than three planes or a face is not flat, found by halving, so it surely fits and a little more may too.\n"
+        + "faces[n]: a thickness of {t} folds the wall here (an edge of it would turn back on itself, a corner of it would cross a side not next to it, the face would turn over, or its copy, faces[m], crosses itself): the largest thickness that fits is {x} (or: no thickness that fits was found, but a thinner wall may fit). "
+        + "faces[n] is always a face of the input. {x} is the solved limit, named only once solidify has built it: exact to 4 figures where each face moves in its own plane; where a corner meets more than three planes or a face is not flat, the wall can fold sooner and a thinner wall need not build, so where the solved limit does not build no thickness is named.\n"
         + "Worked example on the strip: define_mesh " + Strip + "\n"
         + ExampleMarker + Example;
 
