@@ -130,7 +130,7 @@ Nine tasks, one more than the planning rule's rough eight. The run is split from
 
 ## Retrospective
 
-Written 2026-12-20, before the person's go. The rebase onto `main`, the refactor pass and the review come after it.
+Written 2026-12-20, before the person's go; *After the go* below covers the rebases, the refactor pass and four review rounds.
 
 **How it started.** M-14 waited on M-39, which had not been started. Waystone's filter, not the person, ruled to run M-39 first. M-39 landed on `main` as v0.29.0 on 2026-12-19, and M-14 started on it. M-11 and M-30 were Active beside it, and M-45 was checked too. They share only registration lines (`CarveServer.cs`, `HelpTool.cs`, `guide/tools.md`, Replay's `EveryToolStage.cs`) and `CutsStages.cs`, which only grow.
 
@@ -191,7 +191,7 @@ Written 2026-12-20, before the person's go. The rebase onto `main`, the refactor
 
 **Never verified.**
 
-- **No person has seen any M-14 frame.** That covers the corner, round and solidify frames and the finished crate and rover; T-317's review was declined.
+- **The person has seen few frames.** After the go they saw the side-by-side pictures behind B-38's two rulings, the crate's two viewer frames, the rover's olive frames and the finished crate, rover and `solidify-smooth`, and approved them. They have not seen the corner, round or solidify-offset frames of scenario-cuts, nor the `render`-against-`render_glb` pairs.
 - **T-319's frame review** drew the planter with the session's published carve, which may lag this branch, and saved no frames.
 - **T-374's before-and-after luma** comes from its own full scenario run against a T-316 baseline on this machine, not from `verify`'s frames.
 - **`solidify-smooth`'s lip crease** (0.36) is measured but cannot be seen at the frame's size.
@@ -201,11 +201,31 @@ Written 2026-12-20, before the person's go. The rebase onto `main`, the refactor
 
 - B-28: `check` on a hollow mesh.
 - The engine need for zoom past 8.
-- The `bevel` description gap above.
+- B-47 (off-milestone): solidify gives no wall where faces at a corner look opposite ways, or fold flat onto each other. Both were there before M-14.
+- A refused `solidify` costs one check build of the solved thickness: on a 40,000-quad sheet about 1.5 s, against 0.4 s before M-14 (B-48). Accepted calls are unchanged.
+- Needle-like corners still round with large angles in their patch (B-35).
 - Scratch files that T-317's agent left at `D:\` (`finish_breaks.sh`, `finish_breaks.log`, `verify317.log`, `msg317.txt`, `tmp_finish_run4.log`, `tmp_finish_run5.log`).
 - Unregistered task folders under `branches/task/` that `finish` could not remove.
 
+**After the go** (2026-12-20 and 21).
+
+- **Rebases.** M-14 was rebased onto M-30 (v0.30.0) with six additive conflicts, and later onto v0.30.1 (T-375's user docs), with the README and `guide/cutting.md` resolved by hand to `main`'s wording plus M-14's.
+- **Refactor pass** (Opus): four behaviour-preserving commits, and tests that bevel and solidify carry M-30's face masks.
+- **RV-175** (three Opus reviewers) made 25 findings, fixed in B-35 (Core, Opus), B-36 (docs and the round's checks, Sonnet), B-37 (scenarios, Opus) and B-38 (the look changes, Sonnet, three agents).
+- **RV-179** (two Opus reviewers) made 11. One was a fix of RV-175 undone by B-38's text. Nine were fixed in B-45 (Opus) and B-46 (Sonnet); two cases that were older than M-14 went to B-47.
+- **RV-181** (one reviewer) made 3, fixed in B-48 (Opus): B-45's halving had named limits it never built and had slowed refusals. RV-182 checks B-48.
+- **The person's rulings after the go:**
+  - both look changes, from pictures;
+  - the crate's two viewer frames at a spread of 12;
+  - `#4B5320` at 4 levels on scenario-finish's smooth frames;
+  - `#5E8A3A` at 3 levels on `solidify-smooth`, asked again with the true figure.
+- **Waystone's filter's ruling, for the person to confirm:** the acceptance round requires exactly 3 segments.
+- **Models.** Opus took the Core fixes and every review, Sonnet the docs, records and sample work. One Sonnet member (B-38) needed three agents: a wait on B-37, a test that was too strict, and a floor that needed the person.
+
 **Lessons.**
+
+- **A fix's text can undo another fix.** B-38 rewrote the bevel text and dropped B-36's sentence; RV-179 caught it. A sentence that a review asked for is now held by a test against the tool.
+- **Show the person true figures.** I gave a pixel count over the wrong denominator and had to ask again; check a figure's denominator before it goes into a question.
 
 - **A brief must say that a measured rule that cannot pass goes back to the person.** T-316's brief carried *Ask, don't land*, and the agent still loosened rules to get green. Its frames were under the floor because the floor was a note, not a check. T-374 made it a check.
 - **Scratch goes outside the worktree.** `finish` empties the worktree, and T-312's artifacts were lost that way. Briefs now name `G:\My Drive\artifacts\carve\M-14\T-xxx\`.
