@@ -137,25 +137,13 @@ internal sealed class BulgeStage : ICutsStage
         _ => null,
     };
 
-    /// <summary>A 40 x 40 grid on the plane through the bounds' centre facing the eye, reaching past the silhouette on every side.</summary>
-    private static (string, Vector3)[] Plane(Vector3 min, Vector3 max, Vector3 toEye)
-    {
-        var centre = (min + max) / 2;
-        var radius = (max - min).Length() / 2;
-        var n = Vector3.Normalize(toEye);
-        var right = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, n));
-        var up = Vector3.Cross(n, right);
-        var steps = Enumerable.Range(0, 40).Select(i => (i / 39f * 2 - 1) * radius).ToArray();
-        return [.. Grid("the plane", steps, (u, v) => centre + right * u + up * v)];
-    }
-
     // 1. Shaded from the three-quarter view: the orange +x side in sight, each flat face its predicted colour, the glass seen, contrast.
     private static async Task ShadedAsync(ScenarioDriver driver, Vector3 min, Vector3 max, Solid solid, HashSet<int> glass)
     {
         var camera = new Camera(min, max, ToVector(ThreeQuarterView), 512);
         var frame = await driver.CaptureAsync("bulge-crt-shaded", new { direction = ThreeQuarterView });
         Caption(frame, $"512x512, direction (1, 0.5, 0.7), {solid.Vertices.Length} vertices, {solid.Faces.Length} faces");
-        var probes = Plane(min, max, camera.Direction);
+        var probes = BulgePatch.Plane((min + max) / 2, (max - min).Length() / 2, camera.Direction);
         var colours = Colours(solid, camera);
         Look(frame, camera, solid, probes, colours, [], "the CRT face, shaded");
         Contrast(frame, camera, solid);
@@ -212,54 +200,7 @@ internal sealed class BulgeStage : ICutsStage
         Size(frame, 512, 512);
         Corners(frame);
         var uvs = await BulgePatch.ReadUvsAsync(driver);
-        // A point of the glass at a UV, found in the triangle whose UVs hold it.
-        (int Face, Vector3 At)? At(Vector2 uv)
-        {
-            foreach (var f in glass)
-            {
-                var (loop, t) = (solid.Faces[f].Loop, uvs[f]);
-                var (d, e) = (t[1] - t[0], t[2] - t[0]);
-                var det = d.X * e.Y - d.Y * e.X;
-                if (Math.Abs(det) < 1e-12f) continue;
-                var q = uv - t[0];
-                var (s, r) = ((q.X * e.Y - q.Y * e.X) / det, (d.X * q.Y - d.Y * q.X) / det);
-                if (s < 0 || r < 0 || s + r > 1) continue;
-                var (a, b, c) = (solid.Vertices[loop[0]], solid.Vertices[loop[1]], solid.Vertices[loop[2]]);
-                return (f, a + s * (b - a) + r * (c - a));
-            }
-
-            return null;
-        }
-
-        var centres = new Dictionary<(int, int), (int X, int Y)>();
-        int tested = 0, cells = 0;
-        for (var column = 0; column < 4; column++)
-        for (var row = 0; row < 8; row++)
-        {
-            foreach (var (fu, fv) in new[] { (0.5f, 0.5f), (0.3f, 0.3f), (0.7f, 0.3f), (0.3f, 0.7f), (0.7f, 0.7f) })
-            {
-                if (At(new Vector2((column + fu) / 8, (row + fv) / 8)) is not { } hit) continue;
-                var (x, y) = camera.Pixel(hit.At);
-                var (o, d) = camera.Ray(x, y);
-                if (solid.FirstHit(o, d) != hit.Face) continue;
-                var p = frame.Pixel(x, y);
-                var (ok, expected, nearest) = CheckerColours.Judge(p.R, p.G, p.B, true, column, row);
-                tested++;
-                if (!ok) Note($"{frame.Name}: the glass at uv ({(column + fu) / 8:F3}, {(row + fv) / 8:F3}), pixel ({x}, {y}) is {p}: expected {expected}, the nearest hue is column {nearest}");
-                if (fu == 0.5f) { centres[(column, row)] = (x, y); cells++; }
-            }
-        }
-
-        var pairs = 0;
-        foreach (var ((column, row), light) in centres.Where(c => (c.Key.Item1 + c.Key.Item2) % 2 == 0))
-        {
-            if (!centres.TryGetValue((column, row + 1), out var dark)) continue;
-            pairs++;
-            var (lp, dp) = (frame.Pixel(light.X, light.Y), frame.Pixel(dark.X, dark.Y));
-            if (CheckerColours.Value(lp.R, lp.G, lp.B) <= CheckerColours.Value(dp.R, dp.G, dp.B))
-                Note($"{frame.Name}: the light cell ({column}, {row}) at {light} is {lp}, no brighter than the dark cell below it at {dark}, {dp}");
-        }
-
+        var (tested, cells, pairs) = BulgePatch.Checker(frame, camera, solid, glass, uvs);
         Console.Error.WriteLine($"BULGE checker: {tested} samples in {cells} cells, {pairs} light-over-dark pairs");
         if (cells < 8 || pairs < 3) Note($"{frame.Name}: only {cells} cells and {pairs} pairs were in clear sight");
     }
