@@ -4,7 +4,7 @@ description: >-
 ---
 # T-334 — LODs acceptance run
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
