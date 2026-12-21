@@ -4,7 +4,7 @@ description: >-
 ---
 # T-389 — Labels in patina's scenario
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
