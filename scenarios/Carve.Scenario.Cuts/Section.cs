@@ -95,9 +95,12 @@ internal static class Section
     /// <summary>
     /// The cap's first pixel along each scan, predicted from <paramref name="solid"/>: where the scan, from the frame's
     /// edge, first meets the cap.
+    /// A lone pixel does not count: a ray that meets the far slope exactly on an edge between two triangles can pass
+    /// through both (the even-odd rule, worked in floats, puts the point outside each), reach the far side from within and
+    /// read as the cap; so the cap starts where three pixels running read it.
     /// </summary>
     public static int[] Predicted(Solid solid, Camera camera, Scan[] scans) =>
-        scans.Select(scan => Enumerable.Range(4, Pixels - 8).FirstOrDefault(s => Cast(solid, camera, scan.At(s).X, scan.At(s).Y) == Cap, -1)).ToArray();
+        scans.Select(scan => Enumerable.Range(4, Pixels - 10).FirstOrDefault(s => Enumerable.Range(s, 3).All(r => Cast(solid, camera, scan.At(r).X, scan.At(r).Y) == Cap), -1)).ToArray();
 
     /// <summary>The cap's first pixel along each scan in the frame: the first pixel nearer the cap's colour than the pixel's luma is to <paramref name="beyond"/>'s.</summary>
     public static int[] Found(ScenarioFrame frame, Scan[] scans, Rgb beyond)
