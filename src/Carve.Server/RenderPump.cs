@@ -54,12 +54,15 @@ internal sealed class RenderPump(RenderQueue queue, ModelStore store, IRenderSce
     private (Vector3 Min, Vector3 Max)? _shownBounds;
     private PolygonMesh? _shown;
     private Model? _shownModel;
-    private Pose? _shownPose;
-    private TargetWeights? _shownTargets;
-    private string? _shownWeights;
-    private string? _shownPart;
-    private int? _shownLevel;
+    // What of the model is in the scene, as a request asks for it: its pose, target weights, heat bone, part, level or LOD, and framing.
+    private Shown _asked = new(null, null, null, null, null, null, false);
     private GlbScene? _shownGlb;
+
+    /// <summary>The fields of a <see cref="RenderSpec"/> that say which mesh is put in the scene; the rest is camera and look.</summary>
+    private sealed record Shown(Pose? Pose, TargetWeights? Targets, string? Weights, string? Part, int? Level, int? Lod, bool FrameOnLive)
+    {
+        public static Shown Of(RenderSpec s) => new(s.Pose, s.Targets, s.Weights, s.Part, s.Level, s.Lod, s.FrameOnLive);
+    }
 
     public void Step()
     {
@@ -104,6 +107,16 @@ internal sealed class RenderPump(RenderQueue queue, ModelStore store, IRenderSce
                 continue;
             }
 
+            // A request for another pose, set of target weights, heat bone, part, level or LOD puts the mesh in the scene again.
+            // It comes before the fault: what the last request asked for may be gone from the model (a deleted part or LOD),
+            // which is no fault of this one's. The checks below are then all of what this request draws.
+            if (Shown.Of(next.Spec) is var asked && asked != _asked)
+            {
+                _asked = asked;
+                ShowMesh(store.Current);
+                continue;
+            }
+
             if (_meshFault is { } fault)
             {
                 queue.TryTake(out _);
@@ -113,9 +126,7 @@ internal sealed class RenderPump(RenderQueue queue, ModelStore store, IRenderSce
 
             // The target was checked at the call against the mesh then current; the mesh shown may be a
             // newer one, so it is checked again against that mesh, with the same text.
-            // A request for another part or level is checked once that part is shown (below): the bounds held are of the part before it.
             if (next!.Spec.Camera.Target is { } target && _shownBounds is { } bounds
-                && next.Spec.Part == _shownPart && next.Spec.Level == _shownLevel
                 && TargetCheck.Refusal(target, bounds.Min, bounds.Max) is { } refusal)
             {
                 queue.TryTake(out _);
@@ -140,38 +151,6 @@ internal sealed class RenderPump(RenderQueue queue, ModelStore store, IRenderSce
                 continue;
             }
 
-            // The pose is part of what is shown: a request for another one puts the mesh in the scene again, posed.
-            if (!Equals(next.Spec.Pose, _shownPose))
-            {
-                _shownPose = next.Spec.Pose;
-                ShowMesh(store.Current);
-                continue;
-            }
-
-            // So are the target weights: another set puts the mesh in the scene again, morphed.
-            if (!Equals(next.Spec.Targets, _shownTargets))
-            {
-                _shownTargets = next.Spec.Targets;
-                ShowMesh(store.Current);
-                continue;
-            }
-
-            // So is the bone whose weights are drawn.
-            if (next.Spec.Weights != _shownWeights)
-            {
-                _shownWeights = next.Spec.Weights;
-                ShowMesh(store.Current);
-                continue;
-            }
-
-            // And the part and level drawn (T-94): another puts that part of the model in, framed on it.
-            if (next.Spec.Part != _shownPart || next.Spec.Level != _shownLevel)
-            {
-                (_shownPart, _shownLevel) = (next.Spec.Part, next.Spec.Level);
-                ShowMesh(store.Current);
-                continue;
-            }
-
             // And the bakes of its graph materials: a render that baked again (a graph file edited) puts the mesh in again with them.
             if (bakes is not null && _bakedFor is { } bakedFor && !ReferenceEquals(bakes.Peek(bakedFor), _shownBakes))
             {
@@ -188,6 +167,7 @@ internal sealed class RenderPump(RenderQueue queue, ModelStore store, IRenderSce
             queue.TryTake(out _);
             next.ServedVersion = _version;
             next.ServedUnbaked = _unbaked;
+            next.ServedModel = _shownModel;
             scene.Render(next);
         }
     }
@@ -205,31 +185,36 @@ internal sealed class RenderPump(RenderQueue queue, ModelStore store, IRenderSce
         {
             var model = bakes is null ? snapshot.Model : GraphBakes.DrawnOf(snapshot.Model, resolved);
             _unbaked = bakes is not null && resolved is null && snapshot.Model.Materials.Any(GraphBakes.Bakes);
-            var whole = _shownPart is null && _shownLevel is null;
-            var drawn = whole ? model.Combined! : model.CombinedOf(_shownPart, _shownLevel)
-                ?? throw new InvalidOperationException(_shownPart is { } p && model.FindPart(p) is null
+            var whole = _asked is { Part: null, Level: null, Lod: null };
+            if (_asked.Lod is > 0 and var missing && model.FindLod(missing) is null) throw new InvalidOperationException($"lod: there is no LOD {missing}");
+            var drawn = whole ? model.Combined! : (_asked.Lod is { } lod ? model.CombinedAtLod(lod, _asked.Part) : model.CombinedOf(_asked.Part, _asked.Level))
+                ?? throw new InvalidOperationException(_asked.Part is { } p && model.FindPart(p) is null
                     ? $"part: there is no part named '{p}'" : "nothing is drawn: no part of it has geometry at that level");
+            var framed = _asked is { FrameOnLive: true, Lod: not null }
+                ? model.CombinedOf(_asked.Part, null) ?? throw new InvalidOperationException("nothing is drawn at lod 0 to frame on") : drawn;
             scene.ShowMaterials(model.Materials);
             // The bone of the last weights look may be gone from a newer model (an undo, open or renaming define_skeleton):
             // then the mesh is shown shaded, and only a weights request for that bone fails, at the head of the queue.
-            var heat = _shownWeights is null || WeightHeat.Refusal(model, _shownWeights) is not null
-                ? null : Within(model, WeightHeat.Of(model, _shownWeights));
-            if ((_shownPose is not null && model.Skeleton is not null) || _shownTargets is not null)
+            var heat = _asked.Weights is null || WeightHeat.Refusal(model, _asked.Weights) is not null
+                ? null : Within(model, WeightHeat.Of(model, _asked.Weights));
+            if ((_asked.Pose is not null && model.Skeleton is not null) || _asked.Targets is not null)
             {
                 // The morph comes before the skin. With no pose only the morph is applied, so the mesh is not skinned at rest.
-                var morphed = _shownTargets is { } weights ? weights.ByName : null;
+                var morphed = _asked.Targets is { } weights ? weights.ByName : null;
                 // Each weighted occurrence is skinned where it is drawn, in model space, as the skinned export bakes it (RV-71).
-                var posed = (_shownPose is { } pose && model.Skeleton is not null
-                    ? Skinning.PosedOf(model, pose, morphed, _shownPart)
-                    : Skinning.Morphed(model, morphed!).CombinedOf(_shownPart, null))!;
+                var posed = (_asked.Pose is { } pose && model.Skeleton is not null
+                    ? Skinning.PosedOf(model, pose, morphed, _asked.Part)
+                    : Skinning.Morphed(model, morphed!).CombinedOf(_asked.Part, null))!;
                 if (heat is null) scene.ShowMesh(posed, drawn);
                 else scene.ShowMesh(posed, drawn, heat);
             }
             else if (heat is not null)
                 scene.ShowMesh(drawn, drawn, heat);
+            else if (!ReferenceEquals(framed, drawn))
+                scene.ShowMesh(drawn, framed);
             else
                 scene.ShowMesh(drawn);
-            var report = MeshReport.Create(drawn);
+            var report = MeshReport.Create(framed);
             _shownBounds = (report.BoundsMin, report.BoundsMax);
             _shown = drawn;
             _shownModel = snapshot.Model;
@@ -262,12 +247,12 @@ internal sealed class RenderPump(RenderQueue queue, ModelStore store, IRenderSce
     /// </summary>
     private float[] Within(Model model, float[] whole)
     {
-        if (_shownPart is null) return whole;
+        if (_asked.Part is null) return whole;
         var runs = new Dictionary<string, (int Start, int Count)>(StringComparer.Ordinal);
         var at = 0;
         foreach (var (name, mesh) in model.Meshes) { runs[name] = (at, mesh.Vertices.Count); at += mesh.Vertices.Count; }
         var heat = new List<float>();
-        foreach (var name in model.SubtreeOf(_shownPart))
+        foreach (var name in model.SubtreeOf(_asked.Part))
             if (runs.TryGetValue(model.FindPart(name)!.InstanceOf ?? name, out var run)) heat.AddRange(whole[run.Start..(run.Start + run.Count)]);
         return [.. heat];
     }

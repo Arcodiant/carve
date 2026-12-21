@@ -21,6 +21,9 @@ public enum Look
 
     /// <summary>One mesh's UV layout drawn flat over the dimmed checker, unlit (T-58): <see cref="UvLayout"/>.</summary>
     Uvs,
+
+    /// <summary>The faces flat white and unlit over the background, nothing else (T-329): what a <see cref="Silhouettes"/> is read from. Never asked for by name.</summary>
+    Mask,
 }
 
 /// <summary>
@@ -137,6 +140,7 @@ public static class LookMeshes
             Look.Wireframe => new LookScene(picked ? Vector4.One : Fill, picked ? Picked(FillVertex) : null, WireframeLines(mesh, space, highlight), orange),
             Look.Normals => new LookScene(Vector4.One, CornerColours(mesh), Spikes(mesh, space), orange),
             Look.Weights => new LookScene(Vector4.One, HeatColours(mesh, weights ?? throw new InvalidOperationException("The weights look needs a weight for each vertex.")), null, orange),
+            Look.Mask => new LookScene(Vector4.One, null, null, null),
             Look.Checker => new LookScene(null, CheckerColours(mesh, highlight), null, orange, CornerUvs(mesh)),
             _ => new LookScene(null, picked ? Picked(Rgba8.White) : null, null, orange),
         };

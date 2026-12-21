@@ -900,10 +900,12 @@ public sealed class Model
     }
 
     /// <summary>As <see cref="OffsetOf(string)"/> within <see cref="CombinedOf"/>: where the named part's own occurrence starts in what is drawn, or null when it is not drawn there.</summary>
-    public (int Vertices, int Faces)? OffsetOf(string name, string? part, int? level)
+    public (int Vertices, int Faces)? OffsetOf(string name, string? part, int? level) => OffsetIn(Drawn(part, level), name);
+
+    private static (int Vertices, int Faces)? OffsetIn(IEnumerable<Occurrence> drawn, string name)
     {
         int vertices = 0, faces = 0;
-        foreach (var (p, mesh, _) in Drawn(part, level))
+        foreach (var (p, mesh, _) in drawn)
         {
             if (p.Name == name) return (vertices, faces);
             vertices += mesh.Vertices.Count;
@@ -1115,6 +1117,14 @@ public sealed class Model
         PolygonMesh? none = null;
         var under = part is null ? null : SubtreeOf(part);
         return Joined([.. LodOccurrences(lod).Where(o => under is null || under.Contains(o.Part.Name))], ref none);
+    }
+
+    /// <summary>As <see cref="OffsetOf(string, string?, int?)"/> within <see cref="CombinedAtLod"/>: where the named part's own occurrence starts in what the LOD draws, or null when it is not drawn there.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The model has no such LOD.</exception>
+    public (int Vertices, int Faces)? OffsetAtLod(string name, int lod, string? part = null)
+    {
+        var under = part is null ? null : SubtreeOf(part);
+        return OffsetIn(LodOccurrences(lod).Where(o => under is null || under.Contains(o.Part.Name)), name);
     }
 
     /// <summary>The triangles LOD <paramref name="lod"/> draws, every instance counted, as export's limits count what is drawn.</summary>
