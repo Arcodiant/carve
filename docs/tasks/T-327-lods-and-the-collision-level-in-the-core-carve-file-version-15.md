@@ -4,7 +4,7 @@ description: >-
 ---
 # T-327 — LODs and the collision level in the Core and the Carve file
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
