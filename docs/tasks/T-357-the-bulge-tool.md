@@ -4,7 +4,7 @@ description: >-
 ---
 # T-357 — The bulge tool
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
