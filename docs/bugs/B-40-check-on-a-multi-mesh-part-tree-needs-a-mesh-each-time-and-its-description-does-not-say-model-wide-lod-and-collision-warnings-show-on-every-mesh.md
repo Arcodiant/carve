@@ -12,6 +12,8 @@ description: >-
 
 ## Symptom
 
+Seen again in B-49's rounds 4 to 6 (3 of 3): six `check` calls for the six meshes; `check` with no `mesh` answers "the current mesh is unchanged", wording that suggests check changes something (round 4).
+
 ## Cause
 
 ## Fix
