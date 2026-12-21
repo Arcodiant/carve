@@ -4,7 +4,7 @@ description: >-
 ---
 # T-392 — render_glb draws LOD0 only of a file with an LOD chain
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
