@@ -63,7 +63,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | Tool | What it does | Key arguments | More |
 |---|---|---|---|
 | `get_mesh` | Reads a mesh back, whole or in parts | `include`, `faces`, `target`, `level` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"get_mesh"}` |
-| `check` | Lists what is wrong, by element id | `targets` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"check"}`, `help {"topic":"warnings"}` |
+| `check` | Lists what is wrong, by element id; warns of an LOD over its budget, a cut naming a part that is gone, and a collision part that is not convex, has over 256 points or spans no volume | `targets` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"check"}`, `help {"topic":"warnings"}` |
 | `select` | Returns the ids that match an expression | **`kind`**, **`where`** | [Asking the mesh](asking-the-mesh.md), `help {"tool":"select"}` |
 | `section` | Cuts with a plane and measures the cut's loops, area and length, changing nothing | **`point`**, **`normal`** | [Asking the mesh](asking-the-mesh.md) |
 | `measure` | Measures distance, gap along an axis, overlap or clearance between parts, in metres, with the surface points, changing nothing | **`kind`**, **`a`**, `b`, `axis` | [Asking the mesh](asking-the-mesh.md#measuring), `help {"tool":"measure"}` |
@@ -105,8 +105,11 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | Tool | What it does | Key arguments | More |
 |---|---|---|---|
 | `define_part` | Places a part, or makes an empty part or an instance | **`part`**, `parent`, `translation`, `rotation`, `scale`, `instance_of`, `moves`, `keep`, `uv_offset`, `envelope` | [Parts and levels](parts.md), `help {"tool":"define_part"}` |
-| `get_parts` | Reads the part tree back | | [Parts and levels](parts.md) |
+| `get_parts` | Reads the part tree back, with each LOD's triangles against its budget and each collision part's points and convexity | | [Parts and levels](parts.md) |
 | `keep_level` | Keeps the parts' geometry as a numbered level | **`level`**, `parts` | [Parts and levels](parts.md) |
+| `define_lod` | Defines an LOD, a cut through the part tree with a triangle budget | **`lod`**, `budget`, `cuts` | [LODs and collision](parts.md#lods-and-collision), `help {"tool":"define_lod"}` |
+| `delete_lod` | Removes the highest LOD | **`lod`** | [LODs and collision](parts.md#lods-and-collision) |
+| `set_collision` | Marks the kept level the collision mesh is made from, or clears it | **`level`** | [LODs and collision](parts.md#lods-and-collision) |
 | `relate` | Declares, or replaces, a named relationship between parts | **`name`**, **`kind`**, **`a`**, `on`, `b`, `axis`, `axes`, `at`, `min`, `tolerance` | [Parts and levels](parts.md#relationships), `help {"tool":"relate"}` |
 | `unrelate` | Drops a relationship by name | **`name`** | [Parts and levels](parts.md#relationships), `help {"tool":"unrelate"}` |
 

@@ -8,6 +8,7 @@ namespace Carve.Server;
 public sealed partial class RunScriptTool
 {
     private const string Origin = "a part's body builds its geometry at the origin, on a model of its own";
+    private const string AtModel = "LODs and the collision level belong to the model, not to a part; set them at the script's top level";
     private const string Related = "relationships belong to the model, not to a part; relate the placed parts at the script's top level";
     private const string GeometryOnly = "a part's body builds geometry only; rig and animate the parts after the run";
 
@@ -22,6 +23,7 @@ public sealed partial class RunScriptTool
         ["delete_mesh"] = "every mesh a body makes is joined into its part; make only those it keeps",
         ["detach"] = "a body's meshes are its part's, joined when it ends",
         ["keep_level"] = "a part's levels are kept on the placed part, after the run",
+        ["define_lod"] = AtModel, ["delete_lod"] = AtModel, ["set_collision"] = AtModel,
         ["define_skeleton"] = GeometryOnly, ["set_weights"] = GeometryOnly, ["weigh"] = GeometryOnly,
         ["define_clip"] = GeometryOnly, ["delete_clip"] = GeometryOnly, ["define_target"] = GeometryOnly, ["delete_target"] = GeometryOnly,
         ["relate"] = Related, ["unrelate"] = Related,

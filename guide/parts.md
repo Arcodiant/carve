@@ -12,7 +12,7 @@ The meshes of a model are the parts of a part tree, which places them as the gam
 
 ## Relationships
 
-A model keeps named relationships between its parts, declared with `relate` and dropped with `unrelate`. They are kept through every edit and undo, written by `save_script` as statements and saved in the Carve file (version 14, or 15 with a layered material). Declaring one moves nothing; it records what should stay true.
+A model keeps named relationships between its parts, declared with `relate` and dropped with `unrelate`. They are kept through every edit and undo, written by `save_script` as statements and saved in the Carve file (version 14, 15 with a layered material, 16 with an LOD or a collision level). Declaring one moves nothing; it records what should stay true.
 
 - `rests_on {a, on?, axis?}`: `a` sits on `on`, moving along `axis` (`-y` by default). With `on` left out, `a` rests on the ground, the plane y = 0.
 - `centred_on {a, on, axes}`: `a`'s centre is `on`'s along each of `axes` (`"z"`, `"xz"`).
@@ -42,3 +42,12 @@ define_part {"part":"Cab","translation":[0.5,0.85,0]}   (on samples/rover-relate
 - `symmetric` holds when every vertex of each part lies within the tolerance of the mirror of one of the other's; `{worst}`, the farthest any lies.
 
 A part deleted or emptied breaks its relationship (`"part Cab does not exist"`, `"part Cab has no geometry"`). `check` gives each broken one as a warning, `"relation cab-seat: Cab is 0.05 m above Chassis along -y"`, so `ok` is false, and `get_parts` lists them all beside `parts` as `relationships:[{...as declared, holds, measured, message, note?}]`. `samples/rover-related.carve` is the rover with six relationships, all holding: `cab-seat`, `mast-seat`, `wheel-down` (on the ground), `cab-centre` (in z), `wheel-clear` (min 0.01) and `front-pair` (symmetric across z = 0); `help {"tool":"relate"}` walks through them.
+
+## LODs and collision
+
+A model keeps LODs (M-12) as cuts through its part tree, and the kept level its collision mesh is made from. They are kept through every edit and undo, written by `save_script` as statements, and saved in the Carve file (version 16).
+
+- `define_lod` defines an LOD, replacing the one of that number: `{"lod":1,"budget":400,"cuts":[{"part":"Cab","level":0},{"part":"Axle_F","level":0}]}`. LOD 0 is the live model and takes a budget only. A cut is `{part, level}`, `{part, drop: true}`, `{depth, level}` or `{depth, drop: true}`: a part covers it and every part under it, a depth (top level is 0) every part at that depth or deeper. A covered part draws its newest kept level at or below `level` (nothing when it has none), `drop` leaves it out, a part no cut covers draws live, and where cuts overlap the coarsest wins. An LOD 1 or more with no cuts is accepted and draws the live model. LOD numbers run from 1 with no gap.
+- `delete_lod` `{"lod":2}` removes the highest LOD; a middle one is refused, naming the highest.
+- `set_collision` `{"level":0}` marks the kept level the collision mesh is made from: each part's newest kept level at or below it, placed in the model. `{"level":null}` clears it. The answer lists the parts and their points.
+- `get_parts` gives each LOD's triangles (instances counted) against its budget, and each collision part's points and whether it is convex. `check` warns, never refuses, of an LOD over its budget, a cut naming a part the model lacks (deleted after the cut was defined), and a collision part that is not convex, has more than 256 points or spans no volume, since Empyrean makes no hull of those.

@@ -17,7 +17,7 @@ internal sealed class EveryToolStage : IReplayStage
         "define_mesh", "primitive", "wall", "prism", "sweep", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "bevel", "solidify", "knife", "align", "subdivide", "tessellate", "decimate",
         "displace", "unwrap", "project_uvs", "set_uvs", "set_colour", "define_material", "set_material", "define_layer", "move_layer", "delete_layer", "set_shading", "mark_edges",
         "define_group", "define_part", "keep_level", "define_skeleton", "set_weights", "weigh", "define_clip", "delete_clip",
-        "define_target", "delete_target", "open", "clear", "run_script", "detach", "delete_mesh", "relate", "unrelate",
+        "define_target", "delete_target", "open", "clear", "run_script", "detach", "delete_mesh", "relate", "unrelate", "define_lod", "delete_lod", "set_collision",
     ];
 
     /// <summary>The tools that change nothing in the model, or that a script refuses (undo), so are no statement.</summary>
@@ -170,6 +170,12 @@ internal sealed class EveryToolStage : IReplayStage
         await Ok(d, "relate", new { name = "twin-clear", kind = "clear_of", a = "cube_twin", b = "post", min = 0.25, tolerance = 0.002 });
         await Ok(d, "relate", new { name = "tmp", kind = "symmetric", a = "cube", b = "cube_twin", axis = "z", at = 1.5 });
         await Ok(d, "unrelate", new { name = "tmp" });
+        // define_lod, delete_lod and set_collision (T-328): LODs and the collision level, so the file's version 16 replays; one LOD dropped again.
+        await Ok(d, "define_lod", new { lod = 0, budget = 5000 });
+        await Ok(d, "define_lod", new { lod = 1, budget = 100, cuts = new object[] { new { part = "post", level = 0 }, new { depth = 0, level = 0 } } });
+        await Ok(d, "define_lod", new { lod = 2, cuts = new object[] { new { part = "post", drop = true } } });
+        await Ok(d, "delete_lod", new { lod = 2 });
+        await Ok(d, "set_collision", new { level = 0 });
 
         // Save A and look at the model from the front, then export, clear and replay.
         var a = FileA = await Save(d, Path.Combine(work, "a.carve"));
