@@ -35,6 +35,7 @@
   <ItemGroup>
     <Compile Include="../Carve.Scenario.Crate/CheckerColours.cs" Link="CheckerColours.cs" />
     <Content Include="../../samples/crt-face.carve" Link="crt-face.carve" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/key-top.carve" Link="key-top.carve" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

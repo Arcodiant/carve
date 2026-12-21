@@ -858,6 +858,7 @@
         "scenarios/Carve.Scenario.Finish/FinishJudge.cs",
         "scenarios/Carve.Scenario.Crate/CheckerColours.cs",
         "samples/crt-face.carve",
+        "samples/key-top.carve",
         "scripts/run-scenario.ps1",
         "scripts/bounded-run.ps1"
       ],

@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using Carve.Debug;
+using Carve.Scenario.Crate;
 using Carve.Scenario.Shed;
 using static Carve.Scenario.Shed.Checks;
 using static Carve.Scenario.Cuts.CutsChecks;
@@ -35,6 +36,14 @@ internal sealed class BulgePatch
         "bulge-flat" => BulgeBreak.Flat,
         "bulge-sign" => BulgeBreak.Sign,
         "bulge-rim-moved" => BulgeBreak.RimMoved,
+        _ => BulgeBreak.None,
+    };
+
+    /// <summary>The breaks of the key top's stage (T-359), by the value of <c>CARVE_CUTS_BREAK</c>: <c>dish-sign</c> predicts the dish as a dome, <c>dish-rim-moved</c> one rim vertex moved 1 mm.</summary>
+    public static BulgeBreak SelectedDish { get; } = Environment.GetEnvironmentVariable("CARVE_CUTS_BREAK") switch
+    {
+        "dish-sign" => BulgeBreak.Sign,
+        "dish-rim-moved" => BulgeBreak.RimMoved,
         _ => BulgeBreak.None,
     };
 
@@ -284,4 +293,75 @@ internal sealed class BulgePatch
     /// <summary>The bounds of the mesh's vertices, as <see cref="Camera"/> frames them.</summary>
     public static (Vector3 Min, Vector3 Max) Bounds(Solid solid) =>
         (solid.Vertices.Aggregate(Vector3.Min), solid.Vertices.Aggregate(Vector3.Max));
+
+    /// <summary>
+    /// A 40 x 40 grid on the plane through <paramref name="centre"/> facing the eye, reaching <paramref name="radius"/> on every side:
+    /// the bounds' centre and half diagonal for a whole view, the target and a zoomed share of it for a zoomed one.
+    /// </summary>
+    public static (string, Vector3)[] Plane(Vector3 centre, float radius, Vector3 toEye)
+    {
+        var n = Vector3.Normalize(toEye);
+        var right = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, n));
+        var up = Vector3.Cross(n, right);
+        var steps = Enumerable.Range(0, 40).Select(i => (i / 39f * 2 - 1) * radius).ToArray();
+        return [.. Grid("the plane", steps, (u, v) => centre + right * u + up * v)];
+    }
+
+    /// <summary>
+    /// The checker look of the faces <paramref name="faces"/> (a patch whose UVs lie in the left half of the unit square, 4 columns by
+    /// 8 rows of cells): five samples in each cell in sight, each in its column's hue, and the cells' centres alternate in light.
+    /// Returns the samples tested, the cells and the light-over-dark pairs found.
+    /// </summary>
+    public static (int Tested, int Cells, int Pairs) Checker(ScenarioFrame frame, Camera camera, Solid solid, int[] faces, Dictionary<int, Vector2[]> uvs)
+    {
+        // A point of the patch at a UV, found in the triangle whose UVs hold it.
+        (int Face, Vector3 At)? At(Vector2 uv)
+        {
+            foreach (var f in faces)
+            {
+                var (loop, t) = (solid.Faces[f].Loop, uvs[f]);
+                var (d, e) = (t[1] - t[0], t[2] - t[0]);
+                var det = d.X * e.Y - d.Y * e.X;
+                if (Math.Abs(det) < 1e-12f) continue;
+                var q = uv - t[0];
+                var (s, r) = ((q.X * e.Y - q.Y * e.X) / det, (d.X * q.Y - d.Y * q.X) / det);
+                if (s < 0 || r < 0 || s + r > 1) continue;
+                var (a, b, c) = (solid.Vertices[loop[0]], solid.Vertices[loop[1]], solid.Vertices[loop[2]]);
+                return (f, a + s * (b - a) + r * (c - a));
+            }
+
+            return null;
+        }
+
+        var centres = new Dictionary<(int, int), (int X, int Y)>();
+        int tested = 0, cells = 0;
+        for (var column = 0; column < 4; column++)
+        for (var row = 0; row < 8; row++)
+        {
+            foreach (var (fu, fv) in new[] { (0.5f, 0.5f), (0.3f, 0.3f), (0.7f, 0.3f), (0.3f, 0.7f), (0.7f, 0.7f) })
+            {
+                if (At(new Vector2((column + fu) / 8, (row + fv) / 8)) is not { } hit) continue;
+                var (x, y) = camera.Pixel(hit.At);
+                var (o, d) = camera.Ray(x, y);
+                if (solid.FirstHit(o, d) != hit.Face) continue;
+                var p = frame.Pixel(x, y);
+                var (ok, expected, nearest) = CheckerColours.Judge(p.R, p.G, p.B, true, column, row);
+                tested++;
+                if (!ok) Note($"{frame.Name}: the patch at uv ({(column + fu) / 8:F3}, {(row + fv) / 8:F3}), pixel ({x}, {y}) is {p}: expected {expected}, the nearest hue is column {nearest}");
+                if (fu == 0.5f) { centres[(column, row)] = (x, y); cells++; }
+            }
+        }
+
+        var pairs = 0;
+        foreach (var ((column, row), light) in centres.Where(c => (c.Key.Item1 + c.Key.Item2) % 2 == 0))
+        {
+            if (!centres.TryGetValue((column, row + 1), out var dark)) continue;
+            pairs++;
+            var (lp, dp) = (frame.Pixel(light.X, light.Y), frame.Pixel(dark.X, dark.Y));
+            if (CheckerColours.Value(lp.R, lp.G, lp.B) <= CheckerColours.Value(dp.R, dp.G, dp.B))
+                Note($"{frame.Name}: the light cell ({column}, {row}) at {light} is {lp}, no brighter than the dark cell below it at {dark}, {dp}");
+        }
+
+        return (tested, cells, pairs);
+    }
 }
