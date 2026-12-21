@@ -32,6 +32,7 @@ public sealed class HelpTool(Carve.Hosting.UpdateCheck? update = null)
         ("define_part", "keep and uv_offset in full and a worked example of two tiles", DefinePartTool.Reference),
         ("check", "the thresholds, the morph-target and UV-warning rules, every warning's full wording, the envelope warnings, the notes and the stats", CheckTool.Reference),
         ("get_mesh", "where vertex and face ids come from, the uvs axes, the error with no mesh, the worked examples on the unit cube, with its output, and reading a morph target", GetMeshTool.Reference),
+        ("pack_uvs", "the result fields, share groups, the density modes and every error", PackUvsTool.Reference),
         ("unwrap", "what each field of the result means, the stretch and flipped counts and the full list", UnwrapTool.Reference),
         ("displace", "the result fields, graphs that read the mesh, refine's rules (flips, feature_level, the budget) and every error", DisplaceTool.Reference),
         ("wall", "the vertex and face order of the wall and its UV layout in metres", WallTool.Reference),
