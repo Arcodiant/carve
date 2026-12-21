@@ -85,4 +85,41 @@ internal static class LodsJudge
         if (total < least) Note($"{what}: the ray test is sure of {total} grid pixels, fewer than {least}");
         if (bad.Count > 0) Note($"{what}: {bad.Count} of {total} grid pixels wrong: {string.Join("; ", bad.Take(6))}");
     }
+
+    /// <summary><see cref="PartsJudge.TellsMirrorAndUp"/> with the same rule, rows on their own threads (the ray test is read-only): it was most of the run's time.</summary>
+    public static void TellsMirrorAndUp(ScenarioFrame frame, Placed placed, Camera camera, string what, int least, int size, int left = 0)
+    {
+        var told = new[] { true, false }.Select(turned => Told(frame, placed, camera, size, left, turned)).ToArray();
+        var note = $"{what}: mirrored {told[0]}, upside down {told[1]} grid pixels would change";
+        if (told.Max() < least) Note($"{note}, fewer than {least} either way: the frame could be either way");
+        else if (told.Any(t => t >= PartsJudge.Symmetric && t < least)) Note($"{note}: one turn tells fewer than {least} yet more than the {PartsJudge.Symmetric} of a symmetry");
+        Console.Error.WriteLine($"lods: {note}");
+    }
+
+    private static int Told(ScenarioFrame frame, Placed placed, Camera camera, int size, int left, bool turned)
+    {
+        var told = 0;
+        Parallel.For(0, (size - 8 + 3) / 4, i =>
+        {
+            var (y, row) = (4 + 4 * i, 0);
+            for (var x = 4; x < size - 4; x += 4)
+            {
+                if (x < 48 && y < 32) continue;
+                var seen = placed.Solid.Seen(camera, size, x, y);
+                if (seen < 0) continue;
+                var q = frame.Pixel(left + x, y);
+                var shade = placed.Shade(seen, camera.Direction);
+                if (!Near(((int)q.R, (int)q.G, (int)q.B), shade, placed.Tolerance(seen))) continue;
+                var (mx, my) = turned ? (size - 1 - x, y) : (x, size - 1 - y);
+                if (mx < 48 && my < 32) continue;
+                var there = placed.Solid.Seen(camera, size, mx, my);
+                if (there == -2) continue;
+                var other = there == -1 ? (48, 52, 56) : placed.Shade(there, camera.Direction);
+                if (!Near(other, shade, 6)) row++;
+            }
+
+            Interlocked.Add(ref told, row);
+        });
+        return told;
+    }
 }

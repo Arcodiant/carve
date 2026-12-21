@@ -151,7 +151,7 @@ internal static partial class LodsStages
         var clock = System.Diagnostics.Stopwatch.StartNew();
         LodsJudge.AllRight(frame, placed, camera, frame.Name, least, size, left);
         var judged = clock.Elapsed.TotalSeconds;
-        if (size == Size && tells) PartsJudge.TellsMirrorAndUp(frame, placed, camera, frame.Name, 500, size, left);
+        if (size == Size && tells) LodsJudge.TellsMirrorAndUp(frame, placed, camera, frame.Name, 500, size, left);
         var told = clock.Elapsed.TotalSeconds;
         Contrast(frame, placed, camera, size, left);
         Console.Error.WriteLine($"lods: time {frame.Name}: judge {judged:F1} s, mirror and up {told - judged:F1} s, contrast {clock.Elapsed.TotalSeconds - told:F1} s");
