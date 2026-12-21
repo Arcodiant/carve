@@ -9,3 +9,4 @@
 - T-331: The rover refined to a third level through the tools, given three LODs within budget and its blockout as collision, and seen at every LOD and in comparison renders, saved as samples/rover-lods.carve
 - T-332: The rover's LOD chain and collision file exported, each level drawn by the viewer through the engine's LOD group load, and Scry scenes that place the groups at three distances
 - T-334: Fresh agents, given only the tools and help, give a part tree three LODs within budget and a collision mesh and export the chain, and the round is checked and reviewed
+- B-49: The windmill's Hut blockout (level 0) in the LODs acceptance start model is wound inward, so agents saw it and never met the convexity plant; turn it outward and run the acceptance rounds again
