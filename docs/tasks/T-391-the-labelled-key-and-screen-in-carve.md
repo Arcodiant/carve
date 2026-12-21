@@ -92,3 +92,18 @@ in `render` and in the `.glb`, with no PNG beside the model and no triangle beyo
 - **Files**: all new (`scenarios/Carve.Scenario.Labels/*`, `tests/Carve.LabelsLoad.Tests/*`,
   `scripts/run-labels-scenario.ps1`, `samples/labels.carve`), plus `Carve.slnx`, `tests.json`, `CLAUDE.md` and the
   guide page. Nothing else runs beside it.
+
+### Hand-off
+
+First agent, on Sonnet 5.5 (claude-sonnet-5-5), stopped at the checkpoint (code committed and verified, the frame review and the person's look ruling still to come). No image has been opened.
+
+**Done.**
+- `scenarios/Carve.Scenario.Labels` (Build, Seen, Relabel, Saved stages; `LabelsWorld.cs` the shared checks), `tests/Carve.LabelsLoad.Tests` (four checks, none skipped), `scripts/run-labels-scenario.ps1`, suite `scenario-labels` in `tests.json` (est 120 s; ran 50 to 74 s in `verify`) and on this task's `**Verify:**` line, `samples/labels.carve` (version 16, byte for byte the scenario's save), the `CLAUDE.md` rows, `guide/materials.md` (the worked case, the sample named).
+- `GeneratedFileTests.Samples()` gained `labels.carve` in its exclusion list, as `crate-layered.carve` is (that theory holds samples to versions 2 to 10; this is the established way for a newer sample, not a loosened range).
+- `verify` passes. All four `CARVE_LABELS_BREAK` values (`old-label`, `mirror`, `glow-dark`, `parameters-dropped`) were run on this machine and each fails the scenario (7, 19, 12 and 4 checks).
+
+**Numbers the continuation should know** (my choices, the spec gave none; `measured.txt` in the run holds them): plastic and glass pixels lie within 3 luma of `ColourRule.Lit`'s prediction, windows set at plastic +-8, glass +-6; the ink lies 0 to 37 above the matte prediction (its roughness 0.3 highlight), window -6 to +45; ink at least 60 luma darker than plastic (measured about 136); glow at least 60 luma over glass (measured about 175). A relabel changes every site whose glyph class changes by at least 40 luma and no other site by more than 3, and no pixel outside the two label faces (2 px dilated) differs. Key sites are seen only in the close frame (the key is 18 mm across); the front, three-quarter and grazing frames judge the screen. `render_glb` against `render` differ in 0 pixels on both frames.
+
+**Left.** Look at the verify run's frames (`cairn test artifacts scenario-labels`, under `test-artifacts/labels/frames/`: `labels-{front,three-quarter,close-key,grazing-screen}-{a-saturn,b-titan}.png`; the reopened and glb frames are byte-equal or pixel-equal to the b-titan ones, so need no opening) and get the person's ruling on the ink and glow as carve lights them (a colour change goes into the sample graphs through T-388's samples, never a loosened check). Then write `### As built` (models of both agents, docs changed: `guide/materials.md` and `CLAUDE.md`, the suite's time, which frames were looked at), `cairn lint`, `cairn task T-391 finish` from the worktree after `git rebase origin/milestone/M-47`, and confirm `git log origin/milestone/M-47 --oneline -3`.
+
+**Surprising.** `check` needs `mesh` with two meshes. The first frame renders bake four slots (two per material); the `baked:` check names materials, not slots. `define_material` replacing a material bakes only that material's slots.
