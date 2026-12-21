@@ -64,12 +64,12 @@ internal sealed class Terminal
 internal static class PackLook
 {
     public const int Pixels = 512;
-    public static readonly Vector3 Front = new(1.6f, 1.2f, 2.2f), BackLeft = new(-1.6f, 1.2f, -2.2f);
+    public static readonly Vector3 Front = new(1.6f, 1.2f, 2.2f), BackLeft = new(-1.6f, 1.2f, -2.2f), Below = new(0.8f, -0.5f, -1.5f);
 
     /// <summary>The lattice's step in pixels.</summary>
     private const int Step = 6;
 
-    /// <summary>A dark checker cell under <see cref="ColourRule"/>: B-8's miss on dark faces. A light cell is held to <see cref="Exact"/>.</summary>
+    /// <summary>Tolerance 3 until B-8: a dark checker cell under <see cref="ColourRule"/> is drawn up to 3 levels lighter than predicted (filter's ruling, T-354). A light cell is held to <see cref="Exact"/>.</summary>
     private const int DarkCell = 3;
 
     /// <summary>What one probing saw: the probes on a face, those in a cell's middle, the pixel columns of each part, the probes in the white cell, and the misses.</summary>
@@ -80,13 +80,14 @@ internal static class PackLook
     /// its hue by the checker rule (<see cref="CheckerColours"/>), or, with <paramref name="material"/>, its colour by <see cref="ColourRule"/>.
     /// The same probes under the mirrored and the turned camera must miss.
     /// </summary>
-    public static void Model(ScenarioFrame frame, Terminal terminal, Vector3 direction, bool material, float zoom = 1, Vector3? target = null)
+    public static void Model(ScenarioFrame frame, Terminal terminal, Vector3 direction, bool material, float zoom = 1, Vector3? target = null, int white = 0)
     {
         Size(frame, Pixels, Pixels);
         static Vector3 Mirrored(Vector3 v) => v with { X = -v.X };
         Camera At(Func<Vector3, Vector3> turn) => terminal.Camera(turn(direction), zoom, target is { } t ? turn(t) : null);
         var good = Probe(frame, terminal, At(Break == "frame-mirror" ? Mirrored : v => v), material);
         Report(frame, $"{good.Faces} face probes, {good.Cells} cells, {good.White} in the white cell; on " + string.Join(", ", good.Columns.Select(c => $"{c.Key} {c.Value.Count}")), good.Misses);
+        if (good.White < white) Note($"{frame.Name}: only {good.White} probes in the white cell, expected {white}");
         if (good.Cells < 150) Note($"{frame.Name}: only {good.Cells} probes stood in a cell's middle");
         // The doors stand on the housing's right: from the front their middles are right of the frame's (their left ends cross it); from behind neither is in sight.
         foreach (var door in new[] { "door_a", "door_b" })
