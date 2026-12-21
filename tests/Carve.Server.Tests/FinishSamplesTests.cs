@@ -50,6 +50,7 @@ public sealed class FinishSamplesTests() : TempFolderTests("carve-finish")
     {
         var before = (await Call(h, "set_shading", $$"""{"mesh":"{{mesh}}","shading":"smooth"}""")).GetProperty("hard_edges").GetArrayLength();
         var sharp = await Edges(h, mesh, "angle > 60");
+        if (JsonDocument.Parse(sharp).RootElement.GetArrayLength() == 0) return 0;
         var after = (await Call(h, "mark_edges", $$"""{"mesh":"{{mesh}}","edges":{{sharp}},"hard":true}""")).GetProperty("hard_edges").GetArrayLength();
         return after - before;
     }
