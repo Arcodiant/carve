@@ -15,11 +15,11 @@ namespace Carve.Scenario.Cuts;
 /// the other five faces box-projected into [0.5, 0, 1, 1], <c>glass</c> tessellated at 0.01, bulged 4 mm (dome), set smooth
 /// with every edge between two original sides hard. Checked from <c>get_mesh</c>: the deepest offset along the axis is the
 /// depth, every rim vertex and every vertex outside the group is unmoved bit for bit, the UVs and colours are kept, and
-/// <c>check</c> is silent; then the file saved is the sample, and reopened it holds the same. Five frames, every pixel
+/// <c>check</c> is silent; then the file saved is the sample, and reopened it holds the same. Seven frames, every pixel
 /// worked from the geometry by the Cuts ray test (<see cref="Solid"/>): shaded (the orange side, the smooth glass's interpolated normals, contrast, a mirrored camera
 /// and the orange on the other side, both of which must fail), the profile from +x (the silhouette above the rim line, a flat-glass control that must fail), the
 /// wireframe (<see cref="BulgePatch.Wire"/>) and its close view of the glass's middle (the one wireframe whose lattice a flat glass misses), the checker (cells continuous across the glass) and the wireframe close on
-/// a rim corner (the rim where it was, the interior dropped). The breaks (<see cref="BulgeBreak"/>) are run in this process
+/// a rim corner (the rim where it was, the interior dropped), and the section (<c>bulge-crt-section</c>, the piece cut through x = 0 and seen edge-on). The breaks (<see cref="BulgeBreak"/>) are run in this process
 /// against the same frames and tabled in <c>bulge-breaks.md</c>; <c>CARVE_CUTS_BREAK</c> makes the main checks predict wrongly.
 /// </summary>
 internal sealed class BulgeStage : ICutsStage
