@@ -4,7 +4,7 @@ description: >-
 ---
 # B-46 — RV-179: records and checks of the finishing scenarios behind the rulings
 
-**Status:** In Progress
+**Status:** Fixed
 
 **Severity:** Major
 
