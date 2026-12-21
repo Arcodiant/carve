@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Carve.Core;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using LodGroup = Empyrean.LodGroup;
 using static Carve.Server.MeshToolSupport;
 
 namespace Carve.Server;
@@ -55,7 +56,7 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         + "Worked example, the rover: root 'rover' holds the Chassis and the Cab merged (the static empties Axle_F and Axle_R draw nothing), with children 'Mast' (holding the Lamp, folded in) and 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR', the four wheels sharing one mesh, each axle's translation folded into its wheels' (Wheel_FL at 0.7, 0.4, 0.72); a game reads them back as parts with ModelParseOptions(SplitParts: true). "
         + "A moving part under a static ancestor with a non-uniform scale, turned so the scale would shear it, is refused, writing nothing, since a glTF node cannot hold a shear: give the ancestor a uniform scale or mark it moves too. "
         + "Game limits count the whole file as drawn (four shared wheels are four wheels' triangles). LODs (an LOD 1 or higher): each node the file keeps holds no mesh of its own and gets children '<node>_LOD0', '<node>_LOD1', ... at its own place, each what the node holds drawn at that LOD, in modes model and scene; moving instances that draw the same share one glTF mesh per level. The engine groups them by name: a scene places one with \"LodGroup\": \"models/rover.glb#Mast\", or a game loads the file with ModelLoadOptions.LodGroups; a default load, and so render_glb, merges every level into one overlapped mesh. "
-        + "A node that draws nothing at an LOD ends its group at the level before, and the result notes it. The result gives each LOD's triangles and budget, and the groups; over budget is a warning, and so are moving parts, whose groups stand at rest. A skinned model, or one with morph targets, writes LOD0 only, with a warning; modes piece and clips write no LODs. "
+        + "A node that draws nothing at an LOD ends its group at the level before, and the result notes it. The result gives each LOD's triangles and budget, and the groups; over budget is a warning, and so are a group of more than 8 levels (LOD0 to LOD7), which the engine does not load, and moving parts, whose groups stand at rest. A skinned model, or one with morph targets, writes LOD0 only, with a warning; modes piece and clips write no LODs. "
         + "Collision (set_collision): in modes model and scene, a model with a collision level also gets '<file>_collision.glb' beside the .glb: a root node '<file>_collision' with one child per part of the collision mesh (an instance its own), named after the part, its mesh in the model's space at rest, positions and triangles only, no material and no UVs. A game's collider takes a part by its node's name (\"models/rover_collision.glb#Chassis\") or the whole file. "
         + "overwrite covers both files: with either there and no overwrite: true, neither is written. The result names it: \"; collision <file>_collision.glb to <absolute path>: level 0, 8 part(s) '<part>', ...\". A collision level at which no part has a kept level writes no such file, with a warning; a part named '<file>_collision' is refused; a file from an earlier export is left alone once the level is cleared. check tells which parts a hull cannot take. "
         + "Morph targets with moving parts are written on each mesh that holds them, and export warns that a split load refuses a file with morph targets. "
@@ -251,6 +252,8 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         var warnings = source.Limits.Warnings(model, triangles, names.Length); // the limits are on what is drawn at once: LOD 0 at most
         if (layout.Groups is not null) names = [.. names.Concat(layout.Meshes.SelectMany(m => GlbExport.MaterialNames(m.Mesh, model.Materials))).Distinct()];
         List<string> more = [.. GlbExport.UvWarnings(model), .. GlbExport.MaterialUvWarnings(model), .. Copy(copies), .. LodWarnings(model)];
+        if (layout.Groups?.Where(g => g.Levels > LodGroup.MaxLevels).ToList() is { Count: > 0 } deep)
+            more.Add($"the LOD group(s) {NameList.Quoted(deep.Select(g => g.Name))} have more than {LodGroup.MaxLevels.ToString(CultureInfo.InvariantCulture)} levels, the most Empyrean takes, so it will not load them as LOD groups; delete_lod the highest until LOD{(LodGroup.MaxLevels - 1).ToString(CultureInfo.InvariantCulture)} is the last");
         if (model.TargetNames.Count > 0)
             more.Add("the file has morph targets and moving parts: a split load (ModelParseOptions SplitParts) refuses a file with morph targets, so a game reads this one with the merged load");
         return Line(Summary(mesh, names, target, replaced, triangles, GlbParts.Describe(layout) + GlbParts.DescribeChain(model, layout) + TargetsPart(model) + source.Describe(written: false), warnings, more, level));

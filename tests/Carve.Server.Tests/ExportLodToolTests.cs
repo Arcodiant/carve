@@ -79,6 +79,19 @@ public sealed class ExportLodToolTests() : FileToolTests("carve-export-lods")
         Assert.DoesNotContain("LOD1", line);
     }
 
+    [Theory]
+    [InlineData(8)]
+    [InlineData(9)]
+    public async Task More_levels_than_an_engine_group_takes_are_written_with_a_warning(int levels)
+    {
+        var (model, _) = Model.Create([new("Box", TestMeshes.Cube())], null, [], []);
+        for (var n = 1; n < levels; n++) model = model!.WithLod(new Lod(n));
+        var (line, _) = await Export(model!);
+        Assert.Contains($", {levels + 1} nodes, {levels} of them LOD levels: 'm'", line);
+        if (levels == 8) Assert.DoesNotContain("warning", line);
+        else Assert.Contains("1 warning(s): the LOD group(s) 'm' have more than 8 levels, the most Empyrean takes, so it will not load them as LOD groups; delete_lod the highest until LOD7 is the last", line);
+    }
+
     private static Model Colliding() => RoverSpec.Build().WithCollisionLevel(0, out _)!;
 
     private string Beside => Path.Combine(Root, "m_collision.glb");

@@ -103,54 +103,73 @@ nodes), and a model with a collision level gets a `<stem>_collision.glb` that th
   any baseline.
 - Runs beside T-328 and T-329. It owns `GlbParts.cs`, `GlbScene.cs`, `ExportTool.cs` and D-1's *Engine needs*.
 
-### Hand-off
+### As built
 
-Agent 1 (the LOD chain) ran on Claude Opus 5.5, 2026-12-20.
+Agent 1 (the LOD chain) and agent 2 (the collision file) both ran on Claude Opus 5.5, 2026-12-20.
 
-**Done**
+**The node layout.** `GlbParts.Chained(model)` decides whether there is a chain: an LOD 1 or higher, no skeleton, and no morph targets
+on any mesh an LOD draws. Then every node the file keeps (the root, named after the file; each `moves` or `keep` part; every part in
+mode `scene`) has no mesh and gets children `<node>_LOD0..n` at the identity, before its child parts. A static model with LODs is
+one root with its levels. Kept instances that draw the same share one glTF mesh per level. When a cut covers one instance and not
+another, each gets its own.
 
-- **The chain** (`GlbParts.cs`). `Chained(model)` is the one test for it: an LOD 1 or higher, no skeleton, and no morph targets on any
-  mesh an LOD draws. `Plan` then gives each kept node children `<node>_LOD0..n`, before its child parts. Moving instances share one
-  glTF mesh per level. When a cut covers one instance and not another, they draw different meshes, so each gets its own.
-- **A static model with LODs** goes the same way, as one root with its levels.
-- **The answer** (`DescribeChain`): each LOD's triangles and budget, the groups, and each group that ends early.
-- **The warnings** (`ExportTool.LodWarnings`): over budget, in `check`'s words from T-328's uncommitted `CheckTool.cs`; moving parts
-  (engine need 14); a skinned or morphed model (engine need 15). A budget on LOD 0 warns in every mode but `piece` and `clips`,
-  chain or not.
-- **Docs:** D-1's rows 13 and 14 (their priorities, Medium and Low, are agent 1's), `guide/parts.md`, `guide/tools.md`, and
-  `export`'s description and help. M-12's citations are renumbered from 10 and 11 in a commit of their own.
-- **Tests:** `GlbLodTests` and `ExportLodToolTests` (`server-unit`), `LodExportTests` (`server-regression`: the engine's read-back, and
-  three broken copies caught). `GlbLodTests` holds two new hashes of tree exports with no LODs, taken on the code before this change.
-  No existing pin was re-taken.
+**The truncation rule.** A group ends at the level before the first LOD at which its node draws nothing. If the node draws something at
+a later LOD, that is not written. A node that draws nothing at LOD0 has no group.
 
-**Left for agent 2**
+**The answer**, one line, in this order after the bounds:
 
-- The collision file, its `replace` and answer, its tests, and its docs. `LodExportTests.A_broken_copy_is_caught` already catches an
-  extra node in the model file; use a real collision node there if it reads better.
-- `### As built`, `cairn lint`, `finish`.
-- **Just before `finish`, check that engine needs 13 and 14 are still free** on `origin/main` and the live milestone branches.
-- The guide paragraph sits at the end of the parts list. T-328 opens the *LODs and collision* section: move it there once that lands.
-- After rebasing on T-328, compare the over-budget wording with `check`'s as it landed.
+- `, <n> nodes, <m> of them LOD levels: '<file>' and the moving part(s) '<part>', ...`
+- `; <n> LODs: LOD0 576 triangles (budget 576), LOD1 192 triangles (budget 100), LOD2 148 triangles (no budget)`
+- `; <n> LOD group(s) '<file>', '<part>', ...`
+- per short group: `; group 'Lamp' ends at LOD1, since it draws nothing at LOD2, and shows LOD1 from then on unless the game sets CullBelow`,
+  then, when something is left out, `; what it draws at LOD3 is not written, because the engine refuses a group with a gap`
+- `; no game limits` or `; limits from ...`, then `; <n> warning(s): ...`, then the baked materials when there are any
+- last, `; collision <file>_collision.glb to <absolute path>[ (replaced)]: level 0, 8 part(s) '<part>', ...`
 
-**Open questions, none decided.** What the code does now is named in each.
+**The warnings:**
 
-1. **A node that draws nothing at one LOD and something at a later one** (dropped at LOD1, not at LOD2). The ruling covers only an
-   empty tail. The code ends the group before the gap and the answer names what is left out. The other choices are to repeat the finer
-   level's mesh in the gap, or to refuse. Recommended: as it is.
-2. **More than 8 LODs.** The engine's `LodGroup` holds 8 levels and rejects more, so the group draws nothing. The code writes them
-   without a word. Recommended: a warning in `export`.
-3. **`render_glb` of a file with a chain** loads it by the default load, which merges every level, so it draws them overlapped. The
-   help and the guide say so. The other choices are a warning in its answer, or to draw LOD0 only. Recommended: draw LOD0 only, as a
-   task of its own.
-4. **A kept part named like a level** (`Mast_LOD7` beside a kept `Mast`) is refused when there is a chain, by analogy with the rule on a
-   part named like the file. The Scope does not name it.
+- `lods[1]: 192 triangles against a budget of 100, 92 over; cut more with define_lod or raise the budget`: the same words as `check`, from
+  `LodReport.OverBudget`. A budget on LOD 0 warns with or without a chain, in modes `model` and `scene`.
+- `the LOD groups are in the model's root space, so they draw the moving part(s) '<part>', ... at rest: a game that moves a part under ModelParts draws all its levels at once, overlapped` (engine need 14)
+- `the model has LODs, and only LOD0 is written: the engine cannot load LOD groups from a file with a skeleton` (or `morph targets`; engine need 15)
+- `the LOD group(s) '<node>', ... have more than 8 levels, the most Empyrean takes, so it will not load them as LOD groups; delete_lod the highest until LOD7 is the last`
+- `collision: no part has a kept level at or below 0, so there is no collision mesh; keep_level one or choose another level` (`check`'s words); no
+  collision file is written.
 
-**Not covered**
+**The collision file** (`GlbCollision.cs`): `<file>_collision.glb` beside the model file, in modes `model` and `scene`, for a skinned model
+too. Root `<file>_collision`, no mesh, with one child per collision part in the tree's order, named after the part and at the identity. Each
+mesh is in model space at rest, with `POSITION` (each distinct point once) and triangles only: no normals, no UVs, no material. A part whose
+kept level has no face is left out. `overwrite` covers both files: if either exists without it, neither is written. If the
+second write itself fails, the error says that the model's `.glb` was written, as for the limits file.
 
+**Engine needs 14 and 15** in D-1. They were planned as 10 and 11, then 13 and 14; M-47 landed its own 13 on `main` before this
+finished. Their priorities (Medium, Low) are agent 1's.
+
+**Answered by the person, 2026-12-20:**
+
+1. A node dropped at one LOD and drawn again later ends its group before the gap, and the answer names the levels left out.
+2. More than 8 LODs: written in full, with the warning above, never refused.
+3. `render_glb` is to draw LOD0 only of a file with a chain, as T-392, after this one. Not built here. It must change the two
+   sentences that say it draws every level overlapped: in `ExportTool.Reference` (`a default load, and so render_glb, merges every level into
+   one overlapped mesh`) and in `guide/parts.md`, *LODs and collision*, the first `export` paragraph (`A default load, and so render_glb,
+   draws every level at once, overlapped`).
+4. A kept part named like a level of a kept node (`Mast_LOD7` beside a kept `Mast`) is refused, naming the part, only when there is a chain.
+
+**Not settled by the spec, asked of nobody:**
+
+- A collision part named `<file>_collision` is refused, by analogy with the rule on a part named like the file. The other choice is
+  two nodes of one name.
+- A `<file>_collision.glb` from an earlier export stays when the collision level is cleared; the help and the guide say so. The other
+  choices are a warning, or deleting it.
+
+**Pins:** none re-taken. `GlbLodTests` adds two hashes of tree exports with no LODs, taken on the code before this change.
+
+**Not checked:**
+
+- Nothing was drawn and no `LodGroup` scene was run (T-332). The read-back is through the engine's loader on the CPU.
+- The collision file was read through the split parse and the merged load, not through the Physics package: no `HullSource`, hull or
+  `MeshCollider` was made from it.
 - `export` warns of faces with no UVs on the live meshes only, not on a coarse level's textured faces.
-- The moving-parts warning looks at `moves` only. A `keep` part, or scene mode with nothing marked `moves`, gets no warning, though
-  `ModelParts` overlaps its levels too. The Scope says "moving parts".
-- Nothing was drawn. The read-back is on the CPU, and no `LodGroup` scene was run (T-332's).
-
-**Checked:** `cairn task T-330 verify` passed at `187e71c6`: 12 suites, 0 failed, with server-unit, server-regression, scenario-parts,
-scenario-export, scenario-room and scenario-replay among them. The no-LOD export pins held.
+- The moving-parts warning looks at `moves` only. A `keep` part, or mode `scene` with nothing marked `moves`, gets none, though
+  `ModelParts` overlaps its levels too.
+- `export` does not repeat `check`'s warnings on parts a hull cannot take.
