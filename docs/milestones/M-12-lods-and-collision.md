@@ -137,3 +137,117 @@ resolves those files by keeping every side.
 - [ ] [B-49](../bugs/B-49-the-lods-acceptance-round-s-start-model-has-its-hut-inside-out-at-level-0.md) — the acceptance start model's Hut inside out at level 0: fixed and the rounds run again (the person, 2026-12-21)
 
 ## Retrospective
+
+Written 2026-12-21 by the orchestrator (Claude Opus 5.5), before the person's go. The rebase onto `main`, the refactor
+pass and the review come after it.
+
+**As planned.**
+
+- **LODs are cuts through the part tree, in the model and the file** (T-327): `{part|depth, level|drop}` cuts, coarsest
+  wins, contiguous numbers, a triangle budget per LOD, and a collision level. Carve file version 16, written only when a
+  model has them, so every committed sample still writes back byte for byte.
+- **The tools** (T-328): `define_lod`, `delete_lod`, `set_collision`, journalled and replayed; `get_parts` and `check`
+  report budgets, missing parts and parts a hull cannot take (convexity on `PolygonMesh.PlanarityTolerance`, no new
+  number).
+- **The comparison render** (T-329): `render {lod}` and `{lod, compare: true}`, a triptych from a flat mask draw, worked
+  by hand on two boxes to the pixel; every existing frame compared was byte-identical.
+- **The chain in the `.glb`** (T-330): sibling `<node>_LODn` children that Empyrean 0.129.0 groups, read back through the
+  engine's loader, and `<stem>_collision.glb`, one node per part. A model with no LOD exports byte for byte as before.
+- **Content** (T-331): the rover refined to level 2 through the tools, LODs of 1,248 / 608 / 148 triangles against
+  1,500 / 700 / 200, saved as `samples/rover-lods.carve`; scenario-lods with every pixel worked from the geometry,
+  0 wrong over 19 frames, and four breaks each failing for its own reason.
+- **The game-side proof** (T-332): the viewer draws each level through `LodGroups`; Scry scenes at three distances show
+  the engine's own selection switching Carve's levels. The person approved the Scry frames with the rover's.
+- **Acceptance** (T-333, T-334, B-49): fresh Sonnet 5.5 sessions, carve only, gave the windmill three LODs within budget
+  and a convex collision level and exported the chain; T-333's checks passed in all six rounds, and the person approved
+  both sets.
+- **`cairn milestone M-12 verify`** (2026-12-21, after B-49): 10 of 10 members done and merged; all 46 suites pass, 26 ran and 20 carried; it fails only on `review`, which comes after the go (and on `clean-tree`, for B-50's file, committed straight after). `uncovered` warns for CLAUDE.md and the two LODs round scripts, which no suite takes as inputs.
+- **Models:**
+
+  | Member | Model | Agents |
+  |---|---|---|
+  | T-327 | Opus 5.5 | 2, as planned (the Core, the file) |
+  | T-328 | Sonnet 5.5 | 1 |
+  | T-329 | Opus 5.5 | 1, and a Sonnet frame reviewer |
+  | T-330 | Opus 5.5 | 3: a stop on the engine-need numbers, then the planned two |
+  | T-331 | Sonnet 5.5 | 4, and an Opus diagnosis: a hand-off at the checkpoint, a stop for two rulings, a stop when the outline ruling did not fit, then the fix |
+  | T-392 | Sonnet 5.5 | 1 |
+  | T-333 | Sonnet 5.5 | 2, as planned |
+  | T-332 | Sonnet 5.5 | 2, and Sonnet reviewers with Scry: a hand-off, then one stop on the collision scene |
+  | T-334 | Sonnet 5.5 (sessions Sonnet 5.5) | 1 |
+  | B-49 | Sonnet 5.5 (sessions Sonnet 5.5) | 1 |
+
+  Sonnet held on every concrete member. Its one rework, T-331's colour miss, came from an explanation it guessed and
+  did not test, which the person then ruled on; an Opus diagnosis of 20 calls found the real cause.
+
+**Not as planned.**
+
+- **Numbers taken at planning had moved.** Carve file version 15 was M-30's, so LODs took 16. Engine needs 10 and 11
+  were taken before M-12 started; T-330 took 13 and 14, and M-47 then landed its own 13 on `main`, so they are **14**
+  (LOD groups that move with their part under a split load) **and 15** (LOD groups from a skinned or morphed file).
+- **T-392 was added** (the person, 2026-12-20): `render_glb` drew every level of a chained file overlapped, which the
+  acceptance agents would have seen. It draws LOD0.
+- **B-49 was added** (the person, 2026-12-21): T-333's start model had the Hut's level 0 inside out (signed volume
+  -4.5). In T-334's three rounds every agent saw it in a render and marked level 1 without meeting the convexity plant,
+  and the person had approved those rounds before it was found. Rounds 4 to 6 ran on the fixed model: two of three
+  met `check`'s warning, all three recovered by marking level 1. A test now holds every start mesh and level outward.
+- **The far size is 256, not 128**: `render` takes 256, 512 and 1024 (the person, 2026-12-21).
+- **The person's outline ruling for T-331's colour check was not used.** It rested on the agent's guess that the
+  wheel's edge bled into 9 pixels; none was on an outline. The cause was the scenario's prediction: the renderer lights
+  each pixel from the camera's position, even in an orthographic draw, and the prediction used one view direction per
+  frame. Lods' own judge now works the specular from each pixel to the eye, tolerance still 2; the shared ColourRule is
+  untouched and the finding is noted on B-8 as a possible cause.
+- **Each LOD group switches at its own distance.** The engine measures a group by its own bounds, so the rover's wheels
+  reach LOD2 at about 4 m while its body is at LOD0; the Scry scenes were worked per group, and `far` moved to 9.2 m so
+  every group shows LOD2.
+- **Scry will not draw a file with no material** (`ModelParts`), so the collision scene draws a copy with one plain
+  material, held equal to the exported file by a check. No engine need: a game does not draw its collision file.
+- **Rulings by the person during the milestone:** T-330's four open cases (a gap ends the group; over 8 LODs warns;
+  `render_glb` LOD0 in M-12; a part named like a level is refused); the far size; fixing the Hut and running again.
+- **Rulings by Waystone's filter, for the person to confirm or overturn:** the version-list tests re-pinned to 16/17
+  (numbers only); an LOD above 0 with no cuts accepted and drawn live; T-328's three tools added to the tool-list pins
+  (count 68 to 71); the acceptance brief's "must still read as the same windmill" sentence, with no triangle floor;
+  T-331's per-pixel specular in place of the outline rule.
+- **Chosen by members where the spec was silent, not ruled:** an LOD 0 with no budget kept as given, and LOD 0 removable
+  only when no higher LOD exists (T-327); a pixel covered if any of 4 samples is, `part` captions counted against the
+  whole LOD's budget, `bones` allowed with `compare` (T-329); a collision part named `<file>_collision` refused, and a
+  stale `_collision.glb` left in place when the collision level is cleared (T-330); T-392's frame test on two boxes,
+  since the rover's levels nest inside LOD0 and cannot show the overlap.
+- **T-329's review frames were lost**: they were in its worktree's ignored `artifacts/`, which `finish` emptied. Later
+  briefs said to copy frames to `G:` before `finish`.
+
+**Never verified.**
+
+- Switching in a running game: hysteresis, popping, or moving parts under `ModelParts` (engine need 14). Only single
+  Scry frames at fixed distances.
+- No physics hull or `MeshCollider` was built from a collision file; it was read through the engine's loader and the
+  hull rules by Carve's own `check`.
+- No scene shows the whole rover at LOD0 (its wheels leave LOD0 beyond about 1.4 m), and the lug ring was not made out
+  in Scry or the viewer.
+- `export` does not warn of textured faces without UVs in a coarse level, nor repeat `check`'s hull warnings; the
+  moving-parts warning covers `moves` parts, not `keep` parts or every part in scene mode.
+- A gapped group that the engine leaves out is drawn whole by `render_glb`; untested.
+- Whether an LOD still reads is judged by eye only; round 4's LOD2 (a blocky tower, rotor lost) was the weakest, and
+  the person approved it.
+
+**Known and left.**
+
+- B-40 to B-44 (from T-334 and B-49's rounds): `check` on a multi-mesh model, the moving-part overlap told only by
+  `export`, duplicated text in `get_parts`, `render` and `export`, kept levels not checked for winding, `set_collision`
+  unable to leave a part out. B-50: `check`'s convexity hint says "keep a simpler level" where the convex level was
+  the finer one.
+- B-8: the shared ColourRule's one view direction may be why M-9's dark wheels need tolerance 4.
+- Stale worktree folders that `finish` could not remove, each unregistered from git: `branches/task/T-327` to
+  `T-334`, `T-392`, `branches/bug/B-49`.
+- The test report (`cairn test report --since 2d`) shows no new flake from M-12: `core-regression`'s one is B-23's refine timing, `patina-unit` one flaky run, and the failures counted against `scenario-cuts`, `server-unit` and `adhoc` are other branches' or members' runs before a fix. Nothing filed from it. `scenario-lods` takes 100 to 240 s, the longest of M-12's new suites.
+
+**For the next plan.**
+
+- **Read every number a member will take from the live branches at dispatch, not at planning**: file versions and
+  engine needs both moved under M-12, the engine needs twice.
+- **Have a start model checked for winding and validity before a plant is built on it.** A test that every mesh and
+  level is outward would have caught B-49 before six agent sessions were spent.
+- **A member who explains a check's failure must test the explanation before it goes to the person.** T-331's ruling
+  rested on an untested guess; a 20-call diagnosis would have come before the question.
+- **Copy review frames out of a worktree before `finish`**, in every brief from the start.
+- **Plan the LOD distances per group** in any future scene work: the engine selects each group on its own size.
