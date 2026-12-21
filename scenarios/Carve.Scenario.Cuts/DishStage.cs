@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Numerics;
-using System.Text.Json;
 using Carve.Debug;
 using Carve.Scenario.Shed;
 using static Carve.Scenario.Shed.Checks;
@@ -30,8 +29,6 @@ internal sealed class DishStage : ICutsStage
     private static readonly double[][] Box =
         [[-0.009, 0, -0.009], [0.009, 0, -0.009], [0.009, 0.008, -0.009], [-0.009, 0.008, -0.009], [-0.009, 0, 0.009], [0.009, 0, 0.009], [0.009, 0.008, 0.009], [-0.009, 0.008, 0.009]];
 
-    private static readonly int[][] BoxFaces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]];
-
     private static readonly double[] ThreeQuarterView = [0.5, 0.8, -1];
     private static readonly double[] WireView = [0.9, 1, -0.8];
     private static readonly double[] RimView = [0.8, 1, -0.7];
@@ -46,7 +43,7 @@ internal sealed class DishStage : ICutsStage
         var clock = Stopwatch.StartNew();
         // The build, call for call as BulgeSamplesTests builds the sample in Core: define_mesh on Primitives.Box's vertices and faces (the person's ruling).
         await CallJsonAsync(driver, "clear", new { });
-        await CallJsonAsync(driver, "define_mesh", new { name = "Key top", vertices = Box, faces = BoxFaces });
+        await CallJsonAsync(driver, "define_mesh", new { name = "Key top", vertices = Box, faces = BulgePatch.BoxFaces });
         await CallJsonAsync(driver, "set_colour", new { colour = Key, faces = new[] { 0, 1, 2, 3, 4, 5 } });
         await CallJsonAsync(driver, "set_colour", new { colour = Blue, faces = new[] { 0 } });
         await CallJsonAsync(driver, "define_group", new { name = "top", faces = new[] { 3 } });
@@ -92,11 +89,11 @@ internal sealed class DishStage : ICutsStage
         // Saved, the file is the sample; reopened, the numbers hold.
         var saved = Path.Combine(driver.RunFolder, "key-top.carve");
         await CallTextAsync(driver, "save", new { path = saved });
-        CompareSample(driver, saved, "key-top.carve");
+        BulgePatch.CompareSample(driver, saved, "key-top.carve");
         await CallJsonAsync(driver, "open", new { path = saved });
         var again = await Solid.ReadAsync(driver);
         patch.Numbers("reopened", patch.Predicted(again, BulgePatch.SelectedDish));
-        for (var v = 0; v < after.Vertices.Length; v++) Equal($"reopened: vertex {v}", after.Vertices[v], again.Vertices[v]);
+        BulgePatch.SameVertices("reopened", after, again);
         Equal("reopened: UVs, colours and groups kept", dressedBefore, await BulgePatch.DressingAsync(driver));
         await BulgePatch.SilentAsync(driver, "reopened");
 
@@ -107,7 +104,7 @@ internal sealed class DishStage : ICutsStage
         if (Math.Abs(depth - Depth) > Math.Abs(Depth) * 0.01) Note($"bulge by rim_angle {angle}: the depth is {depth}, expected {Depth} within 1 %");
         await CallJsonAsync(driver, "undo", new { });
         var undone = await Solid.ReadAsync(driver);
-        for (var v = 0; v < after.Vertices.Length; v++) Equal($"undone: vertex {v}", after.Vertices[v], undone.Vertices[v]);
+        BulgePatch.SameVertices("undone", after, undone);
 
         await CallJsonAsync(driver, "clear", new { });
         Console.Error.WriteLine($"DISH stage time {clock.Elapsed.TotalSeconds:F1} s");
@@ -180,14 +177,12 @@ internal sealed class DishStage : ICutsStage
         Console.Error.WriteLine($"DISH profile: {tested} pixels of the dish and the rim wall checked");
         if (tested < 200) Note($"{frame.Name}: only {tested} pixels were surely a face");
         var flat = patch.Predicted(after, BulgeBreak.Flat);
-        var drops = new List<int>();
         foreach (var z in new[] { 0f, 0.004f, -0.004f })
         {
             // The rim line (the rim's height, where a flat top would stand) and the dish's lowest point at that z, each a pixel row in the frame.
             var rimRow = camera.Pixel(new Vector3(0, 0.008f, z)).Y;
             var dishRow = camera.Pixel(Surface(solid, 0, z)).Y;
             var flatRow = camera.Pixel(Surface(flat, 0, z)).Y;
-            drops.Add(dishRow - rimRow);
             var (x, y) = camera.Pixel(Surface(solid, 0, z));
             NotBackground(frame, (x, y), $"the dish at z {z}");
             Console.Error.WriteLine($"DISH profile z {z}: rim line row {rimRow}, dish row {dishRow} ({dishRow - rimRow} px below), flat top row {flatRow}");
@@ -234,13 +229,10 @@ internal sealed class DishStage : ICutsStage
         Caption(frame, $"512x512, direction (0.8, 1, -0.7), wireframe, zoom 4, target (0.0085, 0.0075, -0.0085), {solid.Vertices.Length} vertices, {solid.Faces.Length} faces");
         Size(frame, 512, 512);
         var (nLattice, allowed, others) = BulgePatch.Wire(frame, camera, solid, lattice, "the rim corner's edges");
-        var flat = patch.Predicted(after, BulgeBreak.Flat);
-        var drops = patch.Inside.Where(v => !patch.Rim.Contains(v)).Select(v => (camera.Project(after.Vertices[v]), camera.Project(flat.Vertices[v])))
-            .Where(p => p.Item1.X is > 6 and < 505 && p.Item1.Y is > 6 and < 505).Select(p => Vector2.Distance(p.Item1, p.Item2)).ToArray();
-        var rimPixels = patch.Rim.Select(v => camera.Project(after.Vertices[v])).Count(p => p.X is > 6 and < 505 && p.Y is > 6 and < 505);
-        Console.Error.WriteLine($"DISH rim: {nLattice} lattice edges ({allowed} on the allowance) and {others} other edges checked; {drops.Length} interior vertices in frame, dropped {(drops.Length > 0 ? drops.Min() : 0):F1} to {(drops.Length > 0 ? drops.Max() : 0):F1} px; {rimPixels} rim vertices in frame");
+        var (count, least, most, rimPixels) = patch.RimDrop(camera, after);
+        Console.Error.WriteLine($"DISH rim: {nLattice} lattice edges ({allowed} on the allowance) and {others} other edges checked; {count} interior vertices in frame, dropped {least:F1} to {most:F1} px; {rimPixels} rim vertices in frame");
         if (others < 1 || rimPixels < 4) Note($"{frame.Name}: only {others} other edges and {rimPixels} rim vertices in sight");
-        if (drops.Length == 0 || drops.Max() < 3) Note($"{frame.Name}: the interior drops under 3 pixels from flat: the flat control cannot tell");
+        if (count == 0 || most < 3) Note($"{frame.Name}: the interior drops under 3 pixels from flat: the flat control cannot tell");
         return frame;
     }
 
@@ -266,7 +258,7 @@ internal sealed class DishStage : ICutsStage
         var (frame, camera, counts) = await Section.CaptureAsync(driver, "dish-key-section", min, max);
         Caption(frame, $"1024x1024, direction (1, 0, 0), orthographic, {counts}");
         var undone = await Solid.ReadAsync(driver);
-        for (var v = 0; v < after.Vertices.Length; v++) Equal($"section: undo, vertex {v}", after.Vertices[v], undone.Vertices[v]);
+        BulgePatch.SameVertices("section: undo", after, undone);
         var scans = SectionScans(camera);
         var held = Section.Check(frame, camera, solid, scans, Beyond, SectionColours(solid), "the key top's section");
         var (curve, _) = Section.Legible(frame, camera, solid, scans, Beyond);
@@ -297,13 +289,5 @@ internal sealed class DishStage : ICutsStage
 
         File.WriteAllLines(Path.Combine(driver.RunFolder, "dish-breaks.md"), lines);
         foreach (var l in lines) Console.Error.WriteLine("DISH " + l);
-    }
-
-    /// <summary>The sample is the file the scenario saved, byte for byte (the writer is deterministic), kept beside this assembly by the project file.</summary>
-    private static void CompareSample(ScenarioDriver driver, string saved, string name)
-    {
-        var sample = Path.Combine(Path.GetDirectoryName(typeof(DishStage).Assembly.Location) ?? AppContext.BaseDirectory, name);
-        if (!File.Exists(sample)) driver.Fail($"samples/{name} is missing: copy {saved} there");
-        if (!File.ReadAllBytes(sample).AsSpan().SequenceEqual(File.ReadAllBytes(saved))) Note($"samples/{name} is not what the scenario builds: {saved} differs");
     }
 }

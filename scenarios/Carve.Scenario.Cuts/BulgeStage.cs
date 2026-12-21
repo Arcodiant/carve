@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Numerics;
 using System.Text.Json;
 using Carve.Debug;
-using Carve.Scenario.Crate;
 using Carve.Scenario.Shed;
 using static Carve.Scenario.Shed.Checks;
 using static Carve.Scenario.Cuts.CutsChecks;
@@ -31,8 +30,6 @@ internal sealed class BulgeStage : ICutsStage
     private static readonly double[][] Box =
         [[-0.15, -0.1125, -0.01], [0.15, -0.1125, -0.01], [0.15, 0.1125, -0.01], [-0.15, 0.1125, -0.01], [-0.15, -0.1125, 0.01], [0.15, -0.1125, 0.01], [0.15, 0.1125, 0.01], [-0.15, 0.1125, 0.01]];
 
-    private static readonly int[][] BoxFaces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]];
-
     private static readonly double[] ThreeQuarterView = [1, 0.5, 0.7];
     private static readonly double[] WireView = [1, 0.8, 0.5];
     private static readonly double[] RimView = [1, 0.9, 0.7];
@@ -48,7 +45,7 @@ internal sealed class BulgeStage : ICutsStage
         await CallJsonAsync(driver, "clear", new { });
         // define_mesh, not primitive (the person's ruling, 2026-12-20): the same 8 vertices and 6 faces as Core's Primitives.Box, without the seams primitive writes.
         // The tessellate below reads max_edge as a float (0.01f), the sample was built with the double 0.01 (BulgeSamplesTests), and the box's 0.30 edge makes that a different grid: see CompareSample.
-        await CallJsonAsync(driver, "define_mesh", new { name = "CRT face", vertices = Box, faces = BoxFaces });
+        await CallJsonAsync(driver, "define_mesh", new { name = "CRT face", vertices = Box, faces = BulgePatch.BoxFaces });
         await CallJsonAsync(driver, "set_colour", new { colour = Slab, faces = new[] { 0, 1, 2, 3, 4, 5 } });
         await CallJsonAsync(driver, "set_colour", new { colour = Orange, faces = new[] { 5 } });
         await CallJsonAsync(driver, "define_group", new { name = "glass", faces = new[] { 1 } });
@@ -101,11 +98,11 @@ internal sealed class BulgeStage : ICutsStage
         // Saved, the file is the sample; reopened, the numbers hold.
         var saved = Path.Combine(driver.RunFolder, "crt-face.carve");
         await CallTextAsync(driver, "save", new { path = saved });
-        CompareSample(driver, saved, "crt-face.carve");
+        BulgePatch.CompareSample(driver, saved, "crt-face.carve");
         await CallJsonAsync(driver, "open", new { path = saved });
         var again = await Solid.ReadAsync(driver);
         patch.Numbers("reopened", patch.Predicted(again, BulgePatch.Selected));
-        for (var v = 0; v < after.Vertices.Length; v++) Equal($"reopened: vertex {v}", after.Vertices[v], again.Vertices[v]);
+        BulgePatch.SameVertices("reopened", after, again);
         Equal("reopened: UVs, colours and groups kept", dressedBefore, await BulgePatch.DressingAsync(driver));
         await BulgePatch.SilentAsync(driver, "reopened");
         await CallJsonAsync(driver, "clear", new { });
@@ -170,7 +167,6 @@ internal sealed class BulgeStage : ICutsStage
         Size(frame, 512, 512);
         Corners(frame);
         var columns = BulgePatch.Silhouette(frame, camera, solid, ProfileProbes(), "the glass's profile");
-        var flat = BulgePatch.Silhouette(frame, camera, patch.Predicted(after, BulgeBreak.Flat), [], "");
         var flatColumns = ProfileProbes().Select(p => BulgePatch.Boundary(patch.Predicted(after, BulgeBreak.Flat), camera, camera.Pixel(p).Y)).ToArray();
         Console.Error.WriteLine($"BULGE profile: silhouette columns {string.Join(", ", columns)}; flat glass would start at {string.Join(", ", flatColumns)}");
         var rise = columns.Zip(flatColumns, (c, f) => Math.Abs(f - c)).ToArray();
@@ -216,14 +212,11 @@ internal sealed class BulgeStage : ICutsStage
         Caption(frame, $"512x512, direction (1, 0.9, 0.7), wireframe, zoom 8, target (0.14, 0.1, 0.011), {solid.Vertices.Length} vertices, {solid.Faces.Length} faces");
         Size(frame, 512, 512);
         var (lattice, allowed, others) = BulgePatch.Wire(frame, camera, solid, glass, "the rim corner's edges");
-        var flat = patch.Predicted(after, BulgeBreak.Flat);
         // The drop: the interior vertices in the frame are this many pixels from where flat glass would put them.
-        var drops = patch.Inside.Where(v => !patch.Rim.Contains(v)).Select(v => (camera.Project(after.Vertices[v]), camera.Project(flat.Vertices[v])))
-            .Where(p => p.Item1.X is > 6 and < 505 && p.Item1.Y is > 6 and < 505).Select(p => Vector2.Distance(p.Item1, p.Item2)).ToArray();
-        var rimPixels = patch.Rim.Select(v => camera.Project(after.Vertices[v])).Count(p => p.X is > 6 and < 505 && p.Y is > 6 and < 505);
-        Console.Error.WriteLine($"BULGE rim: {lattice} lattice edges ({allowed} on the allowance) and {others} other edges checked; {drops.Length} interior vertices in frame, dropped {(drops.Length > 0 ? drops.Min() : 0):F1} to {(drops.Length > 0 ? drops.Max() : 0):F1} px; {rimPixels} rim vertices in frame");
+        var (count, least, most, rimPixels) = patch.RimDrop(camera, after);
+        Console.Error.WriteLine($"BULGE rim: {lattice} lattice edges ({allowed} on the allowance) and {others} other edges checked; {count} interior vertices in frame, dropped {least:F1} to {most:F1} px; {rimPixels} rim vertices in frame");
         if (others < 1 || rimPixels < 4) Note($"{frame.Name}: only {others} rim edges and {rimPixels} rim vertices in sight");
-        if (drops.Length == 0 || drops.Max() < 3) Note($"{frame.Name}: the interior drops under 3 pixels from flat: the flat control cannot tell");
+        if (count == 0 || most < 3) Note($"{frame.Name}: the interior drops under 3 pixels from flat: the flat control cannot tell");
         return frame;
     }
 
@@ -239,7 +232,7 @@ internal sealed class BulgeStage : ICutsStage
         var (frame, camera, counts) = await Section.CaptureAsync(driver, "bulge-crt-section", min, max);
         Caption(frame, $"1024x1024, direction (1, 0, 0), orthographic, {counts}");
         var undone = await Solid.ReadAsync(driver);
-        for (var v = 0; v < after.Vertices.Length; v++) Equal($"section: undo, vertex {v}", after.Vertices[v], undone.Vertices[v]);
+        BulgePatch.SameVertices("section: undo", after, undone);
         var scans = SectionScans(camera);
         var held = Section.Check(frame, camera, solid, scans, Fill, (_, _) => null, "the CRT face's section");
         var (curve, _) = Section.Legible(frame, camera, solid, scans, Fill);
@@ -268,13 +261,5 @@ internal sealed class BulgeStage : ICutsStage
 
         File.WriteAllLines(Path.Combine(driver.RunFolder, "bulge-breaks.md"), lines);
         foreach (var l in lines) Console.Error.WriteLine("BULGE " + l);
-    }
-
-    /// <summary>The sample is the file the scenario saved, byte for byte (the writer is deterministic), kept beside this assembly by the project file.</summary>
-    private static void CompareSample(ScenarioDriver driver, string saved, string name)
-    {
-        var sample = Path.Combine(Path.GetDirectoryName(typeof(BulgeStage).Assembly.Location) ?? AppContext.BaseDirectory, name);
-        if (!File.Exists(sample)) driver.Fail($"samples/{name} is missing: copy {saved} there");
-        if (!File.ReadAllBytes(sample).AsSpan().SequenceEqual(File.ReadAllBytes(saved))) Note($"samples/{name} is not what the scenario builds: {saved} differs");
     }
 }
