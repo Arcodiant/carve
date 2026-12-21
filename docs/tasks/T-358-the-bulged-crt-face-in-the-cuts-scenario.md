@@ -4,7 +4,7 @@ description: >-
 ---
 # T-358 — The bulged CRT face in the Cuts scenario
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
