@@ -4,7 +4,7 @@ description: >-
 ---
 # B-37 — RV-175: scenario-finish and scenario-cuts checks looser than ruled
 
-**Status:** In Progress
+**Status:** Fixed
 
 **Severity:** Major
 
