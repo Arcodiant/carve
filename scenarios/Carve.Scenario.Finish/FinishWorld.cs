@@ -8,7 +8,9 @@ namespace Carve.Scenario.Finish;
 /// <summary>CARVE_FINISH_BREAK: each value makes the scenario wrong on purpose, and it must then fail. Unset it is the scenario.</summary>
 internal static class FinishBreak
 {
-    /// <summary><c>mirror</c>, <c>no-mudguard-instance</c>, <c>soft-rims</c> (the predicted normals with the hard rims soft) or <c>before-as-after</c>.</summary>
+    /// <summary><c>mirror</c>, <c>no-mudguard-instance</c>, <c>soft-rims</c> (the predicted normals with the hard rims soft), <c>before-as-after</c>,
+    /// <c>flat-view</c> (B-37: the crate seen along T-317's (1, 0.6, 1), its faces 15 apart), <c>levels</c> (every shaded prediction 3 levels up) or
+    /// <c>one-miss</c> (one normals probe 5 levels off, one fill and one undrawn edge expected).</summary>
     public static readonly string? Value = Environment.GetEnvironmentVariable("CARVE_FINISH_BREAK") is { Length: > 0 } b ? b : null;
 }
 
@@ -38,18 +40,28 @@ internal sealed record MeshShading(bool Smooth, HashSet<(int, int)> Hard)
 }
 
 /// <summary>A triangle of a face placed in the model, with the normal at each corner as the product's shading rule gives it.</summary>
-internal sealed record Tri(Vector3 A, Vector3 B, Vector3 C, Vector3 NA, Vector3 NB, Vector3 NC, Vector3 Face, string? Colour, int Id, bool Varies);
+internal sealed record Tri(Vector3 A, Vector3 B, Vector3 C, Vector3 NA, Vector3 NB, Vector3 NC, Vector3 Face, string? Colour, int Id);
 
 /// <summary>What a draw should show, worked here from <c>get_mesh</c> and <c>get_parts</c>: the placed triangles, their corner normals, the bounds.</summary>
 internal sealed class FinishWorld
 {
     public required Tri[] Tris { get; init; }
+
+    /// <summary>Each face's edges where the wireframe draws them: lifted <see cref="LineLift"/> of <see cref="Radius"/> along the mean of the edge's faces' normals.</summary>
     public required (Vector3 A, Vector3 B, int Id)[] Edges { get; init; }
 
-    /// <summary>For a quad whose corner normals differ, the triangles of its other diagonal: a renderer may split it either way.</summary>
-    public required Dictionary<int, Tri[]> Other { get; init; }
+    /// <summary>The normals look's spikes: a tenth of <see cref="Radius"/> out along each corner's normal of a smooth mesh, or from a flat face's middle.</summary>
+    public required (Vector3 From, Vector3 To)[] Spikes { get; init; }
     public required Vector3 Min { get; init; }
     public required Vector3 Max { get; init; }
+
+    /// <summary>How far <c>render</c> draws a line off its faces, in half-diagonals of the box (the product's <c>LookMeshes.LineLift</c>).</summary>
+    public const float LineLift = 0.004f;
+
+    /// <summary>Half the box's diagonal: 1 in the space <c>render</c> draws in.</summary>
+    public float Radius => (Max - Min).Length() / 2;
+
+    private static (int, int) Key(int a, int b) => (Math.Min(a, b), Math.Max(a, b));
 
     private static Vector3 Newell(Vector3[] v, int[] loop)
     {
@@ -125,13 +137,21 @@ internal sealed class FinishWorld
     /// <summary>The world from placements: (part, its source mesh, its world matrix). <paramref name="shading"/> is by source mesh.</summary>
     public static FinishWorld Build(IEnumerable<(string Source, Matrix4x4 World)> placements, Func<string, MeshData> mesh, Func<string, MeshShading> shading)
     {
-        var (tris, edges, other) = (new List<Tri>(), new List<(Vector3, Vector3, int)>(), new Dictionary<int, Tri[]>());
+        var (tris, lines, spikes) = (new List<Tri>(), new List<(Vector3 A, Vector3 B, Vector3 Out, int Id)>(), new List<(Vector3 At, Vector3 Normal)>());
         var (min, max, id) = (new Vector3(float.MaxValue), new Vector3(float.MinValue), 0);
         foreach (var (source, world) in placements)
         {
             var m = mesh(source);
             var corners = Corners(m, shading(source));
             var v = m.Vertices.Select(p => Vector3.Transform(p, world)).ToArray();
+            var sums = new Dictionary<(int, int), Vector3>();
+            foreach (var l in m.Faces.Where(l => l.Length > 0))
+                for (var k = 0; k < l.Length; k++)
+                {
+                    var key = Key(l[k], l[(k + 1) % l.Length]);
+                    sums[key] = sums.GetValueOrDefault(key) + Newell(m.Vertices, l);
+                }
+
             for (var f = 0; f < m.Faces.Length; f++)
             {
                 var loop = m.Faces[f];
@@ -139,20 +159,37 @@ internal sealed class FinishWorld
                 id++;
                 var n = Vector3.Normalize(Vector3.TransformNormal(Newell(m.Vertices, loop), world));
                 var cn = corners[f].Select(c => Vector3.Normalize(Vector3.TransformNormal(c, world))).ToArray();
-                var varies = loop.Length > 4 && cn.Any(c => Vector3.Distance(c, cn[0]) > 1e-4f);
-                for (var k = 1; k < loop.Length - 1; k++)
-                    tris.Add(new Tri(v[loop[0]], v[loop[k]], v[loop[k + 1]], cn[0], cn[k], cn[k + 1], n, m.Colours[f], id, varies));
-                if (loop.Length == 4 && cn.Any(c => Vector3.Distance(c, cn[0]) > 1e-4f))
-                    other[id] = [new Tri(v[loop[1]], v[loop[2]], v[loop[3]], cn[1], cn[2], cn[3], n, m.Colours[f], id, false), new Tri(v[loop[1]], v[loop[3]], v[loop[0]], cn[1], cn[3], cn[0], n, m.Colours[f], id, false)];
+                if (shading(source).Smooth) spikes.AddRange(loop.Select((i, k) => (v[i], cn[k])));
+                else spikes.Add((loop.Aggregate(Vector3.Zero, (sum, i) => sum + v[i]) / loop.Length, n));
+                // The product's ear clipping cuts a convex loop into a fan about its last corner, which matters where the corner normals differ.
+                var last = loop.Length - 1;
+                for (var k = 0; k < last - 1; k++)
+                    tris.Add(new Tri(v[loop[last]], v[loop[k]], v[loop[k + 1]], cn[last], cn[k], cn[k + 1], n, m.Colours[f], id));
                 for (var k = 0; k < loop.Length; k++)
                 {
                     (min, max) = (Vector3.Min(min, v[loop[k]]), Vector3.Max(max, v[loop[k]]));
-                    edges.Add((v[loop[k]], v[loop[(k + 1) % loop.Length]], id));
+                    var (a, b) = (loop[k], loop[(k + 1) % loop.Length]);
+                    var mean = sums[Key(a, b)];
+                    lines.Add((v[a], v[b], mean.Length() < 1e-6f ? Vector3.Zero : Vector3.Normalize(Vector3.TransformNormal(mean, world)), id));
                 }
             }
         }
 
-        return new FinishWorld { Tris = [.. tris], Edges = [.. edges], Other = other, Min = min, Max = max };
+        if (FinishBreak.Value == "one-miss")
+        {
+            var widest = tris.MaxBy(t => Vector3.Cross(t.B - t.A, t.C - t.A).LengthSquared())!; // its middle line is no edge of the mesh
+            lines.Insert(0, ((widest.A + widest.B) / 2, (widest.A + widest.C) / 2, widest.Face, widest.Id));
+        }
+
+        var radius = (max - min).Length() / 2;
+        return new FinishWorld
+        {
+            Tris = [.. tris],
+            Edges = [.. lines.Select(l => (l.A + (LineLift * radius * l.Out), l.B + (LineLift * radius * l.Out), l.Id))],
+            Spikes = [.. spikes.Select(s => (s.At, s.At + (0.1f * radius * s.Normal)))],
+            Min = min,
+            Max = max,
+        };
     }
 
     /// <summary>The crate: one mesh, no parts.</summary>

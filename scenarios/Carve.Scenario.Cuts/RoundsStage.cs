@@ -16,7 +16,8 @@ using Rgb = (int R, int G, int B);
 /// that runs lo to hi; the corner patch 18 to 24). Every pixel is worked from get_mesh's positions by the cuts' ray test: a
 /// strip joins two differently coloured faces, so it is grey, and its normal is the circle's chord (<see cref="RoundsPlan"/>,
 /// not the mesh's), each strip's vertices lying on that circle. Break switches (<c>CARVE_CUTS_BREAK</c>): <c>rounds-mirror</c>
-/// predicts the geometry mirrored in x, <c>rounds-bezier</c> the arcs on a quadratic Bezier.
+/// predicts the geometry mirrored in x, <c>rounds-bezier</c> the arcs on a quadratic Bezier, <c>rounds-soft</c>
+/// the hard rims soft; <c>rounds-soft-frame</c> (B-37) draws the smooth frame with the hard rims marked soft.
 /// </summary>
 internal sealed class RoundsStage : ICutsStage
 {
@@ -147,6 +148,11 @@ internal sealed class RoundsStage : ICutsStage
         Equal("the top-front round's two rims are hard", Break == "rounds-soft" ? 0 : 2, hardRims.Count(hard.Contains));
         Equal("no soft round's rim is hard", 0, softRims.Count(hard.Contains));
         Equal("no edge between segments is hard", 0, between.Count(hard.Contains));
+        if (Break == "rounds-soft-frame")
+        {
+            await CallJsonAsync(driver, "mark_edges", new { edges = hardRims.Select(e => new[] { e.Item1, e.Item2 }).ToArray(), hard = false });
+        }
+
         var (smooth, sc, _) = await SeeAsync("rounds-smooth", FrontRight, null, flat: false);
         double Albedo(int f) => f < 6 ? ColourRule.Linear(Convert.ToInt32(Colours[f][3..5], 16)) : ColourRule.Grey.Y;
         double Worst(IEnumerable<(int A, int B)> pairs) => pairs.SelectMany(p => StepAcross(smooth, sc, solid, FrontRight, p.A, p.B, Albedo(p.A), Albedo(p.B))).DefaultIfEmpty(-1).Max();
@@ -155,6 +161,8 @@ internal sealed class RoundsStage : ICutsStage
         var innerStep = Worst(strips.SelectMany(s => Enumerable.Range(0, K - 1).Select(j => (s.Value[j], s.Value[j + 1]))));
         Console.Error.WriteLine($"STEP rounds-smooth: hard rims {hardStep:0.000}, soft rims {softStep:0.000}, between segments {innerStep:0.000} (light ratio off 1)");
         Equal("the hard rims were measured", true, hardStep >= 0);
+        Equal("the soft rims were measured", true, softStep >= 0);
+        Equal("the edges between segments were measured", true, innerStep >= 0);
         Equal($"the soft rims read as no crease ({softStep:0.000} under {CreaseStep})", true, softStep < CreaseStep);
         Equal($"no crease between segments ({innerStep:0.000} under {CreaseStep})", true, innerStep < CreaseStep);
         Equal($"the step across a hard rim ({hardStep:0.000}) is at least that across a soft one ({softStep:0.000})", true, hardStep >= softStep);

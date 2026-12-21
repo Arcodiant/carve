@@ -10,7 +10,7 @@ namespace Carve.Scenario.Finish;
 /// <summary>Pixel checks worked from the placed triangles and their corner normals (M-4, M-9): a ray test through the shed's camera, <see cref="ColourRule"/> for the light.</summary>
 internal static class FinishJudge
 {
-    /// <summary>A luma spread each shaded frame must hold (M-42), over the pixels the ray test is sure of.</summary>
+    /// <summary>A luma spread each shaded frame must hold (M-42), over the face pixels the ray test is sure of, the background left out (as CutsLook.Contrast).</summary>
     public const int LumaSpread = 25;
 
     private static bool InCaption(int x, int y) => x < 48 && y < 32;
@@ -22,8 +22,8 @@ internal static class FinishJudge
     /// <summary>Where the frame is read for expected pixel (x, y): the same, or left for right under the <c>mirror</c> break.</summary>
     private static int ReadX(int size, int x) => FinishBreak.Value == "mirror" ? size - 1 - x : x;
 
-    /// <summary>The nearest triangle a ray meets whose front is toward it: its index and the barycentric weights of B and C, or -1.</summary>
-    public static (int Index, float U, float V) Cast(FinishWorld w, Vector3 origin, Vector3 direction)
+    /// <summary>The nearest triangle a ray meets whose front is toward it: its index, the barycentric weights of B and C and how far it is, or -1.</summary>
+    public static (int Index, float U, float V, float Distance) Cast(FinishWorld w, Vector3 origin, Vector3 direction)
     {
         var (best, bu, bv, nearest) = (-1, 0f, 0f, float.MaxValue);
         for (var i = 0; i < w.Tris.Length; i++)
@@ -44,10 +44,10 @@ internal static class FinishJudge
             if (d > 1e-5f && d < nearest) (best, bu, bv, nearest) = (i, u, v, d);
         }
 
-        return (best, bu, bv);
+        return (best, bu, bv, nearest);
     }
 
-    private static (int Index, float U, float V) CastPixel(FinishWorld w, Camera camera, int x, int y)
+    private static (int Index, float U, float V, float Distance) CastPixel(FinishWorld w, Camera camera, int x, int y)
     {
         var (origin, ray) = camera.Ray(x, y);
         return Cast(w, origin, ray);
@@ -65,26 +65,6 @@ internal static class FinishJudge
         }
 
         return (id, centre.Index, centre.U, centre.V);
-    }
-
-    private static (float U, float V) Barycentric(Tri t, Vector3 p)
-    {
-        var (v0, v1, v2) = (t.B - t.A, t.C - t.A, p - t.A);
-        var (d00, d01, d11, d20, d21) = (Vector3.Dot(v0, v0), Vector3.Dot(v0, v1), Vector3.Dot(v1, v1), Vector3.Dot(v2, v0), Vector3.Dot(v2, v1));
-        var den = (d00 * d11) - (d01 * d01);
-        return (((d11 * d20) - (d01 * d21)) / den, ((d00 * d21) - (d01 * d20)) / den);
-    }
-
-    /// <summary>The raw normal where the quad's other diagonal would put it: a renderer may split a quad either way.</summary>
-    private static IEnumerable<Vector3> OtherSplit(FinishWorld w, Tri t, float u, float v)
-    {
-        if (!w.Other.TryGetValue(t.Id, out var split)) yield break;
-        var p = t.A + (u * (t.B - t.A)) + (v * (t.C - t.A));
-        foreach (var s in split)
-        {
-            var (bu, bv) = Barycentric(s, p);
-            if (bu >= -1e-3f && bv >= -1e-3f && bu + bv <= 1.001f) yield return Raw(s, bu, bv);
-        }
     }
 
     private static Vector3 Raw(Tri t, float u, float v) => ((1 - u - v) * t.NA) + (u * t.NB) + (v * t.NC);
@@ -108,53 +88,94 @@ internal static class FinishJudge
     }
 
     /// <summary>
+    /// The levels a face may be off its prediction. Flat: T-94's ruling, 4 for <c>#3C3C3C</c> and 2 for the rest. Smooth: as T-317
+    /// measured it, 5, 4 for <c>#4B5320</c> and 3 for the rest, not ruled (B-37 put the measured worst to the person).
+    /// </summary>
+    private static int Allowed(string? colour, bool smooth) => (colour, smooth) switch
+    {
+        ("#3C3C3C", false) => 4,
+        (_, false) => Exact,
+        ("#3C3C3C", true) => 5,
+        ("#4B5320", true) => 4,
+        _ => 3,
+    };
+
+    /// <summary>
+    /// The pixels within 4 of a drawn line in sight (CutsLook's exclusion), worked from the geometry: each segment walked a pixel at a
+    /// time, a point in sight when no face lies more than a hundredth of the box's half-diagonal before it (a line is lifted 0.004 of it).
+    /// </summary>
+    private static bool[] NearLines(FinishWorld w, Camera camera, int size, IEnumerable<(Vector3 From, Vector3 To)> lines)
+    {
+        var near = new bool[size * size];
+        Parallel.ForEach(lines, line =>
+        {
+            var steps = Math.Clamp((int)Vector2.Distance(camera.Project(line.From), camera.Project(line.To)) + 1, 1, 2 * size);
+            for (var i = 0; i <= steps; i++)
+            {
+                var at = Vector3.Lerp(line.From, line.To, i / (float)steps);
+                var (px, py) = camera.Pixel(at);
+                if (px < -4 || py < -4 || px > size + 4 || py > size + 4 || !InSight(w, camera, at)) continue;
+                for (var dy = -4; dy <= 4; dy++)
+                    for (var dx = -4; dx <= 4; dx++)
+                        if ((dx * dx) + (dy * dy) <= 16 && px + dx >= 0 && py + dy >= 0 && px + dx < size && py + dy < size) near[((py + dy) * size) + px + dx] = true;
+            }
+        });
+        return near;
+    }
+
+    private static bool InSight(FinishWorld w, Camera camera, Vector3 at, float slack = 0.01f)
+    {
+        var distance = Vector3.Distance(at, camera.Eye);
+        return Cast(w, camera.Eye, (at - camera.Eye) / distance).Distance >= distance - (slack * w.Radius);
+    }
+
+    /// <summary>A pixel to probe on <paramref name="face"/>: inside the frame, off the caption, clear of every drawn line, and surely that face's.</summary>
+    private static (int X, int Y, int Index, float U, float V)? Probe(FinishWorld w, Camera camera, int size, bool[] near, Vector3 at, int face)
+    {
+        var (x, y) = camera.Pixel(at);
+        if (x < 6 || y < 6 || x > size - 6 || y > size - 6 || InCaption(x, y) || near[(y * size) + x]) return null;
+        var (id, index, u, v) = Sure(w, camera, x, y);
+        return id == face ? (x, y, index, u, v) : null;
+    }
+
+    /// <summary>
     /// A shaded frame: every fourth pixel each way the ray test is sure of is the background or its triangle's colour at the interpolated
-    /// corner normal (so near a face's corners as well as in its middle), within <paramref name="tolerance"/>; the luma spread is at least
+    /// corner normal (so near a face's corners as well as in its middle), within <see cref="Allowed"/>; the faces' luma spread is at least
     /// <see cref="LumaSpread"/>; and the frame tells a mirror (every sixteenth pixel: the mirrored place would show another shade).
     /// </summary>
-    public static void Shaded(ScenarioFrame frame, FinishWorld w, Camera camera, string what, int least, int tolerance)
+    public static void Shaded(ScenarioFrame frame, FinishWorld w, Camera camera, string what, int least, bool smooth)
     {
         var size = frame.Width;
-        var rows = new ConcurrentBag<(int Sure, int Worst, List<string> Wrong, int Min, int Max, int Told, int Matched)>();
+        var rows = new ConcurrentBag<(int Sure, Dictionary<string, int> Worst, List<string> Wrong, int Min, int Max, int Told, int Matched)>();
         Parallel.For(0, (size - 8 + 3) / 4, r =>
         {
             var y = 4 + (r * 4);
-            var (sure, worst, wrong, min, max, told, matched) = (0, 0, new List<string>(), 255, 0, 0, 0);
+            var (sure, worst, wrong, min, max, told, matched) = (0, new Dictionary<string, int>(), new List<string>(), 255, 0, 0, 0);
             for (var x = 4; x < size - 4; x += 4)
             {
                 if (InCaption(x, y)) continue;
                 var (id, index, u, v) = Sure(w, camera, x, y);
-                if (id == -2 || (index >= 0 && w.Tris[index].Varies)) continue;
+                if (id == -2) continue;
                 sure++;
                 var seen = Rgb3(frame, ReadX(size, x), y);
                 if (id == -1)
                 {
                     if (!IsBackground(((byte)seen.R, (byte)seen.G, (byte)seen.B, (byte)255))) wrong.Add($"({x}, {y}) is {seen}, expected the background");
-                    (min, max) = (Math.Min(min, Luma(seen)), Math.Max(max, Luma(seen)));
                     continue;
                 }
 
                 var t = w.Tris[index];
                 var expected = Shade(t, NormalAt(t, u, v), camera.Direction);
+                if (FinishBreak.Value == "levels") expected = (expected.R + 3, expected.G + 3, expected.B + 3);
                 var off = Worst(seen, expected);
-                if (off > tolerance && w.Other.TryGetValue(t.Id, out var split))
-                {
-                    var p = t.A + (u * (t.B - t.A)) + (v * (t.C - t.A));
-                    foreach (var s in split)
-                    {
-                        var (bu, bv) = Barycentric(s, p);
-                        if (bu < -1e-3f || bv < -1e-3f || bu + bv > 1.001f) continue;
-                        var again = Shade(s, NormalAt(s, bu, bv), camera.Direction);
-                        if (Worst(seen, again) < off) (expected, off) = (again, Worst(seen, again));
-                    }
-                }
 
-                var allowed = t.Colour switch { "#3C3C3C" => tolerance + 2, "#4B5320" => tolerance + 1, _ => tolerance }; // measured, not ruled: low albedo is predicted a little too dark (T-94 allowed the dark grey 4 on flat)
-                worst = Math.Max(worst, off);
+                var allowed = Allowed(t.Colour, smooth);
+                var name = t.Colour ?? "uncoloured";
+                worst[name] = Math.Max(worst.GetValueOrDefault(name), off);
                 if (off > allowed) wrong.Add($"({x}, {y}) is {seen}, expected {expected} (colour {t.Colour}, face {t.Id})");
                 var luma = Luma(seen);
                 (min, max) = (Math.Min(min, luma), Math.Max(max, luma));
-                if (off <= tolerance && x % 16 == 0 && y % 16 == 0)
+                if (off <= allowed && x % 16 == 0 && y % 16 == 0)
                 {
                     matched++;
                     var (mid, mindex, mu, mv) = Sure(w, camera, size - 1 - x, y);
@@ -165,44 +186,46 @@ internal static class FinishJudge
 
             rows.Add((sure, worst, wrong, min, max, told, matched));
         });
-        var (total, worstAll, spreadMin, spreadMax, told) = (rows.Sum(r => r.Sure), rows.Max(r => r.Worst), rows.Min(r => r.Min), rows.Max(r => r.Max), rows.Sum(r => r.Told));
+        var worstAll = string.Join(", ", rows.SelectMany(r => r.Worst).GroupBy(c => c.Key).OrderBy(g => g.Key).Select(g => $"{g.Key} {g.Max(c => c.Value)} of {Allowed(g.Key, smooth)}"));
+        var (total, spreadMin, spreadMax, told) = (rows.Sum(r => r.Sure), rows.Min(r => r.Min), rows.Max(r => r.Max), rows.Sum(r => r.Told));
         var wrongAll = rows.SelectMany(r => r.Wrong).ToList();
-        Evidence(what, $"sure {total}, worst {worstAll}, wrong {wrongAll.Count}, luma {spreadMin}..{spreadMax}, mirror tells {told}");
+        Evidence(what, $"sure {total}, worst by colour: {worstAll}; wrong {wrongAll.Count}, face luma {spreadMin}..{spreadMax}, mirror tells {told}");
         if (total < least) Note($"{what}: the ray test is sure of {total} grid pixels, fewer than {least}");
         if (wrongAll.Count > 0) Note($"{what}: {wrongAll.Count} of {total} grid pixels wrong: {string.Join("; ", wrongAll.Take(6))}");
         if (spreadMax - spreadMin < LumaSpread) Note($"{what}: the luma spread {spreadMin}..{spreadMax} is under {LumaSpread}");
         if (told < 10) Note($"{what}: the frame tells a mirror at {told} places, fewer than 10: it could be either way");
     }
 
-    /// <summary>The normals look: a face's middle, where its pixel and its four neighbours show it, is the colour of its normal (face or smooth corner normal).</summary>
+    /// <summary>
+    /// The normals look: on each face, halfway from its triangle's middle to each corner, clear of every spike in sight, the pixel is the
+    /// colour of its normal: the corners' colours, 8 bits a channel as the vertices hold them, interpolated. Any miss fails.
+    /// </summary>
     public static void Normals(ScenarioFrame frame, FinishWorld w, Camera camera, string what)
     {
+        static Vector3 Stored(Vector3 n) { var c = (n + Vector3.One) / 2 * 255; return new Vector3(MathF.Round(c.X), MathF.Round(c.Y), MathF.Round(c.Z)) / 255; }
         var (probes, good, bad) = (0, 0, new List<string>());
+        var near = NearLines(w, camera, frame.Width, w.Spikes);
         foreach (var group in w.Tris.GroupBy(t => t.Id))
         {
             var t = group.First();
             var centre = (t.A + t.B + t.C) / 3;
-            // Halfway from the middle to each corner: the spike is drawn from the middle outward, so the middle itself is not the face's colour.
             foreach (var corner in new[] { t.A, t.B, t.C })
             {
-                var (x, y) = camera.Pixel((centre + corner) / 2);
-                if (x < 6 || y < 6 || x > frame.Width - 6 || y > frame.Height - 6 || InCaption(x, y)) continue;
-                var (id, index, u, v) = Sure(w, camera, x, y);
-                if (id != t.Id || w.Tris[index].Id != t.Id) continue;
-                bool Spiked() { for (var dy = -3; dy <= 3; dy++) for (var dx = -3; dx <= 3; dx++) { var q = Rgb3(frame, ReadX(frame.Width, x + dx), y + dy); if (Math.Min(q.R, Math.Min(q.G, q.B)) >= 225) return true; } return false; }
-                if (Spiked()) continue; // a spike's white, or a blend of it, is not the face's colour
+                if (Probe(w, camera, frame.Width, near, (centre + corner) / 2, t.Id) is not var (x, y, index, u, v)) continue;
+                var tri = w.Tris[index];
+                var c = ((1 - u - v) * Stored(tri.NA)) + (u * Stored(tri.NB)) + (v * Stored(tri.NC)); // the interpolated normal as it is, not made a unit one again
+                var expected = Srgb(c.X, c.Y, c.Z);
+                if (FinishBreak.Value == "one-miss" && probes == 0) expected.G -= 5;
                 probes++;
                 var seen = Rgb3(frame, ReadX(frame.Width, x), y);
-                var tri = w.Tris[index];
-                bool Near(Vector3 n) { var c = NormalColour(n); return Worst(seen, (c.R, c.G, c.B)) <= 6; }
-                if (Near(Raw(tri, u, v)) || OtherSplit(w, tri, u, v).Any(n => Near(n))) good++; // the look colours the interpolated normal as it is, not made a unit one again
-                else bad.Add($"face {t.Id} at ({x}, {y}) is {seen}, its raw normal {Raw(tri, u, v)}");
+                if (Worst(seen, expected) <= Exact) good++;
+                else bad.Add($"face {t.Id} at ({x}, {y}) is {seen}, expected {expected}");
             }
         }
 
         Evidence(what, $"normals: {good} of {probes} probes");
-        if (probes < 20) Note($"{what}: only {probes} face middles are sure, fewer than 20");
-        else if (bad.Count * 10 > probes) Note($"{what}: {bad.Count} of {probes} face middles are not the colour of their normal: {string.Join("; ", bad.Take(4))}");
+        if (probes < 20) Note($"{what}: only {probes} probes are sure, fewer than 20");
+        if (bad.Count > 0) Note($"{what}: {bad.Count} of {probes} probes are not the colour of their normal: {string.Join("; ", bad)}");
         var seenLuma = new List<int>();
         for (var y = 4; y < frame.Height - 4; y += 4)
             for (var x = 4; x < frame.Width - 4; x += 4)
@@ -210,10 +233,10 @@ internal static class FinishJudge
         if (seenLuma.Count == 0 || seenLuma.Max() - seenLuma.Min() < LumaSpread) Note($"{what}: the luma spread is under {LumaSpread}");
     }
 
-    /// <summary>The wireframe: the midpoints of long edges in sight are drawn in the edge colour, the middles of big faces are the fill.</summary>
+    /// <summary>The wireframe: the midpoints of long edges in sight are drawn in the edge colour, and the middles of faces and halfway to their corners, clear of every line in sight, are the fill. Any miss fails.</summary>
     public static void Wire(ScenarioFrame frame, FinishWorld w, Camera camera, string what)
     {
-        var (edges, drawn, missing) = (0, 0, new List<string>());
+        var (edges, drawn, sunk, missing) = (0, 0, 0, new List<string>());
         var step = Math.Max(1, w.Edges.Length / 400);
         for (var e = 0; e < w.Edges.Length; e += step)
         {
@@ -221,33 +244,39 @@ internal static class FinishJudge
             if (Vector3.Distance(a, b) < 0.03f) continue;
             var (x, y) = camera.Pixel((a + b) / 2);
             if (x < 6 || y < 6 || x > frame.Width - 6 || y > frame.Height - 6 || InCaption(x, y)) continue;
-            var hit = CastPixel(w, camera, x, y);
-            if (hit.Index < 0 || w.Tris[hit.Index].Id != id) continue;
+            if (!InSight(w, camera, (a + b) / 2)) continue;
+            if (!InSight(w, camera, (a + b) / 2, 1e-4f)) { sunk++; continue; } // the lift put the line just inside another face: where two parts touch
             edges++;
             var best = int.MaxValue;
             for (var dy = -1; dy <= 1; dy++)
                 for (var dx = -1; dx <= 1; dx++)
                     best = Math.Min(best, Worst(Rgb3(frame, ReadX(frame.Width, x + dx), y + dy), (Edge.R, Edge.G, Edge.B)));
             if (best <= 90) drawn++; // half way to the fill: a thin line is blended with it where it is not square to the pixels
-            else missing.Add($"edge at ({x}, {y}) closest {best} off");
+            else missing.Add($"the edge of face {id} at ({x}, {y}), closest {best} off");
         }
 
-        var (fills, filled) = (0, 0);
+        var (fills, filled, unfilled) = (0, 0, new List<string>());
+        var near = NearLines(w, camera, frame.Width, w.Edges.Select(e => (e.A, e.B)));
         foreach (var group in w.Tris.GroupBy(t => t.Id))
         {
             var t = group.First();
-            var (x, y) = camera.Pixel((t.A + t.B + t.C) / 3);
-            if (x < 6 || y < 6 || x > frame.Width - 6 || y > frame.Height - 6 || InCaption(x, y) || fills >= 60) continue;
-            var (id, _, _, _) = Sure(w, camera, x, y);
-            if (id != t.Id) continue;
-            fills++;
-            if (Worst(Rgb3(frame, ReadX(frame.Width, x), y), (Fill.R, Fill.G, Fill.B)) <= 12) filled++;
+            var centre = (t.A + t.B + t.C) / 3;
+            foreach (var at in new[] { centre, (centre + t.A) / 2, (centre + t.B) / 2, (centre + t.C) / 2 })
+            {
+                if (Probe(w, camera, frame.Width, near, at, t.Id) is not var (x, y, _, _, _)) continue;
+                var expected = FinishBreak.Value == "one-miss" && fills == 0 ? Orange : Fill;
+                fills++;
+                var seen = Rgb3(frame, ReadX(frame.Width, x), y);
+                if (Worst(seen, expected) <= Exact) filled++;
+                else unfilled.Add($"face {t.Id} at ({x}, {y}) is {seen}");
+            }
         }
 
-        Evidence(what, $"wire: {drawn} of {edges} edges drawn, {filled} of {fills} fills");
+        Evidence(what, $"wire: {drawn} of {edges} edges drawn, {sunk} just under another face, {filled} of {fills} fills");
         if (edges < 15) Note($"{what}: only {edges} edges in sight probed, fewer than 15");
-        else if (drawn * 20 < edges * 19) Note($"{what}: {edges - drawn} of {edges} edges in sight are not drawn: {string.Join("; ", missing.Take(4))}");
-        if (fills < 10 || filled * 10 < fills * 9) Note($"{what}: {filled} of {fills} face middles are the fill colour");
+        if (missing.Count > 0) Note($"{what}: {missing.Count} of {edges} edges in sight are not drawn: {string.Join("; ", missing)}");
+        if (fills < 10) Note($"{what}: only {fills} fill probes are sure, fewer than 10");
+        if (unfilled.Count > 0) Note($"{what}: {unfilled.Count} of {fills} probes are not the fill colour: {string.Join("; ", unfilled)}");
     }
 
     /// <summary>The pixels whose luma differs by more than 8, from one frame to another.</summary>

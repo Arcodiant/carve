@@ -8,13 +8,22 @@ namespace Carve.Scenario.Finish;
 /// <summary>The crate <see cref="CrateBuild"/> makes, before and after the calls <c>FinishSamplesTests</c> (T-315) makes, saved and compared by content with <c>samples/crate-bevelled.carve</c>.</summary>
 internal static class CrateStage
 {
-    private static readonly Vector3 Corner = new(0.99f, 0.79f, 0.03f);
+    /// <summary>
+    /// The crate is uncoloured, so only the light tells its faces apart: along these the before frames' three faces are worked to luma 196, 218
+    /// and 188, and 188, 217 and 199, where (1, 0.6, 1) reads 199, 214 and 199 (B-37). Before and after share them.
+    /// </summary>
+    private static readonly (Vector3 FrontRight, Vector3 BackLeft) Views = FinishBreak.Value == "flat-view"
+        ? (FinishStages.FrontRight, FinishStages.BackLeft)
+        : (new(2.6f, 2.5f, 1f), new(-0.35f, 0.8f, -1f));
+
+    /// <summary>The top corner nearest the eye in the front-right view, where the three faces meet.</summary>
+    private static readonly Vector3 Corner = new(0.95f, 0.75f, 0.95f);
 
     public static async Task RunAsync(ScenarioDriver driver)
     {
         await CrateBuild.BuildAsync(driver);
         var before = await FinishWorld.CrateAsync(driver, MeshShading.Flat);
-        var beforeFrames = await FinishStages.ShootAsync(driver, "crate", "before", before, Corner, null);
+        var beforeFrames = await FinishStages.ShootAsync(driver, "crate", "before", before, Views, Corner, null);
         await ExportStage.ExportAsync(driver, "crate-before.glb", false);
 
         // The calls of FinishSamplesTests: the outer box edges hard and bevelled twice round, then the panel mouths, then smooth.
@@ -32,7 +41,7 @@ internal static class CrateStage
         Equal("check: 136 vertices, 150 faces", (136, 150), (check.GetProperty("stats").GetProperty("vertices").GetInt32(), check.GetProperty("stats").GetProperty("faces").GetInt32()));
 
         var after = await FinishWorld.CrateAsync(driver, shading);
-        await FinishStages.ShootAsync(driver, "crate", "after", after, Corner, beforeFrames);
+        await FinishStages.ShootAsync(driver, "crate", "after", after, Views, Corner, beforeFrames);
         await FinishStages.SavedIsSampleAsync(driver, "crate-bevelled.carve");
         await ExportStage.ExportAsync(driver, "crate.glb", false);
         await ExportStage.CompareAsync(driver, "crate", "crate-before.glb");

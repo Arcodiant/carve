@@ -37,7 +37,7 @@ internal static class RoverStage
         await CallJsonAsync(driver, "open", new { path });
         var corner = await CornerAsync(driver);
         var before = await FinishWorld.RoverAsync(driver, _ => MeshShading.Flat);
-        var beforeFrames = await FinishStages.ShootAsync(driver, "rover", "before", before, corner, null);
+        var beforeFrames = await FinishStages.ShootAsync(driver, "rover", "before", before, (FinishStages.FrontRight, FinishStages.BackLeft), corner, null);
         await ExportStage.ExportAsync(driver, "rover-before.glb", false);
 
         await Round(driver, "Chassis", "all", 0.04, 3);
@@ -73,7 +73,7 @@ internal static class RoverStage
         }
 
         var after = await FinishWorld.RoverAsync(driver, s => shading.GetValueOrDefault(s, MeshShading.Flat));
-        await FinishStages.ShootAsync(driver, "rover", "after", after, corner, beforeFrames);
+        await FinishStages.ShootAsync(driver, "rover", "after", after, (FinishStages.FrontRight, FinishStages.BackLeft), corner, beforeFrames);
         await FinishStages.SavedIsSampleAsync(driver, "rover-finished.carve");
         await ExportStage.ExportAsync(driver, "rover.glb", false);
         await ExportStage.ExportAsync(driver, "rover-scene.glb", true);

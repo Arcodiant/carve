@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Text.Json;
 using Carve.Debug;
 using Carve.Scenario.Crate;
 using Carve.Scenario.Shed;
@@ -15,8 +16,8 @@ namespace Carve.Scenario.Cuts;
 /// bevelled: 72 vertices, 74 faces, T-311's corner by hand) and then 2 (strips of 2, each corner 3 triangles and a centre
 /// triangle: 110 faces), seen close on the corner (1, 1, 1) at zoom 6, with the inset diagonals' slid points at 0.98 worked
 /// by hand; then one panel mouth's four edges bevelled at 0.01, segments 1 (a 4-edge corner: 58 faces), close. Every pixel
-/// is worked from get_mesh's positions; the cube's faces are coloured (T-374: six sides, walls, panels) and what the bevel adds is uncoloured, so grey. Break: <c>corner-mirror</c> predicts the geometry
-/// mirrored in x.
+/// is worked from get_mesh's positions; the cube's faces are coloured (T-374: six sides, walls, panels) and what the bevel adds is uncoloured, so grey. Breaks: <c>corner-mirror</c> predicts the geometry
+/// mirrored in x; B-37: <c>corner-bezier</c> predicts the 2-segment arcs on a quadratic Bezier, <c>mouth-wide</c> bevels the mouth at 0.02.
 /// </summary>
 internal sealed class AnyVertexStage : ICutsStage
 {
@@ -30,6 +31,10 @@ internal sealed class AnyVertexStage : ICutsStage
     private const string Wall = "#3A4A6A", Panel = "#7A3A5E";
 
     private static string? FaceColour(int f) => f < 6 ? Panel : f < 30 ? Sides[(f - 6) / 4] : f < 54 ? Wall : null;
+
+    private static Vector3 At(int cubeVertex) => ToVector(CubeVertices[cubeVertex]);
+
+    private static Vector3 FaceNormal(int[] loop) => Vector3.Normalize(Vector3.Cross(At(loop[1]) - At(loop[0]), At(loop[2]) - At(loop[1])));
 
     private static string Number(double d) => d.ToString(CultureInfo.InvariantCulture);
 
@@ -77,6 +82,32 @@ internal sealed class AnyVertexStage : ICutsStage
             }
         }
 
+        // Each 2-segment strip's vertices lie on its edge's circle of radius 0.02, at 0, 45 and 90 degrees from the face that runs lo to hi.
+        static void OnArc(JsonElement answer, Solid solid)
+        {
+            var chamfers = answer.GetProperty("chamfers").EnumerateArray().ToArray();
+            Equal("segments 2: the answer's strips", 12, chamfers.Length);
+            foreach (var c in chamfers)
+            {
+                var (lo, hi) = (c.GetProperty("edge")[0].GetInt32(), c.GetProperty("edge")[1].GetInt32());
+                var sides = CubeFaces.Where(f => f.Contains(lo) && f.Contains(hi)).OrderByDescending(f => f[(Array.IndexOf(f, lo) + 1) % 4] == hi).Select(FaceNormal).ToArray();
+                var strip = c.GetProperty("faces").EnumerateArray().Select(f => f.GetInt32()).ToArray();
+                Equal($"segments 2: edge {lo}-{hi}'s strip", 2, strip.Length);
+                for (var j = 0; j < strip.Length; j++)
+                {
+                    var reached = new HashSet<int>();
+                    foreach (var v in solid.Faces[strip[j]].Loop)
+                    {
+                        var off = new[] { j, j + 1 }.Select(s => (S: s, Off: RoundsPlan.Off(solid.Vertices[v], At(lo), At(hi) - At(lo), sides[0], sides[1], 0.02f, s, 2, Break == "corner-bezier"))).MinBy(o => o.Off);
+                        reached.Add(off.S);
+                        if (off.Off > 2e-3) { Note($"segments 2: vertex {v} of strip {strip[j]} (edge {lo}-{hi}, segment {j}) is {off.Off:0.0000} widths off the arc's points {j} and {j + 1}"); }
+                    }
+
+                    Equal($"segments 2: strip {strip[j]} (edge {lo}-{hi}) runs between arc points {j} and {j + 1}", 2, reached.Count);
+                }
+            }
+        }
+
         static int Euler(Solid s) => s.Faces.SelectMany(f => f.Loop).Distinct().Count() - s.AllEdges().Length + s.Faces.Count(f => f.Loop.Length > 0);
 
         // 1. Segments 1: 3 chamfers, a corner triangle, and the diagonals' points.
@@ -89,12 +120,13 @@ internal sealed class AnyVertexStage : ICutsStage
         Equal("undo: the bevel", "bevel", (await CallJsonAsync(driver, "undo", new { })).GetProperty("undone").GetString());
 
         // 2. Segments 2: each corner 3 triangles round a centre triangle, the same slid points.
-        var two = await CallJsonAsync(driver, "bevel", new { edges = outer, width = 0.02, segments = 2 });
+        var two = await CallJsonAsync(driver, "bevel", new { edges = outer, width = 0.02, segments = 2, verbosity = "full" });
         Equal("segments 2: faces", 110, two.GetProperty("faces").GetInt32());
         Equal("segments 2: closed", true, two.GetProperty("closed").GetBoolean());
         var solid2 = Mirrored(await Solid.ReadAsync(driver), "corner-mirror");
         Equal("segments 2: the surface is a sphere's (V - E + F)", 2, Euler(solid2));
         Slid("segments 2", solid2);
+        OnArc(two, solid2);
         await FrameAsync("corner-seg2", CornerDirection, Corner, solid2);
         var fresh = Enumerable.Range(54, 56).ToArray();
         SameList("segments 2: created faces", fresh.Select(i => $"{i}"), Ids(two.GetProperty("created").GetProperty("faces").EnumerateArray()));
@@ -108,11 +140,23 @@ internal sealed class AnyVertexStage : ICutsStage
         var top = mouths.EnumerateArray().Select(e => new[] { e[0].GetInt32(), e[1].GetInt32() })
             .Where(e => e.All(v => Math.Abs(plain.Vertices[v].Y - 1) < 1e-4)).ToArray();
         Equal("the top mouth has four edges", 4, top.Length);
-        var made = await CallJsonAsync(driver, "bevel", new { edges = top, width = 0.01, segments = 1 });
+        var made = await CallJsonAsync(driver, "bevel", new { edges = top, width = Break == "mouth-wide" ? 0.02 : 0.01, segments = 1 });
         Equal("mouth: faces (4 strips, no corner: the bevel passes straight through each 4-edge vertex)", 58, made.GetProperty("faces").GetInt32());
         Equal("mouth: closed", true, made.GetProperty("closed").GetBoolean());
         var solidM = Mirrored(await Solid.ReadAsync(driver), "corner-mirror");
         Equal("mouth: the surface is a sphere's (V - E + F)", 2, Euler(solidM));
+
+        // The mouth's rims: every corner of the four strips is 0.01 from the old edge it came from, in the top's plane or down the recess wall.
+        var rim = made.GetProperty("created").GetProperty("faces").EnumerateArray().SelectMany(f => solidM.Faces[f.GetInt32()].Loop).Distinct().ToArray();
+        Equal("mouth: the strips' corners (4 on the top, 4 down the walls)", 8, rim.Length);
+        foreach (var v in rim)
+        {
+            var p = solidM.Vertices[v];
+            var off = top.Min(e => Vector3.Cross(p - plain.Vertices[e[0]], Vector3.Normalize(plain.Vertices[e[1]] - plain.Vertices[e[0]])).Length()); // from the edge's line: a corner on the top slides along the inset diagonal, past the edge's end
+            var down = 1 - p.Y;
+            if (Math.Abs(off - 0.01) > 1e-4 || (Math.Abs(down) > 1e-4 && Math.Abs(down - 0.01) > 1e-4)) { Note($"mouth: rim vertex {v} at {p} is {off:0.0000} from the old edge and {down:0.0000} below the top, expected 0.01 from it, at the top or 0.01 down"); }
+        }
+
         await FrameAsync("mouth-bevel", MouthDirection, Mouth, solidM, zoom: 8);
     }
 }
