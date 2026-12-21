@@ -4,7 +4,7 @@ description: >-
 ---
 # T-328 — define_lod, delete_lod and set_collision
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
