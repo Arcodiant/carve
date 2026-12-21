@@ -122,14 +122,14 @@ internal static class CutsChecks
     /// be the background where a ray meets nothing, and otherwise not the background and in the face's colour from
     /// <paramref name="colourOf"/>, when it gives one.
     /// </summary>
-    public static void Look(ScenarioFrame frame, Camera camera, Solid solid, (string Name, Vector3 At)[] probes, Func<int, Rgb?> colourOf, (Vector2 From, Vector2 To)[] lines, string what, bool corners = true) =>
-        Look(frame, camera, solid, probes, (face, _) => colourOf(face), lines, what, corners);
+    public static void Look(ScenarioFrame frame, Camera camera, Solid solid, (string Name, Vector3 At)[] probes, Func<int, Rgb?> colourOf, (Vector2 From, Vector2 To)[] lines, string what) =>
+        Look(frame, camera, solid, probes, (face, _) => colourOf(face), lines, what);
 
-    /// <summary>As above (<paramref name="corners"/> false for a zoomed frame whose corners are the model, not the background), the colour asked from the face and the point the ray meets on it (a specular highlight follows the eye's direction there, not the camera's axis).</summary>
-    public static void Look(ScenarioFrame frame, Camera camera, Solid solid, (string Name, Vector3 At)[] probes, Func<int, Vector3, Rgb?> colourOf, (Vector2 From, Vector2 To)[] lines, string what, bool corners = true)
+    /// <summary>As above, the colour asked from the face and the point the ray meets on it (a specular highlight follows the eye's direction there, not the camera's axis).</summary>
+    public static void Look(ScenarioFrame frame, Camera camera, Solid solid, (string Name, Vector3 At)[] probes, Func<int, Vector3, Rgb?> colourOf, (Vector2 From, Vector2 To)[] lines, string what)
     {
         Size(frame, 512, 512);
-        if (corners) Corners(frame);
+        Corners(frame);
         var tested = 0;
         foreach (var (name, at) in probes)
         {

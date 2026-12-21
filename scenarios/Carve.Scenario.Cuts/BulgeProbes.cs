@@ -125,6 +125,39 @@ internal sealed class BulgePatch
         }
     }
 
+    /// <summary>The faces of Core's <c>Primitives.Box</c>, which both samples are built on (<c>define_mesh</c>).</summary>
+    public static readonly int[][] BoxFaces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]];
+
+    /// <summary>Every vertex of <paramref name="actual"/> is where it is in <paramref name="expected"/> (after a reopen or an undo).</summary>
+    public static void SameVertices(string what, Solid expected, Solid actual)
+    {
+        for (var v = 0; v < expected.Vertices.Length; v++)
+        {
+            Equal($"{what}: vertex {v}", expected.Vertices[v], actual.Vertices[v]);
+        }
+    }
+
+    /// <summary>The sample is the file the scenario saved, byte for byte (the writer is deterministic), kept beside this assembly by the project file.</summary>
+    public static void CompareSample(ScenarioDriver driver, string saved, string name)
+    {
+        var sample = Path.Combine(Path.GetDirectoryName(typeof(BulgePatch).Assembly.Location) ?? AppContext.BaseDirectory, name);
+        if (!File.Exists(sample)) driver.Fail($"samples/{name} is missing: copy {saved} there");
+        if (!File.ReadAllBytes(sample).AsSpan().SequenceEqual(File.ReadAllBytes(saved))) Note($"samples/{name} is not what the scenario builds: {saved} differs");
+    }
+
+    /// <summary>
+    /// How far the interior vertices in a frame (6 to 505 px, exclusive) were dropped from where flat glass would put them, in pixels
+    /// (how many, the least, the most; 0 and 0 if none), and how many rim vertices are in the frame.
+    /// </summary>
+    public (int Count, float Least, float Most, int RimPixels) RimDrop(Camera camera, Solid after)
+    {
+        var flat = Predicted(after, BulgeBreak.Flat);
+        var drops = Inside.Where(v => !Rim.Contains(v)).Select(v => (camera.Project(after.Vertices[v]), camera.Project(flat.Vertices[v])))
+            .Where(p => p.Item1.X is > 6 and < 505 && p.Item1.Y is > 6 and < 505).Select(p => Vector2.Distance(p.Item1, p.Item2)).ToArray();
+        var rimPixels = Rim.Select(v => camera.Project(after.Vertices[v])).Count(p => p.X is > 6 and < 505 && p.Y is > 6 and < 505);
+        return (drops.Length, drops.Length > 0 ? drops.Min() : 0, drops.Length > 0 ? drops.Max() : 0, rimPixels);
+    }
+
     /// <summary>The first screen column (from the left) in <paramref name="row"/> where a ray meets the mesh, or -1.</summary>
     public static int Boundary(Solid solid, Camera camera, int row)
     {
