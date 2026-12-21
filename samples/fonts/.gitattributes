@@ -1,0 +1,4 @@
+# Held byte for byte: the tests hash both files (T-386).
+*.ttf binary
+OFL.txt -text
+README.md text
