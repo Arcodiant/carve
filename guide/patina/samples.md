@@ -32,5 +32,8 @@ with its string exposed as the parameter `label`: `legend` (256) is a key's lege
 `[0.1, 0.1, 0.8, 0.8]`, light plastic `#d8d4c8` with dark ink `#202020` blended by the mask and a roughness of 0.6 on
 the plastic and 0.3 on the ink; `screen` (512) is a screen label, `SATURN` at size 0.22 centred in
 `[0.05, 0.25, 0.9, 0.5]`, dark glass `#0c1410` with a named output `glow`, the mask through `gradient_map` from black
-to phosphor green `#40ff70`. `export {"folder": "out", "parameters": {"label": "B"}}` draws another string.
+to phosphor green `#40ff70`. `export {"folder": "out", "parameters": {"label": "B"}}` draws another string; the
+committed variants are `legend/variants/b/` (the legend with `label` `B`) and `screen/variants/titan/` (the screen with
+`label` `TITAN`), the same PNGs `export` writes with those parameters, or after `edit_graph` `set_parameters` has set the
+label.
 `samples/graphs/faults/` holds two graphs that `check` finds faults in.
