@@ -175,3 +175,5 @@ Missing codepoints take glyph 0 and its advance; an astral codepoint is one glyp
 **Not checked:** a font with a GPOS format 1 pair that passes to a later subtable, and a type 9 extension, are read as the spec says but Plex Sans Bold exercises only what it has; stb's `InitFont` on a truncated or hostile font is only tried on one truncated file. Kerning `kern`-only fallback has no test font.
 
 **User docs:** no tool changes here, so no `guide/` page changed.
+
+**Landing:** continued by Sonnet 5.5. `finish` had not landed because the branch was not on T-387; the rebase onto `origin/milestone/M-47` conflicted only in `CLAUDE.md`'s `Patina.Graphs` row, resolved by keeping the milestone's row and inserting the T-386 fonts text after the validation clause. No code changed; verify passed after the rebase.
