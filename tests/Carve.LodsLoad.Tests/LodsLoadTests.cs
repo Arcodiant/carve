@@ -144,6 +144,9 @@ public class LodsLoadTests
                 level[(name, g.Name)] = got;
                 text.AppendLine($"{name,-5} {g.Name,-10} size {size:F2} m, distance {distance:F2} m, measure {measure:F3}: LOD{got}");
                 if (g.Name == "Mast") Assert.Equal(want, got);
+                if (name == "far") Assert.True(got == 2, $"far: {g.Name} is LOD{got}, every group is LOD2 there");
+                if (name == "near" && g.Name == "rover-lods") Assert.True(got == 0, $"near: rover-lods is LOD{got}, LOD0 asked");
+                if (name == "far" && g.Name == "rover-lods") Assert.True(measure >= 0.125 * 1.2 && measure <= 0.25 / 1.2, $"far: rover-lods measures {measure:F3}, the middle of LOD2 is asked");
                 if (g.Name != "Wheel_FL") continue;
                 Assert.Equal(want, got);
                 var (low, high) = edges[want];
@@ -153,7 +156,7 @@ public class LodsLoadTests
         }
 
         File.WriteAllText(Path.Combine(RunFolder, "distance-working.txt"), text.ToString());
-        // Only Wheel_FL and the Mast are asked to follow; the rover-lods group is more than twice their size and the other wheels sit at other distances, so what they show is written, not asserted.
+        // Wheel_FL and the Mast follow in every scene; the rover-lods group is asserted LOD0 in near and LOD2 in far; the other wheels sit at other distances in near and mid, so what they show is written, not asserted.
     }
 
     // The viewer.

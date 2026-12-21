@@ -22,11 +22,13 @@ internal static class LodsExport
     /// Wheel_FL measures 0.693 / d: LOD0 down to 0.5 (d to 1.39), LOD1 from 0.5 to 0.25 (1.39 to 2.77), LOD2 below. Each d is the middle of its band, the geometric mean of its edges
     /// (0.5 to 0.25 in measure is 0.354, d 1.96; the open ends are worked as 0.5 and 0.25 times 1.3 for LOD0 and 0.25 and 0.125 for LOD2: d 1.05 and 3.9). The wheels behind and the chassis group (2.0 m, three times a wheel) are at
     /// other distances, so they can show other levels; the test writes the levels the engine's rule gives for all six (distance-working.txt).
-    /// The lens is wide where the camera is close, so both are in the frame: the LOD measure ignores the field of view.
+    /// The orchestrator moved <c>far</c>: the rover-lods group (2.0 m) came out at LOD1 at 3.9 m, so no scene showed the whole rover at LOD2. In <c>far</c> d is the distance to that group's centre (0, 0.6, 0), the middle of its LOD2 band (measure 0.19, d about 9.2),
+    /// where every smaller group is LOD2 too, with a narrow lens (0.45 rad) so the rover fills a good part of the frame. The lens is wide where the camera is close, so both are in the frame: the LOD measure ignores the field of view.
     /// </summary>
-    public static readonly (string Name, double Distance, double Fov)[] Distances = [("near", 1.05, 2.2), ("mid", 1.96, 1.6), ("far", 3.9, 1.6)];
+    public static readonly (string Name, double Distance, double Fov)[] Distances = [("near", 1.05, 2.2), ("mid", 1.96, 1.6), ("far", 9.2, 0.45)];
 
     private static readonly Vector3 WheelCentre = new(0.7f, 0.4f, 0.8f);
+    private static readonly Vector3 ChassisCentre = new(0f, 0.6f, 0f);
     private static readonly Vector3 MastCentre = new(-0.46f, 1.25f, 0f);
 
     /// <summary>In the equidistant plane, up and toward +Z (the wheel's outer face), a little toward -X.</summary>
@@ -75,7 +77,7 @@ internal static class LodsExport
         }
 
         // The proxy 3.2 m toward -Z of the model, both in one view from the far distance.
-        var (far, middle) = Camera(Distances[^1].Distance);
+        var (far, middle) = Camera(3.9);
         Write(folder, "collision", far + new Vector3(0, 0.4f, 0), middle + new Vector3(0, 0, -1.6f), 1.6, includeProxy: true);
     }
 
