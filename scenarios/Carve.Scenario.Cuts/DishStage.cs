@@ -35,7 +35,7 @@ internal sealed class DishStage : ICutsStage
     private static readonly double[] ThreeQuarterView = [0.5, 0.8, -1];
     private static readonly double[] WireView = [0.9, 1, -0.8];
     private static readonly double[] RimView = [0.8, 1, -0.7];
-    private static readonly double[] ProfileView = [1, 0.25, 0];
+    private static readonly double[] ProfileView = [1, 0.07, 0];
     private static readonly double[] Straight = [0.15, 1, -0.45];
     private static readonly double[] ProfileTarget = [0, 0.008, 0];
     private static readonly double[] CornerTarget = [0.0085, 0.0075, -0.0085];
@@ -143,15 +143,41 @@ internal sealed class DishStage : ICutsStage
         return o + d * (Vector3.Dot(solid.Vertices[solid.Faces[face].Loop[0]] - o, n) / Vector3.Dot(n, d));
     }
 
-    // 2. The profile from +x, 14 degrees above, zoomed 2 on the top: the near rim line, and the dish seen over it, a drop below the rim line at each probe.
+    /// <summary>
+    /// A grazing view foreshortens each 1 mm triangle of the dish to a few pixels, too few for the 3-pixel rule of <see cref="Solid.Seen"/>:
+    /// every row of every sixteenth column whose pixel and eight neighbours meet one face is held to that face's colour at the ray's hit
+    /// (or the background, where it meets nothing). Returns how many pixels were tested.
+    /// </summary>
+    private static int Columns(ScenarioFrame frame, Camera camera, Solid solid, Func<int, Vector3, Rgb?> colours, string what)
+    {
+        var tested = 0;
+        for (var x = 24; x < 504; x += 16)
+        for (var y = 4; y < 508; y++)
+        {
+            var seen = solid.SeenNarrow(camera, frame.Width, x, y);
+            if (seen == -2) continue;
+            if (seen == -1) { Background(frame, (x, y), $"{what}: ({x}, {y}), which a ray meets nowhere"); continue; }
+            var (o, d) = camera.Ray(x, y);
+            var n = solid.Normal(seen);
+            var hit = o + d * (Vector3.Dot(solid.Vertices[solid.Faces[seen].Loop[0]] - o, n) / Vector3.Dot(n, d));
+            tested++;
+            if (colours(seen, hit) is { } colour) Colour(frame, (x, y), colour, Exact, $"{what}: ({x}, {y}), face {seen}");
+        }
+
+        return tested;
+    }
+
+    // 2. The profile from +x, 4 degrees above, zoomed 2 on the top: the near rim line, and the dish seen over it, a drop below the rim line at each probe.
     // The silhouette of a dish is its rim (a dish cannot rise above its own rim), so the frame's evidence is the dish's triangles over the near rim, not an outline.
     private static async Task<ScenarioFrame> ProfileAsync(ScenarioDriver driver, Vector3 min, Vector3 max, Solid solid, BulgePatch patch, Solid after)
     {
         var camera = ProfileCamera(min, max);
         var frame = await driver.CaptureAsync("dish-key-profile", new { direction = ProfileView, zoom = ProfileZoom, target = ProfileTarget });
-        Caption(frame, $"512x512, direction (1, 0.25, 0), zoom 2, target (0, 0.008, 0), {solid.Vertices.Length} vertices, {solid.Faces.Length} faces");
-        var probes = BulgePatch.Plane(new Vector3(0, 0.008f, 0), (max - min).Length() / 2 / ProfileZoom, camera.Direction);
-        Look(frame, camera, solid, probes, Colours(solid, camera), [], "the key top's profile", false);
+        Caption(frame, $"512x512, direction (1, 0.07, 0), zoom 2, target (0, 0.008, 0), {solid.Vertices.Length} vertices, {solid.Faces.Length} faces");
+        var colours = Colours(solid, camera);
+        var tested = Columns(frame, camera, solid, colours, "the key top's profile");
+        Console.Error.WriteLine($"DISH profile: {tested} pixels of the dish and the rim wall checked");
+        if (tested < 200) Note($"{frame.Name}: only {tested} pixels were surely a face");
         var flat = patch.Predicted(after, BulgeBreak.Flat);
         var drops = new List<int>();
         foreach (var z in new[] { 0f, 0.004f, -0.004f })
@@ -221,13 +247,12 @@ internal sealed class DishStage : ICutsStage
     {
         var (min, max) = BulgePatch.Bounds(after);
         var lines = new List<string> { "| break | numbers | profile | wireframe | rim corner | caught |", "|---|---|---|---|---|---|" };
-        var probes = BulgePatch.Plane(new Vector3(0, 0.008f, 0), (max - min).Length() / 2 / ProfileZoom, ProfileCamera(min, max).Direction);
         foreach (var wrong in new[] { BulgeBreak.None, BulgeBreak.Flat, BulgeBreak.Sign, BulgeBreak.RimMoved })
         {
             var predicted = patch.Predicted(after, wrong);
             var n = Noted(() => patch.Numbers("break", predicted));
             var camera = ProfileCamera(min, max);
-            var p = Noted(() => Look(profile, camera, predicted, probes, Colours(predicted, camera), [], "break", false));
+            var p = Noted(() => Columns(profile, camera, predicted, Colours(predicted, camera), "break"));
             var w = Noted(() => BulgePatch.Wire(wire, new Camera(min, max, ToVector(WireView), 512), predicted, lattice, "break"));
             var r = Noted(() => BulgePatch.Wire(rim, RimCamera(min, max), predicted, lattice, "break"));
             var caught = n + p + w + r > 0;
