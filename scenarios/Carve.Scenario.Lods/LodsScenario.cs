@@ -31,7 +31,7 @@ public sealed class LodsScenario : IScenario
         await LodsStages.CompareAsync(driver, world, frames);
         await LodsStages.SavedAsync(driver, frames);
 
-        await File.WriteAllLinesAsync(Path.Combine(driver.RunFolder, "outline-rule.txt"), LodsJudge.Report);
+        await File.WriteAllLinesAsync(Path.Combine(driver.RunFolder, "judge.txt"), LodsJudge.Report);
 
         if (Failures.Count > 0)
             driver.Fail($"{Failures.Count} check(s) failed:\n" + string.Join("\n", Failures.Select(f => "  " + f)));
