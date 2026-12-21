@@ -183,11 +183,12 @@ public class FinishLoadTests
     /// <summary>
     /// The crate's own pixels (the viewer's background is black) hold a luma spread of 12 from the 2nd to the 98th percentile (B-38, the person's ruling
     /// of 2026-12-21, for these two viewer frames only: the faces are flat after the hard marks and the crate is uncoloured in the viewer's light, so
-    /// the sides differ by 5 or 6 levels and the spread measures 23 and 15; every render frame keeps its floor of 25). In both views the
-    /// +Z side is left of the corner nearest the eye and the +X side right of it, and the +Z side's frame, its commonest luma, is the lighter: a
-    /// mirrored crate has them the other way.
+    /// the sides differ by 5 or 6 levels and the spread measures 23 and 15; every shaded frame with a contrast check keeps 25). The order the
+    /// light gives is worked from the viewer's own <c>toSun</c> and each view's direction in <c>view.json</c> (normal . toSun: top, then +Z, then +X, all
+    /// three in sight), each commonest luma 3 or more above the next (B-46): a mirrored crate and a crate whose top is its darkest face fail it, a crate
+    /// drawn too evenly lit fails the floor of 12.
     /// </summary>
-    private static void CrateHasLightAndShade(string name, FramePixels frame, bool mirror = false, bool flat = false)
+    private static void CrateHasLightAndShade(string name, FramePixels frame, bool mirror = false, bool flat = false, bool darkTop = false, bool even = false)
     {
         var (crate, bright) = (new List<(int X, int Y, int Luma)>(), 0);
         for (var y = 0; y < frame.Height; y++)
@@ -199,15 +200,34 @@ public class FinishLoadTests
             }
 
         Assert.True(bright >= 8000, $"{name}: {bright} crate pixels, at least 8000");
+
+        // The top face: every crate pixel above both lateral top corners (the topmost pixel of the leftmost and of the rightmost column), less 2 rows.
+        var (top, bottom) = (crate.Min(p => p.Y), crate.Max(p => p.Y));
+        var (left, right) = (crate.Min(p => p.X), crate.Max(p => p.X));
+        var lateral = Math.Min(crate.Where(p => p.X == left).Min(p => p.Y), crate.Where(p => p.X == right).Min(p => p.Y)) - 2;
+        if (even) crate = crate.Select(p => p with { Luma = 218 + ((p.Luma - 218) / 4) }).ToList();
+        if (darkTop) crate = crate.Select(p => p.Y < lateral ? p with { Luma = p.Luma - 40 } : p).ToList();
         var lumas = crate.Select(p => p.Luma).Order().ToArray();
         var spread = lumas[(int)(lumas.Length * 0.98)] - lumas[(int)(lumas.Length * 0.02)];
         Assert.True(spread >= 12, $"{name}: the crate's luma spread {spread} is under 12");
 
-        var (top, bottom) = (crate.Min(p => p.Y), crate.Max(p => p.Y));
         var corner = crate.Where(p => p.Y == bottom).Average(p => p.X);
         var sides = crate.Where(p => p.Y > top + ((bottom - top) / 3)).ToLookup(p => p.X < corner, p => p.Luma);
-        int Frame(bool left) => sides[left].GroupBy(l => l).MaxBy(g => g.Count())!.Key;
-        Assert.True(Frame(true) - Frame(false) >= 3, $"{name}: the left side's frame reads {Frame(true)} and the right's {Frame(false)}, expected +Z on the left, 3 or more lighter than +X");
+        int Commonest(IEnumerable<int> l) => l.GroupBy(x => x).MaxBy(g => g.Count())!.Key;
+        Assert.True(crate.Count(p => p.Y < lateral) >= 100, $"{name}: the top face has under 100 pixels");
+
+        // The order the light gives, worked from the viewer's own sun and view (view.json): +Z is the face left of the near corner, +X the right,
+        // the faces are told apart by their normal . toSun, each of the three being in sight (normal . view above 0), and each takes the lighter
+        // face in its place by 3 levels or more.
+        var view = View("crate");
+        var toSun = view.GetProperty("sun").GetProperty("toSun").EnumerateArray().Select(e => e.GetSingle()).ToArray();
+        var direction = view.GetProperty("views").EnumerateArray().Single(v => v.GetProperty("name").GetString() == name).GetProperty("direction").EnumerateArray().Select(e => e.GetSingle()).ToArray();
+        var faces = new[] { ("top", 1, Commonest(crate.Where(p => p.Y < lateral).Select(p => p.Luma))), ("+Z side", 2, Commonest(sides[true])), ("+X side", 0, Commonest(sides[false])) };
+        foreach (var (face, axis, _) in faces) Assert.True(direction[axis] > 0, $"{name}: the {face} is not in sight from {string.Join(", ", direction)}");
+        var byLight = faces.OrderByDescending(f => toSun[f.Item2]).ToArray();
+        for (var k = 0; k + 1 < byLight.Length; k++)
+            Assert.True(byLight[k].Item3 - byLight[k + 1].Item3 >= 3,
+                $"{name}: the light gives the {byLight[k].Item1} ({byLight[k].Item3}) over the {byLight[k + 1].Item1} ({byLight[k + 1].Item3}) by 3 levels or more, expected top, +Z, +X in that order");
     }
 
     private static FramePixels CrateFrame(string name) => new(Path.Combine(RunFolder, "viewer", "crate", name + ".png"));
@@ -224,7 +244,20 @@ public class FinishLoadTests
         foreach (var name in new[] { "viewer-front", "viewer-angle" })
         {
             Assert.Contains("luma spread", Assert.ThrowsAny<Exception>(() => CrateHasLightAndShade(name, CrateFrame(name), flat: true)).Message);
-            Assert.Contains("expected +Z on the left", Assert.ThrowsAny<Exception>(() => CrateHasLightAndShade(name, CrateFrame(name), mirror: true)).Message);
+            Assert.Contains("expected top, +Z, +X in that order", Assert.ThrowsAny<Exception>(() => CrateHasLightAndShade(name, CrateFrame(name), mirror: true)).Message);
+            // The top 40 levels darker (a crate whose top is its darkest face) keeps a spread over 12 and fails the order.
+            Assert.Contains("expected top, +Z, +X in that order", Assert.ThrowsAny<Exception>(() => CrateHasLightAndShade(name, CrateFrame(name), darkTop: true)).Message);
+        }
+    }
+
+    [SkippableOrRun]
+    public void A_crate_drawn_too_evenly_lit_fails_the_floor_of_12()
+    {
+        // Every pixel pulled to within 5 levels of the commonest (a spread of 1 to 11): the floor catches it before the order.
+        foreach (var name in new[] { "viewer-front", "viewer-angle" })
+        {
+            var message = Assert.ThrowsAny<Exception>(() => CrateHasLightAndShade(name, CrateFrame(name), even: true)).Message;
+            Assert.Matches(@"luma spread (?:[1-9]|1[01]) is under 12", message);
         }
     }
 }
