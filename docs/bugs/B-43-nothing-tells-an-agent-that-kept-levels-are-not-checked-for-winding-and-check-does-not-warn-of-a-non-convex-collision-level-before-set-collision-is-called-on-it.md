@@ -12,6 +12,8 @@ description: >-
 
 ## Symptom
 
+Seen again in B-49's rounds 4 to 6 (Hut now outward): `set_collision`'s answer lists points per part but not whether each is convex (round 5 found the flag in `get_parts`, not from `check`); `check`'s warning says "keep a simpler level" while the level that cured it, 1, is a finer one than 0, in all three rounds.
+
 ## Cause
 
 ## Fix

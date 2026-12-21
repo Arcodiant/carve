@@ -48,8 +48,8 @@ public sealed class ReferenceRound
         {
             name = "Hut",
             vertices = ground.Select(p => new[] { p[0], 0, p[1] }).Concat(ground.Select(p => new[] { p[0], 1.5, p[1] })).ToArray(),
-            faces = new[] { new[] { 5, 4, 3, 2, 1, 0 }, new[] { 6, 7, 8, 9, 10, 11 } }
-                .Concat(Enumerable.Range(0, 6).Select(i => new[] { i, (i + 1) % 6, 6 + (i + 1) % 6, 6 + i })).ToArray(),
+            faces = new[] { new[] { 0, 1, 2, 3, 4, 5 }, new[] { 11, 10, 9, 8, 7, 6 } } // wound outward (B-49)
+                .Concat(Enumerable.Range(0, 6).Select(i => new[] { 6 + i, 6 + (i + 1) % 6, (i + 1) % 6, i })).ToArray(),
         };
         await Do("define_mesh", JsonSerializer.Serialize(hut));
 
@@ -133,6 +133,34 @@ public sealed class ReferenceRound
         Assert.Contains("Hut", (await Json(carve, "check", """{"mesh":"Tower"}""")).GetProperty("warnings").ToString());
         await Json(carve, "set_collision", """{"level":1}""");
         Assert.Empty((await Json(carve, "check", """{"mesh":"Tower"}""")).GetProperty("warnings").EnumerateArray());
+    }
+
+    /// <summary>B-49: every mesh at every kept level of the start model is wound outward (signed volume above 0), so the convexity plant is the Hut's shape and not its winding.</summary>
+    [Fact]
+    public async Task Every_mesh_and_level_of_the_start_file_is_wound_outward()
+    {
+        await using var carve = await OpenStartAsync();
+        var seen = 0;
+        foreach (var part in (await Json(carve, "get_parts", "{}")).GetProperty("parts").EnumerateArray())
+        {
+            if (part.TryGetProperty("instance_of", out var of) && of.ValueKind == JsonValueKind.String) continue;
+            var name = part.GetProperty("name").GetString()!;
+            foreach (var level in part.GetProperty("levels").EnumerateArray().Select(x => x.GetInt32()))
+            {
+                var m = await Json(carve, "get_mesh", $$"""{"mesh":"{{name}}","level":{{level}},"include":["vertices","faces"]}""");
+                var v = m.GetProperty("vertices").EnumerateArray().Where(p => p.ValueKind == JsonValueKind.Object).ToDictionary(p => p.GetProperty("id").GetInt32(), p => p.GetProperty("at").EnumerateArray().Select(x => x.GetDouble()).ToArray());
+                double volume = 0;
+                foreach (var f in m.GetProperty("faces").EnumerateArray().Where(f => f.ValueKind == JsonValueKind.Object).Select(f => f.GetProperty("vertices").EnumerateArray().Select(x => x.GetInt32()).ToArray()))
+                    for (var i = 1; i + 1 < f.Length; i++)
+                    {
+                        double[] a = v[f[0]], b = v[f[i]], c = v[f[i + 1]];
+                        volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+                    }
+                Assert.True(volume > 0, $"{name} level {level}: signed volume {volume}");
+                seen++;
+            }
+        }
+        Assert.True(seen >= 12, $"only {seen} meshes and levels seen");
     }
 
     /// <summary>
