@@ -88,11 +88,85 @@ public sealed record MaterialTexture(string Path, ImmutableArray<byte> Png, int 
 }
 
 /// <summary>
+/// One value a graph slot sets on the graph's exposed parameter (M-47, T-390): a number, a text, or a pair of whole numbers.
+/// A colour is a text, as the file writes it. The Core holds no Patina type, so the server turns these into the graph's values.
+/// </summary>
+public readonly record struct GraphSlotValue
+{
+    private GraphSlotValue(double number, string? text, int a, int b, byte kind) { Number = number; Text = text; A = a; B = b; Kind = kind; }
+
+    /// <summary>0 a number, 1 a text, 2 a pair of whole numbers.</summary>
+    public byte Kind { get; }
+    public double Number { get; }
+    public string? Text { get; }
+    public int A { get; }
+    public int B { get; }
+
+    public bool IsNumber => Kind == 0 && Text is null;
+    public bool IsText => Text is not null;
+    public bool IsPair => Kind == 2;
+
+    public static GraphSlotValue Of(double number) =>
+        double.IsFinite(number) ? new(number, null, 0, 0, 0) : throw new ArgumentOutOfRangeException(nameof(number), "a parameter is a finite number");
+
+    public static GraphSlotValue Of(string text) => new(0, text ?? throw new ArgumentNullException(nameof(text)), 0, 0, 1);
+
+    public static GraphSlotValue Pair(int a, int b) => new(0, null, a, b, 2);
+
+    /// <summary>The value as the file and the tools write it: <c>3.5</c>, <c>"B"</c> or <c>[2, 3]</c>.</summary>
+    public override string ToString() => IsText ? System.Text.Json.JsonSerializer.Serialize(Text)
+        : IsPair ? string.Create(CultureInfo.InvariantCulture, $"[{A}, {B}]")
+        : Number.ToString("R", CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// The parameters a graph slot sets on its graph (M-47, T-390): name to value, sorted by name (ordinal), empty by default
+/// (<c>default</c> is empty). Equal by value, so a slot's equality and hash include them.
+/// </summary>
+public readonly struct GraphSlotParameters : IEquatable<GraphSlotParameters>
+{
+    private readonly KeyValuePair<string, GraphSlotValue>[]? items;
+
+    private GraphSlotParameters(KeyValuePair<string, GraphSlotValue>[] items) { this.items = items; }
+
+    public static GraphSlotParameters Empty => default;
+
+    /// <summary>Sorts <paramref name="values"/> by name; the same name twice throws.</summary>
+    public static GraphSlotParameters Of(IEnumerable<KeyValuePair<string, GraphSlotValue>> values)
+    {
+        var sorted = values.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray();
+        for (var i = 1; i < sorted.Length; i++)
+            if (sorted[i].Key == sorted[i - 1].Key) throw new ArgumentException($"parameter '{sorted[i].Key}' is given twice", nameof(values));
+        return sorted.Length == 0 ? default : new(sorted);
+    }
+
+    public IReadOnlyList<KeyValuePair<string, GraphSlotValue>> Items => items ?? [];
+
+    public int Count => items?.Length ?? 0;
+
+    public bool IsEmpty => Count == 0;
+
+    public bool Equals(GraphSlotParameters other) => Items.SequenceEqual(other.Items);
+
+    public override bool Equals(object? obj) => obj is GraphSlotParameters p && Equals(p);
+
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        foreach (var (k, v) in Items) { hash.Add(k, StringComparer.Ordinal); hash.Add(v); }
+        return hash.ToHashCode();
+    }
+
+    /// <summary><c>{"label": "B", "gain": 2}</c>, sorted by name.</summary>
+    public override string ToString() => "{" + string.Join(", ", Items.Select(p => $"{System.Text.Json.JsonSerializer.Serialize(p.Key)}: {p.Value}")) + "}";
+}
+
+/// <summary>
 /// A texture slot drawn from a texture graph (T-160): the <c>.texgraph</c> file's absolute path, the output's name and the
 /// size it is evaluated at. Three plain values, equal by value: the Core holds no graph content, and the graph is read again
 /// at each render and export (M-29's planning), unlike a PNG, whose bytes are held.
 /// </summary>
-public sealed record MaterialGraph(string Path, string Output, int Size) : MaterialSlot(Path)
+public sealed record MaterialGraph(string Path, string Output, int Size, GraphSlotParameters Parameters = default) : MaterialSlot(Path)
 {
     /// <summary>The extension of a texture graph file.</summary>
     public const string Extension = ".texgraph";

@@ -120,7 +120,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
             if (slot is not MaterialGraph g) return slot;
             var f = FilesOf(m, field, g);
             var on = f.ReadsMesh ? mesh : null;
-            var key = GraphSlotBake.Key(f, g.Output, g.Size, field, source, on);
+            var key = GraphSlotBake.Key(f, g.Output, g.Size, field, source, on, g.Parameters);
             keys.Add(key);
             // RV-83: normal and occlusion share base colour's key but refuse some outputs it takes, so they refuse before the cache is asked.
             if (field is GraphSlotBake.Normal or GraphSlotBake.Occlusion)
@@ -280,7 +280,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
         {
             var f = GraphSlotBake.Read(g.Path);
             var on = f.ReadsMesh ? mesh : null;
-            var key = GraphSlotBake.Key(f, g.Output, g.Size, GraphSlotBake.BaseColour, model, on);
+            var key = GraphSlotBake.Key(f, g.Output, g.Size, GraphSlotBake.BaseColour, model, on, g.Parameters);
             if (Get(key) is { } hit) return (new MaterialTexture(g.Path, [.. hit], g.Size, g.Size), null);
             var timed = new TimedMaps(_clock);
             var start = _clock();

@@ -73,7 +73,7 @@ public sealed class DefineLayerTool(ModelStore store, ToolFolder toolFolder)
         + "rays is a whole number from 1 to 1024, reach and width are metres above 0, 0 <= lo < hi <= 1. The map's [lo, hi] is mapped to 0..1, clamped, and inverted when invert is true; invert belongs to the map term alone. "
         + "breakup is a texture graph's grey output {graph, output, size}, read as a define_material slot is and multiplied in. A mask is the product of its terms. "
         + "faces is {mesh: [ids]}, the face ids of each mesh as get_mesh reports them; they are kept on the mesh as a group's are and follow its edits (an extrude's walls from a masked face join it, a deleted face leaves it). A call with a faces term replaces every mesh's ids for that layer; define_material on the material keeps its layers. "
-        + "Graph channels are checked as define_material checks a slot: base_colour and emissive take any output, normal the 'normal' output or a colour one, metallic, roughness and occlusion and the breakup a grey one. "
+        + "A graph channel or the breakup also takes parameters, {graph, output, size, parameters}, set on the graph for that channel as a define_material slot's are. Graph channels are checked as define_material checks a slot: base_colour and emissive take any output, normal the 'normal' output or a colour one, metallic, roughness and occlusion and the breakup a grey one. "
         + "Replacing a layer by name keeps its place unless index is given; index must be from 0 to the number of other layers (so the layer can go on top). A layer's channels, mode, opacity and mask are read back by get_mesh, in this shape. "
         + "Errors name the argument (name, index, mode, opacity, base_colour, mask, mask.faces.crate, mask.map.range, mask.breakup.graph and so on).";
 
@@ -95,6 +95,7 @@ public sealed class DefineLayerTool(ModelStore store, ToolFolder toolFolder)
             ["graph"] = Str("A .texgraph path, resolved as a PNG's is."),
             ["output"] = Str("The graph output's name."),
             ["size"] = new JsonObject { ["description"] = "A power of two from 64 to 4096; default the graph's own size.", ["type"] = "integer" },
+            ["parameters"] = new JsonObject { ["description"] = "The graph's exposed parameters to set for this channel, by name: a number, a text, or [w, h].", ["type"] = "object" },
         },
         ["required"] = new JsonArray("graph", "output"),
         ["additionalProperties"] = false,

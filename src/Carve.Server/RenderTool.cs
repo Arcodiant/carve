@@ -1030,7 +1030,7 @@ internal static class RenderTool
     /// <summary>render's <c>image</c> as <c>{graph, output, size}</c> (T-165), T-160's rules for each field; null with each problem, named by <c>image</c>, in <paramref name="problems"/>.</summary>
     private static MaterialGraph? LoadGraphImage(JsonElement image, string? baseDirectory, List<string> problems)
     {
-        if (DefineMaterialTool.ParseGraph("render", "image", image, baseDirectory, problems, "an image graph", "a graph image") is not { } made) return null;
+        if (DefineMaterialTool.ParseGraph("render", "image", image, baseDirectory, problems, "an image graph", "a graph image", takesParameters: false) is not { } made) return null;
         if (made.Problem() is { } shape) problems.Add($"image: {shape}");
         else return made;
         return null;

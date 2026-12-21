@@ -93,13 +93,14 @@ public static class GraphSlotBake
     /// hard edges, and the vertices and faces of every other mesh of <paramref name="model"/> (the occluders). One that does not
     /// serves every mesh. Slots that pack the output alike share a key (RV-82).
     /// </summary>
-    public static string Key(GraphSlotFiles files, string output, int size, string slot, Model model, string? mesh)
+    public static string Key(GraphSlotFiles files, string output, int size, string slot, Model model, string? mesh, GraphSlotParameters parameters = default)
     {
         using var stream = new MemoryStream();
         using var w = new BinaryWriter(stream, Encoding.UTF8);
         w.Write(files.Hash);
         w.Write(output);
         w.Write(size);
+        WriteParameters(w, parameters); // M-29's lesson: a key that leaves a part out serves one bake for two slots (T-390)
         // Of one output, every slot but metallic-roughness packs as base colour does, or refuses it (PackingOf).
         w.Write(slot == MetallicRoughness ? MetallicRoughness : BaseColour);
         if (files.ReadsMesh)
@@ -110,6 +111,42 @@ public static class GraphSlotBake
         w.Flush();
         return Convert.ToHexString(SHA256.HashData(stream.ToArray()));
     }
+
+    /// <summary>The slot's parameters as a key writes them: how many, then each name, kind and value, in name order.</summary>
+    internal static void WriteParameters(BinaryWriter w, GraphSlotParameters parameters)
+    {
+        w.Write(parameters.Count);
+        foreach (var (name, v) in parameters.Items)
+        {
+            w.Write(name);
+            w.Write(v.IsText ? 1 : v.IsPair ? 2 : 0);
+            if (v.IsText) w.Write(v.Text!);
+            else if (v.IsPair) { w.Write(v.A); w.Write(v.B); }
+            else w.Write(v.Number);
+        }
+    }
+
+    /// <summary>A slot's value as the graph's parameter value (M-47, T-390): a number, a text, or two whole numbers.</summary>
+    public static ParamValue ToParamValue(GraphSlotValue v) =>
+        v.IsText ? ParamValue.Of(v.Text!) : v.IsPair ? ParamValue.Of(v.A, v.B) : ParamValue.Of(v.Number);
+
+    /// <summary>
+    /// <paramref name="graph"/> with the slot's <paramref name="parameters"/> set through <see cref="GraphParameters.WithOverrides"/>, or
+    /// the graph as it is when there are none. Returns the error in validation's words (<c>parameters['label']: is 3, but must be a
+    /// text of 1 to 64 characters</c>) in <paramref name="error"/>.
+    /// </summary>
+    public static TextureGraph? WithParameters(TextureGraph graph, GraphSlotParameters parameters, NodeRegistry registry, out string? error)
+    {
+        error = null;
+        if (parameters.IsEmpty) return graph;
+        var applied = GraphParameters.WithOverrides(graph, parameters.Items.ToDictionary(p => p.Key, p => ToParamValue(p.Value), StringComparer.Ordinal), registry);
+        error = applied.Error;
+        return applied.Graph;
+    }
+
+    /// <summary>Reads the slot's graph and sets the slot's parameters on it; a refusal is a <see cref="GraphSlotException"/> worded as <see cref="WithParameters"/> words it.</summary>
+    public static TextureGraph Load(MaterialGraph slot, NodeRegistry registry) =>
+        WithParameters(Load(slot.Path, registry), slot.Parameters, registry, out var error) ?? throw new GraphSlotException(error!);
 
     /// <summary><see cref="Key"/>'s mesh part: <paramref name="mesh"/>'s name and surface, then every other mesh's name and shape (the occluders).</summary>
     internal static void WriteMesh(BinaryWriter w, Model model, string mesh)
@@ -140,7 +177,7 @@ public static class GraphSlotBake
     {
         var source = mesh is null ? null : new MeshBakeSource(model, mesh);
         var registry = MeshNodes.Register(NodeRegistry.BuiltIn, source is null ? null : wrap?.Invoke(source) ?? source);
-        var evaluator = new GraphEvaluator(Load(graph.Path, registry), registry);
+        var evaluator = new GraphEvaluator(Load(graph, registry), registry);
         var role = PackingOf(slot, evaluator, graph.Output);
         var size = graph.Size;
         var rgba = new byte[(long)size * size * 4];
@@ -188,7 +225,7 @@ public static class GraphSlotBake
     /// or unreadable, every fault of the graph, an output it lacks or the slot cannot take. Evaluates nothing. Throws as <see cref="Png"/> does.
     /// </summary>
     public static void Validate(MaterialGraph graph, string slot) =>
-        PackingOf(slot, new GraphEvaluator(Load(graph.Path, Unbound), Unbound), graph.Output);
+        PackingOf(slot, new GraphEvaluator(Load(graph, Unbound), Unbound), graph.Output);
 
     /// <summary>The <c>mesh_mask</c> nodes of the graph and its nested files that name a group or material: (node id, source, name).</summary>
     public static IReadOnlyList<(string Node, MaskSource Source, string Name)> MaskNames(GraphSlotFiles files)

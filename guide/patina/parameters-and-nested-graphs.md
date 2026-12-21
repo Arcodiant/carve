@@ -31,3 +31,5 @@ alpha, RGB and RGBA PNGs, not interlaced, and ignores alpha; a missing file or
 one it does not read is a fault on its `path`. `open` and `get_graph` name the
 file it reads, and a carve material's graph slot is baked again when the PNG
 changes.
+
+In carve, a material's graph slot sets a graph's parameters for itself (`parameters` on the slot), so one graph such as `legend.texgraph` labels many surfaces; see [Materials](../materials.md#one-graph-many-labels).
