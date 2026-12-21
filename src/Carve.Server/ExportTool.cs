@@ -326,10 +326,10 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         var warnings = model.Lods.Where(l => chained || l.Number == 0)
             .Select(l => (l.Number, l.Budget, Triangles: model.LodTriangles(l.Number))).Where(l => l.Triangles > l.Budget)
             .Select(l => $"LOD{N(l.Number)}: {N(l.Triangles)} triangles against a budget of {N(l.Budget!.Value)}, {N(l.Triangles - l.Budget.Value)} over").ToList();
-        // Interim until engine need 14: LOD groups from a skinned or morphed file; until then only LOD 0 is written.
+        // Interim until engine need 15: LOD groups from a skinned or morphed file; until then only LOD 0 is written.
         if (GlbParts.HasLods(model) && !chained)
             warnings.Add($"the model has LODs, and only LOD0 is written: the engine cannot load LOD groups from a file with {(model.Skeleton is not null ? "a skeleton" : "morph targets")}");
-        // Interim until engine need 13: LOD groups that move with their part under a split load.
+        // Interim until engine need 14: LOD groups that move with their part under a split load.
         if (chained && model.Parts.Where(p => p.Moves).Select(p => p.Name).ToList() is { Count: > 0 } moving)
             warnings.Add($"the LOD groups are in the model's root space, so they draw the moving part(s) {NameList.Quoted(moving)} at rest: a game that moves a part under ModelParts draws all its levels at once, overlapped");
         return [.. warnings];
