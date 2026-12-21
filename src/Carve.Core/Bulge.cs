@@ -97,8 +97,9 @@ public static class Bulge
         }
         if (errors.Count > 0) return EditResult.Refused(errors);
 
-        var result = mesh.Edit(movedVertices: moved.ToList());
-        var edited = EditResult.From(mesh, result, [.. moved.Keys], [], [], []);
+        var editor = new MeshEditor(mesh);
+        foreach (var (v, to) in moved) editor.Place(v, to);
+        var edited = editor.Commit();
         if (edited.Succeeded)
         {
             if (NonPlanar(edited.Mesh!, selected) is { } bent) warnings.Add(bent);
