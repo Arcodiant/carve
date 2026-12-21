@@ -20,9 +20,10 @@ namespace Carve.Core;
 /// <para>
 /// With <c>segments</c> above 1 (T-312) each chamfer is a strip of that many quads, rim to rim, on the circle tangent to both
 /// faces at the rims (at a concave edge the same arc, a fillet: the person's ruling). Where 3 bevelled edges and no other
-/// meet, a patch of quads on the sphere-like surface between the three arcs closes the corner (a centre triangle at odd
-/// counts); every other corner polygon becomes rings: between each chamfer end and the next, one polygon per segment level
-/// from the outline in, and a centre n-gon. A 1-edge end's arc runs through its end face; a mitre is one arc both strips
+/// meet, a patch of quads closes the corner (a centre triangle at odd counts), blended from the three arcs so that it stays
+/// inside the faces' planes and tangent to the strips; at a box corner that is a sphere (B-35); every other corner polygon becomes
+/// rings: between each chamfer end and the next, one polygon per segment level from the outline in, and a centre n-gon (one
+/// polygon where its one bevelled edge is flat). A 1-edge end's arc runs through its end face; a mitre is one arc both strips
 /// share. NewFaces: each edge's strip from its first face's rim, then each corner's faces by ascending vertex.
 /// </para>
 /// </remarks>
@@ -184,7 +185,7 @@ public static class MeshBevel
 
         // The round (T-312), segments > 1: each strip end's arc, then each corner's patch or rings.
         var k = segments;
-        var arcs = new Dictionary<(int V, (int, int, int) A, (int, int, int) B), ((int, int, int)[] Keys, Vector3 Centre, float Radius)>();
+        var arcs = new Dictionary<(int V, (int, int, int) A, (int, int, int) B), ((int, int, int)[] Keys, Vector3 Centre, float Radius, Func<double, Stencil> At, Stencil OnEdge)>();
         var strips = new Dictionary<((int, int) Edge, int V), (int, int, int)[]>();
         var cornerFaces = new List<(int Vertex, (int, int, int)[] Loop)>();
         var arcEdges = new List<((int, int, int)[] Arc, (int, int)[] From)>();
@@ -223,9 +224,15 @@ public static class MeshBevel
                     // The patch: rings of quads in from the three arcs, a centre point at even k, a centre triangle at odd.
                     var made = new Dictionary<(int L, int S, int M), (int, int, int)>();
                     var at = keys.Select(x => points[x].Sources.Apply(verts)).ToArray();
-                    var centre = sides.Aggregate(Vector3.Zero, (c, i) => c + Lookup(v, keys[i], keys[(i + 1) % n]).Centre) / 3;
-                    var radius = sides.Sum(i => Lookup(v, keys[i], keys[(i + 1) % n]).Radius) / 3;
+                    var ends = sides.Select(i => Lookup(v, keys[i], keys[(i + 1) % n])).ToArray();
+                    var centre = ends.Aggregate(Vector3.Zero, (c, x) => c + x.Centre) / 3;
+                    var radius = ends.Sum(x => x.Radius) / 3;
                     var dirs = at.Select(p => Vector3.Normalize(p - centre)).ToArray();
+                    // A box corner: three quarter circles on one sphere. Patch gives it too, to rounding; its own formula keeps
+                    // every box corner's bytes. Square within 1e-4, and the rounding of a corner far from the origin.
+                    var slack = 1e-4f + 1e-6f * verts[v].Length() / radius;
+                    var square = Enumerable.Range(0, 3).All(i => Vector3.Distance(ends[i].Centre, centre) < slack * radius && Math.Abs(Vector3.Dot(dirs[i], dirs[(i + 1) % 3])) < slack);
+                    var blend = square ? null : Patch(v, keys, ends);
                     var around = fans[v].Select(s => s.Out.Item1 == v ? s.Out.Item2 : s.Out.Item1).ToArray();
                     for (var l = 1; l <= h; l++)
                         for (var s = 0; s < 3; s++)
@@ -233,9 +240,20 @@ public static class MeshBevel
                             {
                                 double Weight(int d) => Math.Sin(Math.PI * d / (2 * k));
                                 var j = l + m;
-                                var dir = Vector3.Normalize((float)Weight(k - j) * dirs[s] + (float)Weight(j) * dirs[(s + 1) % 3] + (float)Weight(l) * dirs[(s + 2) % 3]);
                                 var key = (-3 - l, v, s * 16 + m);
-                                Add(key, new Point(Solve(v, around, centre + radius * dir), Vector3.Zero, 0));
+                                Stencil from;
+                                if (blend is null)
+                                {
+                                    var dir = Vector3.Normalize((float)Weight(k - j) * dirs[s] + (float)Weight(j) * dirs[(s + 1) % 3] + (float)Weight(l) * dirs[(s + 2) % 3]);
+                                    from = Solve(v, around, centre + radius * dir);
+                                }
+                                else
+                                {
+                                    var x = new double[3];
+                                    (x[s], x[(s + 1) % 3], x[(s + 2) % 3]) = (Weight(k - j), Weight(j), Weight(l));
+                                    from = blend(x);
+                                }
+                                Add(key, new Point(from, Vector3.Zero, 0));
                                 made[(l, s, m)] = key;
                             }
                     (int, int, int) R(int l, int s, int m)
@@ -253,6 +271,13 @@ public static class MeshBevel
                             cornerFaces.Add((v, [R(l, s, size - 1), R(l, s, size), R(l, (s + 1) % 3, 1), R(l + 1, s, size - 2)]));
                         }
                     if (k % 2 == 1) cornerFaces.Add((v, [R(h, 0, 0), R(h, 1, 0), R(h, 2, 0)]));
+                    continue;
+                }
+                // The one end of a nearly flat edge: its arc is its chord, between whose points no ring has an area (B-35).
+                if (sides is [var only] && Vector3.Distance(Lookup(v, keys[only], keys[(only + 1) % n]).At(k / 2.0).Apply(verts),
+                    (points[keys[only]].Sources.Apply(verts) + points[keys[(only + 1) % n]].Sources.Apply(verts)) / 2) < 1e-3 * w)
+                {
+                    Polygon(v, [.. arc[only], .. Enumerable.Range(only + 2, n - 2).Select(i => keys[i % n])]);
                     continue;
                 }
                 // Rings: between each chamfer end and the next, one polygon per segment level from the outline in; a centre
@@ -338,34 +363,82 @@ public static class MeshBevel
             var cos = Math.Clamp(Vector3.Dot(u1, u2) / (double)(u1.Length() * u2.Length()), -1, 1);
             var sweep = Math.PI - Math.Acos(cos);
             var c = 1 / (1 + cos);
-            var list = new List<(int, int, int)> { a };
-            for (var j = 1; j < k; j++)
+            // The point at step j of k, which need not be whole.
+            Stencil At(double j)
             {
-                double alpha = 1 - (double)j / k, beta = (double)j / k;
+                double alpha = 1 - j / k, beta = j / k;
                 if (Math.Sin(sweep) > 1e-6)
                 {
                     double s1 = Math.Sin(sweep - sweep * j / k) / Math.Sin(sweep), s2 = Math.Sin(sweep * j / k) / Math.Sin(sweep);
                     (alpha, beta) = (c + s1 * (1 - c) - s2 * c, c + s2 * (1 - c) - s1 * c);
                 }
-                var stencil = Stencil.Of([.. onEdge.Terms.Select(x => (x.Element, x.Weight * (1 - alpha - beta))),
+                return Stencil.Of([.. onEdge.Terms.Select(x => (x.Element, x.Weight * (1 - alpha - beta))),
                     .. points[a].Sources.Terms.Select(x => (x.Element, x.Weight * alpha)), .. points[b].Sources.Terms.Select(x => (x.Element, x.Weight * beta))]);
+            }
+            var list = new List<(int, int, int)> { a };
+            for (var j = 1; j < k; j++)
+            {
                 var key = (-2, arcs.Count, j);
-                Add(key, new Point(stencil, Vector3.Zero, 0));
+                Add(key, new Point(At(j), Vector3.Zero, 0));
                 list.Add(key);
             }
             list.Add(b);
             var (e1, e2) = (pa + verts[v] - onEdgeAt, pb + verts[v] - onEdgeAt);
             var centre = onEdgeAt + (float)c * (e1 + e2);
-            arcs[(v, a, b)] = ([.. list], centre, (pa + verts[v] - centre).Length());
+            arcs[(v, a, b)] = ([.. list], centre, (pa + verts[v] - centre).Length(), At, onEdge);
             return [.. list];
         }
 
         // An arc made from b to a, looked up from a to b: its keys reversed.
-        ((int, int, int)[] Keys, Vector3 Centre, float Radius) Lookup(int v, (int, int, int) a, (int, int, int) b)
+        ((int, int, int)[] Keys, Vector3 Centre, float Radius, Func<double, Stencil> At, Stencil OnEdge) Lookup(int v, (int, int, int) a, (int, int, int) b)
         {
             if (arcs.TryGetValue((v, a, b), out var got)) return got;
             var back = arcs[(v, b, a)];
-            return ([.. back.Keys.Reverse()], back.Centre, back.Radius);
+            return ([.. back.Keys.Reverse()], back.Centre, back.Radius, j => back.At(k - j), back.OnEdge);
+        }
+
+        // The patch at a 3-edge corner whose arcs share no sphere: a point for weights x on its three points p (0 on the side
+        // away from p[i] where x[i] is 0), an affine blend of points in the faces' planes, so a flat corner stays flat.
+        // The octant sum(x p) + (1 - sum(x)) o, o the mean of p[i] + p[i+1] - (the point level with them on their edge), has
+        // elliptic quarter arcs for sides; each real arc's difference from its side is added, faded to the far corner; and
+        // x0 x1 x2 (v - o) is added, scaled so that at the middle of each side the patch leaves tangent to the strip there
+        // (the mean of the three sides' scales). On a box corner both additions are 0 and the octant is the sphere's.
+        Func<double[], Stencil> Patch(int v, (int, int, int)[] keys, ((int, int, int)[] Keys, Vector3 Centre, float Radius, Func<double, Stencil> At, Stencil OnEdge)[] ends)
+        {
+            var o = new Stencil();
+            foreach (var key in keys) o.Add(points[key].Sources, 2.0 / 3);
+            foreach (var end in ends) o.Add(end.OnEdge, -1.0 / 3);
+            var oAt = o.Apply(verts);
+            var bulge = 0.0;
+            for (var i = 0; i < 3; i++)
+            {
+                var normal = Vector3.Normalize(mesh.FaceNormal(keys[i].Item1) + mesh.FaceNormal(keys[(i + 1) % 3].Item1));
+                var rise = Vector3.Dot(normal, verts[v] - oAt);
+                // Nearly flat, the scale is rounding noise: the corners' plain blend by steps, whose sides are the chords.
+                if (Math.Abs(rise) < 1e-3 * w)
+                    return y => Stencil.Of(keys.SelectMany((key, j) => points[key].Sources.Terms.Select(t => (t.Element, t.Weight * Math.Asin(y[j]) / y.Sum(Math.Asin)))));
+                bulge -= 2.0 / 3 * Vector3.Dot(normal, points[keys[(i + 2) % 3]].Sources.Apply(verts) - oAt) / rise;
+            }
+            return weights =>
+            {
+                var length = Math.Sqrt(weights.Sum(y => y * y));
+                var x = weights.Select(y => y / length).ToArray();
+                var lift = bulge * x[0] * x[1] * x[2];
+                var (sum, onO) = (new Stencil(), 1 - x.Sum() - lift);
+                sum.Add(v, lift);
+                for (var i = 0; i < 3; i++)
+                {
+                    var (a, b, far) = (x[i], x[(i + 1) % 3], x[(i + 2) % 3]);
+                    var (fade, along) = (1 - far * far, Math.Sqrt(a * a + b * b));
+                    var (cos, sin) = (a / along, b / along);
+                    sum.Add(ends[i].At(Math.Atan2(b, a) / (Math.PI / 2) * k), fade);
+                    sum.Add(points[keys[i]].Sources, a - fade * cos);
+                    sum.Add(points[keys[(i + 1) % 3]].Sources, -fade * sin);
+                    onO -= fade * (1 - cos - sin);
+                }
+                sum.Add(o, onO);
+                return sum;
+            };
         }
 
         // A patch point as an affine blend of v and its three neighbours (Cramer's rule): a point off the arcs' plane.

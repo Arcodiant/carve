@@ -316,18 +316,104 @@ public class SolidifyTests
         Assert.True(MeshSolidify.Solidify(Cube(), 0.4999f, -1).Succeeded);
     }
 
-    [Fact]
-    public void Two_planes_near_parallel_are_refused_at_their_shared_vertices()
+    /// <summary>Two unit quads about the edge 1-2 (x = 1), the second turned up by <paramref name="degrees"/> from flat.</summary>
+    private static PolygonMesh Hinge(float degrees)
     {
-        var half = 0.5f * MathF.PI / 180;
-        // Two quads about the edge 1-2 (x = 1), the second tipped up 0.5 degrees.
-        var tip = new Vector3(1 + MathF.Cos(half), 0, MathF.Sin(half));
-        var bent = PolygonMesh.Create(
-            [new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0), tip, tip + new Vector3(0, 1, 0)],
+        var (sin, cos) = MathF.SinCos(degrees * MathF.PI / 180);
+        var tip = new Vector3(1 + cos, 0, sin);
+        return PolygonMesh.Create([new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0), tip, tip + new Vector3(0, 1, 0)],
             new Face[] { new([0, 1, 2, 3]), new([2, 1, 4, 5]) }).Mesh!;
-        var result = MeshSolidify.Solidify(bent, 0.1f, 0);
+    }
+
+    [Theory]
+    [InlineData(0.01f)]
+    [InlineData(0.09f)]
+    [InlineData(0.1f)]
+    [InlineData(0.5f)]
+    [InlineData(0.8f)]
+    [InlineData(2f)]
+    public void Two_faces_that_turn_a_little_get_an_even_wall(float degrees)
+    {
+        var m = Solid(Hinge(degrees), 0.1f, -1);
+        // The crease's copy stands 0.1 / cos(half the turn) from it.
+        Assert.Equal(0.1 / Math.Cos(degrees * Math.PI / 360), Vector3.Distance(m.Vertices[1], m.Vertices[7]), 5);
+    }
+
+    [Fact]
+    public void Gently_curved_meshes_get_an_even_wall()
+    {
+        // The dome: 2 m, 20 x 20 quads, 1, 5 and 20 cm high; and a fine sphere.
+        foreach (var rise in new[] { 0.01f, 0.05f, 0.2f })
+        {
+            var points = from j in Enumerable.Range(0, 21) from i in Enumerable.Range(0, 21)
+                let x = i / 10f - 1 let y = j / 10f - 1 select new Vector3(x, y, rise * (1 - (x * x + y * y) / 2));
+            var faces = from j in Enumerable.Range(0, 20) from i in Enumerable.Range(0, 20)
+                let v = j * 21 + i select new Face([v, v + 1, v + 22, v + 21]);
+            Even(PolygonMesh.Create(points.ToArray(), faces.ToArray()).Mesh!);
+        }
+        Even(Primitives.Build(Primitives.Sphere(1, 64, 64, Vector3.Zero)).Mesh!);
+
+        static void Even(PolygonMesh mesh)
+        {
+            var result = MeshSolidify.Solidify(mesh, 0.02f, -1);
+            Assert.True(result.Succeeded, $"{result.Errors.Count} errors, first {result.Errors.FirstOrDefault()}");
+            var used = mesh.LiveFaces.SelectMany(f => mesh.Faces[f].Loop).Distinct().Order().ToArray();
+            for (var i = 0; i < used.Length; i++)
+                Assert.InRange(Vector3.Distance(mesh.Vertices[used[i]], result.Mesh!.Vertices[result.NewVertices[i]]), 0.0199f, 0.0205f);
+        }
+    }
+
+    [Fact]
+    public void A_blade_whose_corner_runs_far_off_is_refused_at_its_shared_vertices()
+    {
+        // Folded back to 0.5 degrees, the crease would run 1 / sin(0.25 degrees) = 229 times its share.
+        var result = MeshSolidify.Solidify(Hinge(179.5f), 0.0001f, 0);
         Assert.False(result.Succeeded);
         Assert.Equal(["vertices[1]", "vertices[2]"], result.Errors.Select(e => e.Element));
+        Assert.True(MeshSolidify.Solidify(Hinge(178), 0.0001f, 0).Succeeded);
+    }
+
+    /// <summary>A sheet in z = 0 with a wall up from x = 0: the crease moves along +x, over a triangle's third corner at x = 0.3.</summary>
+    [Fact]
+    public void A_face_that_would_turn_over_is_refused()
+    {
+        var mesh = PolygonMesh.Create([new(0, 0, 0), new(0.3f, 1, 0), new(0, 2, 0), new(2, 0, 0), new(2, 2, 0), new(0, 0, 2), new(0, 2, 2)],
+            new Face[] { new([0, 1, 2]), new([0, 3, 4, 2, 1]), new([0, 2, 6, 5]) }).Mesh!;
+        var error = Assert.Single(MeshSolidify.Solidify(mesh, 0.4f, 1).Errors);
+        Assert.Equal("faces[0]", error.Element);
+        Assert.Contains("the largest thickness that fits is 0.2999", error.Message);
+        Assert.Equal(1, Solid(mesh, 0.2999f, 1).FaceNormal(0).Z, 5);
+    }
+
+    /// <summary>
+    /// Walls up from x = 0 and y = 2 push the corners a and c of the triangle b, c, a each its own way, so twice its area is
+    /// (1 - t)^2 - 0.25: it turns over at 0.5, before any edge turns back (1.25), and would turn face up again at 1.5.
+    /// </summary>
+    [Theory]
+    [InlineData(0.6f)]
+    [InlineData(1.2f)]
+    [InlineData(1.9f)]
+    public void The_largest_thickness_is_right_where_the_area_is_not_linear(float thickness)
+    {
+        var mesh = PolygonMesh.Create([new(0, 0.5f, 0), new(1, 1, 0), new(1.5f, 2, 0), new(0, 2, 0), new(0, 0, 0), new(4, 0, 0), new(4, 2, 0),
+                new(0, 0, 4), new(0, 2, 4), new(4, 2, 4)],
+            new Face[] { new([1, 2, 0]), new([0, 2, 3]), new([0, 4, 5, 6, 2, 1]), new([4, 0, 3, 8, 7]), new([3, 2, 6, 9, 8]) }).Mesh!;
+        var error = MeshSolidify.Solidify(mesh, thickness, 1).Errors.First();
+        Assert.Equal("faces[0]", error.Element);
+        Assert.Contains("the largest thickness that fits is 0.4999", error.Message);
+        Assert.Equal(1, Solid(mesh, 0.4999f, 1).FaceNormal(0).Z, 5);
+    }
+
+    [Fact]
+    public void Two_parts_that_touch_at_one_vertex_are_refused_there()
+    {
+        // Two unit cubes sharing the corner (0.5, 0.5, 0.5), the first's vertex 2.
+        int[] second = [8, 9, 10, 11, 2, 12, 13, 14];
+        var points = CubePoints.Concat(new[] { 0, 1, 2, 3, 5, 6, 7 }.Select(i => CubePoints[i] + Vector3.One)).ToArray();
+        var mesh = PolygonMesh.Create(points, [.. CubeFaces, .. CubeFaces.Select(f => new Face(f.Loop.Select(v => second[v])))]).Mesh!;
+        var error = Assert.Single(MeshSolidify.Solidify(mesh, 0.1f, -1).Errors);
+        Assert.Equal("vertices[2]", error.Element);
+        Assert.Contains("its 6 faces form more than one fan round it", error.Message);
     }
 
     [Fact]
