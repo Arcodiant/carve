@@ -23,4 +23,6 @@ A part can show its UVs shifted without changing the mesh, so instances lay a te
 - A part showing a packed mesh whose `uv_offset` is not whole units is refused, as it would sample other islands of the tile; whole units are allowed. A fractional `uv_offset` set after a pack is not warned of.
 - `check` still warns of an overlap inside one mesh, intended or not.
 
+`samples/terminal-parts.carve` is the worked example: a deck, a housing and a door (with a second door instancing it), each unwrapped alone, then packed into one tile with the deck's two end faces shared.
+
 `samples/barrel.carve` is the seamed, unwrapped barrel.

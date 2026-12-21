@@ -185,7 +185,7 @@ public class GeneratedFileTests : IDisposable
     // rover-related.carve (T-339) is a version 14 file with relationships, held by content by RelationsTests;
     // rover-lods.carve (T-331) is a version 16 file with LODs and a collision level, held by LodFileTests.
     public static TheoryData<string> Samples() =>
-        [.. Directory.GetFiles(Path.Combine(RepoRoot(), "samples"), "*.carve").Select(f => Path.GetFileName(f)!).Where(n => n is not ("stairs.carve" or "stone-room.carve" or "rover-related.carve" or "crate-layered.carve" or "rover-lods.carve")).Order(StringComparer.Ordinal)];
+        [.. Directory.GetFiles(Path.Combine(RepoRoot(), "samples"), "*.carve").Select(f => Path.GetFileName(f)!).Where(n => n is not ("stairs.carve" or "stone-room.carve" or "terminal-parts.carve" or "rover-related.carve" or "crate-layered.carve" or "rover-lods.carve")).Order(StringComparer.Ordinal)];
 
     [Theory]
     [MemberData(nameof(Samples))]
@@ -229,6 +229,18 @@ public class GeneratedFileTests : IDisposable
         Assert.Equal(13, read.Version);
         Assert.NotEmpty(read.Model!.Generated.Single().Placements);
         Assert.Equal(text, CarveFile.Write(read.Model, folder));
+    }
+
+    /// <summary>T-353: terminal-parts.carve is a version 13 file packed by pack_uvs, read and written back as it is.</summary>
+    [Fact]
+    public void The_terminal_sample_reads_and_writes_back_byte_for_byte()
+    {
+        var folder = Path.Combine(RepoRoot(), "samples");
+        var text = File.ReadAllText(Path.Combine(folder, "terminal-parts.carve")).ReplaceLineEndings("\n");
+        var read = CarveFile.Read(text, folder);
+        Assert.True(read.Succeeded, string.Join("\n", read.Errors));
+        Assert.Equal(13, read.Version);
+        Assert.Equal(text, CarveFile.Write(read.Model!, folder));
     }
 
     internal static readonly HashSet<string> HandWritten = ["arms-cage.carve", "cutter-src.carve", "scanner-src.carve", "toolkit-src.carve"];

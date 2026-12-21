@@ -1049,6 +1049,33 @@
       "est-seconds": 180
     },
     {
+      "id": "scenario-pack",
+      "tier": "regression",
+      "build": "solution",
+      "run": "pwsh -NoProfile -File scripts/run-pack-scenario.ps1 -NoBuild",
+      "inputs": [
+        {
+          "dotnet-closure": "scenarios/Carve.Scenario.Pack/Carve.Scenario.Pack.csproj"
+        },
+        {
+          "dotnet-closure": "src/Carve.Server/Carve.Server.csproj"
+        },
+        {
+          "dotnet-closure": "tests/Carve.PackLoad.Tests/Carve.PackLoad.Tests.csproj"
+        },
+        "scenarios/Carve.Scenario.Shed/ShedChecks.cs",
+        "scenarios/Carve.Scenario.Shed/ShedGeometry.cs",
+        "tests/Carve.CharacterLoad.Tests/RunContent.cs",
+        "samples/terminal-parts.carve",
+        "samples/textures/checker.png",
+        "scripts/run-pack-scenario.ps1",
+        "scripts/run-scenario.ps1",
+        "scripts/bounded-run.ps1"
+      ],
+      "resources": "cpu",
+      "est-seconds": 60
+    },
+    {
       "id": "scenario-replay",
       "tier": "regression",
       "build": "solution",
