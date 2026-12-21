@@ -61,7 +61,7 @@ pack's report or the uvs look reveals.
 
 ### As built
 
-Built by one agent on Sonnet 5.5 (checkpoint 1 of 2: the round, the checks, the reference and the negatives; the real `claude -p` run is still to come).
+Built by one agent on Sonnet 5.5 (checkpoint 1: the round, checks, reference and negatives; checkpoint 2, Sonnet 5.5: the real run).
 
 - `scripts/prepare-pack-round.ps1`, `scripts/pack-round/{prompt.txt,start.carve}`, `scripts/run-pack-negatives.ps1`, `tests/Carve.PackAcceptance.Tests` (suite `pack-unit`, also an input of `server-unit`).
 - **start.carve** (made by `ReferenceRound.Make_the_start_file`, `CARVE_PACK_MAKE_START`): `panel` 0.8 x 0.1 x 0.5, `strap` 0.4 x 0.02 x 0.05, `latch` 0.06 x 0.03 x 0.04, each unwrapped alone (so each fills the whole tile; densities per metre of tile are threefold apart, a unit test holds it). The panel's end faces 4 and 5 are `project_uvs` planar `+x` into one rectangle (the deliberate share); the strap's faces 2 and 3 are `project_uvs` planar `+y` into one rectangle (the plant).
@@ -72,6 +72,10 @@ Built by one agent on Sonnet 5.5 (checkpoint 1 of 2: the round, the checks, the 
 - **Observed**: with every mesh unwrapped alone each fills the tile, so `pack_uvs`'s `input_overlaps` lists dozens of cross-mesh pairs and the strap's 2-3 pair is one among them; the agent has to pick it out.
 - The panel naming is the filter's answer, recorded above.
 
-### Hand-off
+**Round 1** (`G:\My Drive\artifacts\carve\M-44\T-355\round-1`, a fresh `claude -p --model claude-sonnet-5-5 --tools "" --allowedTools "mcp__carve__*"`, 36 s, carve from this branch's Release publish): `CARVE_PACK_RUN=<round> dotnet test tests/Carve.PackAcceptance.Tests` passed, 21 of 21, every check, first try. No round 2 was needed: no check failed.
 
-Done: everything above, committed and verified. Left: run the round (`scripts/prepare-pack-round.ps1 -Round "G:\My Drive\artifacts\carve\M-44\T-355\round-1"`, then `run-session.cmd`, then `CARVE_PACK_RUN=<round> dotnet test tests/Carve.PackAcceptance.Tests`), a frame check of the agent's uvs looks if any, round 2 on a description gap with the same brief and plant, the numbers and result in `### As built`, `finish`. Not checked: the fresh agent's behaviour, whether `claude -p` with `--tools ""` and `mcp__carve__*` runs as the other rounds did, glb `TEXCOORD_0` from a real export with a skin or materials.
+- The agent packed 18 islands at 778.0 texels per metre, 4-texel gutter, 62% of the tile, and put panel faces 4 and 5 in one `share` group.
+- Its report on the planted overlap, as written: "It listed 34 or so overlapping pairs from before the pack. Most are only there because each mesh filled its own tile. Three are within one mesh. Panel face 2 lay over faces 4 and 5, and strap faces 2 and 3 were stacked exactly on each other. All are now separated, since only the end faces may share."
+- It also reported two already-mirrored faces (panel 4, strap 2) found through `check`, left as they were.
+- Description findings from the agent, not acted on (no check failed): `input_overlaps` does not say cross-mesh pairs are included, which bury the few that matter when every mesh fills its own tile (matches the Observed note above); `pack_uvs` says it never mirrors but not that an already mirrored island stays mirrored and unreported; the multi-mesh `uvs` render hatches only overlaps between meshes, and the labels of stacked faces print over each other.
+- Not checked: no image of the agent's uvs looks was opened (none was saved); the glb came from an export with no skin or materials; one agent, one round.
