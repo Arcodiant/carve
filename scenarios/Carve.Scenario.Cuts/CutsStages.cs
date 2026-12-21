@@ -25,6 +25,7 @@ internal static class CutsStages
         new RoundsStage(),
         new AnyVertexStage(),
         new SolidifyStage(),
+        new BulgeStage(),
         new DecimateStage(),
         new RefineStage(),
         new FlipStage(),

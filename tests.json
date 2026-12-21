@@ -856,6 +856,8 @@
         "scenarios/Carve.Scenario.Crate/ColourRule.cs",
         "scenarios/Carve.Scenario.Finish/FinishWorld.cs",
         "scenarios/Carve.Scenario.Finish/FinishJudge.cs",
+        "scenarios/Carve.Scenario.Crate/CheckerColours.cs",
+        "samples/crt-face.carve",
         "scripts/run-scenario.ps1",
         "scripts/bounded-run.ps1"
       ],

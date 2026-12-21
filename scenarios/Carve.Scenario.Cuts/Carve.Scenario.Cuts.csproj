@@ -31,4 +31,10 @@
     <Content Include="../../samples/bevelled-block.carve" Link="bevelled-block.carve" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The checker look's hues (T-57), for the bulge stage's checker frame, and the committed sample the stage compares with what it saves. -->
+  <ItemGroup>
+    <Compile Include="../Carve.Scenario.Crate/CheckerColours.cs" Link="CheckerColours.cs" />
+    <Content Include="../../samples/crt-face.carve" Link="crt-face.carve" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
