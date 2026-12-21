@@ -173,20 +173,33 @@ internal static class Section
         return held;
     }
 
+    /// <summary>How far either side of the predicted edge, in pixels, <see cref="Legible"/> reads the frame's luma (clear of the part-covered edge pixel).</summary>
+    public const int StepReach = 4;
+
     /// <summary>
     /// The legibility of the curve in numbers: how many pixels the cap's edge moves along the scans (the curve against a
-    /// straight edge: the predicted edge's spread across them), and the luma step from what lies beyond the edge to the
-    /// cap. The curve must move at least 8 pixels (the floor T-358 and T-359 gave the flat controls) and the step must be at
-    /// least <see cref="CutsChecks.ContrastFloor"/>.
+    /// straight edge: the predicted edge's spread across them), and the luma step at the edge, read from the frame's own pixels
+    /// <see cref="StepReach"/> before and after the predicted edge along each scan (what the frame shows there, the far
+    /// triangles of the key's dish included) as the least over the scans. The curve must move at least 8 pixels (the floor T-358 and T-359
+    /// gave the flat controls) and the step must be at least <see cref="CutsChecks.ContrastFloor"/>. A prediction that puts the
+    /// edge where the frame has none (flat, or the wrong way) reads the same colour on both sides there, so fails.
     /// </summary>
-    public static (int Curve, double Step) Legible(ScenarioFrame frame, Camera camera, Solid solid, Scan[] scans, Rgb beyond)
+    public static (int Curve, double Step) Legible(ScenarioFrame frame, Camera camera, Solid solid, Scan[] scans)
     {
-        var edge = Predicted(solid, camera, scans).Where(s => s >= 0).ToArray();
+        var predicted = Predicted(solid, camera, scans);
+        var edge = predicted.Where(s => s >= 0).ToArray();
         var curve = edge.Length == 0 ? 0 : edge.Max() - edge.Min();
-        var step = Math.Abs(Luma(CapColour()) - Luma(beyond));
-        Console.Error.WriteLine($"SECTION {frame.Name}: the cap's edge moves {curve} px along the curve (floor 8), cap against beyond {step:F0} luma (floor {ContrastFloor})");
+        var steps = scans.Select((scan, i) =>
+        {
+            if (predicted[i] < 0) return 0.0;
+            var (before, after) = (scan.At(predicted[i] - StepReach), scan.At(predicted[i] + StepReach));
+            var (a, b) = (frame.Pixel(before.X, before.Y), frame.Pixel(after.X, after.Y));
+            return Math.Abs(Luma((a.R, a.G, a.B)) - Luma((b.R, b.G, b.B)));
+        }).ToArray();
+        var step = steps.Length == 0 ? 0 : steps.Min();
+        Console.Error.WriteLine($"SECTION {frame.Name}: the cap's edge moves {curve} px along the curve (floor 8), the frame's luma step across the edge is {step:F0} at the least of {steps.Length} scans (floor {ContrastFloor})");
         if (curve < 8) Note($"{frame.Name}: the cap's edge moves only {curve} pixels along the curve: the section does not show it");
-        if (step < ContrastFloor) Note($"{frame.Name}: the cap stands only {step:F0} luma from what lies beyond it, under {ContrastFloor}");
+        if (step < ContrastFloor) Note($"{frame.Name}: the frame's luma steps only {step:F0} across the cap's edge at the least of the scans, under {ContrastFloor}");
         return (curve, step);
     }
 }
