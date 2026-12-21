@@ -7,3 +7,4 @@
 - T-392: render_glb draws only LOD0 of an exported file that carries an LOD chain, where today it draws every level on top of the others
 - T-333: A round folder, brief and checks by numbers for a fresh agent who gives a part tree three LODs within budget and a collision mesh, with the checks shown failing broken copies
 - T-331: The rover refined to a third level through the tools, given three LODs within budget and its blockout as collision, and seen at every LOD and in comparison renders, saved as samples/rover-lods.carve
+- T-332: The rover's LOD chain and collision file exported, each level drawn by the viewer through the engine's LOD group load, and Scry scenes that place the groups at three distances
