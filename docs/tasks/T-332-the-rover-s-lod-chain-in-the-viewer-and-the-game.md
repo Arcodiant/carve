@@ -27,7 +27,7 @@ Scry scenes place the rover's groups at three distances, so the engine's own sel
   `game/Content/models/rover-lods.glb` and `rover-lods_collision.glb` in the run folder. The answer is held to:
   - six groups (`rover-lods`, `Mast`, four wheels), each with three levels;
   - the collision file named;
-  - the moving-parts warning of engine need 13, and no other warning.
+  - the moving-parts warning of engine need 14, and no other warning.
 - **The viewer** (`spikes/Carve.ModelViewer`) gets `--lod <n>`. It loads with `ModelLoadOptions.LodGroups` and
   draws level n of every group (each level is already in root space), and nothing else of the file. A file with no
   groups is an error.
