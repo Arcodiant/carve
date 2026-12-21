@@ -43,3 +43,13 @@ own export sees the right picture.
 - LOD0 only. No argument to choose a level: nobody has asked for one, and `render {lod}` draws the others.
 - **Not design-heavy.** Plan Sonnet, one agent.
 - **Pins:** every existing `render_glb` frame. Ask before re-taking any.
+
+### As built
+
+Ran on Claude Sonnet 5.5, 2026-12-20.
+
+`GlbScene.Prepare` first runs `LodChain.Strip` (in `GlbScene.cs`): a split parse of the file, `FindLodGroups` (the engine's own rule), and every level node above LOD0 of a group loses its mesh in a SharpGLTF copy of the file, which is then loaded by the same merged load as before. So the nodes in no group, materials, mipmaps and framing are as they were. A file with no group (including a skinned one or one with morph targets, which refuse a split parse) is drawn from its own bytes, the same array, and its answer is unchanged. With a chain the caption ends `; the file has an LOD chain (<n> LOD group(s)), so LOD0 of each is drawn and the counts are of what is drawn`, and the vertex and triangle counts are of the stripped file. A gapped set that the engine leaves out of its groups (with a warning) is drawn as before, every node of it.
+
+Docs changed: `render_glb`'s description, and the two sentences of T-330 (`ExportTool.Reference`; `guide/parts.md`, *LODs and collision*). `guide/tools.md`'s row said nothing against it.
+
+Tests: `RenderGlbLodChainTests` (server-unit, no GPU): the rover's chain gives 6 groups and 576 triangles, the plain rover 0 groups and its own bytes. `RenderGlbLodChainFrameTests` (server-regression): two boxes with moving parts and an instance, whose LOD2 sticks out, exported, drawn by `render_glb` from `+z` and `front` match `render` of the live model (at most 0.5 % of pixels past 8/255), and a copy of the file with its `_LOD` nodes renamed (every level overlapped, as `render_glb` drew before) differs by more. The rover's own levels sit inside LOD0, so overlapped it is hard to tell from LOD0 (0.07 % at most); that is why the boxes. No existing frame was re-taken.

@@ -16,10 +16,11 @@ namespace Carve.Server;
 /// </summary>
 internal sealed class GlbScene
 {
-    private GlbScene(byte[] bytes, Matrix4x4[]? palette, DrawnSpace space, Vector3 drawnHalf, int vertices, int triangles, IReadOnlyList<string> warnings, IReadOnlyList<KeyValuePair<string, float>> targetWeights)
+    private GlbScene(byte[] bytes, int chains, Matrix4x4[]? palette, DrawnSpace space, Vector3 drawnHalf, int vertices, int triangles, IReadOnlyList<string> warnings, IReadOnlyList<KeyValuePair<string, float>> targetWeights)
     {
         TargetWeights = targetWeights;
         Bytes = bytes;
+        Chains = chains;
         Palette = palette;
         Space = space;
         DrawnHalf = drawnHalf;
@@ -28,7 +29,11 @@ internal sealed class GlbScene
         Warnings = warnings;
     }
 
+    /// <summary>The file's bytes as drawn: with an LOD chain, the file with every level above LOD0 emptied (<see cref="LodChain"/>).</summary>
     public byte[] Bytes { get; }
+
+    /// <summary>The number of LOD groups the file holds, whose LOD0 only is drawn; 0 for a file with none.</summary>
+    public int Chains { get; }
 
     /// <summary>The target weights asked for, name to weight, in the order given; each name is resolved once by the frame thread with <c>MorphTargetSet.IndexOfTarget</c>. Empty with no <c>targets</c>.</summary>
     public IReadOnlyList<KeyValuePair<string, float>> TargetWeights { get; }
@@ -61,6 +66,7 @@ internal sealed class GlbScene
     /// </summary>
     public static GlbScene? Prepare(IModelGeometryLoader loader, byte[] bytes, string? clip, float time, List<string> errors, IReadOnlyList<KeyValuePair<string, float>>? targets = null, IReadOnlyDictionary<string, string>? weightRefusals = null)
     {
+        var chains = LodChain.Strip(loader, ref bytes);
         ParsedModel parsed;
         try
         {
@@ -147,7 +153,7 @@ internal sealed class GlbScene
 
         var indices = parsed.Skin is { } withIndices ? withIndices.SkinnedMeshData.Indices!.Length : parsed.MeshData.Indices!.Length;
         var space = DrawnSpace.Of(min, max);
-        return new GlbScene(bytes, palette, space, space.Apply(max), count, indices / 3, parsed.Warnings ?? [], targets ?? [])
+        return new GlbScene(bytes, chains, palette, space, space.Apply(max), count, indices / 3, parsed.Warnings ?? [], targets ?? [])
         {
             BoundsMin = min,
             BoundsMax = max,
@@ -174,5 +180,30 @@ internal sealed class GlbScene
         var palette = new Matrix4x4[skeleton.BoneCount];
         SkinningPalette.Compute(skeleton, local, palette);
         return palette;
+    }
+}
+
+/// <summary>
+/// An LOD chain (T-330) drawn as LOD0: the groups are found by the engine's own rule (<c>FindLodGroups</c> on a split parse),
+/// and each level above LOD0 loses its mesh, so the engine's merged load, which overlaps every level, draws LOD0 and the nodes in no group.
+/// </summary>
+internal static class LodChain
+{
+    /// <summary>The number of groups; <paramref name="bytes"/> is replaced only when there is one, so a file with no group is drawn from its own bytes.</summary>
+    public static int Strip(IModelGeometryLoader loader, ref byte[] bytes)
+    {
+        ParsedParts? tree;
+        try { tree = loader.Parse(bytes, ModelFormat.Gltf, new ModelParseOptions(SplitParts: true)).Parts; }
+        catch (Exception) { return 0; } // a skinned file, or one with morph targets, refuses a split parse and has no group to find
+        var groups = tree?.FindLodGroups(new List<string>());
+        if (groups is not { Length: > 0 }) return 0;
+
+        var higher = groups.SelectMany(g => g.Levels.Skip(1)).Select(i => tree!.Parts[i].Name).ToHashSet(StringComparer.Ordinal);
+        var root = SharpGLTF.Schema2.ModelRoot.ParseGLB(bytes);
+        // A level above LOD0 is named <stem>_LOD<n>, n > 0, as the engine's own name rule reads it (a name is unique among its siblings, not the file).
+        foreach (var node in root.LogicalNodes)
+            if (node.Mesh is not null && higher.Contains(node.Name) && ParsedLodGroups.TryParseLevelName(node.Name, out _, out var level) && level > 0) node.Mesh = null;
+        bytes = root.WriteGLB().ToArray();
+        return groups.Length;
     }
 }
