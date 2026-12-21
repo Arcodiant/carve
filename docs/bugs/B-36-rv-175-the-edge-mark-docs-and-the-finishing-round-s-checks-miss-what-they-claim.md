@@ -4,7 +4,7 @@ description: >-
 ---
 # B-36 — RV-175: the edge-mark docs and the finishing round's checks miss what they claim
 
-**Status:** In Progress
+**Status:** Fixed
 
 **Severity:** Major
 
