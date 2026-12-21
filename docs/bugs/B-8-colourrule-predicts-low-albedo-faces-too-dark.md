@@ -22,6 +22,6 @@ Not investigated. The fit (T-82, M-19's `scenario-sky` measurements) was made on
 
 ## Fix
 
-When fixed, take T-94's dark-wheel tolerance back to 2.
+When fixed, take T-94's dark-wheel tolerance back to 2, and scenario-pack's dark checker cells (`PackLook.DarkCell`, 3, T-354) with it.
 
 ## Verified by
