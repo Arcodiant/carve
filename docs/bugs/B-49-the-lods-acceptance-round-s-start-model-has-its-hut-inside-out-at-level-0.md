@@ -4,7 +4,7 @@ description: >-
 ---
 # B-49 — The LODs acceptance round's start model has its Hut inside out at level 0
 
-**Status:** In Progress
+**Status:** Fixed
 
 **Severity:** Major
 
