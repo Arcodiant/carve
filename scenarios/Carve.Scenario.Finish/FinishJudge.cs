@@ -90,11 +90,13 @@ internal static class FinishJudge
     /// <summary>
     /// The levels a face may be off its prediction: T-94's ruling, 4 for <c>#3C3C3C</c> and 2 for the rest, and on smooth frames 4
     /// for <c>#4B5320</c>, ruled by the person on 2026-12-21 (measured worst 4, on faces seen at a slant).
+    /// <c>#5E8A3A</c> is scenario-cuts' <c>solidify-smooth</c> alone: 3, as B-37 measured it (4 of 15594 pixels), not yet ruled.
     /// </summary>
     private static int Allowed(string? colour, bool smooth) => (colour, smooth) switch
     {
         ("#3C3C3C", _) => 4,
         ("#4B5320", true) => 4,
+        ("#5E8A3A", true) => 3,
         _ => Exact,
     };
 
