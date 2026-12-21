@@ -102,3 +102,55 @@ nodes), and a model with a collision level gets a `<stem>_collision.glb` that th
 - **Pins:** scenario-parts' and scenario-room's exports (no LODs) must stay byte-identical. Ask before re-taking
   any baseline.
 - Runs beside T-328 and T-329. It owns `GlbParts.cs`, `GlbScene.cs`, `ExportTool.cs` and D-1's *Engine needs*.
+
+### Hand-off
+
+Agent 1 (the LOD chain) ran on Claude Opus 5.5, 2026-12-20.
+
+**Done**
+
+- **The chain** (`GlbParts.cs`). `Chained(model)` is the one test for it: an LOD 1 or higher, no skeleton, and no morph targets on any
+  mesh an LOD draws. `Plan` then gives each kept node children `<node>_LOD0..n`, before its child parts. Moving instances share one
+  glTF mesh per level. When a cut covers one instance and not another, they draw different meshes, so each gets its own.
+- **A static model with LODs** goes the same way, as one root with its levels.
+- **The answer** (`DescribeChain`): each LOD's triangles and budget, the groups, and each group that ends early.
+- **The warnings** (`ExportTool.LodWarnings`): over budget, in `check`'s words from T-328's uncommitted `CheckTool.cs`; moving parts
+  (engine need 13); a skinned or morphed model (engine need 14). A budget on LOD 0 warns in every mode but `piece` and `clips`,
+  chain or not.
+- **Docs:** D-1's rows 13 and 14 (their priorities, Medium and Low, are agent 1's), `guide/parts.md`, `guide/tools.md`, and
+  `export`'s description and help. M-12's citations are renumbered from 10 and 11 in a commit of their own.
+- **Tests:** `GlbLodTests` and `ExportLodToolTests` (`server-unit`), `LodExportTests` (`server-regression`: the engine's read-back, and
+  three broken copies caught). `GlbLodTests` holds two new hashes of tree exports with no LODs, taken on the code before this change.
+  No existing pin was re-taken.
+
+**Left for agent 2**
+
+- The collision file, its `replace` and answer, its tests, and its docs. `LodExportTests.A_broken_copy_is_caught` already catches an
+  extra node in the model file; use a real collision node there if it reads better.
+- `### As built`, `cairn lint`, `finish`.
+- **Just before `finish`, check that engine needs 13 and 14 are still free** on `origin/main` and the live milestone branches.
+- The guide paragraph sits at the end of the parts list. T-328 opens the *LODs and collision* section: move it there once that lands.
+- After rebasing on T-328, compare the over-budget wording with `check`'s as it landed.
+
+**Open questions, none decided.** What the code does now is named in each.
+
+1. **A node that draws nothing at one LOD and something at a later one** (dropped at LOD1, not at LOD2). The ruling covers only an
+   empty tail. The code ends the group before the gap and the answer names what is left out. The other choices are to repeat the finer
+   level's mesh in the gap, or to refuse. Recommended: as it is.
+2. **More than 8 LODs.** The engine's `LodGroup` holds 8 levels and rejects more, so the group draws nothing. The code writes them
+   without a word. Recommended: a warning in `export`.
+3. **`render_glb` of a file with a chain** loads it by the default load, which merges every level, so it draws them overlapped. The
+   help and the guide say so. The other choices are a warning in its answer, or to draw LOD0 only. Recommended: draw LOD0 only, as a
+   task of its own.
+4. **A kept part named like a level** (`Mast_LOD7` beside a kept `Mast`) is refused when there is a chain, by analogy with the rule on a
+   part named like the file. The Scope does not name it.
+
+**Not covered**
+
+- `export` warns of faces with no UVs on the live meshes only, not on a coarse level's textured faces.
+- The moving-parts warning looks at `moves` only. A `keep` part, or scene mode with nothing marked `moves`, gets no warning, though
+  `ModelParts` overlaps its levels too. The Scope says "moving parts".
+- Nothing was drawn. The read-back is on the CPU, and no `LodGroup` scene was run (T-332's).
+
+**Checked:** `cairn task T-330 verify` passed at `187e71c6`: 12 suites, 0 failed, with server-unit, server-regression, scenario-parts,
+scenario-export, scenario-room and scenario-replay among them. The no-LOD export pins held.
