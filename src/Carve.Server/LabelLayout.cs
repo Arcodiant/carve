@@ -138,9 +138,10 @@ public static class LabelLayout
 
     /// <summary>
     /// The <c>uvs</c> look's labels (T-58): the unit square's corners, (0,0) (1,0) (0,1) (1,1), each in the margin diagonally
-    /// off its corner, always; then each face id centred on its UV point. A label wholly off the image is dropped.
+    /// off its corner, always; then each face id centred on its UV point. A label wholly off the image is dropped. The bottom
+    /// <paramref name="strip"/> pixels are the legend's (T-351), which a corner label stays above.
     /// </summary>
-    public static IReadOnlyList<OverlayLabel> UvLabels(UvWindow window, int size, IEnumerable<(string Text, Vector2 Uv)> faces, Func<string, Vector2> measure)
+    public static IReadOnlyList<OverlayLabel> UvLabels(UvWindow window, int size, IEnumerable<(string Text, Vector2 Uv)> faces, Func<string, Vector2> measure, int strip = 0)
     {
         var plan = new List<OverlayLabel>();
         var (low, high) = (window.Pixel(new Vector2(0, 0), size), window.Pixel(new Vector2(1, 1), size));
@@ -158,7 +159,7 @@ public static class LabelLayout
             // so it slides inward along its margin until whole; its row stays off the square.
             at = new Vector2(
                 Math.Clamp(at.X, Padding, Math.Max(Padding, size - Padding - extent.X)),
-                Math.Clamp(at.Y, Padding, Math.Max(Padding, size - Padding - extent.Y)));
+                Math.Clamp(at.Y, Padding, Math.Max(Padding, size - strip - Padding - extent.Y)));
             var label = At(text, Whole(at), extent);
 
             // RV-43 (the person, 2026-11-14): where the slid label's backing reaches the square (at 256, 4 rows), it is clipped

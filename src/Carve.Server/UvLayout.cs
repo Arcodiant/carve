@@ -40,6 +40,16 @@ public readonly record struct UvWindow(double CentreU, double CentreV, double Si
         return new UvWindow((u0 + u1) / 2, (v0 + v1) / 2, Math.Max(u1 - u0, v1 - v0) * Growth);
     }
 
+    /// <summary>
+    /// This window drawn in the top <c>size - strip</c> pixels of a frame, centred across it (T-351): the window of the whole frame,
+    /// so the ground fills the sides and the strip at the bottom is free.
+    /// </summary>
+    public UvWindow Above(int strip, int size)
+    {
+        var side = Side * size / (size - strip);
+        return new UvWindow(CentreU, CentreV - Side / 2 + side / 2, side);
+    }
+
     /// <summary>Where a UV lands on a frame <paramref name="size"/> pixels square, in pixels from the top-left.</summary>
     public Vector2 Pixel(Vector2 uv, int size) =>
         new((float)(((uv.X - CentreU) / Side + 0.5) * size), (float)(((uv.Y - CentreV) / Side + 0.5) * size));
@@ -54,6 +64,7 @@ public sealed record UvScene(
     Rgba8[] Colours,
     MeshData<PositionVertex> Edges,
     MeshData<PositionVertex>? Seams,
+    MeshData<PositionVertex>? Hatch,
     UvWindow Window)
 {
     /// <summary>
@@ -74,8 +85,8 @@ public enum UvGroup { Ground, ImageDimmed, Faces, Highlighted }
 /// </summary>
 public static class UvLayout
 {
-    /// <summary>Depths: ground, faces, white lines, seams; the camera is at <see cref="Eye"/>.</summary>
-    public const float GroundZ = 0, FaceZ = 0.01f, EdgeZ = 0.02f, SeamZ = 0.03f, Eye = 5;
+    /// <summary>Depths: ground, faces, hatch, white lines, seams; the camera is at <see cref="Eye"/>. Each mesh of a tile is <see cref="MeshStep"/> over the one before.</summary>
+    public const float GroundZ = 0, FaceZ = 0.01f, MeshStep = 0.0004f, HatchZ = 0.018f, EdgeZ = 0.02f, SeamZ = 0.03f, Eye = 5;
 
     /// <summary>
     /// The ground's vertex colour, linear: 40% of the displayed value, i.e. the sRGB decode of 0.4 (0.1329), to a byte (34).
@@ -103,10 +114,19 @@ public static class UvLayout
     /// <summary>The image's dimmed copy sits just above the ground and below the faces.</summary>
     public const float UnderZ = 0.005f;
 
-    public static UvScene Compose(PolygonMesh mesh, ElementWindow faces, Highlight highlight, bool imaged = false)
+    /// <summary>
+    /// With a <paramref name="tile"/> (T-351) its meshes' faces are drawn in place of <paramref name="faces"/>: each mesh solid in its
+    /// tint (with an image, the image), a later one over an earlier, the hatch where two meet, and the legend's strip left free.
+    /// </summary>
+    public static UvScene Compose(PolygonMesh mesh, ElementWindow faces, Highlight highlight, bool imaged = false, UvTile? tile = null)
     {
-        var mapped = Mapped(mesh, faces);
+        var meshes = (tile?.Meshes.Select(m => m.Faces) ?? [faces]).Select(f => Mapped(mesh, f)).ToList();
+        var mapped = meshes.SelectMany(m => m).ToList();
+        var meshOf = meshes.SelectMany((m, i) => m.Select(f => (Face: f, Mesh: i))).ToDictionary(p => p.Face, p => p.Mesh);
         var window = UvWindow.Of(mesh, mapped);
+        if (tile is not null) window = window.Above(UvLegend.Height(tile), tile.Size);
+        var tinted = tile is not null && !imaged;
+        var drawn = meshes.Select(_ => new List<(Vector2, Vector2, Vector2)>()).ToList();
         var vertices = new List<PositionUvNormalVertex>();
         var colours = new List<Rgba8>();
 
@@ -145,10 +165,13 @@ public static class UvLayout
                 // A highlighted face is solid orange: every corner samples the white cell.
                 var picked = highlight.Faces.Contains(face);
                 if (imaged && picked != pickedPass) continue;
+                var at = meshOf[face];
                 foreach (var t in Triangulator.TriangulateFace(mesh, face))
                 {
-                    Add(window, vertices, colours, corners[loop.CornerOf(t.A)], corners[loop.CornerOf(t.B)], corners[loop.CornerOf(t.C)],
-                        picked ? OrangeVertex : Rgba8.White, FaceZ, picked ? CheckerTexture.WhiteCentre : null);
+                    var (a, b, c) = (corners[loop.CornerOf(t.A)], corners[loop.CornerOf(t.B)], corners[loop.CornerOf(t.C)]);
+                    Add(window, vertices, colours, a, b, c,
+                        picked ? OrangeVertex : tinted ? UvTile.Tint(at) : Rgba8.White, FaceZ + at * MeshStep, picked || tinted ? CheckerTexture.WhiteCentre : null);
+                    if (tile is not null) drawn[at].Add((window.Pixel(a, tile.Size), window.Pixel(b, tile.Size), window.Pixel(c, tile.Size)));
                 }
             }
 
@@ -161,7 +184,27 @@ public static class UvLayout
         var (edges, seams) = Lines(mesh, mapped);
         var white = edges.Select(e => (e.A, e.B)).Concat(Border).SelectMany(e => new[] { window.World(e.A, EdgeZ), window.World(e.B, EdgeZ) });
         var yellow = seams.SelectMany(e => new[] { window.World(e.A, SeamZ), window.World(e.B, SeamZ) });
-        return new UvScene(fill, colours.ToArray(), LineList(white)!.Value, LineList(yellow), window) { Groups = groups };
+        return new UvScene(fill, colours.ToArray(), LineList(white)!.Value, LineList(yellow), tile is null ? null : Hatch(window, tile.Size, drawn), window) { Groups = groups };
+    }
+
+    /// <summary>The hatch of a tile, a quad on whole pixels per run, so each of its pixels is wholly the hatch's colour; null for none.</summary>
+    private static MeshData<PositionVertex>? Hatch(UvWindow window, int size, List<List<(Vector2, Vector2, Vector2)>> drawn)
+    {
+        var vertices = new List<PositionVertex>();
+        var indices = new List<uint>();
+        foreach (var (y, from, to) in UvTile.Hatched(drawn, size))
+        {
+            var first = (uint)vertices.Count;
+            foreach (var (px, py) in new[] { (from, y), (to, y), (to, y + 1), (from, y + 1) })
+            {
+                vertices.Add(new PositionVertex { Position = new Vector3((float)(((double)px / size - 0.5) * window.Side), (float)((0.5 - (double)py / size) * window.Side), HatchZ) });
+            }
+
+            // Clockwise in drawn x, y, as Add winds a face.
+            foreach (var i in new uint[] { 0, 1, 2, 0, 2, 3 }) indices.Add(first + i);
+        }
+
+        return vertices.Count == 0 ? null : new MeshData<PositionVertex>(vertices.ToArray(), indices.ToArray());
     }
 
     /// <summary>The unit square's four sides.</summary>
@@ -225,6 +268,10 @@ public static class UvLayout
             var outer = corners.Take(mesh.Faces[f].Loop.Count).ToList();
             return ((f - faces.FirstFace).ToString(CultureInfo.InvariantCulture), LabelPoint(outer));
         });
+
+    /// <summary>Each mapped face of a tile's meshes (T-351) as <c>mesh:face</c>, the id the mesh's own.</summary>
+    public static IEnumerable<(string Text, Vector2 Uv)> FaceLabels(PolygonMesh mesh, UvTile tile) =>
+        tile.Meshes.SelectMany(m => FaceLabels(mesh, m.Faces).Select(l => ($"{m.Name}:{l.Text}", l.Uv)));
 
     /// <summary>
     /// One triangle, wound toward the camera whatever its UV winding, so a flipped face is drawn; it is reversed for the
