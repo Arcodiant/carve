@@ -115,8 +115,9 @@ rover-lods_collision ├ Chassis ├ Cab ├ Mast ├ Lamp ├ Wheel_FL ├ Whee
 | 2 | T-330 the chain and the collision file | design-heavy (a format a game reads) | T-327 | `GlbParts.cs`, `GlbScene.cs`, `ExportTool.cs`, D-1's engine needs |
 | 3 | T-331 the rover's LODs and scenario-lods | content, many frames | T-328, T-329 | `scenarios/Carve.Scenario.Lods`, `RoverLodsSpec.cs`, `samples/rover-lods.carve` |
 | 3 | T-333 the acceptance round and its checks | — | T-328, T-329, T-330 | `scripts/lods-round/`, `tests/Carve.LodsAcceptance.Tests` |
+| 3 | T-392 `render_glb` draws LOD0 (added 2026-12-20, the person) | — | T-330 | `render_glb` and `GlbScene.cs` |
 | 4 | T-332 the chain in the viewer and Scry | game-side proof | T-330, T-331 | the viewer's `--lod`, `tests/Carve.LodsLoad.Tests`, `run-lods-scenario.ps1` |
-| 5 | T-334 the acceptance run | a real run | T-331, T-332, T-333 | the rounds |
+| 5 | T-334 the acceptance run | a real run | T-331, T-332, T-333, T-392 | the rounds |
 
 All three wave-2 tasks add rows to `guide/tools.md` and paragraphs to `guide/parts.md`'s *LODs and collision*. Each
 resolves those files by keeping every side.
@@ -131,5 +132,6 @@ resolves those files by keeping every side.
 - [ ] [T-332](../tasks/T-332-the-rover-s-lod-chain-in-the-viewer-and-the-game.md) — The rover's LOD chain and collision file exported, each level drawn by the viewer through the engine's LOD group load, and Scry scenes that place the groups at three distances
 - [ ] [T-333](../tasks/T-333-lods-acceptance-round-and-its-checks.md) — A round folder, brief and checks by numbers for a fresh agent who gives a part tree three LODs within budget and a collision mesh, with the checks shown failing broken copies
 - [ ] [T-334](../tasks/T-334-lods-acceptance-run.md) — Fresh agents, given only the tools and help, give a part tree three LODs within budget and a collision mesh and export the chain, and the round is checked and reviewed
+- [ ] [T-392](../tasks/T-392-render-glb-draws-lod0-only-of-a-file-with-an-lod-chain.md) — render_glb draws only LOD0 of an exported file that carries an LOD chain, where today it draws every level on top of the others
 
 ## Retrospective
