@@ -4,7 +4,7 @@ description: >-
 ---
 # T-350 — A checker PNG equal to the checker look
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
