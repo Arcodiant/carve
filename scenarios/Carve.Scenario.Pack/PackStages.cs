@@ -24,7 +24,7 @@ internal interface IPackStage
 /// <summary>The stages, in the order they run. A failed check is noted and the run goes on; the run fails at its end with all of them.</summary>
 public sealed class PackScenario : IScenario
 {
-    private static readonly IPackStage[] All = [new BuildStage(), new PackStage(), new CheckStage(), new RefusedStage(), new SavedStage(), new ExportStage()];
+    private static readonly IPackStage[] All = [new BuildStage(), new BeforeFramesStage(), new PackStage(), new AfterFramesStage(), new CheckStage(), new RefusedStage(), new SavedStage(), new ExportStage(), new GlbFramesStage()];
 
     public async Task RunAsync(ScenarioDriver driver)
     {

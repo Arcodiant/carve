@@ -101,4 +101,9 @@ internal static class PackWorld
     public static Dictionary<string, PackMesh> Before = [], After = [];
 
     public static JsonElement Result;
+
+    /// <summary>Frames 1 and 3, which later frames are held against, and the cells measured on frame 1.</summary>
+    public static ScenarioFrame? BeforeChecker, AfterChecker, BeforeMaterial;
+
+    public static (CellSizes.Cells Housing, CellSizes.Cells Deck) BeforeCells;
 }

@@ -18,6 +18,8 @@ internal sealed class RefusedStage : IPackStage
         // A fixed density too large to fit: refused, the islands that did not fit listed, every mesh's UVs as they were.
         await ExpectToolErrorAsync(driver, "pack_uvs", new { meshes = Packed, density = 3000 }, "cannot be placed", "not_fitted", "the largest density that fits is");
         await SameUvs(driver, "after the refused density", After);
+        var notFitted = await driver.CaptureAsync("not-fitted", new { mode = "checker", view = "front" });
+        driver.AssertBytesEqual("the frame after the refused density against after-checker", AfterChecker!.Pixels, notFitted.Pixels);
 
         // An unmapped face on a copy of the deck: refused naming it.
         var deck = After["deck"];
@@ -58,6 +60,8 @@ internal sealed class RefusedStage : IPackStage
         await SameUvs(driver, "undo of every step after the pack leaves the pack", After);
         await CallJsonAsync(driver, "undo", new { });
         await SameUvs(driver, "undo of the pack restores every mesh's UVs exactly", Before);
+        var undone = await driver.CaptureAsync("undone", new { mode = "checker", view = "front" });
+        driver.AssertBytesEqual("the frame after the undo against before-checker", BeforeChecker!.Pixels, undone.Pixels);
 
         // The same call again lands where the first did (the pack is deterministic).
         var again = await CallJsonAsync(driver, "pack_uvs", PackArguments(Before["deck"]));

@@ -1065,6 +1065,12 @@
         },
         "scenarios/Carve.Scenario.Shed/ShedChecks.cs",
         "scenarios/Carve.Scenario.Shed/ShedGeometry.cs",
+        "scenarios/Carve.Scenario.Cuts/CutsGeometry.cs",
+        "scenarios/Carve.Scenario.Crate/ColourRule.cs",
+        "scenarios/Carve.Scenario.Crate/CheckerColours.cs",
+        "scenarios/Carve.Scenario.Crate/UvLayoutPixels.cs",
+        "scenarios/Carve.Scenario.Crate/CrateBuild.cs",
+        "scenarios/Carve.Scenario.Orcward/ComparisonPng.cs",
         "tests/Carve.CharacterLoad.Tests/RunContent.cs",
         "samples/terminal-parts.carve",
         "samples/textures/checker.png",
@@ -1072,7 +1078,10 @@
         "scripts/run-scenario.ps1",
         "scripts/bounded-run.ps1"
       ],
-      "resources": "cpu",
+      "resources": "gpu",
+      "requires": [
+        "vulkan"
+      ],
       "est-seconds": 60
     },
     {
