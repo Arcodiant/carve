@@ -134,5 +134,6 @@ resolves those files by keeping every side.
 - [ ] [T-333](../tasks/T-333-lods-acceptance-round-and-its-checks.md) — A round folder, brief and checks by numbers for a fresh agent who gives a part tree three LODs within budget and a collision mesh, with the checks shown failing broken copies
 - [ ] [T-334](../tasks/T-334-lods-acceptance-run.md) — Fresh agents, given only the tools and help, give a part tree three LODs within budget and a collision mesh and export the chain, and the round is checked and reviewed
 - [ ] [T-392](../tasks/T-392-render-glb-draws-lod0-only-of-a-file-with-an-lod-chain.md) — render_glb draws only LOD0 of an exported file that carries an LOD chain, where today it draws every level on top of the others
+- [ ] [B-49](../bugs/B-49-the-lods-acceptance-round-s-start-model-has-its-hut-inside-out-at-level-0.md) — the acceptance start model's Hut inside out at level 0: fixed and the rounds run again (the person, 2026-12-21)
 
 ## Retrospective
