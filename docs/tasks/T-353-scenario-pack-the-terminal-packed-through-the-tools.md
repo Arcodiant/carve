@@ -4,7 +4,7 @@ description: >-
 ---
 # T-353 — scenario-pack: the terminal packed through the tools
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
