@@ -12,6 +12,8 @@ description: >-
 
 ## Symptom
 
+Seen again in B-49's rounds 4 to 6 (3 of 3): the moving-part overlap is in `export`'s help and result only; rounds 5 and 6 also report that where cuts overlap the coarsest wins and a part's cut takes its subtree, so a child cannot be finer than its parent's cut, and ask for an example in `define_lod`'s help.
+
 ## Cause
 
 ## Fix
