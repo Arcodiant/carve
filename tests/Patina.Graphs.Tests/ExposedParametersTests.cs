@@ -242,6 +242,32 @@ public class ExposedParametersTests
     }
 
     /// <summary>
+    /// T-389's variants, as tools/Patina.SampleGraphs lists them: the legend with label B and the screen with label TITAN,
+    /// each exactly its committed PNGs (every output the graph has, byte for byte), and not the sample's own letter.
+    /// </summary>
+    [Theory]
+    [InlineData("legend", "b", "B")]
+    [InlineData("screen", "titan", "TITAN")]
+    public void The_label_variants_equal_their_committed_pngs_byte_for_byte(string name, string variant, string label)
+    {
+        var read = TexGraphFile.ReadFile(Path.Combine(Root(), "samples", "graphs", name + ".texgraph"));
+        Assert.Null(read.Error);
+        Assert.Empty(read.Faults);
+        var set = GraphParameters.WithOverrides(read.Graph!, new Dictionary<string, ParamValue> { ["label"] = ParamValue.Of(label) });
+        Assert.True(set.Ok, set.Error);
+        var evaluator = new GraphEvaluator(set.Graph!);
+        var differing = 0;
+        foreach (var output in evaluator.Outputs.Where(OutputRoles.HasOwnFile))
+        {
+            var file = OutputRoles.FileOf(output);
+            var made = OutputImage.Make(evaluator, output, set.Graph!.Size).Png;
+            Assert.Equal(File.ReadAllBytes(Path.Combine(Root(), "samples", "graphs", name, "variants", variant, file)), made);
+            if (!made.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(Root(), "samples", "graphs", name, file)))) differing++;
+        }
+        Assert.True(differing > 0, "the variant is the sample's own pictures");
+    }
+
+    /// <summary>
     /// Broken copies of the machinery, made here and never in the product, and the check that catches each: an override
     /// not substituted into the nodes it drives (the variant's committed PNGs), and a range that is not the narrowest (the
     /// out-of-range fault).

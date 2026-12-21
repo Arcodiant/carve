@@ -20,6 +20,7 @@ internal static class PatinaStages
         new WideSheetStage(),
         new LibraryStage(),
         new MeshNodesStage(),
+        new TextStage(),
     ];
 
     /// <summary>The key of the configuration (<c>--Patina:Stages=</c> on the command line) that picks a suite's share of the run (T-172); unset runs everything.</summary>
@@ -29,9 +30,10 @@ internal static class PatinaStages
     public static IReadOnlyList<IPatinaStage> For(string? selection) => selection switch
     {
         "base" => [.. All.Where(s => s is not LibraryStage)],
+        "text" => [new TextStage()],
         "library-1" => [new LibraryStage(1)],
         "library-2" => [new LibraryStage(2)],
         null or "" or "all" => All,
-        _ => throw new ArgumentException($"{SelectionKey} is '{selection}': one of base, library-1, library-2, all"),
+        _ => throw new ArgumentException($"{SelectionKey} is '{selection}': one of base, text, library-1, library-2, all"),
     };
 }

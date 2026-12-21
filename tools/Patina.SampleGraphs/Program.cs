@@ -14,6 +14,8 @@ using Patina.Graphs.Nodes;
 var variants = new (string Graph, string Variant, (string Name, ParamValue Value)[] Values)[]
 {
     ("bricks", "grey", [("mortar", ParamValue.Of(0.08)), ("tint", ParamValue.Of("#7a7a70"))]), // grey stone bricks
+    ("legend", "b", [("label", ParamValue.Of("B"))]), // the legend's other letter (T-389)
+    ("screen", "titan", [("label", ParamValue.Of("TITAN"))]), // the screen's other word (T-389)
 };
 // The mesh nodes (T-162) are registered with no source: every one gives its neutral value, as in patina.
 var registry = MeshNodes.Register(NodeRegistry.BuiltIn, null);
