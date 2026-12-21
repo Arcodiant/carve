@@ -21,8 +21,8 @@ internal sealed class BeforeFramesStage : IPackStage
         Equal("before-checker: the housing's and the deck's cells differ past the tolerance", true, Math.Abs(BeforeCells.Housing.Mean - BeforeCells.Deck.Mean) > CellSizes.Tolerance);
         Equal("before-checker: the door's cells are under a third of the deck's and the housing's", true, door.Mean * 3 < Math.Min(BeforeCells.Housing.Mean, BeforeCells.Deck.Mean));
 
-        // The break's stand-in for a file that lost the packed UVs: the material on the UVs before the pack.
-        if (Break == "glb-uvs-dropped") BeforeMaterial = await driver.CaptureAsync("before-material", new { view = "front" });
+        // The break's file without the packed UVs: the terminal exported before the pack.
+        if (Break == "glb-uvs-dropped") await CallTextAsync(driver, "export", new { path = Path.Combine(driver.RunFolder, "before.glb") });
 
         var tile = await driver.CaptureAsync("before-uvs", new { mode = "uvs", meshes = Packed });
         if (PackLook.Tile(tile, Before, 512) < 100) Note("before-uvs: under 100 probes stood on the hatch, so the overlaps are not shown");
@@ -42,6 +42,10 @@ internal sealed class AfterFramesStage : IPackStage
         var back = await driver.CaptureAsync("after-checker-back-left", new { mode = "checker", direction = new[] { -1.6, 1.2, -2.2 } });
         PackLook.Model(back, terminal, PackLook.BackLeft, false);
         CellSizes.Hold(back, terminal, PackLook.BackLeft, CellSizes.Back(back, terminal));
+
+        // The white cell (uv 0, 0) lies after the pack on the housing's underside at its back right corner, where it overhangs the deck: seen only from below.
+        var below = await driver.CaptureAsync("after-checker-below", new { mode = "checker", direction = new[] { 0.8, -0.5, -1.5 } });
+        PackLook.Model(below, terminal, PackLook.Below, false, white: 10);
 
         foreach (var size in new[] { 512, 256, 1024 })
         {

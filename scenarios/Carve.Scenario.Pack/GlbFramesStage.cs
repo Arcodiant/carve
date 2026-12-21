@@ -14,7 +14,8 @@ internal sealed class GlbFramesStage : IPackStage
     public async Task RunAsync(ScenarioDriver driver)
     {
         var terminal = new Terminal(After);
-        var glb = Path.Combine(driver.RunFolder, "game", "Content", "models", "terminal.glb");
+        // The break draws the file exported before the pack while the model itself is packed: it fails only if render_glb draws the file.
+        var glb = Break == "glb-uvs-dropped" ? Path.Combine(driver.RunFolder, "before.glb") : Path.Combine(driver.RunFolder, "game", "Content", "models", "terminal.glb");
         var rendered = await driver.CaptureAsync("render-material", new { view = "front" });
         PackLook.Model(rendered, terminal, PackLook.Front, true);
         var front = await driver.CaptureToolAsync("render_glb", "glb-front", new { path = glb, view = "front" });
@@ -22,11 +23,9 @@ internal sealed class GlbFramesStage : IPackStage
         var back = await driver.CaptureToolAsync("render_glb", "glb-back-left", new { path = glb, direction = new[] { -1.6, 1.2, -2.2 } });
         PackLook.Model(back, terminal, PackLook.BackLeft, true);
 
-        // The break holds the file against the same render with the UVs before the pack, as a file that lost the packed UVs would show.
-        var against = Break == "glb-uvs-dropped" ? BeforeMaterial! : rendered;
-        var compared = Comparison.Measure("glb-front", "good", against, front);
-        Comparison.WriteTriptych(Path.Combine(driver.RunFolder, "compare", "glb-front.png"), against, front);
-        Console.Error.WriteLine($"PACK glb-front against {against.Name}: {compared.Differing} of {compared.Total} pixels differ, largest patch {compared.LargestPatch}");
-        if (compared.Fails) Note($"glb-front: differs from {against.Name} in {compared.Differing} of {compared.Total} pixels, largest patch {compared.LargestPatch} (D-6's rule)");
+        var compared = Comparison.Measure("glb-front", "good", rendered, front);
+        Comparison.WriteTriptych(Path.Combine(driver.RunFolder, "compare", "glb-front.png"), rendered, front);
+        Console.Error.WriteLine($"PACK glb-front against {rendered.Name}: {compared.Differing} of {compared.Total} pixels differ, largest patch {compared.LargestPatch}");
+        if (compared.Fails) Note($"glb-front: differs from {rendered.Name} in {compared.Differing} of {compared.Total} pixels, largest patch {compared.LargestPatch} (D-6's rule)");
     }
 }
