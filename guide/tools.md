@@ -44,6 +44,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | `tessellate` | Cuts faces into flat triangles, ready to displace | **`max_edge`**, `faces`, `group` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md) |
 | `decimate` | Thins a densely displaced region back to the triangles its shape needs | `tolerance`, `max_faces`, `faces`, `group` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md) |
 | `displace` | Moves vertices along their normals by a graph or noise | **`source`**, **`amount`**, `midlevel`, `axis`, `pin_border`, `refine`, `vertices`, `faces`, `group` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md), `help {"tool":"displace"}` |
+| `bulge` | Bends or dishes faces with their rim fixed | `depth` or `rim_angle`, `faces` or `group`, `profile`, `axis` | [Meshes, colours and surfaces](meshes-colours-and-surfaces.md), `help {"tool":"bulge"}` |
 
 ### Cutting
 
