@@ -103,4 +103,4 @@ Settled at M-9's planning (2026-11-17), by the person; the full list is in [M-9]
 
 Still open:
 
-- **LOD and collision encoding.** Settled at M-12's planning (2026-12-15), by the person: each kept node's LODs are sibling `<node>_LOD0..n` children, which Empyrean 0.129.0 groups (engine needs 10 and 11 for moving parts and skinned files), and the collision level goes to a separate `<stem>_collision.glb`, one node per part. The full list is in [M-12](../milestones/M-12-lods-and-collision.md).
+- **LOD and collision encoding.** Settled at M-12's planning (2026-12-15), by the person: each kept node's LODs are sibling `<node>_LOD0..n` children, which Empyrean 0.129.0 groups (engine needs 14 and 15 for moving parts and skinned files), and the collision level goes to a separate `<stem>_collision.glb`, one node per part. The full list is in [M-12](../milestones/M-12-lods-and-collision.md).
