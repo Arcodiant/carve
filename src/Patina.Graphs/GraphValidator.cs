@@ -178,6 +178,8 @@ public static class GraphValidator
             if (font is not null && a.Faults.Count == faultsBeforeParameters)
             {
                 var plan = resolved.Parameters.TextPlan = ((TextNode)type).Plan(resolved.Parameters, font, Path.GetFileName(a.Fonts[id].File!));
+                foreach (var message in TextNode.LineFaults(plan))
+                    a.Fault(id, null, "text", $"node '{id}' parameter 'text': {message}");
                 foreach (var message in TextNode.Notes(plan, resolved.Parameters.Text("text")))
                     a.Notes.Add(new GraphNote(id, "text", $"nodes['{id}'].params['text']: {message}"));
             }

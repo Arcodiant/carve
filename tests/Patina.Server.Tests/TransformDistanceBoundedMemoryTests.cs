@@ -57,9 +57,14 @@ public class TransformDistanceBoundedMemoryTests
     [Fact]
     public Task A_strong_minify_of_the_tiles_mask_at_8192_peaks_at_2_GB_or_less() => ExportAsync("minify-mask", MinifiedMask, "height", 8192, Deadline);
 
-    private static async Task ExportAsync(string label, string graph, string role, int size, TimeSpan deadline)
+    /// <summary>
+    /// Exports <paramref name="graph"/> at <paramref name="size"/> in a real patina and holds its peak to the bound;
+    /// <paramref name="prepare"/> may put files (a font) in the session's folder first (T-388).
+    /// </summary>
+    internal static async Task ExportAsync(string label, string graph, string role, int size, TimeSpan deadline, Action<string>? prepare = null)
     {
             using var folder = new TempFolder();
+            prepare?.Invoke(folder.Path);
             var start = new ProcessStartInfo("dotnet")
             {
                 WorkingDirectory = folder.Path,

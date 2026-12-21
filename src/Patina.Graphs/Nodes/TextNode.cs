@@ -88,8 +88,8 @@ public sealed class TextNode : NodeType
     }
 
     /// <summary>
-    /// The notes (T-388) for a node's plan, each on its <c>text</c>: a glyph the font lacks (drawn as .notdef), lines that
-    /// fall outside the box's height (not drawn), and a glyph wider than the box (clipped). Each codepoint is named once,
+    /// The notes (T-388) for a node's plan, each on its <c>text</c>: a glyph the font lacks (drawn as .notdef) and a glyph
+    /// wider than the box (clipped). Lines outside the box's height are faults (<see cref="LineFaults"/>). Each codepoint is named once,
     /// at its first character (counted from 1 in codepoints).
     /// </summary>
     internal static IEnumerable<string> Notes(TextPlan plan, string text)
@@ -107,19 +107,28 @@ public sealed class TextNode : NodeType
             if (seen.Add(m.Codepoint))
                 yield return $"{plan.FontName} has no glyph for {Code(m.Codepoint)} (character {characterOf[m.Index]}); it is drawn as .notdef";
 
-        var lines = plan.Layout.Lines.Count;
-        if (plan.Above > 0) yield return $"{plan.Above} of {lines} {Lines(lines)} {Falls(plan.Above)} above the box and {Are(plan.Above)} not drawn";
-        if (plan.Below > 0) yield return $"{plan.Below} of {lines} {Lines(lines)} {Falls(plan.Below)} below the box and {Are(plan.Below)} not drawn";
-
         var unitU = plan.EmSize / plan.Face.UnitsPerEm;
         seen.Clear();
         foreach (var g in plan.Layout.Glyphs)
             if (plan.LineDrawn[g.Line] && plan.Face.Advance(g.Glyph) * unitU > plan.Box[2] && seen.Add(g.Codepoint))
                 yield return $"the glyph for {Code(g.Codepoint)} (character {characterOf[g.Index]}) is wider than the box; it is clipped";
 
+    }
+
+    /// <summary>
+    /// The faults (T-388, the person's ruling of 2026-12-21) for lines that fall outside the box's height: a line whose
+    /// ascent-to-descent band has its middle above or below the box is refused, with why, rather than dropped. Other
+    /// behaviours (clipping such a line, say) may be added as options when a need is shown.
+    /// </summary>
+    internal static IEnumerable<string> LineFaults(TextPlan plan)
+    {
+        var lines = plan.Layout.Lines.Count;
+        if (plan.Above > 0) yield return $"{plan.Above} of {lines} {Lines(lines)} {Falls(plan.Above)} above the box, which cannot hold {Them(plan.Above)}; make the box taller, the size smaller or the text shorter, or set valign";
+        if (plan.Below > 0) yield return $"{plan.Below} of {lines} {Lines(lines)} {Falls(plan.Below)} below the box, which cannot hold {Them(plan.Below)}; make the box taller, the size smaller or the text shorter, or set valign";
+
         static string Lines(int k) => k == 1 ? "line" : "lines";
         static string Falls(int k) => k == 1 ? "falls" : "fall";
-        static string Are(int k) => k == 1 ? "is" : "are";
+        static string Them(int k) => k == 1 ? "it" : "them";
     }
 
     /// <summary><c>U+4E2D</c>, or <c>U+0057 'W'</c> for a printable ASCII character.</summary>

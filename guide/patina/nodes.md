@@ -18,3 +18,49 @@ range, default) and a worked example; `nodes {"type":"tiles"}` gives one.
   bevel; `strength` 0 to 1 fades the detail).
 - Structure: `output` (one per role), `input` (an image input of a graph used
   as a node) and `graph` (another `.texgraph` used as one node).
+
+## Text
+
+`text` (version 2) draws a string in a font into an antialiased grey mask, 1 in
+the glyphs and 0 elsewhere, so one string can drive a base colour, a roughness
+or a glow through the other nodes. It has no inputs and one output, `out`.
+
+```json
+"label": {"type": "text", "params": {"text": "SATURN", "font": "../fonts/IBMPlexSans-Bold.ttf",
+  "size": 0.22, "box": [0.05, 0.25, 0.9, 0.5], "align": "centre", "valign": "middle"}}
+```
+
+- **Fonts by path.** `font` is a `.ttf` or `.otf` file, relative to the graph's
+  file as `image`'s `path` is, and read when the graph is validated, so a
+  missing, unreadable or refused file (a `.ttc` collection, a file that is not a
+  font) is a fault on `font`. There is no default font, and no weight: the file
+  is the weight, so name a bold file for bold. `open` lists the font among the
+  files the graph reads.
+- **UV units.** `size` is the em height as a part of the image height (0.005 to
+  1); `box` is `[x, y, w, h]` in 0..1 with y down, as texels are; `spacing` is
+  added after each letter as a part of the em (-0.5 to 1). Lines break at spaces
+  past the box's width, `
+` breaks one, and pairs are kerned by the font's GPOS
+  table. All of it is in UV units, so the mask is the same at every export size
+  and tile size.
+- **Clipping.** A texel whose centre lies outside `box` is 0. Text is clipped,
+  never wrapped: unlike the pattern nodes, a glyph crossing the image's edge does
+  not come back on the far side.
+- **Lines the box cannot hold are a fault.** A line whose middle (half way
+  between its ascent and descent) falls above or below the box refuses the graph,
+  saying how many lines and which way: make the box taller, the size smaller or
+  the text shorter, or set `valign`.
+- **Notes.** What the mask draws but you may not expect is named in `notes`,
+  which never refuse the graph: a character the font has no glyph for (drawn as
+  the font's `.notdef` box), and a glyph wider than the box (clipped).
+  `get_graph`, `open`, `export` and `swatch` give each as a `note:` line, and
+  `check` among its `notes`:
+
+  ```
+  note: nodes['label'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (character 3); it is drawn as .notdef
+  ```
+
+Expose `text` as a string parameter (`"label": {"value": "SATURN", "drives":
+["label.text"]}`, see
+[parameters](parameters-and-nested-graphs.md)) to set it per call with
+`swatch`'s, `export`'s or `check`'s `parameters`.
