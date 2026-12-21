@@ -20,6 +20,10 @@ The person ruled at T-94 that its wheels' #3C3C3C faces are held at tolerance 4 
 
 Not investigated. The fit (T-82, M-19's `scenario-sky` measurements) was made on grey, black and white, and the miss suggests a term that does not scale with albedo at low values (an ambient or specular floor, or sRGB rounding).
 
+### A possible further cause, not proven (T-331, 2026-12-21)
+
+A scenario that gives `ColourRule` one view direction for the whole frame misses by 2 to 3 levels on faces away from the frame's middle: the renderer lights each pixel as seen from the camera's position, also in an orthographic frame, so the sky's reflection (and the light's specular) vary across a face. In the rover's `lod2-front` (orthographic, 512) the Chassis +X face at (432, 272) is drawn (94, 113, 66); one direction predicts (93.25, 112.18, 63.49), the direction to the eye (94.11, 112.93, 65.21). T-331's scenario-local judge (`scenarios/Carve.Scenario.Lods/LodsJudge.cs`) works the reflected terms from each pixel's own direction to the eye and then every frame is within 2, with no constant fitted. This may also touch the dark wheels' miss above, which was not re-measured. Whether `ColourRule`/`PartsWorld` should take a per-pixel direction is for this bug, outside M-12.
+
 ## Fix
 
 When fixed, take T-94's dark-wheel tolerance back to 2.
