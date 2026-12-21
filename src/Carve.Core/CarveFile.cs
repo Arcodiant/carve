@@ -24,7 +24,7 @@ public sealed class CarveFileResult
     /// <summary>The model the file holds, every mesh, vertex, face, bone and clip in its place, or null when the file was refused.</summary>
     public Model? Model { get; }
 
-    /// <summary>The version the file was read as, 1 to 12, or 0 when the file was refused.</summary>
+    /// <summary>The version the file was read as, one of <see cref="CarveFile.ReadableVersions"/>, or 0 when the file was refused.</summary>
     public int Version { get; }
 
     /// <summary>The model's only mesh, or null when the file was refused or holds several.</summary>
@@ -90,6 +90,11 @@ public sealed class CarveFileResult
 /// "curvature": {"width"}, "range": [lo, hi], "invert": true}, "breakup": graph slot}}</c>; and a mesh (or level) may have,
 /// after <c>groups</c>, <c>face_masks</c>: one line each, <c>{"material", "layer", "faces": [ids]}</c>, for a layer whose mask
 /// has the faces term. It is written only when some material has a layer, so every other file is as before.
+/// Version 16 (M-12, T-327) is version 15 with, after <c>relationships</c>, <c>lods</c> and <c>collision</c>, each only when the model
+/// has it: <c>lods</c> one per line by ascending number, <c>{"lod": n, "budget": triangles, "cuts": [{"part": name | "depth": d,
+/// "level": L | "drop": true}, ...]}</c>, <c>budget</c> and <c>cuts</c> left out when there is none; <c>collision</c> is
+/// <c>{"level": L}</c>. A cut naming a part the file does not hold is kept. It is written only when the model has an LOD or a
+/// collision level, so every other file is as before.
 /// Version 13 (T-289) is version 12 with, at the end of a part's record, <c>"keep": true</c> and <c>"uv_offset": [u, v]</c> (each only when set),
 /// and in a run of <c>generated</c>, after <c>meshes</c>, <c>placements</c> (only when the run has any): one line each,
 /// <c>{"name", "function", "args" (the arguments' JSON as a string), "call_key" (64 hex), "instance_of" (when an instance)}</c>.
@@ -106,7 +111,7 @@ public sealed class CarveFileResult
 /// <c>weights</c>; two-space indent, one vertex, face, colour, group, weighted vertex, bone or clip key per line, <c>\n</c>
 /// line ends and a newline at the end. Each float is the shortest text that reads back to the same <see cref="float"/>,
 /// each weight the shortest that reads back to the same <see cref="double"/>.</para>
-/// <para>Reading takes version 1 (one mesh, named <see cref="Model.DefaultName"/>) and versions 2 to 10, keys in any order and
+/// <para>Reading takes version 1 (one mesh, named <see cref="Model.DefaultName"/>) and versions 2 to 16, keys in any order and
 /// any whitespace, and holds the file to exactly what the tools accept: geometry to <see cref="PolygonMesh.Create"/>, bones
 /// to <see cref="Skeleton.Create"/>, weights to <see cref="VertexWeights.Raw"/>, clips to <see cref="Clip.Create"/>, the
 /// whole to <see cref="Model.Create"/>. An unknown key or another version is refused, so a newer file is never half-read.
@@ -121,7 +126,7 @@ public static class CarveFile
     public const int Version = 8;
 
     /// <summary>The versions <see cref="Read(string)"/> reads.</summary>
-    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
 
     /// <summary>The version that holds graph slots: version 9 with a slot naming a <c>.texgraph</c> output (M-29, T-160).</summary>
     public const int GraphSlotsVersion = 10;
@@ -141,14 +146,17 @@ public static class CarveFile
     /// <summary>The version that holds layer stacks: version 14 (relationships) with a material's <c>layers</c> and a mesh's <c>face_masks</c> (M-30, T-265).</summary>
     public const int LayersVersion = 15;
 
+    /// <summary>The version that holds LODs and the collision level: version 15 with top-level <c>lods</c> and <c>collision</c> after <c>relationships</c> (M-12, T-327).</summary>
+    public const int LodsVersion = 16;
+
     /// <summary>The version that holds a part tree and kept levels (M-9, T-92).</summary>
     public const int PartTreeVersion = 7;
 
     /// <summary>The version that holds a part tree and kept levels beside morph targets (M-9, T-132).</summary>
     public const int PartsAndTargetsVersion = 9;
 
-    /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7 and 9 to 15.</summary>
-    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion or InteriorVersion or PlacementsVersion or RelationshipsVersion or LayersVersion;
+    /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7 and 9 to 16.</summary>
+    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion or InteriorVersion or PlacementsVersion or RelationshipsVersion or LayersVersion or LodsVersion;
 
     private const string VersionKey = "carve";
     private const string VerticesKey = "vertices";
@@ -173,6 +181,13 @@ public static class CarveFile
     // Version 14 (T-337): version 13 with "relationships" after "parts", one per line in declaration order.
     private const string RelationshipsKey = "relationships";
     private static readonly string[] FileKeysV14 = [VersionKey, MaterialsKey, "meshes", PartsKey, RelationshipsKey, GeneratedKey, "skeleton", "clips"];
+    // Version 16 (T-327): version 15 with "lods" and "collision" after "relationships", each only when the model has it.
+    private const string LodsKey = "lods";
+    private const string CollisionKey = "collision";
+    private static readonly string[] FileKeysV16 = [VersionKey, MaterialsKey, "meshes", PartsKey, RelationshipsKey, LodsKey, CollisionKey, GeneratedKey, "skeleton", "clips"];
+    private static readonly string[] LodKeys = ["lod", "budget", "cuts"];
+    private static readonly string[] CutKeys = ["part", "depth", "level", "drop"];
+    private static readonly string[] CollisionKeys = ["level"];
     private static readonly string[] RelationshipKeys = ["name", "kind", "a", "on", "b", "axis", "axes", "at", "min", "tolerance"];
     private static readonly string[] RunKeys = ["script", "sha256", "params", "meshes"];
     private static readonly string[] RunKeysV13 = [.. RunKeys, "placements"];
@@ -225,7 +240,7 @@ public static class CarveFile
         return Write(Model.Of(Model.DefaultName, mesh));
     }
 
-    /// <summary>The file's text for a model, version 2 to 10 as the remarks say. The same model always gives the same text.</summary>
+    /// <summary>The file's text for a model, version 2 to 16 as the remarks say. The same model always gives the same text.</summary>
     /// <exception cref="ArgumentException">A material has a texture, whose path needs the file's folder: use <see cref="Write(Model, string)"/>.</exception>
     public static string Write(Model model)
     {
@@ -298,7 +313,9 @@ public static class CarveFile
         // Version 13 for any part with keep or uv_offset, or run with placements (M-36, T-289): version 12's shape.
         // Version 14 for any model with a relationship (M-11, T-337): version 13's shape.
         // Version 15 for any model with a material that has a layer (M-30, T-265): version 14's shape (relationships written, if empty).
-        var version = model.Materials.Any(m => m.Layers.Count > 0) ? LayersVersion
+        // Version 16 for any model with an LOD or a collision level (M-12, T-327): version 15's shape.
+        var version = model.Lods.Count > 0 || model.CollisionLevel is not null ? LodsVersion
+            : model.Materials.Any(m => m.Layers.Count > 0) ? LayersVersion
             : model.Relationships.Count > 0 ? RelationshipsVersion
             : model.Parts.Any(p => p.Keep || p.UvOffset != default) || model.Generated.Any(r => r.Placements.Count > 0) ? PlacementsVersion
             : model.Meshes.Any(m => m.Interior || m.Tiling) ? InteriorVersion
@@ -326,6 +343,9 @@ public static class CarveFile
         if (HoldsParts(version)) w.List(1, PartsKey, model.Parts.Count, i => PartText(model.Parts[i]), ",");
         // Version 14 (T-337): the relationships, one per line in declaration order.
         if (version >= RelationshipsVersion) w.List(1, RelationshipsKey, model.Relationships.Count, i => RelationshipText(model.Relationships[i]), ",");
+        // Version 16 (T-327): the LODs, one per line by ascending number, and the collision level.
+        if (model.Lods.Count > 0) w.List(1, LodsKey, model.Lods.Count, i => LodText(model.Lods[i]), ",");
+        if (model.CollisionLevel is { } collision) w.Line(1, Invariant($"\"{CollisionKey}\": {{\"level\": {collision}}},"));
         // Version 11 (T-244): the record of generated meshes, a run per object, a mesh per line.
         if (version >= GeneratedVersion)
         {
@@ -493,6 +513,16 @@ public static class CarveFile
         if (r.Min is { } min) parts.Add($"\"min\": {D(min)}");
         parts.Add($"\"tolerance\": {D(r.Tolerance)}");
         return "{" + string.Join(", ", parts) + "}";
+    }
+
+    /// <summary>An LOD on one line (T-327): its number, then its budget and its cuts when it has them, each cut what it covers and what it does there.</summary>
+    private static string LodText(Lod lod)
+    {
+        static string Cut(LodCut c) =>
+            (c.Part is { } part ? $"{{\"part\": {Text(part)}, " : Invariant($"{{\"depth\": {c.Depth}, ")) + (c.Drop ? "\"drop\": true}" : Invariant($"\"level\": {c.Level}}}"));
+        return Invariant($"{{\"lod\": {lod.Number}")
+            + (lod.Budget is { } budget ? Invariant($", \"budget\": {budget}") : "")
+            + (lod.Cuts.Count > 0 ? $", \"cuts\": [{string.Join(", ", lod.Cuts.Select(Cut))}]" : "") + "}";
     }
 
     private static string PlacementText(GeneratedPlacement p) =>
@@ -701,7 +731,7 @@ public static class CarveFile
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
                 return Refused(new MeshError("file", $"the file is a JSON {Kind(root)}; a Carve file is a JSON object"));
-            return VersionOf(root) is (2 or 3 or 4 or 5 or 6 or 7 or 8 or 9 or 10 or 11 or 12 or 13 or 14 or 15) and { } version ? ReadVersion2(root, version, folder, mesh) : ReadVersion1(root);
+            return VersionOf(root) is { } version and > 1 && ReadableVersions.Contains(version) ? ReadVersion2(root, version, folder, mesh) : ReadVersion1(root);
         }
     }
 
@@ -791,7 +821,7 @@ public static class CarveFile
     private static CarveFileResult ReadVersion2(JsonElement root, int version, string? folder, string? only)
     {
         var errors = new List<MeshError>();
-        var fields = Fields(root, "", Invariant($"a version {version} Carve file"), version >= RelationshipsVersion ? FileKeysV14 : version >= GeneratedVersion ? FileKeysV11 : HoldsParts(version) ? FileKeysV7 : version >= 6 ? FileKeysV6 : FileKeys, errors)!;
+        var fields = Fields(root, "", Invariant($"a version {version} Carve file"), version >= LodsVersion ? FileKeysV16 : version >= RelationshipsVersion ? FileKeysV14 : version >= GeneratedVersion ? FileKeysV11 : HoldsParts(version) ? FileKeysV7 : version >= 6 ? FileKeysV6 : FileKeys, errors)!;
         var used = only is null || version < 6 ? null : MaterialsUsedBy(fields, only);
 
         // The materials first, since faces name them (T-74); a name is known even when the rest of its material is not.
@@ -894,6 +924,24 @@ public static class CarveFile
             }
         }
 
+        // Version 16 (T-327): the LODs and the collision level; a cut naming a part the file does not hold is kept.
+        var lods = new List<Lod>();
+        if (fields.TryGetValue(LodsKey, out var lo) && List(lo, LodsKey, errors) is { } lodList)
+        {
+            var (i, before) = (0, errors.Count);
+            foreach (var item in lodList.EnumerateArray())
+                if (ReadLod(item, Invariant($"{LodsKey}[{i++}]"), errors) is { } lod) lods.Add(lod);
+            // The types' rules only once every LOD is read, since the numbers are held to each other.
+            if (errors.Count == before) errors.AddRange(Lod.ListProblems(lods).Select(p => new MeshError(p.Field, p.Problem)));
+        }
+        int? collision = null;
+        if (fields.TryGetValue(CollisionKey, out var co) && Fields(co, CollisionKey, "a collision mesh", CollisionKeys, errors) is { } cf
+            && Required(cf, CollisionKey, "level", "a collision mesh", errors) is { } cl)
+        {
+            collision = Int(cl, $"{CollisionKey}.level", "level", errors);
+            if (collision < 0) errors.Add(new MeshError($"{CollisionKey}.level", Invariant($"{collision} is negative; a level number is 0 or more")));
+        }
+
         // Version 15 (T-265): a face mask names a layer of a material read here, whose mask has a faces term.
         void CheckMasks(PolygonMesh mesh, string at)
         {
@@ -936,6 +984,8 @@ public static class CarveFile
         if (model is null) return Refused(problems);
         if (generated.Count > 0) model = model.WithGenerated(generated);
         if (relationships.Count > 0 && used is null) model = model.WithRelationships(relationships);
+        // Not with open mesh=: a piece takes no LODs and no collision level (T-327).
+        if (used is null) model = model.WithLods(lods).WithCollisionLevel(collision, out _)!;
         return new CarveFileResult(model, [], model.Meshes.SelectMany(x => MeshReport.Create(x.Mesh).Warnings).ToArray(), version);
     }
 
@@ -980,6 +1030,39 @@ public static class CarveFile
         var r = new Relationship(name!, k, a!, second == "on" ? on : b, axis, axes, atPlane, min, tolerance!.Value);
         errors.AddRange(Relationship.Problems(r).Select(p => new MeshError($"{at}.{p.Field}", p.Problem)));
         return errors.Count > before ? null : r;
+    }
+
+    /// <summary>
+    /// An LOD's record (T-327), or null with each problem added by where it is (<c>lods[0].cuts[1].level</c>): a key it does not
+    /// take or a value of the wrong type. <see cref="Lod.ListProblems"/> holds what is read to the types' rules.
+    /// </summary>
+    private static Lod? ReadLod(JsonElement item, string at, List<MeshError> errors)
+    {
+        var before = errors.Count;
+        if (Fields(item, at, "an LOD", LodKeys, errors) is not { } f) return null;
+        var number = Required(f, at, "lod", "an LOD", errors) is { } n ? Int(n, $"{at}.lod", "LOD number", errors) : null;
+        int? budget = f.TryGetValue("budget", out var b) ? Int(b, $"{at}.budget", "number of triangles", errors) : null;
+        var cuts = new List<LodCut>();
+        if (f.TryGetValue("cuts", out var cs) && List(cs, $"{at}.cuts", errors) is { } list)
+        {
+            var i = 0;
+            foreach (var entry in list.EnumerateArray())
+            {
+                var c = Invariant($"{at}.cuts[{i++}]");
+                if (Fields(entry, c, "a cut", CutKeys, errors) is not { } cut) continue;
+                // Only true is written: a cut that does not drop has a level instead.
+                if (cut.TryGetValue("drop", out var drop) && drop.ValueKind != JsonValueKind.True)
+                    errors.Add(new MeshError($"{c}.drop", $"drop is {Describe(drop)}, not true; leave it out and give level"));
+                cuts.Add(new LodCut
+                {
+                    Part = cut.TryGetValue("part", out var part) ? Str(part, $"{c}.part", errors) : null,
+                    Depth = cut.TryGetValue("depth", out var depth) ? Int(depth, $"{c}.depth", "depth", errors) : null,
+                    Level = cut.TryGetValue("level", out var level) ? Int(level, $"{c}.level", "level", errors) : null,
+                    Drop = drop.ValueKind == JsonValueKind.True,
+                });
+            }
+        }
+        return errors.Count > before ? null : new Lod(number!.Value) { Budget = budget, Cuts = cuts };
     }
 
     /// <summary>A JSON object's <c>name</c> string, or null.</summary>
