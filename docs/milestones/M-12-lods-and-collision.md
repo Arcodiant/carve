@@ -48,13 +48,14 @@ is marked as Waystone's filter. The filter's answers stand until the person conf
 - **The `.glb` chain.**
   - Every node the export keeps gets `<node>_LOD0..n` children, at the identity, which Empyrean 0.129.0 groups as a
     LOD group.
-  - A model with moving parts warns, under **engine need 10** (LOD groups that move with their part under a split
+  - A model with moving parts warns, under **engine need 13** (LOD groups that move with their part under a split
     load). Until then a `LodGroup` scene draws the model at rest with its levels switching, and `ModelParts` draws
     the levels overlapped.
   - *Waystone's filter:* a kept node that draws nothing at an LOD ends its group at its last level that draws
     something.
   - *Waystone's filter:* a skinned or morphed model with LODs exports LOD0 only, with a warning, under **engine
-    need 11**.
+    need 14**.
+  - 2026-12-20: engine needs 10 and 11 were taken by the time T-330 started, so the two needs are 13 and 14.
 - **Collision.**
   - The blockout or a marked level (`set_collision`) is exported to a separate `<stem>_collision.glb`, one node per
     part (instances included), in root space at rest.
