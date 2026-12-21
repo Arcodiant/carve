@@ -63,8 +63,8 @@ internal static class RoverStage
         }
 
         var shading = new Dictionary<string, MeshShading>();
-        foreach (var mesh in new[] { "Chassis", "Cab", "Mast", "Lamp", "Wheel_FL", "Mudguard_FL" })
-            shading[mesh] = MeshShading.Of(await CallJsonAsync(driver, "set_shading", new { mesh, shading = "smooth" }));
+        foreach (var (mesh, newlyHard) in new[] { ("Chassis", 0), ("Cab", 12), ("Mast", 0), ("Lamp", 0), ("Wheel_FL", 32), ("Mudguard_FL", 12) })
+            shading[mesh] = await FinishStages.SmoothAndHardenAsync(driver, mesh, newlyHard);
         foreach (var mesh in shading.Keys)
         {
             var check = await CallJsonAsync(driver, "check", new { mesh });

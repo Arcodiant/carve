@@ -18,6 +18,22 @@ internal static class FinishStages
         await RoverStage.RunAsync(driver);
     }
 
+    /// <summary>
+    /// B-38: the mesh smooth, then every edge matching <c>angle &gt; 60</c> marked hard too (the person's ruling), as <c>FinishSamplesTests</c> does;
+    /// the mesh's hard edges as reported, with how many that marked beyond the bevels' own (a rule's count, not the product's answer).
+    /// </summary>
+    public static async Task<MeshShading> SmoothAndHardenAsync(ScenarioDriver driver, string? mesh, int newlyHard)
+    {
+        var name = mesh ?? "the crate";
+        Dictionary<string, object> Args(params (string, object)[] more) => new[] { ("mesh", (object?)mesh) }.Concat(more.Select(m => (m.Item1, (object?)m.Item2))).Where(p => p.Item2 is not null).ToDictionary(p => p.Item1, p => p.Item2!);
+        var smooth = MeshShading.Of(await CallJsonAsync(driver, "set_shading", Args(("shading", "smooth"))));
+        var sharp = (await CallJsonAsync(driver, "select", Args(("kind", "edges"), ("where", "angle > 60")))).GetProperty("edges");
+        if (sharp.GetArrayLength() == 0) { Equal($"{name}: edges over 60 degrees newly hard", newlyHard, 0); return smooth; }
+        var all = MeshShading.Of(await CallJsonAsync(driver, "mark_edges", Args(("edges", sharp), ("hard", true))));
+        Equal($"{name}: edges over 60 degrees newly hard", newlyHard, all.Hard.Count - smooth.Hard.Count);
+        return all;
+    }
+
     public static string Sample(string name) => Path.Combine(Path.GetDirectoryName(typeof(FinishStages).Assembly.Location)!, name);
 
     /// <summary>A saved model equals the sample by content (each is the one writer's text; line endings aside).</summary>
