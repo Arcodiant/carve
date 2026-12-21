@@ -77,6 +77,6 @@ internal static class RoverStage
         await FinishStages.SavedIsSampleAsync(driver, "rover-finished.carve");
         await ExportStage.ExportAsync(driver, "rover.glb", false);
         await ExportStage.ExportAsync(driver, "rover-scene.glb", true);
-        await ExportStage.CompareAsync(driver, "rover", "rover-before.glb", after);
+        await ExportStage.CompareAsync(driver, "rover", "rover-before.glb");
     }
 }

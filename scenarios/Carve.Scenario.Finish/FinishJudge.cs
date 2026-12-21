@@ -89,7 +89,7 @@ internal static class FinishJudge
 
     private static Vector3 Raw(Tri t, float u, float v) => ((1 - u - v) * t.NA) + (u * t.NB) + (v * t.NC);
 
-    public static Vector3 NormalAt(Tri t, float u, float v) => Vector3.Normalize(((1 - u - v) * t.NA) + (u * t.NB) + (v * t.NC));
+    public static Vector3 NormalAt(Tri t, float u, float v) => Vector3.Normalize(Raw(t, u, v));
 
     public static (int R, int G, int B) Shade(Tri t, Vector3 normal, Vector3 direction)
     {

@@ -26,10 +26,10 @@ internal static class ExportStage
     }
 
     /// <summary>
-    /// The current model against <paramref name="glb"/> (its export, front-right and back-left): each pair passes the rule. The control is the
+    /// The current model against its export <c>{model}.glb</c>, front-right and back-left: each pair passes the rule. The control is the
     /// current model against <paramref name="control"/>, the file before the finish: it must fail it.
     /// </summary>
-    public static async Task CompareAsync(ScenarioDriver driver, string model, string control, FinishWorld _)
+    public static async Task CompareAsync(ScenarioDriver driver, string model, string control)
     {
         Directory.CreateDirectory(Path.Combine(driver.RunFolder, "compare"));
         foreach (var (name, direction) in new[] { ("front-right", FinishStages.FrontRight), ("back-left", FinishStages.BackLeft) })

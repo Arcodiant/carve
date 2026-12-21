@@ -35,6 +35,6 @@ internal static class CrateStage
         await FinishStages.ShootAsync(driver, "crate", "after", after, Corner, beforeFrames);
         await FinishStages.SavedIsSampleAsync(driver, "crate-bevelled.carve");
         await ExportStage.ExportAsync(driver, "crate.glb", false);
-        await ExportStage.CompareAsync(driver, "crate", "crate-before.glb", after);
+        await ExportStage.CompareAsync(driver, "crate", "crate-before.glb");
     }
 }
