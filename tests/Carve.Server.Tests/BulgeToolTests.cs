@@ -124,6 +124,17 @@ public sealed class BulgeToolTests() : FileToolTests("carve-bulge")
     }
 
     [Fact]
+    public async Task The_reported_axis_of_a_flat_top_is_exactly_the_unit_axis_with_no_tiny_or_negative_zero_components()
+    {
+        var (carve, _) = await Tessellated();
+        using var _ = carve;
+        var body = Ok(await carve.CallToolAsync("bulge", """{"group":"top","depth":0.05}"""));
+        var axis = body.GetProperty("patches").EnumerateArray().Single().GetProperty("axis").EnumerateArray().Select(a => a.GetDouble()).ToArray();
+        Assert.Equal([0.0, 1.0, 0.0], axis);
+        Assert.All(axis, c => Assert.False(double.IsNegative(c) && c == 0));
+    }
+
+    [Fact]
     public async Task A_given_axis_against_the_top_moves_it_along_the_axis_as_given()
     {
         var (carve, _) = await Tessellated();

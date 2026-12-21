@@ -116,7 +116,7 @@ public sealed class BulgeTool(ModelStore store)
         {
             depth = Significant(x.Depth),
             rim_angle = Significant(x.RimAngle),
-            axis = new[] { Significant(x.Axis.X), Significant(x.Axis.Y), Significant(x.Axis.Z) },
+            axis = new[] { Component(x.Axis.X), Component(x.Axis.Y), Component(x.Axis.Z) },
             vertices = x.Vertices,
         }).ToList();
         body["patches"] = level == Verbosity.Full || patches.Count <= 10 ? patches : new { count = patches.Count, first = patches.Take(10).ToList() };
@@ -126,6 +126,9 @@ public sealed class BulgeTool(ModelStore store)
     /// <summary>A reported number to 6 significant digits, so a millimetre depth keeps its precision and a tiny one is not 0.</summary>
     internal static double Significant(double x) =>
         double.Parse(x.ToString("G6", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>An axis component to 6 decimals (it is a unit vector's), so float noise of 1e-18 reports as 0, never as a tiny or negative-zero component.</summary>
+    internal static double Component(double x) => Math.Round(x, 6) + 0.0;
 
     /// <summary>An optional number, read as a double (a depth in metres keeps its precision); null when absent.</summary>
     private static double? Double(string name, JsonElement? value, List<string> errors)
