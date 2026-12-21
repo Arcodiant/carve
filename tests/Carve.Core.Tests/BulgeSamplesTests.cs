@@ -37,7 +37,8 @@ public class BulgeSamplesTests
 
     private static Built Cut(PolygonMesh m, string group, double maxEdge, double depth, Vector3 axis, out PolygonMesh cut)
     {
-        m = Ok(Tessellation.Tessellate(m, maxEdge, [.. m.Style!.FacesOf(group)!]));
+        // The tool reads max_edge as a float, so the scenario's tessellate gets (double)(float)maxEdge: build with that value.
+        m = Ok(Tessellation.Tessellate(m, (double)(float)maxEdge, [.. m.Style!.FacesOf(group)!]));
         cut = m;
         var result = Bulge.Apply(m, [.. m.Style!.FacesOf(group)!], new BulgeShape(BulgeProfile.Dome, depth), null, out var report);
         Assert.True(result.Succeeded, string.Join("; ", result.Errors));
