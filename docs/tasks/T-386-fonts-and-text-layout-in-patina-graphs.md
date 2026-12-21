@@ -4,7 +4,7 @@ description: >-
 ---
 # T-386 — Fonts and text layout in Patina.Graphs
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
