@@ -121,7 +121,7 @@ off its rim, so the patch is the group (a group follows a face's pieces).
 **Docs changed.** `guide/meshes-colours-and-surfaces.md`: a `bulge` entry after `displace`'s (that page is a bullet list, not
 sections), worked through the CRT face and the key top; `guide/tools.md`: a row; `guide/README.md`: the page's line names `bulge`;
 `guide/dense-meshes.md`: `bulge` in the verbosity lists (`moved` at full); `CLAUDE.md`: the `samples/` row. `README.md` unchanged.
-Pins moved: tool count 60 to 61 (`ToolHarnessTests`), `bulge` in `PartToolsListTests`' part-space list (its description carries
+Pins moved: tool count 60 to 61 (`ToolHarnessTests`; after the rebase onto main, 68 to 69), `bulge` in `PartToolsListTests`' part-space list (its description carries
 `PartSpaceText`), a `VerbosityToolTests` row. No loosened check, no baseline re-taken.
 
 **The samples, step by step** (what `BulgeSamplesTests` builds through the Core; the scenario makes the same calls through the tools).
@@ -147,3 +147,13 @@ Box ids (`primitive` box / `Primitives.Box`): face 0 = -z, 1 = +z, 2 = -y, 3 = +
 
 **Not checked.** No render or capture of either sample (the scenario is T-358 and T-359). Full-suite scenario-replay was run by `verify`
 only as far as its listed suites go.
+
+**RV-180, round 1 (Opus 5.5, 2026-12-21).** The description says every patch gets the same depth (each its own only with
+`rim_angle`), that `depth` is along a given axis as given (`[0,-1,0]` with 0.004 moves as `[0,1,0]` with -0.004), and that
+`rim_angle` is refused on an outline with an inward corner or a hole; 2,801 characters (cap 3,686). The Reference adds how
+the axis reads, the convex-outline rule and its 1 degree threshold, says the angle holds across tessellations on a convex
+outline only, and lists the errors it left out (`faces` empty, `rim_angle` with no rim edge to leave by) and the new one.
+`patches` reports depth, rim_angle and axis to 6 significant digits (were 6 and 4 decimal places). Tests: the empty
+`faces` refusal, an axis against the top, the depth's digits, and help naming every error. `guide/meshes-colours-and-surfaces.md`
+says the same of the axis, the depth and `rim_angle`'s refusal.
+

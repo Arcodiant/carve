@@ -1,5 +1,6 @@
 using System.Numerics;
 using Xunit;
+using static System.FormattableString;
 using static Carve.Core.Tests.TestMeshes;
 
 namespace Carve.Core.Tests;
@@ -160,24 +161,71 @@ public class BulgeTests(ITestOutputHelper output)
     {
         var (panel, top) = Panel(0.0025);
         var (smooth, report) = Run(panel, top, new BulgeShape(BulgeProfile.Smooth, Depth: PanelDepth));
-        var (dome, _) = Run(panel, top, new BulgeShape(BulgeProfile.Dome, Depth: PanelDepth));
         Assert.Equal(0, report.Patches[0].RimAngle);
         var deepest = VerticesOf(panel, top).Max(v => (double)smooth.Vertices[v].Y - panel.Vertices[v].Y);
         Assert.True(Math.Abs(deepest - PanelDepth) <= 1e-6, $"deepest {deepest}");
         RimUnmoved(panel, smooth, top);
+    }
 
-        // The steepest slope of an edge leaving the rim: smooth's is a small part of the dome's, and falls as the mesh refines.
-        double Steepest(PolygonMesh bent)
+    /// <summary>
+    /// Smooth is d (3û² − 2û³) of the same membrane as the dome, at every vertex: û is read back from the dome's offsets by
+    /// inverting its formula, so a profile flat at the rim but not at the top (d û²), or with any rim slope, fails here.
+    /// </summary>
+    [Fact]
+    public void Smooth_is_the_flat_ended_cubic_of_the_domes_membrane_at_every_vertex()
+    {
+        var (panel, top) = Panel(0.01);
+        var (smooth, _) = Run(panel, top, new BulgeShape(BulgeProfile.Smooth, Depth: PanelDepth));
+        var (dome, report) = Run(panel, top, new BulgeShape(BulgeProfile.Dome, Depth: PanelDepth));
+        var r = report.Patches[0].Radius;
+        var rs = (r * r + PanelDepth * PanelDepth) / (2 * PanelDepth);
+        var worst = 0.0;
+        foreach (var v in VerticesOf(panel, top))
         {
+            var offset = (double)dome.Vertices[v].Y - panel.Vertices[v].Y;
+            var h = 1 - (rs * rs - Math.Pow(offset + rs - PanelDepth, 2)) / (r * r);
+            var want = PanelDepth * (3 * h * h - 2 * h * h * h);
+            worst = Math.Max(worst, Math.Abs((double)smooth.Vertices[v].Y - panel.Vertices[v].Y - want));
+        }
+        output.WriteLine($"smooth against d (3û² − 2û³): worst {worst / PanelDepth:P4} of d");
+        // Positions are floats near 0.1 m (a step of 7.5e-9 m); the inversion amplifies the dome's rounding by at most dû/d(offset).
+        Assert.True(worst <= 1e-4 * PanelDepth, $"worst {worst / PanelDepth:P4} of d");
+    }
+
+    /// <summary>
+    /// Smooth meets the rim flat: the steepest slope of an edge leaving the rim falls in step with the edge length as the mesh
+    /// refines (halving each time it does), and stays under 3 |d| (1.1 g)² L, where g is the rim slope of û the dome reads
+    /// (|d| (3û² − 2û³) over an edge of length L from the rim, with û at its inner end at most 1.1 g L: the 10 % is the
+    /// most a single rim vertex's flux read over the windowed one, 9 % on the disc). The dome's stays at its rim angle's.
+    /// </summary>
+    [Fact]
+    public void Smooth_meets_the_rim_flat_its_rim_slope_falling_with_the_edge_length()
+    {
+        var slopes = new List<double>();
+        foreach (var maxEdge in new[] { 0.01, 0.005, 0.0025 })
+        {
+            var (panel, top) = Panel(maxEdge);
+            var (smooth, _) = Run(panel, top, new BulgeShape(BulgeProfile.Smooth, Depth: PanelDepth));
+            var (dome, report) = Run(panel, top, new BulgeShape(BulgeProfile.Dome, Depth: PanelDepth));
+            var patch = report.Patches[0];
+            var (r, t) = (patch.Radius, Math.Tan(patch.RimAngle * Math.PI / 180));
+            var g = t * (r * r - PanelDepth * PanelDepth) / (r * r * PanelDepth);
             var rim = Rim(panel, top);
             var inside = top.ToHashSet();
-            return panel.Topology.Edges.Where(e => rim.Contains(e.Lo) != rim.Contains(e.Hi) && inside.Contains(e.Faces[0].Face))
-                .Max(e => Math.Abs((double)bent.Vertices[e.Lo].Y - panel.Vertices[e.Lo].Y - bent.Vertices[e.Hi].Y + panel.Vertices[e.Hi].Y)
-                    / Vector3.Distance(panel.Vertices[e.Lo], panel.Vertices[e.Hi]));
+            var leaving = panel.Topology.Edges.Where(e => rim.Contains(e.Lo) != rim.Contains(e.Hi) && e.Faces.Any(u => inside.Contains(u.Face))).ToList();
+            double Slope(PolygonMesh bent, MeshEdge e) =>
+                Math.Abs((double)bent.Vertices[e.Lo].Y - panel.Vertices[e.Lo].Y - bent.Vertices[e.Hi].Y + panel.Vertices[e.Hi].Y)
+                / Vector3.Distance(panel.Vertices[e.Lo], panel.Vertices[e.Hi]);
+            var longest = leaving.Max(e => (double)Vector3.Distance(panel.Vertices[e.Lo], panel.Vertices[e.Hi]));
+            var (s, d) = (leaving.Max(e => Slope(smooth, e)), leaving.Max(e => Slope(dome, e)));
+            var bound = 3 * PanelDepth * Math.Pow(1.1 * g, 2) * longest;
+            output.WriteLine($"at {maxEdge}: smooth {s:G4} (bound {bound:G4}, L {longest:G4}, g {g:G4}), dome {d:G4} against tan(rim angle) {t:G4}");
+            Assert.True(s <= bound, $"at {maxEdge}: smooth {s} over {bound}");
+            Assert.True(d > 0.8 * t, $"at {maxEdge}: dome {d} against {t}");
+            slopes.Add(s);
         }
-        var (s, d) = (Steepest(smooth), Steepest(dome));
-        output.WriteLine($"steepest leaving the rim: smooth {s:G4}, dome {d:G4}");
-        Assert.True(s < 0.25 * d, $"smooth {s} against dome {d}");
+        for (var i = 1; i < slopes.Count; i++)
+            Assert.True(slopes[i] <= 0.6 * slopes[i - 1], $"smooth's rim slope {slopes[i]} after {slopes[i - 1]}: not falling with the edge");
     }
 
     [Fact]
@@ -279,6 +327,8 @@ public class BulgeTests(ITestOutputHelper output)
         { "closed", "faces" },
         { "normals cancel", "axis" },
         { "axis along the patch", "axis" },
+        { "profile undefined", "profile" },
+        { "rim_angle with no rim edge", "rim_angle" },
     };
 
     [Theory]
@@ -318,6 +368,11 @@ public class BulgeTests(ITestOutputHelper output)
                 faces = [.. mesh.LiveFaces.Where(f => Math.Abs(mesh.FaceNormal(f).Y) < 0.01f)];
                 break;
             case "axis along the patch": axis = Vector3.UnitX; break;
+            case "profile undefined": shape = shape with { Profile = (BulgeProfile)7 }; break;
+            case "rim_angle with no rim edge":
+                (mesh, faces) = DoubledFan();
+                shape = new(BulgeProfile.Dome, RimAngle: 10);
+                break;
         }
         var before = CarveFile.Write(mesh);
         var result = Bulge.Apply(mesh, faces, shape, axis, out var report);
@@ -326,7 +381,10 @@ public class BulgeTests(ITestOutputHelper output)
         output.WriteLine($"{rule}: {string.Join("; ", result.Errors)}");
         Assert.Contains(result.Errors, e => e.Element == element);
         Assert.Equal(before, CarveFile.Write(mesh));
-        if (rule == "no vertex off the rim") Assert.Contains(result.Errors, e => e.Message.Contains("tessellate it first, e.g. max_edge"));
+        // The box's top has no solve, so 2R is its 4A / P = 4 (0.3 x 0.225) / 1.05 and the max_edge is a tenth of it.
+        if (rule == "no vertex off the rim") Assert.Contains(result.Errors, e => e.Message.Contains(Invariant($"tessellate it first, e.g. max_edge {4 * 0.3 * 0.225 / 1.05 / 10:G3}")));
+        if (rule == "rim_angle with no rim edge") Assert.Contains(result.Errors, e => e.Message.Contains("its rim has no edge to leave by; give depth"));
+        if (rule == "profile undefined") Assert.Contains(result.Errors, e => e.Message == "7 is not dome or smooth");
         if (rule == "past a hemisphere") Assert.Contains(result.Errors, e => e.Message.Contains("largest dome depth is"));
     }
 
@@ -352,6 +410,161 @@ public class BulgeTests(ITestOutputHelper output)
         Assert.Contains("tessellate it first, e.g. max_edge", warning);
     }
 
+    /// <summary>
+    /// The spec's numbers: coarse when the longest edge is over a quarter of 2R, and the warning's max_edge is 2R/10. Square
+    /// grids of 0.25 m quads, 2 to 6 across: the smaller ones are coarse and the larger not, each by those numbers.
+    /// </summary>
+    [Fact]
+    public void The_coarse_warning_is_given_past_a_quarter_of_2R_and_names_2R_over_10()
+    {
+        var (coarse, fine) = (0, 0);
+        foreach (var n in new[] { 2, 3, 4, 5, 6 })
+        {
+            var grid = Grid(n, n);
+            var (_, report) = Run(grid, [.. grid.LiveFaces], new BulgeShape(BulgeProfile.Dome, Depth: 0.01));
+            var patch = Assert.Single(report.Patches);
+            var twoR = 2 * patch.Radius;
+            const double longest = 0.25;
+            var warnings = report.Warnings.Where(w => w.Contains("coarse")).ToList(); // the quads' non-planar warning aside
+            output.WriteLine($"{n} x {n}: 2R {twoR:G6}, {string.Join("; ", warnings)}");
+            if (longest > twoR / 4)
+            {
+                coarse++;
+                var warning = Assert.Single(warnings);
+                Assert.Contains(Invariant($"its longest edge is {longest:G3} m, over a quarter of its width 2R = {twoR:G3} m"), warning);
+                Assert.Contains(Invariant($"tessellate it first, e.g. max_edge {twoR / 10:G3}"), warning);
+            }
+            else
+            {
+                fine++;
+                Assert.Empty(warnings);
+            }
+        }
+        Assert.True(coarse > 0 && fine > 0, $"{coarse} coarse and {fine} not: the grids do not straddle the threshold");
+    }
+
+    [Fact]
+    public void A_patch_whose_triangles_face_both_ways_across_the_axis_is_refused_as_folded()
+    {
+        var grid = Grid(4, 4);
+        var flipped = grid.Faces.Select((f, i) => i == 5 ? f.Loop.Reverse().ToArray() : f.Loop.ToArray()).ToList();
+        var mesh = Make(grid.Vertices, flipped);
+        var result = Bulge.Apply(mesh, [.. mesh.LiveFaces], new BulgeShape(BulgeProfile.Dome, Depth: 0.01), Vector3.UnitZ, out var report);
+        Assert.Null(report);
+        var error = Assert.Single(result.Errors);
+        output.WriteLine(error.ToString());
+        Assert.Equal("axis", error.Element);
+        Assert.Contains("folds over itself across the axis: 2 of its 32 triangles face the other way from the rest", error.Message);
+    }
+
+    [Fact]
+    public void An_axis_given_against_the_faces_bends_the_patch_along_the_axis_as_given()
+    {
+        var (panel, top) = Panel(0.01);
+        var (down, reportDown) = Run(panel, top, new BulgeShape(BulgeProfile.Dome, Depth: PanelDepth), -Up);
+        var (dished, reportDished) = Run(panel, top, new BulgeShape(BulgeProfile.Dome, Depth: -PanelDepth), Up);
+        var (patchDown, patchDished) = (Assert.Single(reportDown.Patches), Assert.Single(reportDished.Patches));
+        Assert.Equal(-Up, patchDown.Axis);
+        Assert.Equal(PanelDepth, patchDown.Depth);
+        Assert.Equal(patchDished.RimAngle, -patchDown.RimAngle, 1e-9);
+        foreach (var v in VerticesOf(panel, top))
+        {
+            var (a, b) = ((double)down.Vertices[v].Y - panel.Vertices[v].Y, (double)dished.Vertices[v].Y - panel.Vertices[v].Y);
+            Assert.True(Math.Abs(a - b) <= 1e-4 * PanelDepth, $"vertices[{v}]: {a} against {b}");
+        }
+        Assert.True(VerticesOf(panel, top).Min(v => (double)down.Vertices[v].Y - panel.Vertices[v].Y) < -0.999 * PanelDepth);
+        RimUnmoved(panel, down, top);
+
+        // A rim_angle call reads the same way: along the given axis, signed like depth.
+        var (_, angled) = Run(panel, top, new BulgeShape(BulgeProfile.Dome, RimAngle: 5), -Up);
+        Assert.True(Math.Abs(angled.Patches[0].RimAngle - 5) <= 0.01 && angled.Patches[0].Depth > 0);
+    }
+
+    [Fact]
+    public void Two_patches_facing_opposite_ways_under_one_axis_both_move_along_it()
+    {
+        var (panel, top) = Panel(0.02, bottomToo: true);
+        var bottom = Pieces(panel, Facing(Primitives.Build(Primitives.Box(new Vector3(0.3f, 0.02f, 0.225f), Vector3.Zero)).Mesh!, -Up)).ToArray();
+        var (bent, report) = Run(panel, [.. top, .. bottom], new BulgeShape(BulgeProfile.Dome, Depth: PanelDepth), Up);
+        Assert.Equal(2, report.Patches.Count);
+        foreach (var p in report.Patches)
+        {
+            Assert.Equal(Up, p.Axis);
+            Assert.Equal(PanelDepth, p.Depth);
+            var deepest = VerticesOf(panel, p.Faces).Max(v => (double)bent.Vertices[v].Y - panel.Vertices[v].Y);
+            Assert.True(Math.Abs(deepest - PanelDepth) <= 1e-6, $"deepest {deepest}");
+            RimUnmoved(panel, bent, p.Faces);
+        }
+    }
+
+    /// <summary>An 8 x 8 grid of 0.25 m quads with the faces <paramref name="cut"/> (by column and row) left out.</summary>
+    private static (PolygonMesh, int[]) GridWithout(int n, Func<int, int, bool> cut)
+    {
+        var grid = Grid(n, n);
+        return (grid, [.. grid.LiveFaces.Where(f => !cut(f % n, f / n))]);
+    }
+
+    public static TheoryData<string> NonConvex() => ["L", "hole"];
+
+    [Theory]
+    [MemberData(nameof(NonConvex))]
+    public void Rim_angle_is_refused_on_an_outline_with_a_reentrant_corner_or_a_hole_and_depth_is_not(string outline)
+    {
+        var (mesh, faces) = outline == "L" ? GridWithout(8, (i, j) => i >= 4 && j >= 4) : GridWithout(20, (i, j) => i is 9 or 10 && j is 9 or 10);
+        var before = CarveFile.Write(mesh);
+        var result = Bulge.Apply(mesh, faces, new BulgeShape(BulgeProfile.Dome, RimAngle: 10), null, out var report);
+        Assert.Null(report);
+        var error = Assert.Single(result.Errors);
+        output.WriteLine(error.ToString());
+        Assert.Equal("rim_angle", error.Element);
+        Assert.StartsWith("cannot be held on patch 0 (faces 0, 1, 2", error.Message);
+        Assert.Contains(outline == "L" ? "a re-entrant corner" : "a hole (an inner rim)", error.Message);
+        Assert.EndsWith("give depth", error.Message);
+        Assert.Equal(before, CarveFile.Write(mesh));
+        Run(mesh, faces, new BulgeShape(BulgeProfile.Dome, Depth: 0.1));
+    }
+
+    [Fact]
+    public void Rim_angle_is_held_on_a_convex_square_the_disc_and_the_panel_at_every_tessellation()
+    {
+        var square = Grid(8, 8);
+        Assert.True(Math.Abs(Run(square, [.. square.LiveFaces], new BulgeShape(BulgeProfile.Dome, RimAngle: 10)).Report.Patches[0].RimAngle - 10) <= 0.01);
+        var (disc, cap) = Disc();
+        Assert.True(Math.Abs(Run(disc, cap, new BulgeShape(BulgeProfile.Dome, RimAngle: 10)).Report.Patches[0].RimAngle - 10) <= 0.01);
+        foreach (var maxEdge in new[] { 0.05, 0.01, 0.0025 })
+        {
+            var (panel, top) = Panel(maxEdge);
+            Assert.True(Math.Abs(Run(panel, top, new BulgeShape(BulgeProfile.Dome, RimAngle: 10)).Report.Patches[0].RimAngle - 10) <= 0.01);
+        }
+    }
+
+    /// <summary>
+    /// The threshold, 1 degree: a 4 x 4 grid whose bottom middle vertex is pushed in so the outline turns inward there by
+    /// 0.5 degrees is held, and by 2 degrees is refused.
+    /// </summary>
+    [Theory]
+    [InlineData(0.5, true)]
+    [InlineData(2.0, false)]
+    public void An_inward_turn_counts_as_a_reentrant_corner_past_one_degree(double turn, bool held)
+    {
+        var grid = Grid(4, 4);
+        var push = (float)(0.25 * Math.Tan(turn / 2 * Math.PI / 180));
+        var mesh = grid.WithVertices([.. grid.Vertices.Select((v, i) => i == 2 ? v + new Vector3(0, push, 0) : v)]);
+        var result = Bulge.Apply(mesh, [.. mesh.LiveFaces], new BulgeShape(BulgeProfile.Dome, RimAngle: 10), null, out _);
+        output.WriteLine(result.Succeeded ? "held" : string.Join("; ", result.Errors));
+        Assert.Equal(held, result.Succeeded);
+        if (!held) Assert.Contains("turns inward by 2 degrees at vertices[2] (a re-entrant corner)", result.Errors.Single().Message);
+    }
+
+    /// <summary>A fan of four triangles about a middle vertex, laid twice with the same winding, and a triangle outside touching
+    /// one corner: every fan edge is used twice, so the patch's rim is that corner alone and has no edge to leave by.</summary>
+    private static (PolygonMesh, IReadOnlyCollection<int>) DoubledFan()
+    {
+        Vector3[] v = [new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0), new(0.5f, 0.5f, 0), new(-1, 0, 0), new(-1, -1, 0)];
+        int[][] fan = [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]];
+        return (Make(v, [.. fan, .. fan, [0, 6, 5]]), [0, 1, 2, 3, 4, 5, 6, 7]);
+    }
+
     [Fact]
     public void Faces_of_four_corners_bent_off_their_planes_are_named_as_check_names_them()
     {
@@ -368,7 +581,7 @@ public class BulgeTests(ITestOutputHelper output)
     [InlineData(1e-3f)]
     [InlineData(1e-5f)]
     [InlineData(1e-7f)]
-    public void A_very_thin_patch_is_refused_or_bent_by_name_never_with_an_internal_error(float width)
+    public void A_very_thin_patch_solves_its_dome_refused_past_a_hemisphere_and_smooth_bent(float width)
     {
         // A 1 m strip, a fan of four triangles about a middle vertex, closed by a second fan below.
         Vector3[] v = [new(0, 0, 0), new(1, 0, 0), new(1, width, 0), new(0, width, 0), new(0.5f, width / 2, 0)];
@@ -376,6 +589,13 @@ public class BulgeTests(ITestOutputHelper output)
         var mesh = Make(v, f);
         var result = Bulge.Apply(mesh, [0, 1, 2, 3], new BulgeShape(BulgeProfile.Dome, Depth: 0.004), null, out _);
         output.WriteLine(result.Succeeded ? "bent" : string.Join("; ", result.Errors));
-        if (!result.Succeeded) Assert.All(result.Errors, e => Assert.Contains(e.Element, new[] { "faces", "axis", "depth" }));
+        var smooth = Bulge.Apply(mesh, [0, 1, 2, 3], new BulgeShape(BulgeProfile.Smooth, Depth: 0.004), null, out _);
+        output.WriteLine("smooth: " + (smooth.Succeeded ? "bent" : string.Join("; ", smooth.Errors)));
+        // Every width PolygonMesh accepts (it refuses these faces as zero area from about 1e-9) solves: a dome of 4 mm is past
+        // its hemisphere, named on depth, and smooth bends. "Too thin to solve" guards a solve that fails, which none here does.
+        var error = Assert.Single(result.Errors);
+        Assert.Equal("depth", error.Element);
+        Assert.Contains("is past a hemisphere on patch 0", error.Message);
+        Assert.True(smooth.Succeeded, string.Join("; ", smooth.Errors));
     }
 }

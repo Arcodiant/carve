@@ -12,7 +12,8 @@ public enum BulgeProfile
 
 /// <summary>
 /// What a bulge makes: its <see cref="Profile"/> and exactly one of <see cref="Depth"/> (metres, signed) or
-/// <see cref="RimAngle"/> (degrees, signed). Positive is outward along the axis; negative dishes in.
+/// <see cref="RimAngle"/> (degrees, signed). Positive moves along the axis (outward along the default axis, the patch's
+/// normal; along a given axis as given, whichever way the faces face); negative moves against it.
 /// </summary>
 public sealed record BulgeShape(BulgeProfile Profile, double? Depth = null, double? RimAngle = null);
 
@@ -178,43 +179,54 @@ public static class Bulge
         var local = new Dictionary<int, int>();
         for (var i = 0; i < vertices.Length; i++) local[vertices[i]] = i;
         var (e1, e2) = Basis(axis);
-        var p = vertices.Select(v =>
+        (double X, double Y)[] p = [.. vertices.Select(v =>
         {
             var x = mesh.Vertices[v];
             var q = new Vector3D(x.X, x.Y, x.Z);
             return (X: q.Dot(e1), Y: q.Dot(e2));
-        }).ToArray();
+        })];
+
+        // The patch's projected triangles. A fold is a mix of orientations across the axis; a patch whose triangles all
+        // turn the other way (an axis given against its faces) is not folded, so it is mirrored across the axis (x and y
+        // swapped), which keeps every length and angle and so the membrane, and is bulged along the axis as given.
+        var triangles = new List<(int I, int J, int K)>();
+        var (ccw, cw) = (0, 0);
+        foreach (var f in faces)
+            foreach (var t in Triangulator.TriangulateFace(mesh, f))
+            {
+                var tri = (local[t.A], local[t.B], local[t.C]);
+                triangles.Add(tri);
+                var cross = Cross2(p, tri);
+                if (Flat(p, tri, cross)) continue;
+                if (cross > 0) ccw++;
+                else cw++;
+            }
+        if (ccw > 0 && cw > 0)
+        {
+            errors.Add(new MeshError("axis", Invariant($"{name} folds over itself across the axis: {Math.Min(ccw, cw)} of its {ccw + cw} triangles face the other way from the rest; give an axis the whole patch faces, or select less")));
+            return null;
+        }
+        if (cw > 0) p = [.. p.Select(q => (q.Y, q.X))];
+
+        if (shape.RimAngle is not null && Reentrant(p, triangles, vertices) is { } why)
+        {
+            errors.Add(new MeshError("rim_angle", $"cannot be held on {name}: {why}, where the rim's slope has no finite value and the angle would grow as the patch is tessellated finer; give depth"));
+            return null;
+        }
 
         // The cotangent Laplacian's edge weights and the lumped areas, on the patch's projected triangles.
         var weights = new Dictionary<(int, int), double>();
         var lumped = new double[vertices.Length];
         var area2 = 0.0;
-        var folded = 0;
-        foreach (var f in faces)
-            foreach (var t in Triangulator.TriangulateFace(mesh, f))
-            {
-                int i = local[t.A], j = local[t.B], k = local[t.C];
-                var (ax, ay) = p[i];
-                var (bx, by) = p[j];
-                var (cx, cy) = p[k];
-                var cross = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
-                var scale = Math.Max(Math.Max(Sq(bx - ax, by - ay), Sq(cx - bx, cy - by)), Sq(ax - cx, ay - cy));
-                if (Math.Abs(cross) <= 1e-12 * scale) continue; // edge-on across the axis: no area to carry
-                if (cross < 0)
-                {
-                    folded++;
-                    continue;
-                }
-                area2 += cross / 2;
-                for (var c = 0; c < 3; c++) lumped[c == 0 ? i : c == 1 ? j : k] += cross / 6;
-                Cot(weights, i, j, k, p, cross);
-                Cot(weights, j, k, i, p, cross);
-                Cot(weights, k, i, j, p, cross);
-            }
-        if (folded > 0)
+        foreach (var (i, j, k) in triangles)
         {
-            errors.Add(new MeshError("axis", Invariant($"{name} folds over itself across the axis: {folded} of its triangles face away from it; give an axis the whole patch faces, or select less")));
-            return null;
+            var cross = Cross2(p, (i, j, k));
+            if (Flat(p, (i, j, k), cross)) continue; // edge-on across the axis: no area to carry
+            area2 += cross / 2;
+            for (var c = 0; c < 3; c++) lumped[c == 0 ? i : c == 1 ? j : k] += cross / 6;
+            Cot(weights, i, j, k, p, cross);
+            Cot(weights, j, k, i, p, cross);
+            Cot(weights, k, i, j, p, cross);
         }
         if (!(area2 > 1e-6 * area3))
         {
@@ -320,7 +332,71 @@ public static class Bulge
     }
 
     /// <summary>How far along the rim, in lengths of the edges that leave it, the boundary flux is averaged each way.</summary>
-    internal static double Window = 2;
+    internal const double Window = 2;
+
+    /// <summary>
+    /// The smallest inward turn of the projected outline, in degrees, that counts as a re-entrant corner. A tessellated
+    /// straight edge turns only by float noise and a rounded convex outline never turns inward.
+    /// </summary>
+    internal const double ReentrantTurn = 1;
+
+    /// <summary>
+    /// Why <c>rim_angle</c> cannot be held on a patch, or null when its projected outline is convex: one loop (no hole, no
+    /// inner rim), each vertex on it with one edge in and one out, and no turn inward (clockwise, with the patch on the left of
+    /// its counter-clockwise outline) past <see cref="ReentrantTurn"/>. At a re-entrant corner the membrane's slope is
+    /// unbounded, so the steepest rim slope grows as the mesh refines; at a hole's rim it is set by the hole.
+    /// </summary>
+    private static string? Reentrant((double X, double Y)[] p, List<(int I, int J, int K)> triangles, int[] vertices)
+    {
+        var uses = new Dictionary<(int, int), int>();
+        foreach (var (i, j, k) in triangles)
+            foreach (var (a, b) in new[] { (i, j), (j, k), (k, i) })
+            {
+                var key = a < b ? (a, b) : (b, a);
+                uses[key] = uses.GetValueOrDefault(key) + 1;
+            }
+        var next = new Dictionary<int, int>();
+        var into = new Dictionary<int, int>();
+        foreach (var (i, j, k) in triangles)
+            foreach (var (a, b) in new[] { (i, j), (j, k), (k, i) })
+                if (uses[a < b ? (a, b) : (b, a)] == 1)
+                {
+                    if (!next.TryAdd(a, b)) return Invariant($"its outline touches itself at vertices[{vertices[a]}]");
+                    if (!into.TryAdd(b, a)) return Invariant($"its outline touches itself at vertices[{vertices[b]}]");
+                }
+        foreach (var a in next.Keys)
+            if (!into.ContainsKey(a)) return Invariant($"its outline touches itself at vertices[{vertices[a]}]");
+        var loops = 0;
+        var seen = new HashSet<int>();
+        foreach (var start in next.Keys.Order())
+        {
+            if (!seen.Add(start)) continue;
+            loops++;
+            for (var a = next[start]; a != start; a = next[a]) seen.Add(a);
+        }
+        if (loops > 1) return "its outline has a hole (an inner rim)";
+        var limit = ReentrantTurn * Math.PI / 180;
+        foreach (var (a, b) in next.OrderBy(e => e.Key))
+        {
+            var z = into[a];
+            double inX = p[a].X - p[z].X, inY = p[a].Y - p[z].Y, outX = p[b].X - p[a].X, outY = p[b].Y - p[a].Y;
+            var turn = Math.Atan2(inX * outY - inY * outX, inX * outX + inY * outY);
+            if (turn < -limit)
+                return Invariant($"its outline turns inward by {-turn * 180 / Math.PI:G3} degrees at vertices[{vertices[a]}] (a re-entrant corner)");
+        }
+        return null;
+    }
+
+    private static double Cross2((double X, double Y)[] p, (int I, int J, int K) t) =>
+        (p[t.J].X - p[t.I].X) * (p[t.K].Y - p[t.I].Y) - (p[t.J].Y - p[t.I].Y) * (p[t.K].X - p[t.I].X);
+
+    /// <summary>A triangle edge-on across the axis: its area under 1e-12 of its longest side squared.</summary>
+    private static bool Flat((double X, double Y)[] p, (int I, int J, int K) t, double cross)
+    {
+        var scale = Math.Max(Math.Max(Sq(p[t.J].X - p[t.I].X, p[t.J].Y - p[t.I].Y), Sq(p[t.K].X - p[t.J].X, p[t.K].Y - p[t.J].Y)),
+            Sq(p[t.I].X - p[t.K].X, p[t.I].Y - p[t.K].Y));
+        return Math.Abs(cross) <= 1e-12 * scale;
+    }
 
     /// <summary>
     /// The steepest |grad u| over the rim: at each rim vertex on a rim edge, the boundary flux of the rim vertices within

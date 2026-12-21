@@ -104,6 +104,7 @@ public sealed class BulgeToolTests() : FileToolTests("carve-bulge")
     [InlineData("""{"group":"top","depth":0.1,"axis":[1,2]}""", "axis")]
     [InlineData("""{"group":"top","depth":9}""", "depth: 9 is past a hemisphere")]
     [InlineData("""{"faces":[99],"depth":0.1}""", "99")]
+    [InlineData("""{"faces":[],"depth":0.1}""", "faces: is empty: nothing to bulge")]
     [InlineData("""{"group":"top","depth":0.1,"height":3}""", "height")]
     public async Task Every_refusal_names_its_argument_and_changes_nothing(string arguments, string expected)
     {
@@ -121,4 +122,45 @@ public sealed class BulgeToolTests() : FileToolTests("carve-bulge")
         using var _c = carve;
         Assert.Contains("tessellate it first", Refused(await carve.CallToolAsync("bulge", """{"faces":[3],"depth":0.1}""")), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task A_given_axis_against_the_top_moves_it_along_the_axis_as_given()
+    {
+        var (carve, _) = await Tessellated();
+        using var _c = carve;
+        var body = Ok(await carve.CallToolAsync("bulge", """{"group":"top","axis":[0,-2,0],"depth":0.05}"""));
+        var patch = body.GetProperty("patches").EnumerateArray().Single();
+        Assert.Equal(0.05, patch.GetProperty("depth").GetDouble());
+        Assert.Equal(-1, patch.GetProperty("axis")[1].GetDouble());
+        Assert.True(patch.GetProperty("rim_angle").GetDouble() > 0);
+        var against = Positions(await Read(carve));
+        Ok(await carve.CallToolAsync("undo", "{}"));
+        Ok(await carve.CallToolAsync("bulge", """{"group":"top","depth":-0.05}"""));
+        var dished = Positions(await Read(carve));
+        double[] Ys(string positions) => [.. JsonDocument.Parse(positions).RootElement.EnumerateArray().Select(v => v.GetProperty("at")[1].GetDouble())];
+        Assert.Equal(0.95, Ys(against).Where(y => y > 0.5).Min(), 1e-5);
+        Assert.Equal(Ys(dished), Ys(against), (a, b) => Math.Abs(a - b) <= 1e-6);
+    }
+
+    [Fact]
+    public async Task A_patchs_depth_is_reported_to_six_significant_digits()
+    {
+        var (carve, _) = await Tessellated();
+        using var _c = carve;
+        var body = Ok(await carve.CallToolAsync("bulge", """{"group":"top","depth":0.000123456789}"""));
+        Assert.Equal(0.000123457, body.GetProperty("patches")[0].GetProperty("depth").GetDouble());
+        Ok(await carve.CallToolAsync("undo", "{}"));
+        body = Ok(await carve.CallToolAsync("bulge", """{"group":"top","depth":-4.2e-7}"""));
+        Assert.Equal(-4.2e-7, body.GetProperty("patches")[0].GetProperty("depth").GetDouble());
+    }
+
+    /// <summary>help's list of errors names each refusal the Core can make, the two RV-180 found missing among them.</summary>
+    [Theory]
+    [InlineData("faces empty (nothing to bulge)")]
+    [InlineData("rim_angle on a patch whose rim has no edge to leave by")]
+    [InlineData("rim_angle on a patch whose outline has a hole, touches itself or has a re-entrant corner (give depth)")]
+    [InlineData("whose triangles face both ways across the axis")]
+    [InlineData("a patch too thin to solve")]
+    public void Help_names_every_error(string error) =>
+        Assert.Contains(error, carve::Carve.Server.BulgeTool.Reference, StringComparison.Ordinal);
 }
