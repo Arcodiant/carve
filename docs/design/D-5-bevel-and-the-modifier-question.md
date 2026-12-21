@@ -49,10 +49,10 @@ Two facts from M-39 for M-14's bevel work:
 
 - **Segments, no profile:** `bevel` takes `segments` 1 to 8, a circular round with no profile argument (T-312, T-315).
 - **Any vertex:** a bevel closes a corner at a vertex with any number of edges; a non-planar corner stays one n-gon (the person, 2026-12-20).
-- **Inherit always:** the rims take the edge's hard or soft mark and seam at every segment count.
+- **Inherit always:** the rims take the edge's hard or soft mark and seam at every segment count. At 2 or more segments the lines between a round's strips and its corner faces are inside one round surface, so they are never hard, whatever the marks (the person, 2026-12-20, RV-175; B-38); their seams are as before.
 - **Solidify by thickness and offset, with *copy + hard lip*:** the second shell is a copy and its rim a hard lip (T-313, T-314).
 - **Array not built:** instances and scripts cover it.
-- **Smoothing by angle is a recipe, no argument:** `select` edges where `angle > 30`, then `mark_edges` hard with the list, in the guide and `help` (T-315). A hard rim creases where it meets another hard edge at a vertex, and stays joined at a rim end with no other hard edge (M-39's limit above). After a bevel of 2 or more segments the threshold must be above 90 / segments (`angle > 60`), as the segment edges sit at that angle (B-36).
+- **Smoothing by angle is a recipe, no argument:** `select` edges where `angle > 30`, then `mark_edges` hard with the list, in the guide and `help` (T-315). A hard rim creases where it meets another hard edge at a vertex, and stays joined at a rim end with no other hard edge (M-39's limit above). After a bevel of 2 or more segments the threshold must be above 90 / segments (`angle > 60`), as the segment edges sit at that angle (B-36). The finished samples (`crate-bevelled`, `rover-finished`) mark every `angle > 60` edge hard after their bevels and solidify, so flat faces shade flat (the person, 2026-12-20, B-38).
 
 **Alternatives:** a profile argument; an `angle` argument on `set_shading`; an `array` tool.
 **Would change if:** agents need a non-circular profile, or a recipe proves too long to type.
