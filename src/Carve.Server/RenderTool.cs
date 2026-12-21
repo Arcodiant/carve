@@ -1172,7 +1172,7 @@ internal static class RenderTool
     private static string? LodRefusal(Model model, int lod) =>
         lod == 0 || model.FindLod(lod) is not null ? null
         : model.Lods.LastOrDefault() is { Number: > 0 and var last } ? $"lod: there is no LOD {lod}; the model's LODs are 0 to {last}"
-        : $"lod: there is no LOD {lod}; the model has none but LOD 0, the live model";
+        : $"lod: there is no LOD {lod}; the model has none but LOD 0, the live model (define_lod makes one)";
 
     /// <summary>What is drawn, when not the whole live model (T-94, T-329): <c>part Axle_F, level 0</c> or <c>part Axle_F, lod 1</c>, before the counts.</summary>
     private static void AddPartAndLevel(List<string> parts, string? part, int? level, int? lod)
