@@ -180,11 +180,14 @@ Written 2026-12-20, before the person's go. The rebase onto `main`, the refactor
   - T-313 made the inner shell with a one-term `Blend`.
   - T-315 hardened the rover's Mast and Lamp and bevelled the lip's 36 edges, and kept no new levels.
   - T-317's colour tolerances were 5 levels (`#3C3C3C`), 4 (`#4B5320`) and 3 (every other colour) against the planned 4 and 2, on flat and smooth
-    frames alike. Its review was put to the person and declined. B-37 holds the flat frames to 4 and 2; the smooth frames keep 5, 4 and 3, and use
-    them: measured worst 5, 4 and 3. Those three numbers are still unruled.
+    frames alike. Its review was put to the person and declined. B-37 holds the flat frames to 4 and 2. After B-38 the
+    smooth frames meet them too, except 22 sampled pixels of `#4B5320`, which the person allowed 4 levels on smooth frames only (2026-12-21).
   - B-38 (RV-175, the person's ruling of 2026-12-20): the finished samples mark every edge over 60 degrees hard as well as the bevelled ones, and a round's lines between its strips and corner patches are soft at 2 or more segments. By the person's ruling of 2026-12-21 the crate's two viewer frames (`viewer-front`, `viewer-angle`) need a luma spread of 12, not 25, in `Carve.FinishLoad.Tests`: with flat faces after the hard marks, an uncoloured crate in the viewer's light has its sides 5 to 6 levels apart and the spread measures 23 and 15. Every render frame keeps the floor of 25.
   - T-318 corrected the plant's symptom: `check` is silent on an inward-wound mesh, and the outside size catches it.
-- **A documentation gap.** `bevel` leaves the neighbouring edges soft, and no tool description says so. T-319's agent found this by render and marked the edges hard itself.
+- **A documentation gap, closed by B-36.** `bevel` leaves the neighbouring edges soft, and no tool description said so. T-319's agent found this by render and marked the edges hard itself.
+- **The first review (RV-175)** made 25 findings, all fixed in B-35 (Core, Opus), B-36 (tools, docs and the round's checks, Sonnet), B-37 (scenarios, Opus) and B-38 (the look changes, Sonnet, three agents). The round's checks now want exactly 3 segments, which is Waystone's filter's ruling, for the person to confirm or overturn.
+- **Thin lines on the finished models are real faces.** The crate's recess lips and the cab's windscreen sill show as pale or dark lines, because the floor behind each has the same normal and colour as the frame round it. They were traced to those faces and match the predicted colours. They stay.
+- **15 of the crate's 87 newly hard edges are at exactly 60 degrees.** The 24 mitres between the mouth chamfers all measure 60, and float rounding puts 15 of them over `angle > 60`. The effect is at most a few levels of shade. Left as approved.
 
 **Never verified.**
 

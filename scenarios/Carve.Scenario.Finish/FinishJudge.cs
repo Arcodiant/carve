@@ -88,16 +88,14 @@ internal static class FinishJudge
     }
 
     /// <summary>
-    /// The levels a face may be off its prediction. Flat: T-94's ruling, 4 for <c>#3C3C3C</c> and 2 for the rest. Smooth: as T-317
-    /// measured it, 5, 4 for <c>#4B5320</c> and 3 for the rest, not ruled (B-37 put the measured worst to the person).
+    /// The levels a face may be off its prediction: T-94's ruling, 4 for <c>#3C3C3C</c> and 2 for the rest, and on smooth frames 4
+    /// for <c>#4B5320</c>, ruled by the person on 2026-12-21 (measured worst 4, on faces seen at a slant).
     /// </summary>
     private static int Allowed(string? colour, bool smooth) => (colour, smooth) switch
     {
-        ("#3C3C3C", false) => 4,
-        (_, false) => Exact,
-        ("#3C3C3C", true) => 5,
+        ("#3C3C3C", _) => 4,
         ("#4B5320", true) => 4,
-        _ => 3,
+        _ => Exact,
     };
 
     /// <summary>
