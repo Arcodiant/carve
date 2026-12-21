@@ -26,7 +26,7 @@ and a collision mesh and export them. T-333's checks pass on their rounds.
 - **Make the rounds** with `scripts/prepare-lods-round.ps1` into absolute folders outside `artifacts/`, and run
   `run-session.cmd` in each. Three rounds, under T-333's run conditions.
 - **Run T-333's checks** on each round, and keep `acceptance/numbers.tsv` and `plant.txt`.
-- **A frame review agent** draws each round's LODs with `render {lod, compare: true}` at 512 and 128, and reports
+- **A frame review agent** draws each round's LODs with `render {lod, compare: true}` at 512 and 256 (the far size: `render` takes no smaller; the person, 2026-12-21, in T-331), and reports
   whether each LOD still reads.
   - This is a judgement for the person. The tool has no threshold, and none is to be invented here.
 - **Report, per round:**

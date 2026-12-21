@@ -4,7 +4,7 @@ description: >-
 ---
 # T-331 — The rover's LODs through the tools and their scenario
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-328, T-329
 
-**Verify:** core-unit, server-unit
+**Verify:** core-unit, server-unit, scenario-lods
 
 ## Goal
 
@@ -50,7 +50,7 @@ seen at every LOD and in the comparison render, every pixel worked from the geom
     `get_parts`' triangles and budgets to the spec, and `check` silent.
   - **frames** (512 unless noted), each LOD from the back left (`[-1, 0.6, -1]`, so the cab-forward, mast-back
     layout shows which way x runs), from the front and from the top. Then a close frame on the mast at LOD1 and LOD2,
-    where the lamp is present and then gone. Then `compare` for LOD1 and LOD2, each at 512 and at 128 (the far
+    where the lamp is present and then gone. Then `compare` for LOD1 and LOD2, each at 512 and at 256 (the far
     size).
   - **Every pixel is worked from the geometry** `get_mesh` gives, placed by the spec: link `PartsWorld.cs`, the
     Cuts ray test, the shed's camera and `ColourRule.cs`, as scenario-parts does.
@@ -76,3 +76,21 @@ seen at every LOD and in the comparison render, every pixel worked from the geom
 - **Pins:** `samples/rover.carve` and scenario-parts stay untouched. Ask before re-taking any baseline.
 - The export, the viewer and the game are T-332's.
 - **`scenario-lods` is not in `tests.json` at planning** (T-331 adds it), so it could not stand in `**Verify:**` then: add it to this task's `**Verify:**` line as soon as the suite exists.
+
+### As built
+
+Every implementing agent ran on Claude Sonnet 5.5 (three legs before this one, and this one); the diagnosis of the `lod2-front` colour miss ran on Claude Opus 5.5 (2026-12-21).
+
+**The sample.** `tests/Carve.Core.Tests/RoverLodsSpec.cs` (+ `RoverLodsSpec.Model.cs`, `RoverLodsModel.Build()`) types the agreed sample; `samples/rover-lods.carve` is the scenario's own save, byte-compared. Level 2 on Cab (windscreen and two side windows, `WindowInset` 0.12, `WindowDepth` 0.03, glass `#3E5C76`) and Wheel_FL (24-sided, boss + lug ring, `LugInset` 0.04, `LugDepth` 0.03). Exact triangles: LOD 0 1,248 (budget 1,500), LOD 1 608 (700), LOD 2 148 (200). Per kept node: Chassis L0 12; Cab L0 12, L2 60; Mast L0 12; Lamp L0 12, L1 28; Wheel L0 28 (8-sided), L1 124 (16-sided), L2 284 (24-sided). Kept levels: Cab and Wheel_FL 0..2, Lamp 0..1, Chassis and Mast 0; LOD 1 cuts Axle_F and Axle_R to level 1, LOD 2 cuts depth 0 to level 0 and drops Lamp; collision level 0, 8 parts, at most 16 points each. Spec helpers: `LodList`, `Edits`, `Paint`, `RefinedParts`, `GlassFaces`, `BossRimFaces`, `CollisionLevel`, `CollisionParts`, `CollisionMostPoints`.
+
+**The run folder** (`scripts/run-scenario.ps1 lods`): `frames/` (19 PNGs: `lod{0,1,2}-{back-left,front,top}` at 512, `mast-lod{1,2}`, `compare-lod{1,2}-{512,256}`, `reopened-*`), `user-data/`, `run.json`, `lods/rover-lods.carve` (the save), `judge.txt` (sure grid pixels and wrong ones per frame). The far size is 256 (`render` takes 256, 512, 1024 only; the person's ruling of 2026-12-21; T-334's text corrected).
+
+**Adding a stage.** A static method in `LodsStages.cs` called in order from `LodsScenario.RunAsync` (build, frames, compare, saved); judge a frame with `CheckWhole(frame, placed, direction, least, ...)` (caption, `LodsJudge.AllRight`, `LodsJudge.TellsMirrorAndUp`, contrast); expected geometry from `LodsWorld.Draw(part, lod)`; a break is a `LodsBreak.Value` test plus a row in `breaks.tsv`.
+
+**The colour miss and the rulings.** `lod2-front` first failed at 9 of about 14,500 sure pixels on the Chassis +X face beside the front wheel ((94, 113, 66) drawn, (93, 112, 63) predicted, tolerance 2). The person ruled "skip pixels at outlines" (2026-12-21); it was not used, because none of the 9 touches an outline (all eight neighbours show the same face). The cause, found by the Opus 5.5 diagnosis: the scenario gave `ColourRule` one view direction for the whole frame while the renderer lights each pixel as seen from the camera's position, also in an orthographic draw. **Decided by Waystone's filter, not the person, for the person to confirm or overturn:** in the Lods scenario only (`LodsJudge.cs`) the reflected terms (the light's specular, `SkySpecular`) are worked from each pixel's direction to the camera (the camera's position and the ray's hit point); the directional light's own direction stays fixed per frame; no constant is fitted; the outline rule is removed; tolerance stays 2; `ColourRule.cs`, `PartsWorld.cs` and scenario-parts are untouched. Before: 9 of 13,812 checked (outline rule) and 9 of about 14,500 under the plain rule failed in `lod2-front`. After: 0 wrong in all 19 judged frames (for example `lod2-front` 14,530 sure, 0 wrong). Noted in `docs/bugs/B-8-*` as a possible cause, not proven; fixing the shared rule stays with B-8.
+
+**Time.** The clean run took 427 s; it is now about 100 to 180 s on the runner (queue and load vary). The cost was serial ray tests: `LodsJudge.TellsMirrorAndUp` (a parallel copy of scenario-parts' rule, same rule), the contrast and sure-pixel counts now run rows in parallel. No pixel is checked less.
+
+**Breaks** (`breaks.tsv`, observed column): each of `cut-ignored`, `drop-ignored`, `lods-swapped`, `mirror` fails the run for its own reason. `lods-swapped` first crashed the mast close (no lamp in the expected LOD 1); fixed, then it failed on its checks. Run on the committed code; the clean run of that code passes with 19 identical frames.
+
+**Frame review** (a Sonnet 5.5 subagent, on the clean run's 19 frames): all read as meant; cab windows read at 512 as blue recesses; the hub boss reads as a pale disc, but the lug ring reads as a ring, no separate lugs are seen (the sketch says a ring, not lugs); the compare panels' red shows the lost lamp at LOD 2 (plus a thin wheel fringe) and nothing at LOD 1; reopened frames match. Frames kept in `G:\My Drive\artifacts\carve\M-12\T-331\round-1`. Not checked: the frames pixel by pixel by the reviewer; the dark-wheel tolerance 4 (B-8) was not re-measured under the per-pixel direction.
