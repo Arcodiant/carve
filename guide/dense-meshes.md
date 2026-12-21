@@ -19,8 +19,8 @@ open`, `edges where nonmanifold`, `vertices where unattached`.
 
 On a smooth-shaded mesh (`set_shading`), which a subdivided cage is, a not-planar face is not a warning: `check` gives one note with the count and the worst case ("...; expected on a smooth mesh, which export triangulates"), every other tool says nothing, and `ok` can be true. `select faces where non_planar` names every one either way, and a flat mesh warns as above.
 
-`define_mesh`, `primitive`, `move`, `rotate`, `scale`, `mirror`, `extrude`, `delete`, `merge_faces`, `bridge`, `plane_cut`,
-`loop_cut`, `knife`, `subdivide`, `tessellate`, `decimate`, `displace`, `undo`, `clear`, `save_script`, `run_script`, `open`, `check` and `export` take
+`define_mesh`, `primitive`, `wall`, `prism`, `sweep`, `move`, `rotate`, `scale`, `align`, `mirror`, `extrude`, `delete`, `merge_faces`, `bridge`, `plane_cut`,
+`loop_cut`, `bevel`, `knife`, `subdivide`, `tessellate`, `decimate`, `displace`, `undo`, `clear`, `save_script`, `run_script`, `open`, `check` and `export` take
 `verbosity`:
 
 ```
@@ -35,32 +35,33 @@ tool error is returned whole at every level, and any other value is a tool error
 
 The tools that change the model or write a file take it too, on the same three
 levels: `define_part`, `keep_level`, `define_group`, `set_colour`,
-`define_material`, `set_material`, `set_shading`, `mark_edges`, `set_uvs`,
-`project_uvs`, `define_skeleton`, `set_weights`, `weigh`, `define_clip`,
+`define_material`, `set_material`, `define_layer`, `move_layer`, `delete_layer`,
+`set_shading`, `mark_edges`, `set_uvs`, `project_uvs`, `relate`, `unrelate`, `define_skeleton`, `set_weights`, `weigh`, `define_clip`,
 `delete_clip`, `define_target`, `delete_target`, `detach`, `delete_mesh`, `save`, `bake`
 and `displace`.
 At `silent` each answers `{"ok":true}` with the change made (the file written, for
 `save` and `bake`); `summary` is the result as it was, and `full` the same, since
 none of these but `displace` shortens a list of warnings; `displace` groups its
 mesh report at `summary`, and its `full` lists every warning. The tools that only read (`get_mesh`,
-`get_parts`, `get_skeleton`, `get_weights`, `get_clips`, `select`, `render`,
-`render_glb`, `help`) take none.
+`get_parts`, `get_skeleton`, `get_weights`, `get_clips`, `select`, `section`,
+`measure`, `cast_ray`, `render`, `render_glb`, `help`) take none.
 
 `unwrap` takes `verbosity` too, and answers a summary, not every island: the
 count (`islands`, with `single_face_islands`), `fill`, `scale`, the worst
 `stretch` named by its island's lowest face, the `flipped` total and `largest`,
 the five largest islands by face count. `full` adds `all`, every island.
 
-Measured through the real `carve` on fps-arms' cage and tool sources
-(`DenseRunProcessTests`), characters of the result text at `summary`, the
-default; every result is within the 2,000-character budget, and at `silent` each
+Measured through the real `carve` on `samples/arms-cage.carve` and the tool
+sources beside it (`cutter-src`, `toolkit-src`, `scanner-src`;
+`DenseRunProcessTests`), characters of the result text at `summary`, the
+default, beside the same calls before warnings were grouped; every result is within the 2,000-character budget, and at `silent` each
 is `{"ok":true}` (`check` its own `ok`):
 
-| Call | Characters | Planning (`main`) |
+| Call | Characters | Before grouping |
 |---|---|---|
 | `open` the cage | 248 | 1,156 |
 | `check` the cage | 730 | 1,434 |
-| `export`, skinned: now after two subdivides and a move, at planning the 590-face cage | 1,039 | 2,038 |
+| `export`, skinned: after two subdivides and a move (before grouping, the 590-face cage) | 1,039 | 2,038 |
 | `subdivide`, once then twice | 319, 332 | 373, 386 |
 | `check` after two (reads `ok: true`) | 766 | 1,467 |
 | `delete` 200 faces (798 open edges) | 1,119 | 41,310 |

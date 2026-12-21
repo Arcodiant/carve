@@ -51,7 +51,7 @@ public sealed class BevelToolTests() : TempFolderTests("carve-bevel")
         Assert.True(text.Length <= 3686, $"{text.Length} characters");
         Assert.Equal([carve::Carve.Server.BevelTool.Example], Examples(text));
         Assert.Contains(carve::Carve.Server.BevelTool.Block, text);
-        Assert.Contains("bevel " + carve::Carve.Server.BevelTool.Example, File.ReadAllText(Path.Combine(Path.GetDirectoryName(SamplePath())!, "..", "README.md")));
+        Assert.Contains("bevel " + carve::Carve.Server.BevelTool.Example, File.ReadAllText(Path.Combine(Path.GetDirectoryName(SamplePath())!, "..", "guide", "cutting.md")));
         Assert.Contains("""More: help {"tool":"bevel"}""", text);
         Assert.Equal([carve::Carve.Server.BevelTool.Example], Examples(carve::Carve.Server.HelpTool.Entry("bevel")!));
     }
