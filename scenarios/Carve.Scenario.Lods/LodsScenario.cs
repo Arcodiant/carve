@@ -30,6 +30,7 @@ public sealed class LodsScenario : IScenario
         var frames = await LodsStages.FramesAsync(driver, world);
         await LodsStages.CompareAsync(driver, world, frames);
         await LodsStages.SavedAsync(driver, frames);
+        await LodsExport.RunAsync(driver);
 
         await File.WriteAllLinesAsync(Path.Combine(driver.RunFolder, "judge.txt"), LodsJudge.Report);
 
