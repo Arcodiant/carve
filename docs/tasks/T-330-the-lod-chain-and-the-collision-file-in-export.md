@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-327
 
-**Verify:** server-unit, server-regression, scenario-parts, scenario-export, scenario-room
+**Verify:** server-unit, server-regression, scenario-parts, scenario-export, scenario-room, scenario-replay
 
 ## Goal
 
