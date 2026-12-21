@@ -89,47 +89,61 @@ types, the resolution rule and the format this task lands.
   `ReadableVersions`.
 - No tool, render or export change here. Those are T-328, T-329 and T-330, which run side by side after this one.
 
-### Hand-off (agent 1 of 2, Claude Opus 5.5, 2026-12-20)
+### As built
 
-**Done:** the Core half, with its tests: `src/Carve.Core/Lod.cs`, the *LODs and the collision mesh* section of `Model.cs`,
-`LodTests`, and undo in `ModelStoreTests`. **Left for agent 2:** the whole Carve file half of the Scope, `CLAUDE.md`'s
-*Carve file* rule, `### As built`, `finish`. Until then `CarveFile.Write` drops the LODs and the collision level silently.
+Agent 1 (the types, the rule) and agent 2 (the file) both ran on Claude Opus 5.5, 2026-12-20.
 
-**The API** (for `### As built`):
+**The version is 16** (`CarveFile.LodsVersion`). 15 is M-30's layer stacks, the last on `main`; no branch or worktree of M-14,
+M-44 or M-45 takes 16. A model is written as 16 only when it has an LOD or a collision level, and otherwise byte for byte as before.
 
-- `LodCut { Part, Depth, Level, Drop }` and `Lod(Number) { Budget, Cuts }`, set by initialiser. `Drop` is a plain bool, so a
-  file's `drop: false` is for the reader to refuse.
-- `Lod.Problems(lod)`: the LOD on its own. Fields `lod`, `budget`, `cuts`, `cuts[i]`, `cuts[i].part|depth|level|drop`.
-- `Lod.ListProblems(lods)`: a file's list, as `lods[1].cuts[0].level`; the number's field is `lods[i].lod`. It does not look
-  parts up.
-- `Model.Lods`, `FindLod(n)`, `LodProblems(lod)` (adds the LOD before it and the part names), `WithLod(lod)` (throws),
-  `WithLod(lod, out problem)`, `WithoutLod(n, out problem)`, `WithLods(list)` (the file's; throws, no part look-up).
-- `Model.LodOccurrences(n)` is the rule: part, mesh and world matrix, in pre-order. On it: `LodMesh(part, n)`,
-  `CombinedAtLod(n, part?)` and `LodTriangles(n)`. LOD 0 is always the live model; any other undefined LOD throws
-  `ArgumentOutOfRangeException`, so a tool checks `FindLod` first.
-- `Model.CollisionLevel`, `WithCollisionLevel(level?, out problem)` (field `level`), and `CollisionParts()`: the part and its
-  mesh, already placed in model space.
-- Every `Model` change keeps the LODs and the level (`RelationshipTests`' reflection test now holds all three). `PartPiece`
-  (`save mesh=`) takes neither, as it takes no relationships.
+**The JSON.** Version 15 with two top-level keys after `relationships`, each written only when the model has it:
 
-**Edits that leave a cut naming a missing part:** `delete_mesh`; `run_script`, when a rerun removes a mesh or a placed part it
-did not make again. Both go through `Model.WithoutMeshes`. No tool renames a part. `clear` and `open` of a whole file replace
-the model with its LODs; undo brings part and LOD back together.
+```
+  "lods": [
+    {"lod": 0, "budget": 1500},
+    {"lod": 1, "budget": 700, "cuts": [{"part": "Axle_F", "level": 1}, {"part": "Axle_R", "level": 1}]},
+    {"lod": 2, "budget": 200, "cuts": [{"depth": 0, "level": 0}, {"part": "Lamp", "drop": true}]}
+  ],
+  "collision": {"level": 0},
+```
 
-**The file, already found:**
+- One LOD per line, by ascending number. `lod` is required; `budget` and `cuts` are left out when there is none.
+- A cut has `part` or `depth`, then `level` or `"drop": true`. `"drop": false` is refused, as is any key not shown.
+- Refusals name the field: `lods[1].cuts[0].level`, `collision.level`. The rules on values and numbers (`Lod.ListProblems`) are
+  reported once every LOD has the right shape. An unknown part name is accepted.
+- `relationships` and `generated` are always in a version 16 file, empty or not, as in version 15.
+- `open mesh=` and `save mesh=` take one part, with no LODs and no collision level.
 
-- **Version 16 is free** as of 2026-12-20: not on `main`, nor in the worktrees or branches of M-14, M-44 and M-45, and M-14 and
-  M-44 say in their milestone files that they take none. 15 is M-30's layer stacks. Check again before taking it.
-- **A pin to ask about:** `SaveOpenToolTests`, line 184, opens a file of version 16 and expects it refused with the list
-  "1 ... 15". It pins `ReadableVersions`, so ask before changing it.
-- A saved LOD may name a part that is gone, so the reader must accept that. Use `Lod.ListProblems` for the errors, then
-  `WithLods` after `Model.Create`, as the reader does for relationships.
-- The precedent for a new version: `RelationshipsVersion` and `LayersVersion` in `CarveFile.cs` (the version choice in `Write`,
-  `HoldsParts`, the `FileKeysV..` arrays, the class remarks).
+**The types** (`src/Carve.Core/Lod.cs`): `LodCut { Part, Depth, Level, Drop }`; `Lod(Number) { Budget, Cuts }`;
+`Lod.Problems(lod)` (the LOD alone: `lod`, `budget`, `cuts`, `cuts[i]`, `cuts[i].part|depth|level|drop`);
+`Lod.ListProblems(lods)` (a file's list, as `lods[1].cuts[0].level`; no part look-up).
 
-**Read literally, for the person if they want otherwise:** an LOD 0 with no budget and an LOD 1+ with no cuts are accepted and
-kept as given; LOD 0 can be removed only when no higher LOD is defined, though its budget can be cleared by defining it again.
+**On `Model`:**
 
-**Checked:** `cairn task T-327 verify` ran all 10 suites and passed them, core-unit and server-unit among them, before the
-commit (its only failure was the clean tree). Three breaks of the rule (finest wins, depth off by one, drop only when first)
-each fail `LodTests`. **Not checked:** anything through the file or a tool.
+- `Lods`, `FindLod(n)`, `LodProblems(lod)` (adds a missing LOD before it, and unknown part names), `WithLod(lod)` (throws),
+  `WithLod(lod, out problem)`, `WithoutLod(n, out problem)` (the highest only), `WithLods(list)` (the file's; no part look-up).
+- `LodOccurrences(n)` is the rule: part, mesh and world matrix, in pre-order. `LodMesh(part, n)`, `CombinedAtLod(n, part?)` and
+  `LodTriangles(n)` (instances counted) stand on it. LOD 0 is always the live model, defined or not. Any other undefined LOD
+  throws `ArgumentOutOfRangeException`, so check `FindLod` first.
+- `CollisionLevel`, `WithCollisionLevel(level?, out problem)` (field `level`; null clears it) and `CollisionParts()`: each part with
+  a kept level at or below it and that mesh, already placed in model space at rest, instances each their own entry.
+- Every change to a model keeps its LODs and collision level, and undo restores them.
+
+**Edits that leave a cut naming a missing part:** `delete_mesh`, and `run_script` when a rerun drops a mesh or a placed part it
+made before. Both go through `Model.WithoutMeshes`. No tool renames a part. `clear`, and `open` of a whole file, replace the
+model with its LODs. A file may also hold such a cut. It covers nothing.
+
+**Answered by Waystone's filter, not the person, who may confirm or overturn each:**
+
+- An LOD 1 or higher with no cuts is accepted and draws the live model (`LodTests.A_part_no_cut_covers_draws_live`). T-328
+  should say so in `define_lod`'s description or help.
+- Tests that pin the readable versions were re-pinned, numbers only: the list now runs to 16 and the first too-new version is 17.
+  They are `SaveOpenToolTests.A_file_that_cannot_be_opened_changes_nothing`, and in `CarveFileTests`
+  `AMissingVersionIsRefused`, `ANonIntegerVersionIsRefused`, `AnotherVersionIsRefused` and
+  `AnotherVersionIsRefusedBeforeItsKeys`.
+
+**Read literally from the Scope, asked of nobody:** an LOD 0 with no budget is kept as given, and LOD 0 can be removed only when
+no higher LOD is defined (its budget is cleared by defining it again).
+
+**Left for T-328:** `save`'s and `relate`'s descriptions and `guide/parts.md` name versions 14 and 15 only, since no tool text
+changes here. No tool sets an LOD yet, so nothing has gone through `save` and `open` as tools; the file is tested in the Core.

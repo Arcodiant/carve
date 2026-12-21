@@ -230,7 +230,7 @@ public class GeneratedFileTests : IDisposable
         Assert.Equal(text, CarveFile.Write(read.Model, folder));
     }
 
-    private static readonly HashSet<string> HandWritten = ["arms-cage.carve", "cutter-src.carve", "scanner-src.carve", "toolkit-src.carve"];
+    internal static readonly HashSet<string> HandWritten = ["arms-cage.carve", "cutter-src.carve", "scanner-src.carve", "toolkit-src.carve"];
 
     [Fact]
     public void The_version_10_fixture_reads_with_an_empty_record_and_writes_back_byte_for_byte()
