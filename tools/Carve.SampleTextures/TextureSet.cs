@@ -42,6 +42,7 @@ public static class TextureSet
 
     // The checker look's texture (T-350): the tool is engine-free, so the rule of Carve.Server's CheckerTexture is carried here
     // and a Carve.Server test holds the two equal. 8 x 8 cells of 32 px; column hues red to violet; odd cells at 0.55; (0, 0) white.
+    const int CheckerCell = Size / 8;   // 32 texels, the checker look's CellPixels; not the barrel's StaveWidth
     static readonly uint[] CheckerHues = [0xE04040, 0xE08A30, 0xD8C830, 0x50B050, 0x40B0C0, 0x4070E0, 0x6A50D0, 0xB050C0];
 
     static byte[] Checker()
@@ -50,7 +51,7 @@ public static class TextureSet
         for (var y = 0; y < Size; y++)
             for (var x = 0; x < Size; x++)
             {
-                int c = x / StaveWidth, r = y / StaveWidth;
+                int c = x / CheckerCell, r = y / CheckerCell;
                 var hue = CheckerHues[c];
                 uint Channel(int shift) => hue >> shift & 0xFF;
                 uint Shade(int shift) => c == 0 && r == 0 ? 255 : (c + r) % 2 == 0 ? Channel(shift) : (Channel(shift) * 55 + 50) / 100;
