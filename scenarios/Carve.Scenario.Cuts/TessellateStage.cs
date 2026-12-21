@@ -22,12 +22,6 @@ internal sealed class TessellateStage : ICutsStage
 
     private const float MaxEdge = 0.25f;
 
-    /// <summary>
-    /// The edge colour over the fill at 3 of 4 samples, in linear: at some slopes (upright, 45 degrees, 2:1, flat) 4x MSAA
-    /// never gives a 1-pixel line all four, so its brightest pixel is this blend; the person chose to accept it here (T-237).
-    /// </summary>
-    private static readonly (int R, int G, int B) ThreeQuarters = Srgb(0.75 * 0.85 + 0.25 * 0.09, 0.75 * 0.85 + 0.25 * 0.095, 0.75 * 0.85 + 0.25 * 0.10);
-
     /// <summary>The box, then the socket's rim on the front (clockwise seen from the front, as a hole) and its floor ring.</summary>
     private static readonly double[][] Vertices =
     [
