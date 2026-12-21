@@ -99,3 +99,51 @@ unmoved. That call, its help, its guide section and two committed samples are re
   - the exact call sequence that builds each sample (face ids, edge ids for `mark_edges`), so the scenario can make
     the same calls and compare by content;
   - the description's length.
+
+### As built
+
+Built by Sonnet 5.5 (2026-12-20). Files: `src/Carve.Server/BulgeTool.cs` (tool, `Text`, `Reference`, `Example`), registered
+beside `displace` in `CarveServer.cs`; a `("bulge", ...)` row in `HelpTool.Entries`; `scenarios/Carve.Scenario.Replay/EveryToolStage.cs`
+(`bulge` in `ModelChanging`, called on its own `domed` cube: `define_group top [3]`, `tessellate 0.25 faces [3]`, `bulge {group top, depth 0.1}`);
+`tests/Carve.Server.Tests/BulgeToolTests.cs` (19 cases) and `tests/Carve.Core.Tests/BulgeSamplesTests.cs` (4 cases);
+`samples/crt-face.carve`, `samples/key-top.carve`. Core untouched.
+
+**The tool.** `bulge {faces | group, depth | rim_angle, profile?, axis?, mesh?, verbosity?}`; `Bulge.Apply` is called as T-356 built it.
+`depth` and `rim_angle` are read as doubles (a float read would make 0.004 land 2e-10 off). Result: the usual edit fields (mesh report,
+`warnings` = the mesh's own lines then the bulge's, `created` with count 0, `deleted`), `moved` as `{count, first}` or the whole list at
+`full`, and `patches: [{depth, rim_angle, axis:[x,y,z], vertices}]` (depth 6 places, angle 4), as `{count, first}` past 10 patches at
+summary. Refusals are `Failed(...)` with the Core's `element: message`; the tool's own: `faces: give faces or group`,
+`group: give group or faces, not both`, `depth`/`rim_angle: expected a number`, `profile: "x" is not dome or smooth`, and the shared
+argument checks. Description 2,523 characters (cap 3,686). Its example is `{"group":"top","depth":0.1}` after `define_group top [3]` and
+`tessellate max_edge 0.25 faces [3]`, not `faces:[3]` as the spec sketched: after tessellating, face 3 is one triangle with no vertex
+off its rim, so the patch is the group (a group follows a face's pieces).
+
+**Docs changed.** `guide/meshes-colours-and-surfaces.md`: a `bulge` entry after `displace`'s (that page is a bullet list, not
+sections), worked through the CRT face and the key top; `guide/tools.md`: a row; `guide/README.md`: the page's line names `bulge`;
+`guide/dense-meshes.md`: `bulge` in the verbosity lists (`moved` at full); `CLAUDE.md`: the `samples/` row. `README.md` unchanged.
+Pins moved: tool count 60 to 61 (`ToolHarnessTests`), `bulge` in `PartToolsListTests`' part-space list (its description carries
+`PartSpaceText`), a `VerbosityToolTests` row. No loosened check, no baseline re-taken.
+
+**The samples, step by step** (what `BulgeSamplesTests` builds through the Core; the scenario makes the same calls through the tools).
+Box ids (`primitive` box / `Primitives.Box`): face 0 = -z, 1 = +z, 2 = -y, 3 = +y, 4 = -x, 5 = +x.
+
+- crt-face: `primitive box size [0.30,0.225,0.02] at [0,0,0]`; `set_colour` all faces `#2e3033` (0.18,0.19,0.20), then face 5 `#ff8c1a`;
+  `define_group glass [1]`; `project_uvs {method planar, view +z, faces [1], into [0,0,0.5,1]}` then `project_uvs {method box,
+  faces [0,2,3,4,5], into [0.5,0,1,1]}`; `tessellate {group glass, max_edge 0.01}`; `bulge {group glass, depth 0.004, profile dome}`;
+  `set_shading smooth`; `mark_edges {hard true}` on every edge whose two faces are different original sides (a glass piece, id 6
+  or over, counts as face 1): 116 edges, taken from the mesh's topology after the bulge (the 4 z-edges, the 4 -z rim edges and
+  every piece of the 4 glass rim edges).
+- key-top: `primitive box size [0.018,0.008,0.018] at [0,0.004,0]`; `set_colour` all `#b3b3b8` (0.70,0.70,0.72), then face 0 (-z) `#2a5fd6`;
+  `define_group top [3]`; `project_uvs {method planar, view +y, faces [3], into [0,0,0.5,1]}` then `project_uvs {method box,
+  faces [0,1,2,4,5], into [0.5,0,1,1]}`; `tessellate {group top, max_edge 0.001}`; `bulge {group top, depth -0.0007, profile dome}`.
+  No shading change.
+- **Spec choice (UVs).** The spec says planar UVs on the glass face only. A box's own unwrap fills the unit square, so planar glass UVs
+  overlap it and `check` warns (overlap), and UVs on one face only warn (no UVs on the others). So the other five faces are box-projected
+  into the right half, the glass planar into the left half; `check` is then silent. Colours: the spec gave RGB; they are written as
+  hex, and the orange `#ff8c1a` and blue `#2a5fd6` are my pick.
+- Checked in the test, on both samples built and read back from the files: deepest offset along the axis = depth within 1e-6;
+  every vertex outside the group and every rim vertex bit for bit; UVs and colours per face equal to before the bulge; `MeshHealth` ok
+  and no warnings; file text equal to what is built.
+
+**Not checked.** No render or capture of either sample (the scenario is T-358 and T-359). Full-suite scenario-replay was run by `verify`
+only as far as its listed suites go.
