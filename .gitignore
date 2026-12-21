@@ -23,5 +23,6 @@ TestResults/
 logs/
 # Review artefacts, captures and raw content: kept across task finishes, never committed.
 artifacts/
+test-artifacts/
 # Per-machine Claude permissions; shared settings live on the `workspace` branch.
 .claude/settings.local.json
