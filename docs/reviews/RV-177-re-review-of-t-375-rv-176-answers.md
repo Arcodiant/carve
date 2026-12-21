@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-177 — Re-review of T-375: RV-176 answers
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** T-375
 
@@ -29,7 +29,7 @@ edge"): `src/Carve.Core/MeshQuery.cs:357` lists it for faces and `src/Carve.Serv
 old ungrouped list did not make this claim; the grouped one reads as if `faces where open` were refused. (`up`,
 `down` and `sides` are on the next line, so only `open` is missing.)
 
-**Outcome:** —
+**Outcome:** fixed
 
 ### RV-176's outcomes are not in the form `cairn lint` accepts
 
@@ -39,7 +39,7 @@ reports four problems: each outcome "isn't fixed, skipped: <reason> or no change
 `Answered` with three findings counted as having no outcome. Plain `fixed` (the detail can go in the task's
 As built, where it already is) clears them.
 
-**Outcome:** —
+**Outcome:** fixed
 
 ## Summary
 
