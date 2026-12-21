@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-176 — Review of T-375: user docs consistency
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** T-375
 
@@ -35,7 +35,7 @@ vertex flag `boundary` (on an open edge) is served too: `src/Carve.Core/MeshQuer
 names it (`src/Carve.Server/SelectTool.cs:30`). No guide page names `boundary` (grep finds none), so the list the task
 set out to make complete still leaves out one of the six flags the line lists from.
 
-**Outcome:** —
+**Outcome:** fixed (guide/asking-the-mesh.md names `boundary`, and groups the flags by kind)
 
 ### Two facts about the layered crate left README.md and live nowhere else
 
@@ -48,7 +48,7 @@ through the tools and checks every layer. `guide/materials.md` describes the sam
 `guide/building.md`'s suite list). Every other fact in the paragraph (blend modes, the flatten's size rule, the layer
 and mask views) is on `guide/materials.md`.
 
-**Outcome:** —
+**Outcome:** fixed (guide/materials.md gives the crate's size and the scenario script)
 
 ### `guide/README.md`'s Building line still says nothing of what the page covers
 
@@ -57,7 +57,7 @@ covers"). Every carve page's line now has its summary, but `[Building, versions 
 still a bare link, while the page also covers the update check (`UpdateCheck=false`) and `scripts/verify.ps1`, which
 its title does not name. The As built's "every page's line says what it covers" is not quite so.
 
-**Outcome:** —
+**Outcome:** fixed (the line names the version, the update check and the suites)
 
 ## Summary
 

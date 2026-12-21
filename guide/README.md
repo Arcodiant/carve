@@ -6,7 +6,7 @@ page per area. Each tool's own description is the full account of a call, and
 carve's `help` tool serves what did not fit in one.
 
 - [Tool quick reference](tools.md): every tool of both servers, one line each.
-- [Building, versions and test suites](building.md)
+- [Building, versions and test suites](building.md): the version from git tags, the update check and how to turn it off, and every test suite by tier.
 
 ## carve
 

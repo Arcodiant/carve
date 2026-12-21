@@ -53,3 +53,6 @@ samples, the pages agree with each other, and nothing a user or agent can reach 
 - The flatten at 1024 is "about 10 s" on both pages that give it (9.5 and 9.7 before).
 - `guide/asking-the-mesh.md`: the `manifold` and `nonmanifold` flags; `guide/uvs.md` points at `uv_offset`.
 - Tracker ids (M-36, M-11, D-7, T-159, T-266, T-270, engine need 9) and the dated rulings are out of the guide.
+- RV-176's three findings fixed: `select`'s `boundary` vertex flag in `guide/asking-the-mesh.md`, the layered
+  crate's size and `scripts/run-layered-scenario.ps1` in `guide/materials.md` (they lived only in the README's
+  removed paragraph), and the Building line of `guide/README.md`.
