@@ -8,4 +8,6 @@ A face's UVs are one `[u, v]` per corner. They run as in glTF: (0, 0) is the tex
 - `render` with `mode` `checker` draws a checker at each face's UVs, with unmapped faces magenta. `mode` `uvs` draws the layout flat, with seams in yellow.
 - `check` warns of unmapped, flipped, zero-area and overlapping UV faces. It skips the overlap test on a tiling mesh (`wall`, `prism` and `sweep` mark theirs: their metre UVs repeat a texture); `unwrap` clears the mark, and `bake` needs that.
 
+A part can show its UVs shifted without changing the mesh, so instances lay a texture on across each other: see `uv_offset` in [Parts and levels](parts.md).
+
 `samples/barrel.carve` is the seamed, unwrapped barrel.

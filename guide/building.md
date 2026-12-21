@@ -16,18 +16,20 @@ suite, its tier, its command and the files it reads, and `cairn test list` print
 them with the device each needs and about how long it takes. By tier:
 
 - unit, no GPU: `core-unit` and `server-unit` (the two in the README),
-  `graphs-unit` (the graph library), `patina-unit` (patina's graphs and its
-  server), `weathering-unit` (the weathering acceptance project's round-free fact) and
-  `model-script-unit` (the fence acceptance checks' reference round).
-- regression, no GPU: `graphs-regression` and `patina-regression`.
+  `graphs-unit` (the mesh-input graph nodes and bakes), `patina-unit` (patina's
+  graphs and its server), and the acceptance projects' checks that need no
+  round folder: `weathering-unit`, `model-script-unit`, `parts-functions-unit`,
+  `generators-unit`, `measure-unit` and `layers-unit`.
+- regression, no GPU: `core-regression`, `core-timing` (run alone, in Release),
+  `graphs-regression` and `patina-regression`.
 - regression, on a Vulkan device: `server-regression`, `viewer-cube`, and the
   scenarios under `scenarios/`, each a run through the real server:
   `scenario-cube`, `-sky`, `-rig`, `-crate`, `-uvs`, `-shed`, `-export`,
-  `-character`, `-soft`, `-materials`, `-planks`, `-cuts`, `-shapes`, `-stairs`,
-  `-replay`, `-parts`, `-morph`,
-  `-gatehouse`, `-orcward`, `-bakes`, `-weathered` and `-weathered-sizes` on
-  carve, and `scenario-patina`,
-  `scenario-patina-library-1` and `scenario-patina-library-2` on patina.
+  `-character`, `-soft`, `-materials`, `-planks`, `-weathered`,
+  `-weathered-sizes`, `-layered`, `-cuts`, `-shapes`, `-stairs`, `-room`,
+  `-replay`, `-measure`, `-parts`, `-morph`, `-gatehouse`, `-orcward` and
+  `-bakes` on carve, and `scenario-patina`, `scenario-patina-library-1` and
+  `scenario-patina-library-2` on patina.
 
 `scripts/verify.ps1` is the old whole run (build, every test project and the cube
-scenario); `cairn <kind> <id> verify` no longer runs it.
+scenario); the suites above have replaced it.

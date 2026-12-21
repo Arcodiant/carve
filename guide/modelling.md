@@ -31,8 +31,8 @@ the paths relative to the folder carve was started in (its working directory):
 The tool descriptions carry the same sequence, so an agent that has only the
 tool list can follow it.
 
-`clear` empties the model (meshes, parts, materials, skeleton, clips) as one
-step, which `undo` takes back. For the session, carve keeps every call that
+`clear` empties the model (meshes, parts, relationships, materials, skeleton,
+clips and morph targets) as one step, which `undo` takes back. For the session, carve keeps every call that
 made an undo step, with its arguments as sent, for `save_script` ([Scripts](scripts.md)): `undo` takes
 the call back out, and `clear` or a whole-model `open` starts the list again.
 `save` leaves it alone and the `.carve` file never holds it.

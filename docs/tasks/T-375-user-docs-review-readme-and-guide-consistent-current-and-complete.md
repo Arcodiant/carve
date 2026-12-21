@@ -4,7 +4,7 @@ description: >-
 ---
 # T-375 — User docs review: README and guide consistent, current and complete
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P2
 
@@ -36,3 +36,23 @@ samples, the pages agree with each other, and nothing a user or agent can reach 
 - Tracker ids and internal rulings dropped from user-facing text where they say nothing to a user.
 
 ## Notes
+### As built
+
+- `README.md`: the bevel and layer paragraphs are gone (both are on their guide pages); the opening paragraph names
+  the generators, `section`/`measure`, layered and graph materials, bakes, relationships and scripts.
+  `BevelToolTests` now holds `bevel`'s example to `guide/cutting.md`, which writes it as `bevel {...}`, instead of
+  the README.
+- `guide/README.md`: every page's line says what it covers.
+- `guide/building.md`: the suite list is `tests.json`'s (it lacked `core-regression`, `core-timing`,
+  `parts-functions-unit`, `generators-unit`, `measure-unit`, `layers-unit`, `scenario-layered`, `scenario-room`,
+  `scenario-measure`).
+- `guide/dense-meshes.md`: the `verbosity` lists add `wall`, `prism`, `sweep`, `align`, `bevel`, `define_layer`,
+  `move_layer`, `delete_layer`, `relate`, `unrelate`; the read-only list adds `section`, `measure`, `cast_ray`; the
+  table names the samples it was measured on.
+- `guide/modelling.md`: `clear` also empties relationships and morph targets.
+- The flatten at 1024 is "about 10 s" on both pages that give it (9.5 and 9.7 before).
+- `guide/asking-the-mesh.md`: the `manifold` and `nonmanifold` flags; `guide/uvs.md` points at `uv_offset`.
+- Tracker ids (M-36, M-11, D-7, T-159, T-266, T-270, engine need 9) and the dated rulings are out of the guide.
+- RV-176's three findings fixed: `select`'s `boundary` vertex flag in `guide/asking-the-mesh.md`, the layered
+  crate's size and `scripts/run-layered-scenario.ps1` in `guide/materials.md` (they lived only in the README's
+  removed paragraph), and the Building line of `guide/README.md`.

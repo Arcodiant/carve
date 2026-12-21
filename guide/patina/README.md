@@ -1,6 +1,6 @@
 # patina: texture graphs
 
-`patina` is a second MCP server, beside carve, for texture graphs (D-7): an agent
+`patina` is a second MCP server, beside carve, for texture graphs: an agent
 defines a graph of nodes, edits it, reads it back, looks at it, measures it, and
 saves it as a `.texgraph` file whose PNGs a carve material wears. Its entry in
 `.mcp.json`, next to carve's, is in the [README](../../README.md#install).
