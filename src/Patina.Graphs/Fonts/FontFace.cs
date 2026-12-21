@@ -21,6 +21,17 @@ public sealed unsafe class FontFace
     private readonly stbtt_fontinfo _info;
     private readonly GposKerning? _gpos;
 
+    /// <summary>Set only on <see cref="WithoutKerning"/>'s copy: T-388's broken copy that lays out with no kerning.</summary>
+    private bool _kerningOff;
+
+    /// <summary>A copy that kerns nothing, for a test's broken copy (T-388).</summary>
+    internal FontFace WithoutKerning()
+    {
+        var copy = (FontFace)MemberwiseClone();
+        copy._kerningOff = true;
+        return copy;
+    }
+
     private FontFace(byte[] bytes, stbtt_fontinfo info, GposKerning? gpos, int unitsPerEm, int ascent, int descent, int lineGap)
     {
         _bytes = bytes;
@@ -110,7 +121,7 @@ public sealed unsafe class FontFace
     /// The pair kerning between two glyph indices, in font units, added to the pen between them: the sum over the
     /// <c>kern</c> lookups of GPOS (<see cref="GposKerning"/>), or, in a font with no GPOS, the legacy <c>kern</c> table through stb.
     /// </summary>
-    public int Kerning(int leftGlyph, int rightGlyph) =>
+    public int Kerning(int leftGlyph, int rightGlyph) => _kerningOff ? 0 :
         _gpos is not null ? _gpos.Kerning(leftGlyph, rightGlyph)
         : _info.kern != 0 ? stbtt__GetGlyphKernInfoAdvance(_info, leftGlyph, rightGlyph)
         : 0;
@@ -141,5 +152,16 @@ public sealed unsafe class FontFace
         new ReadOnlySpan<byte>(pixels, copy.Length).CopyTo(copy);
         stbtt_FreeBitmap(pixels, null);
         return new GlyphBitmap(copy, w, h, xoff, yoff);
+    }
+
+    /// <summary>
+    /// The pixel box <see cref="Rasterise"/> gives for the same arguments, from the pen: <c>X0</c>, <c>Y0</c> inclusive and
+    /// <c>X1</c>, <c>Y1</c> exclusive, worked without drawing (T-388 skips a glyph that misses a tile by it).
+    /// </summary>
+    public (int X0, int Y0, int X1, int Y1) GlyphBox(int glyph, float scale, float shiftX, float shiftY)
+    {
+        int x0, y0, x1, y1;
+        stbtt_GetGlyphBitmapBoxSubpixel(_info, glyph, scale, scale, shiftX, shiftY, &x0, &y0, &x1, &y1);
+        return (x0, y0, x1, y1);
     }
 }

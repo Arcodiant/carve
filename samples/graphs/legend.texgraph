@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "size": 256,
+  "seed": 0,
+  "parameters": {
+    "label": { "value": "A", "drives": ["label.text"] }
+  },
+  "nodes": {
+    "base": { "type": "blend", "inputs": { "a": "plastic", "b": "ink", "mask": "label" }, "params": { "mode": "mix" } },
+    "base_out": { "type": "output", "inputs": { "in": "base" }, "params": { "role": "base_colour" } },
+    "ink": { "type": "colour", "params": { "colour": "#202020" } },
+    "label": { "type": "text", "params": { "box": [0.1, 0.1, 0.8, 0.8], "font": "../fonts/IBMPlexSans-Bold.ttf", "size": 0.6 } },
+    "plastic": { "type": "colour", "params": { "colour": "#d8d4c8" } },
+    "roughness": { "type": "levels", "inputs": { "in": "label" }, "params": { "out_high": 0.3, "out_low": 0.6 } },
+    "roughness_out": { "type": "output", "inputs": { "in": "roughness" }, "params": { "role": "roughness" } }
+  }
+}

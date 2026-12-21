@@ -283,6 +283,9 @@ public sealed class NodeParameters
     /// <summary>An <c>image</c> node's PNG (T-240), decoded at validation from the file its <c>path</c> names; null for every other node.</summary>
     internal PngImage? Image { get; init; }
 
+    /// <summary>A <c>text</c> node's font and layout (T-388), read and laid out at validation, once per graph; null for every other node and for one at fault.</summary>
+    internal Fonts.TextPlan? TextPlan { get; set; }
+
     public ParamValue Value(string name)
     {
         var spec = _type.Parameter(name) ?? throw new ArgumentException($"type '{_type.Name}' has no parameter '{name}'", nameof(name));

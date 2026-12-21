@@ -144,3 +144,69 @@ Two samples show it: a key legend and a screen label.
   notes), patina's `ToolSupport` and the five tools' result code, `NodeCatalogue`, define_graph's index,
   `tools/Patina.SampleGraphs/Program.cs` if a sample needs listing, `samples/graphs/legend*` and `screen*`, the tests
   and the guide pages. T-390 runs after this task.
+
+### Hand-off
+
+Agent 1 ran on Opus 5.5 (claude-opus-5-5). It stopped at its checkpoint (about 60 tool calls), with the look ruling
+still to come. Nothing it wrote is outside the worktree except the candidate PNGs below.
+
+**Done (committed):**
+- `src/Patina.Graphs/Nodes/TextNode.cs`, registered in `NodeRegistry`; version 2 in `TexGraphFormat.Current`. Its
+  parameters are the sketch's: `text` (String, 512, `"Text"`), `font` (FilePath), `size` 0.005..1 (0.1), `box` (4 floats
+  in 0..1, `[0, 0, 1, 1]`), `align` (`centre`), `valign` (`middle`), `spacing` −0.5..1 (0). `CheckParameters` faults
+  `w` or `h` of 0, `x + w > 1` and `y + h > 1` on `box`.
+- `Fonts/TextPlan.cs`: the layout, made once per graph by `GraphValidator` and held on that node's `NodeParameters`
+  (`internal TextPlan? TextPlan`), never on the shared type. `aspect` is passed as 1: a graph is square (one `size`),
+  so no output is non-square today. `FontFace.GlyphBox` was added so a glyph that misses a tile is skipped without
+  rasterising it. Glyphs are still rasterised once for each tile they touch. There is no cache.
+- A line is drawn when the middle of its ascent-to-descent band lies inside the box's height. Otherwise it is not
+  drawn and is noted ("above" or "below").
+- `GraphValidator`: `ReadFont` (as `ReadImage` reads PNGs, with a per-validation font cache in `NodeBudget`), the font
+  in `Files`, nested fonts carried through `Expand`.
+  - **`GraphValidator.Notes(graph, registry)`** returns `IReadOnlyList<GraphNote>`, where `GraphNote(string Node,
+    string Parameter, string Message)` and `Message` is the whole text. The note texts:
+    - `nodes['t'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (character 2); it is drawn as .notdef`
+      (once per codepoint, at its first character, counted from 1 in codepoints);
+    - `nodes['t'].params['text']: 2 of 3 lines fall below the box and are not drawn` (`1 of 3 lines falls ... and is
+      not drawn`; also `above`);
+    - `nodes['t'].params['text']: the glyph for U+0057 'W' (character 1) is wider than the box; it is clipped`
+      (printable ASCII shows the character, the rest only `U+XXXX`).
+- patina: `ToolSupport.Notes` and `NoteLines`. Each note is a `note: ...` line in get_graph (before the graph text),
+  open and export (at the end); `; note: ...` in swatch's caption (not its picture); and an entry in check's `notes`.
+  No description changed except define_graph's index.
+- `nodes`: `text`'s entry with a worked example (`NodeCatalogue.WorkedText`, run by `NodeToolTests`, with the font
+  copied beside it). The index gained `text (a string's mask)`. To fit (it measured 3,702), it was trimmed: stripes'
+  gist is now `bands`, gradient_map's `colour a grey` and input's `an input of this graph`. define_graph now measures
+  at most 3,686 (`NodeToolTests` pass).
+- Samples: `samples/graphs/legend.texgraph` and `screen.texgraph` (canonical form, so `text` is carried by the
+  `label` parameter) and their PNGs, made by `tools/Patina.SampleGraphs`. No other graph or PNG changed. The
+  `--canonical` run rewrote the other graphs' line endings only, and those were restored.
+- Tests, all passing: `TextNodeTests` (canary, by hand, tiling, clipping, notes, faults, `label` through
+  `WithOverrides`, six broken copies each caught), `TextSamplesTests`, and `tests/Patina.Server.Tests/TextToolTests.cs`
+  (export and swatch with `{"label": "B"}` equal to the value set in the graph, which T-387 deferred here, and the notes
+  in all five tools). `CheckSamplesTests` runs clean on both samples: no check rule flags either.
+- **Canary hash** (SATURN, 256, screen parameters): `35ac644bf812f3c5a573f9613d7419783b89f497997010abcebfb27de3269978`.
+
+**Candidate PNGs for the look ruling** (not yet shown to the person): `G:\My Drive\artifacts\carve\M-47\T-388\round-1\`:
+`legend-base_colour.png`, `legend-roughness.png`, `screen-base_colour.png`, `screen-glow.png`. Agent 1 opened none of
+them.
+
+**Left:**
+- The person's look ruling on those four PNGs, through `mcp__waystone__review`. If colours change, edit the graphs,
+  re-run `tools/Patina.SampleGraphs`, then restore the other graphs' line endings if `--canonical` is used.
+- **Time and memory:** time the screen sample at 4096 and `SATURN` at size 1 at 8192, and record the figures with the
+  machine's load. Add an 8192 `text` export to `ExportBoundedMemoryTests` (or a sibling `regression` class) under the
+  2 GB peak. A glyph at 8192 and size 1 is about 8k x 8k pixels, rasterised whole for every tile it touches, so this
+  may be slow. If it is, stop and ask before adding a glyph cache.
+- User docs: `guide/patina/nodes.md` (the `text` section), `guide/patina/samples.md` (the two samples) and, if needed,
+  `guide/tools.md`. The `CLAUDE.md` Layout rows (`Patina.Graphs`: `text`, notes; `Patina.Server`: notes in five
+  tools; `tools/Patina.SampleGraphs` and `tests/Patina.Graphs.Tests` rows).
+- `### As built` (copy the API, note texts and hash above into it, and say that a non-square output cannot arise yet),
+  then `verify`, `cairn lint` and `finish`.
+
+**Not run:** `cairn task T-388 verify`. Only the filtered test classes above have been run, plus `CheckSamplesTests`
+and `NodeToolTests`.
+
+**Surprising:** the line rule (the middle of the band) is this agent's own choice, since the spec does not settle it.
+A one-line string in a box shorter than its line can therefore vanish if its middle falls outside. Raise it with the
+person alongside the look ruling.
