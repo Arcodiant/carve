@@ -108,7 +108,7 @@ public sealed class ReferenceRound : IDisposable
         if (variant == "old-glb") await Call("export", """{"path":"planter.glb"}"""); // exported before the bevel, never again
         var segments = variant switch { "chamfered" => 1, "two-segments" => 2, "over-budget" => 8, _ => 3 };
         await Call("bevel", $$"""{"mesh":"planter","edges":{{edges}},"width":0.01,"segments":{{segments}}}""");
-        // the bevel leaves the edges where a round meets the unrounded floor soft: the recipe again, on what is sharp now (above 90 / segments: 3 segments leave 30 degrees, 1 leaves none)
+        // the bevel leaves the edges where a round meets the unrounded floor soft: the recipe again, on what is sharp now (above the edge's turn / segments: these square edges at 3 segments leave 30 degrees; below the 90-degree unbevelled floor rim)
         if (variant != "soft-rims") await Call("mark_edges", $$"""{"mesh":"planter","edges":{{await Edges("angle > 60")}},"hard":true}""");
         if (variant == "bent-rim")
         {
