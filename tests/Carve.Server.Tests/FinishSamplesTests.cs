@@ -45,6 +45,15 @@ public sealed class FinishSamplesTests() : TempFolderTests("carve-finish")
         return (m.GetProperty("vertices").GetArrayLength(), m.GetProperty("faces").GetArrayLength());
     }
 
+    /// <summary>B-38: every edge over 60 degrees is hard on a smooth mesh, as the bevels leave only their own edges so; returns how many were not already.</summary>
+    private static async Task<int> HardenSharp(ToolHarness h, string mesh)
+    {
+        var before = (await Call(h, "set_shading", $$"""{"mesh":"{{mesh}}","shading":"smooth"}""")).GetProperty("hard_edges").GetArrayLength();
+        var sharp = await Edges(h, mesh, "angle > 60");
+        var after = (await Call(h, "mark_edges", $$"""{"mesh":"{{mesh}}","edges":{{sharp}},"hard":true}""")).GetProperty("hard_edges").GetArrayLength();
+        return after - before;
+    }
+
     private static int[] Ids(JsonElement e) => [.. e.EnumerateArray().Select(i => i.GetInt32())];
 
     /// <summary>The two level (same y) edges of a face's loop, higher first: the slot's top and bottom.</summary>
@@ -96,7 +105,7 @@ public sealed class FinishSamplesTests() : TempFolderTests("carve-finish")
         await Call(h, "mark_edges", $$"""{"edges":{{mouths}},"hard":true}""");
         var b2 = await Call(h, "bevel", $$"""{"edges":{{mouths}},"width":0.01,"segments":1}""");
         Assert.True(b2.GetProperty("closed").GetBoolean());
-        await Call(h, "set_shading", """{"shading":"smooth"}""");
+        Assert.Equal(87, await HardenSharp(h, "mesh"));
         var check = await Call(h, "check", "{}");
         Assert.True(check.GetProperty("ok").GetBoolean());
         Assert.Empty(check.GetProperty("problems").EnumerateArray());
@@ -154,8 +163,11 @@ public sealed class FinishSamplesTests() : TempFolderTests("carve-finish")
             var sharp = await Edges(h, mesh, "angle > 30");
             await Call(h, "mark_edges", $$"""{"mesh":"{{mesh}}","edges":{{sharp}},"hard":true}""");
         }
+        // B-38: after the bevels and the solidify, every edge over 60 degrees is hard too, so flat faces shade flat.
+        var newlyHard = new Dictionary<string, int>();
         foreach (var mesh in new[] { "Chassis", "Cab", "Mast", "Lamp", "Wheel_FL", "Mudguard_FL" })
-            await Call(h, "set_shading", $$"""{"mesh":"{{mesh}}","shading":"smooth"}""");
+            newlyHard[mesh] = await HardenSharp(h, mesh);
+        Assert.Equal(new Dictionary<string, int> { ["Chassis"] = 0, ["Cab"] = 12, ["Mast"] = 0, ["Lamp"] = 0, ["Wheel_FL"] = 32, ["Mudguard_FL"] = 12 }, newlyHard);
         var parts = (await Call(h, "get_parts", "{}")).GetProperty("parts").EnumerateArray().ToDictionary(p => p.GetProperty("name").GetString()!);
         foreach (var n in new[] { "Mudguard_FL", "Mudguard_RL" })
         {

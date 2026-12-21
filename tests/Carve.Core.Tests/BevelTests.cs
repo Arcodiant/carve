@@ -769,12 +769,8 @@ public class BevelTests
         Assert.Contains(Edge(m, FrontIn, new(-0.5f, 0.5f, 0.3f)), hard);
         Assert.DoesNotContain(Edge(m, FrontIn, new(0.4f, 0, 0.3f)), hard);
         Assert.DoesNotContain(Edge(m, RightIn, new(0.5f, 0, 0.2f)), hard);
-        // Between segments soft: the 4 rims of the two hard edges and the 3 segments of the patch's side between them (as the
-        // one-segment triangle's side), nothing else.
-        var c = new Vector3(0.4f, 0.5f, 0.2f);
-        int[] side = [Id(m, FrontIn), .. OnArc(m, FrontIn, RightIn, c, 3), Id(m, RightIn)];
-        for (var j = 0; j < 3; j++) Assert.Contains((Math.Min(side[j], side[j + 1]), Math.Max(side[j], side[j + 1])), hard);
-        Assert.Equal(4 + 3, hard.Count);
+        // Only the 4 rims of the two hard edges: the lines between strips and patch are inside one surface, soft (B-38).
+        Assert.Equal(4, hard.Count);
         Assert.All(hard, e => Assert.True(m.Topology.TryGetEdge(e.Lo, e.Hi, out _)));
         // Top-back, seamed: both rims, nothing else.
         Assert.Equal([Edge(m, new(-0.5f, 0.5f, -0.3f), new(0.5f, 0.5f, -0.3f)), Edge(m, new(-0.5f, 0.6f, -0.2f), new(0.4f, 0.6f, -0.2f))], m.Seams.Order());
@@ -792,6 +788,36 @@ public class BevelTests
             Assert.Equal(0.01 * (8 * w7 + 4 * w3 + 5 * w4), m.Targets!.All[0].DeltaOf(v).Y, 5);
             Assert.Equal(w7 * (7 / 8.0 + 0.05) + w3 * (3 / 8.0 + 0.05) + w4 * (4 / 8.0 + 0.05), m.Weights!.Of(v).Single(i => i.Bone == 0).Weight, 5);
         }
+    }
+
+    // B-38: the lines between a round's strips and its corner faces are inside one surface, so never hard.
+    [Fact]
+    public void A_hard_cube_rounded_at_3_segments_is_outlined_by_its_rims_only()
+    {
+        var cube = TestMeshes.Make(TestMeshes.CubeVertices, TestMeshes.CubeFaces);
+        (int, int)[] edges = [.. cube.Topology.Edges.Select(e => (e.Lo, e.Hi))];
+        var result = Round(cube.WithShade(MeshShade.Of(ShadingMode.Smooth, edges)), edges, 0.2f, 3);
+        Assert.Equal(24, result.Mesh!.HardEdges.Count); // 12 edges, 2 rims each
+        NoHardLineInsideTheRound(result);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_corner_of_other_than_3_bevelled_edges_has_no_hard_line_inside_the_round(int k)
+    {
+        var inset = Inset();
+        var hard = inset.WithShade(MeshShade.Of(ShadingMode.Smooth, inset.Topology.Edges.Select(e => (e.Lo, e.Hi))));
+        var result = Round(hard, OuterEdges(inset), 0.02f, k);
+        Assert.Contains(result.CornerVertices, _ => true);
+        NoHardLineInsideTheRound(result);
+    }
+
+    private static void NoHardLineInsideTheRound(EditResult result)
+    {
+        var m = result.Mesh!;
+        var made = result.NewFaces.ToHashSet();
+        Assert.All(m.HardEdges, e => Assert.Contains(m.Topology.Edges.First(x => (x.Lo, x.Hi) == e).Faces, u => !made.Contains(u.Face)));
     }
 
     // M-30's face masks: a strip or patch face is in a mask exactly where it would be in a group of the same faces.

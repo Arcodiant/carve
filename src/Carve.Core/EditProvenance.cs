@@ -128,6 +128,10 @@ public sealed class EditProvenance
     public IReadOnlyDictionary<(int Lo, int Hi), IReadOnlyList<(int Lo, int Hi)>> EdgeOrigins => _edgeOrigins.AsReadOnly();
 
     private readonly SortedSet<(int Lo, int Hi)> _edgeMarks = [];
+    private readonly HashSet<(int Lo, int Hi)> _softEdges = [];
+
+    /// <summary>Made edges (<see cref="EdgeFrom"/> with <c>hard: false</c>, B-38) that never take a hard mark from their sources: a round's lines inside its one surface. Other layers (seams) still take theirs.</summary>
+    public IReadOnlySet<(int Lo, int Hi)> SoftEdges => _softEdges;
 
     /// <summary>Edges of the edited mesh, lower id first, that an edit marks (T-313: a solidify's rim lips): each edge layer
     /// with a <see cref="EdgeLayer{T}.Marked"/> value gives them it, new edge or old.</summary>
@@ -141,9 +145,10 @@ public sealed class EditProvenance
     }
 
     /// <summary>New edge <paramref name="a"/>-<paramref name="b"/> made from <paramref name="sources"/>, edges of the mesh before the edit.</summary>
-    public EditProvenance EdgeFrom(int a, int b, IEnumerable<(int A, int B)> sources)
+    public EditProvenance EdgeFrom(int a, int b, IEnumerable<(int A, int B)> sources, bool hard = true)
     {
         ArgumentNullException.ThrowIfNull(sources);
+        if (!hard) _softEdges.Add((Math.Min(a, b), Math.Max(a, b)));
         _edgeOrigins[(Math.Min(a, b), Math.Max(a, b))] =
             Array.AsReadOnly(sources.Select(e => (Math.Min(e.A, e.B), Math.Max(e.A, e.B))).Distinct().Order().ToArray());
         return this;

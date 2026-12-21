@@ -323,8 +323,9 @@ public static class MeshBevel
         }
         foreach (var (v, loop) in cornerFaces) editor.AddFace(new Face([.. loop.Select(x => points[x].Id)]), CornerOrigin(v));
         // Each segment of a chamfer end takes the marks its two faces' other sides agree on, as the one-segment side does.
+        // Lines inside one round surface: seamed as before, but never hard (B-38).
         foreach (var (arc, from) in arcEdges)
-            for (var j = 0; j + 1 < arc.Length; j++) editor.EdgeFrom(points[arc[j]].Id, points[arc[j + 1]].Id, from);
+            for (var j = 0; j + 1 < arc.Length; j++) editor.EdgeFrom(points[arc[j]].Id, points[arc[j + 1]].Id, from, hard: false);
         foreach (var (v, keys, sources) in k == 1 ? polygons : [])
         {
             var ids = keys.Select(x => points[x].Id).ToArray();

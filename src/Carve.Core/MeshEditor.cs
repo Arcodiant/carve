@@ -184,7 +184,7 @@ public sealed class MeshEditor
     /// mesh before the edit (T-255: a bevel's rim, a corner patch's edge): each edge layer's create rule gives its value
     /// from theirs (<see cref="EditProvenance.EdgeFrom"/>). Said again, the later sources stand.
     /// </summary>
-    public void EdgeFrom(int a, int b, IReadOnlyList<(int A, int B)> sources)
+    public void EdgeFrom(int a, int b, IReadOnlyList<(int A, int B)> sources, bool hard = true)
     {
         ArgumentNullException.ThrowIfNull(sources);
         LiveVertex(a, nameof(a));
@@ -194,7 +194,7 @@ public sealed class MeshEditor
         foreach (var (p, q) in sources)
             if (!_source.Topology.TryGetEdge(p, q, out _))
                 throw new ArgumentException($"{p}-{q} is not an edge of the mesh before the edit", nameof(sources));
-        _provenance.EdgeFrom(a, b, sources);
+        _provenance.EdgeFrom(a, b, sources, hard);
     }
 
     /// <summary>Edge <paramref name="a"/>-<paramref name="b"/> of the edited mesh is marked (T-313: a solidify's rim lip,
