@@ -209,6 +209,20 @@
       "est-seconds": 10
     },
     {
+      "id": "pack-unit",
+      "tier": "unit",
+      "build": "solution",
+      "run": "dotnet test tests/Carve.PackAcceptance.Tests/Carve.PackAcceptance.Tests.csproj -c Debug --no-build --filter Tier!=regression",
+      "inputs": [
+        {
+          "dotnet-closure": "tests/Carve.PackAcceptance.Tests/Carve.PackAcceptance.Tests.csproj"
+        },
+        "scripts/pack-round/*"
+      ],
+      "resources": "cpu",
+      "est-seconds": 10
+    },
+    {
       "id": "layers-unit",
       "tier": "unit",
       "build": "solution",
@@ -262,6 +276,9 @@
         },
         {
           "dotnet-closure": "tests/Carve.LayersAcceptance.Tests/Carve.LayersAcceptance.Tests.csproj"
+        },
+        {
+          "dotnet-closure": "tests/Carve.PackAcceptance.Tests/Carve.PackAcceptance.Tests.csproj"
         },
         "tests/Carve.Server.Tests/Fixtures/*.png",
         "samples/gatehouse.*",
