@@ -244,9 +244,13 @@ internal sealed class DishStage : ICutsStage
         return frame;
     }
 
-    /// <summary>The section's scans: columns down the cap at nine places along z, from the background over the far rim to the cap.</summary>
+    /// <summary>
+    /// The section's scans: columns down the cap at nine places along z, from the background over the far rim to the cap,
+    /// each a quarter millimetre off the 1 mm lattice: a ray along a lattice line runs on the edges between triangles, where
+    /// the ray test's even-odd rule may let it through both (at z = 0 it fell through the dish to the far side).
+    /// </summary>
     private static Section.Scan[] SectionScans(Camera camera) =>
-        Enumerable.Range(-4, 9).Select(k => new Section.Scan($"the column at z {k * 0.002:F3}", false, camera.Pixel(new Vector3(0, 0.004f, k * 0.002f)).X)).ToArray();
+        Enumerable.Range(-4, 9).Select(k => new Section.Scan($"the column at z {(k * 0.002) + 0.00025:F5}", false, camera.Pixel(new Vector3(0, 0.004f, (k * 0.002f) + 0.00025f)).X)).ToArray();
 
     /// <summary>The far top seen edge-on past the cut: each flat triangle lit with the one view direction of the orthographic frame.</summary>
     private static Func<int, Vector3, Rgb?> SectionColours(Solid solid) => (face, _) => Lit(face == 0 ? Blue : Key, solid.Normal(face), ToVector(Section.View));
