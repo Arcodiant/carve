@@ -11,7 +11,7 @@ internal static class MeshUvHealth
     private static MeshWarning TexturedUnmapped(int face, string material) =>
         new(MeshWarningKind.UvUnmapped, $"faces[{face}]", $"material '{material}' has a texture but the face has no UVs, so it samples the texture's corner");
 
-    private readonly record struct Tri(double Ax, double Ay, double Bx, double By, double Cx, double Cy);
+    internal readonly record struct Tri(double Ax, double Ay, double Bx, double By, double Cx, double Cy);
 
     /// <summary>Unmapped, flipped and zero-area faces by face id, then each overlapping pair once, the lower id first, except a pair whose faces both have a material and the materials differ.</summary>
     internal static (List<MeshWarning> Warnings, UvStats? Stats) Create(PolygonMesh mesh, IReadOnlyDictionary<int, string>? textured = null, bool tiling = false)
@@ -77,7 +77,7 @@ internal static class MeshUvHealth
     }
 
     /// <summary>The face's triangles in UV space, split as the face is in space (holes bridged); empty if it cannot be.</summary>
-    private static List<Tri> TrianglesOf(PolygonMesh mesh, int f, IReadOnlyList<Vector2> uv)
+    internal static List<Tri> TrianglesOf(PolygonMesh mesh, int f, IReadOnlyList<Vector2> uv)
     {
         var face = mesh.Faces[f];
         // The face renumbered by corner, on its corners' positions, so a triangle comes back as corner indices.
@@ -102,7 +102,7 @@ internal static class MeshUvHealth
     }
 
     /// <summary>The area two counter-clockwise triangles share: one clipped against the other's three edges (Sutherland-Hodgman), in double.</summary>
-    private static double Intersection(Tri s, Tri t)
+    internal static double Intersection(Tri s, Tri t)
     {
         var poly = new List<(double X, double Y)> { (s.Ax, s.Ay), (s.Bx, s.By), (s.Cx, s.Cy) };
         var clip = new (double X, double Y)[] { (t.Ax, t.Ay), (t.Bx, t.By), (t.Cx, t.Cy) };
