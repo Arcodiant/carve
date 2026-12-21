@@ -4,7 +4,7 @@ description: >-
 ---
 # M-47 — Text as a mask
 
-**Status:** Planned
+**Status:** Active
 
 **Depends on:** M-28
 
