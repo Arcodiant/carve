@@ -92,19 +92,7 @@ public sealed class PackUvsTool(ModelStore store)
             if (rotate!.Value.ValueKind is JsonValueKind.True or JsonValueKind.False) options = options with { Rotate = rotate.Value.GetBoolean() };
             else errors.Add($"rotate: expected true or false, got {Describe(rotate.Value)}");
         }
-        if (!Absent(into))
-        {
-            if (into!.Value.ValueKind != JsonValueKind.Array || into.Value.GetArrayLength() != 4)
-                errors.Add("into: " + UvArguments.IntoShape(into.Value.ValueKind == JsonValueKind.Array ? into.Value.GetArrayLength().ToString(CultureInfo.InvariantCulture) : Describe(into.Value)));
-            else
-            {
-                var n = new double[4];
-                var ok = true;
-                for (var k = 0; k < 4; k++)
-                    if (IntoNumber($"into[{k}]", into.Value[k], errors) is { } f) n[k] = f; else ok = false;
-                if (ok) options = options with { Into = (n[0], n[1], n[2], n[3]) };
-            }
-        }
+        if (Into(into, errors) is { } box) options = options with { Into = box };
         if (!Absent(density))
         {
             var d = density!.Value;
