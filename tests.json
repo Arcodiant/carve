@@ -161,7 +161,8 @@
         },
         "tests/Carve.Server.Tests/ProductReferenceGuard.cs",
         "scenarios/Carve.Scenario.Patina/ExportMatch.cs",
-        "samples/textures/*.png"
+        "samples/textures/*.png",
+        "samples/fonts/**"
       ],
       "resources": "cpu",
       "est-seconds": 15
