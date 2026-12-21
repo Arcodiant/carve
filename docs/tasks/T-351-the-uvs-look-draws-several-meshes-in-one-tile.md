@@ -4,7 +4,7 @@ description: >-
 ---
 # T-351 — The uvs look draws several meshes in one tile
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
