@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-179 — Review of M-14, round 2: the fixes for RV-175
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-14
 
@@ -43,7 +43,9 @@ Confirmed by a run on a cube with all 12 edges hard and edge `[1,2]` bevelled at
 
 This is the gap T-319's agent hit. The text still says to "mark the sharp ones hard after the bevel", but gives only the unlisted edges as the reason. Fix: put B-36's sentence back beside B-38's in all three places, limit the 1-segment clause to corner polygons, and pin the sentence in the test.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-45. The text is back in the description, help and guide, and a server test holds every sentence to the tool.
 
 ### Solidify can still name a "largest thickness that fits" that it then refuses, blaming a face the mesh does not have
 
@@ -57,7 +59,9 @@ Confirmed by runs, the first also through the `solidify` tool:
 
 Where the named thickness is accepted, 1.0012 times it was refused in every case tried. The old code had the same gap (it named 0.7639 on the first prism), so B-35 did not cause it, but B-35 says "the smallest is the one named". Fix: in `Folds`, also solve for the first time a corner reaches a side not next to it (also a quadratic in the thickness) and take the smallest. Failing that, turn `Commit`'s refusal into one that names the input face. Add the M-shaped prism as a test.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-45. The named thickness is one solidify has built; accepted, 1.001 times refused, an input face named.
 
 ### Solidify gives a wall 0 thick at a corner where two of the faces look opposite ways, and calls it "approximate"
 
@@ -67,7 +71,7 @@ Confirmed by a run on four unit cubes at (0,0,0), (1,0,0), (0,1,0) and (1,0,1), 
 
 The least-squares placement is what T-313 specifies, so this is about what the agent is told. Fix: say that where faces at one corner look opposite ways the wall can shrink to nothing there, or give a warning when a corner's wall is far below `thickness` (under half, say).
 
-**Outcome:** —
+**Outcome:** skipped: there before M-14, filed off the milestone as [B-47](../bugs/B-47-solidify-gives-no-wall-where-faces-at-a-corner-face-opposite-ways-or-fold-flat-onto-each-other.md)
 
 ### Solidify accepts faces folded exactly back on each other and gives them no wall
 
@@ -80,7 +84,7 @@ Confirmed by runs:
 
 The old code did the same, so this is a gap left in the fix, not a new fault. `check` calls the card a `duplicate-face`, but `solidify` says nothing. Fix: refuse a vertex where two of its planes are opposite within rounding and the dropped direction is the one between them, with the same message. A test needs only the card.
 
-**Outcome:** —
+**Outcome:** skipped: there before M-14, filed off the milestone as [B-47](../bugs/B-47-solidify-gives-no-wall-where-faces-at-a-corner-face-opposite-ways-or-fold-flat-onto-each-other.md)
 
 ### The advice to use `angle > 60` after a bevel holds only for edges that turn 90 degrees or less
 
@@ -88,13 +92,17 @@ The old code did the same, so this is a gap left in the fix, not a new fault. `c
 
 Confirmed by a run at 2 segments: an edge of 45 degrees between its faces leaves 67.5 degrees between segments, so the recipe marks the middle of the round hard and facets it. An edge of 60 degrees (a triangular prism's) leaves 60.00, where rounding decides. At 3 segments both are safe (45 and 40). Fix: say "above the edge's turn / segments (90 / segments on a square edge)", and that an edge sharper than 60 degrees needs 3 or more segments or a higher threshold.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-45. The rule is the turn divided by segments, with the 45-degree example.
 
 ### Two guide lists that name the editing tools leave out `solidify`
 
 `guide/dense-meshes.md:22-24` lists the tools that take `verbosity`; `solidify` takes it and is missing. `guide/README.md:17` lists what the Cutting page covers and also omits it. Minor; rubric 1 and the project's rule that the user docs keep up with the tools. T-375 rewrote the first list on `main`, and the rebase did not add M-14's tool to it. Confirmed by reading. Fix: add `solidify` to both.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-45.
 
 ## Findings: the fixes to the scenarios (claude-opus-5-5)
 
@@ -106,7 +114,9 @@ All nine RV-175 scenario findings are fixed in code; three leave a remainder, re
 
 Fix: put "4 of 1096, worst 3" to the person, and correct the comment. Record the ruling in the retrospective beside the other tolerances.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-46. The records give 4 of 1096 and say the person was told the wrong figure.
 
 ### `CLAUDE.md` still says the smooth frames are held to 5, 4 and 3
 
@@ -114,7 +124,9 @@ Fix: put "4 of 1096, worst 3" to the person, and correct the comment. Record the
 
 Fix: correct the `CLAUDE.md` row, and add one line to each bug file: "Ruled 2026-12-21: 4 and 2, with 4 for `#4B5320` on smooth frames".
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-46.
 
 ### The crate's viewer check passes a crate whose top is the darkest face, and its break does not test the floor of 12
 
@@ -122,7 +134,9 @@ Fix: correct the `CLAUDE.md` row, and add one line to each bug file: "Ruled 2026
 
 Fix: leave the ruled 12, and also require the top's commonest luma to be above +Z's in `viewer-angle` (8 levels today). Add a darkened top as a third planted break.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-46. The order of top and sides is worked out from the viewer's light; an evenly lit crate fails the floor of 12.
 
 ### "Every render frame keeps the floor of 25" is not true of the comparison frames, which have no contrast check
 
@@ -130,7 +144,9 @@ Fix: leave the ruled 12, and also require the top's commonest luma to be above +
 
 Fix: give the crate's `CompareAsync` `CrateStage.Views`, and check the contrast there. Otherwise limit the sentence to the before and after frames, and put the exemption to the person.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-46. The records now say which frames carry the floor; no floor was lowered.
 
 ### `RoundsStage` passes when the lines between a round's strips and its corner patch are drawn hard, the fault B-38 fixed
 
@@ -138,7 +154,9 @@ Fix: give the crate's `CompareAsync` `CrateStage.Views`, and check the contrast 
 
 Fix: add the strip-to-patch edges to the "is hard" checks, expecting 0.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-46. A break marks the 9 lines hard and fails.
 
 ## Summary
 
