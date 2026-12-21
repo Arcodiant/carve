@@ -4,7 +4,7 @@ description: >-
 ---
 # T-330 — The LOD chain and the collision file in export
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
