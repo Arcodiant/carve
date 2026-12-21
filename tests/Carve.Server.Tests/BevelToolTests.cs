@@ -174,6 +174,48 @@ public sealed class BevelToolTests() : TempFolderTests("carve-bevel")
         Assert.Contains("4-5", hard); // an edge not listed keeps its mark
     }
 
+    private const string EndEdges = "where a strip ends on an unbevelled face or meets another strip in a mitre come out soft at every segment count";
+
+    /// <summary>
+    /// RV-179 (B-45): each sentence on a round's end edges, in the description, help and guide, held to the tool on the block
+    /// with all 12 edges hard. Hard edges are the unlisted edges' and the rims (12 + the listed count) plus, at 1 segment only,
+    /// a corner triangle's 3 sides; soft-over-60 counts the end and mitre edges left soft (the mitre line is 60 degrees at 1 segment, so not counted, and 82 to 90 at 2 and 3).
+    /// </summary>
+    [Theory]
+    [InlineData("[[1,2]]", 1, 13, 2)]
+    [InlineData("[[1,2]]", 2, 13, 4)]
+    [InlineData("[[1,2]]", 3, 13, 6)]
+    [InlineData("[[3,2],[1,2]]", 1, 14, 2)]
+    [InlineData("[[3,2],[1,2]]", 2, 14, 5)]
+    [InlineData("[[3,2],[1,2]]", 3, 14, 8)]
+    [InlineData("[[3,2],[2,6],[1,2]]", 1, 18, 3)]
+    [InlineData("[[3,2],[2,6],[1,2]]", 2, 15, 6)]
+    [InlineData("[[3,2],[2,6],[1,2]]", 3, 15, 9)]
+    [InlineData("all", 1, 48, 0)]
+    [InlineData("all", 3, 24, 0)]
+    public async Task The_text_on_a_rounds_end_edges_holds_on_a_block_with_every_edge_hard(string edges, int segments, int hardCount, int softOver60)
+    {
+        var guide = File.ReadAllText(Path.Combine(Path.GetDirectoryName(SamplePath())!, "..", "guide", "cutting.md"));
+        var help = carve::Carve.Server.BevelTool.Reference;
+        foreach (var text in new[] { carve::Carve.Server.BevelTool.Text, help, guide }) Assert.Contains(EndEdges, text);
+        Assert.Contains("at 2 or more segments the lines between a round's strips and its corner faces", carve::Carve.Server.BevelTool.Text);
+        Assert.Contains("at 2 or more segments the lines between a round's strips and its corner faces", guide);
+        Assert.Contains("at 2 or more segments, between a strip and its corner faces are soft whatever the marks", help);
+        Assert.Contains("a hard cube rounded at 3 segments has 24 hard edges", help);
+        Assert.Contains("one edge rounded leaves 2 of them over 60 degrees soft at 1 segment, 4 at 2, 6 at 3", help);
+        Assert.Contains("at 1 segment the sides of a corner polygon take what their faces' other sides agree on", help);
+
+        var (carve, _) = await StartAsync();
+        using var _c = carve;
+        var all = await Edges(carve, "angle > 30");
+        var list = $"[{string.Join(",", all.Select(e => $"[{e.Replace('-', ',')}]"))}]";
+        Ok(await carve.CallToolAsync("mark_edges", $$"""{"edges":{{list}},"hard":true}"""));
+        Ok(await carve.CallToolAsync("bevel", $$"""{"edges":{{(edges == "all" ? list : edges)}},"width":0.1,"segments":{{segments}}}"""));
+        var hard = await HardEdges(carve);
+        var sharp = await Edges(carve, "angle > 60");
+        Assert.Equal((hardCount, softOver60), (hard.Count, sharp.Count(e => !hard.Contains(e))));
+    }
+
     /// <summary>RV-175 (B-36): after a round of n segments the segment edges sit at 90 / n degrees, so angle > 30 reads them as sharp and angle > 60 does not.</summary>
     [Fact]
     public async Task After_a_3_segment_round_angle_over_60_marks_the_sharp_edges_and_leaves_the_round_smooth()

@@ -81,16 +81,19 @@ public static class MeshSolidify
         Vector3 At(int v, float share) => share == 0 ? verts[v]
             : new Vector3((float)(verts[v].X + unit[v][0] * share), (float)(verts[v].Y + unit[v][1] * share), (float)(verts[v].Z + unit[v][2] * share));
 
-        // A wall folds where an edge of a moved face turns back on itself or the face turns over. Corners move in proportion to
-        // the thickness, so an edge's run along its old direction is linear in it and the area along the old normal
-        // quadratic: each face's first fold is solved for, stopping 1e-6 short of a collapse.
-        (double At, bool Over) Folds(int f, double perThickness)
+        // A wall folds where an edge of a moved face turns back on itself, the face turns over, or a corner reaches a side not
+        // next to it (RV-179). Corners move in proportion to the thickness, so an edge's run along its old direction is linear in
+        // it, and the area along the old normal and a corner's side of a side's line quadratic: each face's first fold is
+        // solved for, stopping 1e-6 short of it.
+        (double At, string Why) Folds(int f, double perThickness)
         {
             var loop = mesh.Faces[f].Loop;
             var p = loop.Select(v => new[] { (double)verts[v].X - verts[loop[0]].X, (double)verts[v].Y - verts[loop[0]].Y, (double)verts[v].Z - verts[loop[0]].Z }).ToArray();
             var u = loop.Select(v => unit[v].Select(x => x * perThickness).ToArray()).ToArray();
             double Det(double[] a, double[] b) => normal[f][0] * (a[1] * b[2] - a[2] * b[1]) + normal[f][1] * (a[2] * b[0] - a[0] * b[2]) + normal[f][2] * (a[0] * b[1] - a[1] * b[0]);
-            double edge = double.PositiveInfinity, a0 = 0, a1 = 0, a2 = 0;
+            static double[] Sub(double[] a, double[] b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+            static double Dot(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            double edge = double.PositiveInfinity, a0 = 0, a1 = 0, a2 = 0, cross = double.PositiveInfinity;
             for (var i = 0; i < loop.Count; i++)
             {
                 var j = (i + 1) % loop.Count;
@@ -104,44 +107,89 @@ public static class MeshSolidify
                 a0 += Det(p[i], p[j]);
                 a1 += Det(p[i], u[j]) + Det(u[i], p[j]);
                 a2 += Det(u[i], u[j]);
+                // Each other corner k meets side i-j's line where Det(side, k - i) is 0; it crosses the side if it is between i and j there.
+                var (side, dSide) = (Sub(p[j], p[i]), Sub(u[j], u[i]));
+                for (var k = 0; k < loop.Count; k++)
+                {
+                    if (k == i || k == j) continue;
+                    var (to, dTo) = (Sub(p[k], p[i]), Sub(u[k], u[i]));
+                    foreach (var t in PositiveRoots(Det(side, to), Det(side, dTo) + Det(dSide, to), Det(dSide, dTo)))
+                    {
+                        if (t >= cross) break;
+                        double[] s = [side[0] + t * dSide[0], side[1] + t * dSide[1], side[2] + t * dSide[2]], r = [to[0] + t * dTo[0], to[1] + t * dTo[1], to[2] + t * dTo[2]];
+                        var along = Dot(s, r);
+                        if (along >= 0 && along <= Dot(s, s)) { cross = t; break; }
+                    }
+                }
             }
             // The smallest root above 0 of a0 + a1 t + a2 t^2, a0 > 0.
             var root = Math.Sqrt(a1 * a1 - 4 * a0 * a2) - a1;
             var over = root > 0 ? 2 * a0 / root : double.PositiveInfinity;
-            return (Math.Min(edge, over) * (1 - 1e-6), over < 0.999 * edge);
+            var first = Math.Min(edge, Math.Min(over, cross));
+            var why = over < 0.999 * edge && over <= cross ? "the face would turn over"
+                : cross < edge ? "a corner of it would cross a side not next to it" : "an edge of it would turn back on itself";
+            return (first * (1 - 1e-6), why);
         }
         var folds = live.SelectMany(f => new[] { (offset + 1.0) / 2, (offset - 1.0) / 2 }.Select(share => (Face: f, Fold: Folds(f, share)))).ToArray();
-        var fits = RoundDown(folds.Min(x => x.Fold.At) * (1 - 1e-7));
+        // The solve is exact where a face moves in its own plane; where it does not (a corner of more than three planes, a
+        // face not flat) the wall can still fold a little sooner, so the thickness named is one a build accepts, halved
+        // down to it if need be (RV-179).
+        float? named = null;
+        float Fits() => named ??= Largest();
+        float Largest()
+        {
+            var fits = RoundDown(Math.Min(folds.Min(x => x.Fold.At) * (1 - 1e-7), thickness));
+            double lo = 0, hi = fits;
+            if (Build(fits).Succeeded) return fits;
+            for (var i = 0; i < 40 && hi - lo > 1e-5 * hi; i++)
+                if (Build((float)((lo + hi) / 2)).Succeeded) lo = (lo + hi) / 2; else hi = (lo + hi) / 2;
+            for (fits = RoundDown(lo); fits > 0 && !Build(fits).Succeeded;) fits = RoundDown(fits * 0.999);
+            return fits;
+        }
         foreach (var bad in folds.Where(x => thickness >= x.Fold.At).GroupBy(x => x.Face, x => x.Fold))
             errors.Add(new MeshError(MeshEdits.Invariant($"faces[{bad.Key}]"), MeshEdits.Invariant(
-                $"a thickness of {thickness} folds the wall here ({(bad.Min().Over ? "the face would turn over" : "an edge of it would turn back on itself")}): the largest thickness that fits is {fits}")));
+                $"a thickness of {thickness} folds the wall here ({bad.Min().Why}): the largest thickness that fits is {Fits()}")));
         if (errors.Count > 0) return EditResult.Refused(errors);
 
-        var editor = new MeshEditor(mesh);
-        if (Outer(thickness) != 0) foreach (var v in used) editor.Place(v, At(v, Outer(thickness)));
-        var inner = used.ToDictionary(v => v, v => editor.Blend(Stencil.Of(v), At(v, Inner(thickness))));
-        foreach (var f in live)
+        var result = Build(thickness);
+        if (result.Succeeded) return result;
+        // A fold the solve missed is named by the input face whose copy (inner shell first, then rims) it is (RV-179).
+        var copied = live.Concat(topology.Edges.Where(e => e.Faces.Count == 1).Select(e => e.Faces[0].Face)).ToArray();
+        return EditResult.Refused([.. result.Errors.Select(e =>
+            e.Element.StartsWith("faces[", StringComparison.Ordinal) && int.TryParse(e.Element[6..e.Element.IndexOf(']', StringComparison.Ordinal)], out var n)
+                && n >= mesh.Faces.Count && n - mesh.Faces.Count < copied.Length
+                ? new MeshError(MeshEdits.Invariant($"faces[{copied[n - mesh.Faces.Count]}]"), MeshEdits.Invariant(
+                    $"a thickness of {thickness} folds the wall here (its copy, {e.Element}: {e.Message}): the largest thickness that fits is {Fits()}"))
+                : e)]);
+
+        EditResult Build(float thickness)
         {
-            var face = mesh.Faces[f];
-            var stencils = new List<Stencil>();
-            var loop = new int[face.Loop.Count];
-            for (var j = 0; j < loop.Length; j++)
+            var editor = new MeshEditor(mesh);
+            if (Outer(thickness) != 0) foreach (var v in used) editor.Place(v, At(v, Outer(thickness)));
+            var inner = used.ToDictionary(v => v, v => editor.Blend(Stencil.Of(v), At(v, Inner(thickness))));
+            foreach (var f in live)
             {
-                var i = j == 0 ? 0 : loop.Length - j;
-                stencils.Add(Stencil.Of(i));
-                loop[j] = inner[face.Loop[i]];
+                var face = mesh.Faces[f];
+                var stencils = new List<Stencil>();
+                var loop = new int[face.Loop.Count];
+                for (var j = 0; j < loop.Length; j++)
+                {
+                    var i = j == 0 ? 0 : loop.Length - j;
+                    stencils.Add(Stencil.Of(i));
+                    loop[j] = inner[face.Loop[i]];
+                }
+                editor.AddFace(new Face(loop), new FaceOrigin(f, CornerOriginKind.Stencils) { CornerStencils = stencils });
             }
-            editor.AddFace(new Face(loop), new FaceOrigin(f, CornerOriginKind.Stencils) { CornerStencils = stencils });
+            foreach (var e in topology.Edges) editor.EdgeFrom(inner[e.Lo], inner[e.Hi], [(e.Lo, e.Hi)]);
+            foreach (var e in topology.Edges.Where(e => e.Faces.Count == 1))
+            {
+                var (a, b) = e.Faces[0].LoToHi ? (e.Lo, e.Hi) : (e.Hi, e.Lo);
+                editor.AddFace(new Face([a, inner[a], inner[b], b]), new FaceOrigin(e.Faces[0].Face, CornerOriginKind.None));
+                editor.MarkEdge(a, b);
+                editor.MarkEdge(inner[a], inner[b]);
+            }
+            return editor.Commit();
         }
-        foreach (var e in topology.Edges) editor.EdgeFrom(inner[e.Lo], inner[e.Hi], [(e.Lo, e.Hi)]);
-        foreach (var e in topology.Edges.Where(e => e.Faces.Count == 1))
-        {
-            var (a, b) = e.Faces[0].LoToHi ? (e.Lo, e.Hi) : (e.Hi, e.Lo);
-            editor.AddFace(new Face([a, inner[a], inner[b], b]), new FaceOrigin(e.Faces[0].Face, CornerOriginKind.None));
-            editor.MarkEdge(a, b);
-            editor.MarkEdge(inner[a], inner[b]);
-        }
-        return editor.Commit();
     }
 
     /// <summary>The largest 4-significant-figure number not above <paramref name="x"/>.</summary>
@@ -150,6 +198,22 @@ public static class MeshSolidify
         if (x <= 0 || double.IsInfinity(x)) return 0;
         var scale = Math.Pow(10, 3 - Math.Floor(Math.Log10(x)));
         return (float)(Math.Floor(x * scale) / scale);
+    }
+
+    /// <summary>The roots above 0 of <paramref name="c0"/> + <paramref name="c1"/> t + <paramref name="c2"/> t^2, ascending.</summary>
+    private static IEnumerable<double> PositiveRoots(double c0, double c1, double c2)
+    {
+        double[] roots;
+        if (Math.Abs(c2) <= 1e-12 * (Math.Abs(c0) + Math.Abs(c1)))
+            roots = c1 == 0 ? [] : [-c0 / c1];
+        else
+        {
+            var d = c1 * c1 - 4 * c0 * c2;
+            if (d < 0) return [];
+            var q = -0.5 * (c1 + (c1 < 0 ? -1 : 1) * Math.Sqrt(d));
+            roots = q == 0 ? [0] : [q / c2, c0 / q];
+        }
+        return roots.Where(t => t > 0 && double.IsFinite(t)).Order();
     }
 
     /// <summary>Whether the faces at <paramref name="v"/> join edge to edge round it, all from the first.</summary>
