@@ -19,6 +19,9 @@ public static class TestNodes
     /// </summary>
     public static readonly NodeRegistry Dependent = Reaching.With(new PairNode(), new PairNode(asksForBoth: false), new StaticWarpNode());
 
+    /// <summary>The hash, box5 and split nodes and <see cref="LabelNode"/> (T-387), apart so the type lists other tests hold stay as they are.</summary>
+    public static readonly NodeRegistry Labelled = Registry.With(new LabelNode());
+
     public static uint Hash(int x, int y, uint seed)
     {
         var h = (uint)x * 0x9E3779B1u ^ (uint)y * 0x85EBCA6Bu ^ seed * 0xC2B2AE35u;
@@ -224,4 +227,23 @@ public sealed class StaticWarpNode : NodeType
     public override PortKind OutputKind(string port, IReadOnlyDictionary<string, PortKind> inputs, NodeParameters parameters) => _warp.OutputKind(port, inputs, parameters);
     public override TexelRect InputRect(string port, TexelRect output, NodeParameters parameters, int size) => _warp.InputRect(port, output, parameters, size);
     public override void Evaluate(NodeEvaluation e) => _warp.Evaluate(e);
+}
+
+/// <summary><c>label</c> (T-387): a string parameter and a constant grey output, the string's length over 64. Stands in for T-388's <c>text</c> node.</summary>
+public sealed class LabelNode : NodeType
+{
+    public override string Name => "label";
+    public override IReadOnlyList<InputPort> Inputs { get; } = [];
+    public override IReadOnlyList<ParamSpec> Parameters { get; } = [ParamSpec.String("string", 64, "A")];
+
+    public override PortKind OutputKind(string port, IReadOnlyDictionary<string, PortKind> inputs, NodeParameters parameters) => PortKind.Grey;
+
+    public override void Evaluate(NodeEvaluation e)
+    {
+        var value = e.Parameters.Text("string").Length / 64f;
+        var output = e.Output();
+        for (var y = e.Rect.Y; y < e.Rect.Bottom; y++)
+            for (var x = e.Rect.X; x < e.Rect.Right; x++)
+                output.SetGrey(x, y, value);
+    }
 }

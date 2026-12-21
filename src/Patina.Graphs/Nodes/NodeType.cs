@@ -120,7 +120,7 @@ public sealed record SeparablePasses(int RowReach, int ColumnReach);
 /// <summary>An input port: its name, what it takes, and whether a graph must connect it.</summary>
 public sealed record InputPort(string Name, PortKind Kind, bool Required = true);
 
-public enum ParamKind { Int, Float, Enum, IntPair, Colour, Floats, Colours, Name, GreyOrColour, FilePath, Text }
+public enum ParamKind { Int, Float, Enum, IntPair, Colour, Floats, Colours, Name, GreyOrColour, FilePath, Text, String }
 
 /// <summary>
 /// A parameter: its name, kind, range or choices, and default. <see cref="Check"/> says what is wrong with a value in
@@ -190,6 +190,10 @@ public sealed class ParamSpec
 
     private string _file = "";
 
+    /// <summary>A free string, a label, of 1 to <paramref name="maxLength"/> UTF-16 code units, a newline allowed, with a default (T-387). A graph parameter may drive it; unlike <see cref="Text"/>.</summary>
+    public static ParamSpec String(string name, int maxLength, string @default) =>
+        maxLength >= 1 ? new(name, ParamKind.String, 0, maxLength, [], ParamValue.Of(@default)) : throw new ArgumentException($"parameter '{name}': a text's longest length is at least 1");
+
     /// <summary>Optional free text, not empty, with no default (a carve group or material name, M-29's <c>mesh_mask</c>, T-161).</summary>
     public static ParamSpec Text(string name) => new(name, ParamKind.Text, 0, 0, [], ParamValue.Of(""), optional: true);
 
@@ -206,6 +210,7 @@ public sealed class ParamSpec
         ParamKind.GreyOrColour => $"a number from {N(Min)} to {N(Max)} for a grey input, or a colour \"#rrggbb\" for a colour one",
         ParamKind.FilePath => $"a path to {_file}, relative to this graph's file",
         ParamKind.Text => "text, not empty",
+        ParamKind.String => $"a text of 1 to {N(Max)} characters",
         _ => "a colour \"#rrggbb\"",
     };
 
@@ -228,6 +233,7 @@ public sealed class ParamSpec
             ParamKind.GreyOrColour => (value.Kind == ParamValueKind.Number && InRange(value.Number)) || (value.Kind == ParamValueKind.Text && TryParseColour(value.Text!, out _)) ? null : wrong,
             ParamKind.FilePath => value.Kind == ParamValueKind.Text && IsRelativePath(value.Text!) ? null : wrong,
             ParamKind.Text => value.Kind == ParamValueKind.Text && value.Text!.Length > 0 ? null : wrong,
+            ParamKind.String => value.Kind == ParamValueKind.Text && value.Text!.Length >= 1 && value.Text.Length <= Max ? null : wrong,
             _ => value.Kind == ParamValueKind.Text && TryParseColour(value.Text!, out _) ? null : wrong,
         };
     }
