@@ -8,7 +8,7 @@ namespace Carve.Scenario.Lods;
 /// <summary>
 /// T-332: the reopened model exported into <c>game/Content/models/</c> as <c>rover-lods.glb</c> and <c>rover-lods_collision.glb</c>, the answer held
 /// to six groups, the collision file and engine need 14's warning alone, and four Scry scenes beside it (<c>game/Content/scenes/</c>): <c>near</c>, <c>mid</c> and <c>far</c>
-/// place the six groups (<c>LodGroup</c>, never a <c>MeshInstance</c>) and <c>collision</c> draws the proxy beside them with <c>ModelParts</c>.
+/// place the six groups (<c>LodGroup</c>, never a <c>MeshInstance</c>) and <c>collision</c> draws the proxy beside them with <c>ModelParts</c>, from <c>rover-lods_collision-view.glb</c>, the exported file with one plain material added for viewing.
 /// </summary>
 internal static class LodsExport
 {
@@ -59,7 +59,40 @@ internal static class LodsExport
         Contains("export answer: that warning alone", result, "1 warning");
         if (!File.Exists(Path.Combine(models, Stem + "_collision.glb"))) driver.Fail("the collision file was not written");
 
+        WriteViewCopy(Path.Combine(models, Stem + "_collision.glb"), Path.Combine(models, ViewCopy));
         WriteScenes(Path.Combine(content, "scenes"));
+    }
+
+    public const string ViewCopy = Stem + "_collision-view.glb";
+
+    /// <summary>
+    /// For viewing only: <c>ModelParts</c> refuses a file whose parts have no material (the collision file has none, by design), so the scene draws this copy,
+    /// the same nodes, meshes and buffers with one plain material added to every primitive. The checks hold its nodes and buffer equal to the exported file's.
+    /// </summary>
+    private static void WriteViewCopy(string source, string target)
+    {
+        var bytes = File.ReadAllBytes(source);
+        var jsonLength = BitConverter.ToInt32(bytes, 12);
+        var root = JsonNode.Parse(bytes.AsSpan(20, jsonLength))!.AsObject();
+        root["materials"] = new JsonArray(new JsonObject
+        {
+            ["name"] = "proxy-view",
+            ["pbrMetallicRoughness"] = new JsonObject { ["baseColorFactor"] = new JsonArray(0.85, 0.2, 0.55, 1), ["metallicFactor"] = 0, ["roughnessFactor"] = 1 },
+        });
+        foreach (var mesh in root["meshes"]!.AsArray())
+            foreach (var primitive in mesh!["primitives"]!.AsArray()) primitive!["material"] = 0;
+        var json = System.Text.Encoding.UTF8.GetBytes(root.ToJsonString());
+        var padded = json.Concat(Enumerable.Repeat((byte)' ', (4 - json.Length % 4) % 4)).ToArray();
+        var rest = bytes.AsSpan(20 + jsonLength);
+        using var output = new MemoryStream();
+        using var writer = new BinaryWriter(output);
+        writer.Write(bytes.AsSpan(0, 8));
+        writer.Write(12 + 8 + padded.Length + rest.Length);
+        writer.Write(padded.Length);
+        writer.Write(0x4E4F534A);
+        writer.Write(padded);
+        writer.Write(rest);
+        File.WriteAllBytes(target, output.ToArray());
     }
 
     private static void Contains(string what, string text, string term)
@@ -76,9 +109,9 @@ internal static class LodsExport
             Write(folder, name, eye, aim, fov, includeProxy: false);
         }
 
-        // The proxy 3.2 m toward -Z of the model, both in one view from the far distance.
+        // The proxy 2.8 m toward +X of the model, side by side, both in one view from the far distance.
         var (far, middle) = Camera(3.9);
-        Write(folder, "collision", far + new Vector3(0, 0.4f, 0), middle + new Vector3(0, 0, -1.6f), 1.6, includeProxy: true);
+        Write(folder, "collision", far + new Vector3(1.4f, 0.4f, 0), middle + new Vector3(1.4f, 0, 0), 1.1, includeProxy: true);
     }
 
     private static void Write(string folder, string name, Vector3 eye, Vector3 aim, double fov, bool includeProxy)
@@ -105,8 +138,8 @@ internal static class LodsExport
         if (includeProxy)
             entities.Add(Entity("proxy", new JsonObject
             {
-                ["Transform3D"] = new JsonObject { ["Position"] = Vec(0, 0, -3.2) },
-                ["ModelParts"] = new JsonObject { ["Model"] = $"models/{Stem}_collision.glb" },
+                ["Transform3D"] = new JsonObject { ["Position"] = Vec(2.8, 0, 0) },
+                ["ModelParts"] = new JsonObject { ["Model"] = $"models/{ViewCopy}" },
             }, "ModelParts"));
         File.WriteAllText(Path.Combine(folder, name + ".json"), new JsonObject { ["entities"] = entities }.ToJsonString(new() { WriteIndented = true }));
     }

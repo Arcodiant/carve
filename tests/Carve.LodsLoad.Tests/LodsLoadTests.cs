@@ -89,6 +89,24 @@ public class LodsLoadTests
     }
 
     [SkippableOrRun]
+    public void The_collision_view_copy_has_the_exported_files_nodes_and_buffer_and_one_material()
+    {
+        static (System.Text.Json.Nodes.JsonObject Json, byte[] Bin) Glb(string file)
+        {
+            var b = File.ReadAllBytes(Path.Combine(RunFolder, "game", "Content", "models", file));
+            var n = BitConverter.ToInt32(b, 12);
+            return (System.Text.Json.Nodes.JsonNode.Parse(b.AsSpan(20, n))!.AsObject(), b[(20 + n + 8)..]);
+        }
+        var (exported, exportedBin) = Glb("rover-lods_collision.glb");
+        var (view, viewBin) = Glb("rover-lods_collision-view.glb");
+        Assert.Equal(exported["nodes"]!.ToJsonString(), view["nodes"]!.ToJsonString());
+        Assert.Equal(exported["accessors"]!.ToJsonString(), view["accessors"]!.ToJsonString());
+        Assert.Equal(exportedBin, viewBin);
+        Assert.Single(view["materials"]!.AsArray());
+        Assert.All(view["meshes"]!.AsArray().SelectMany(m => m!["primitives"]!.AsArray()), p => Assert.Equal(0, (int)p!["material"]!));
+    }
+
+    [SkippableOrRun]
     public void The_saved_file_is_the_sample_by_content()
     {
         var samplePath = RunContent.SamplePath("rover-lods.carve");
@@ -115,7 +133,7 @@ public class LodsLoadTests
             Assert.Equal(Groups.Select(g => "models/rover-lods.glb#" + g).Order(StringComparer.Ordinal), refs.Order(StringComparer.Ordinal));
             var proxies = entities.Where(e => e.GetProperty("components").TryGetProperty("ModelParts", out _)).ToList();
             Assert.Equal(name == "collision" ? 1 : 0, proxies.Count);
-            if (name == "collision") Assert.Equal("models/rover-lods_collision.glb", proxies[0].GetProperty("components").GetProperty("ModelParts").GetProperty("Model").GetString());
+            if (name == "collision") Assert.Equal("models/rover-lods_collision-view.glb", proxies[0].GetProperty("components").GetProperty("ModelParts").GetProperty("Model").GetString());
         }
     }
 
