@@ -209,3 +209,32 @@ under the parallel run (the 0.0025 tessellation itself is most of it).
 patch folded across its axis, a patch with no area across it, a solve that fails); the rim taken per patch; the
 4A/P estimate of 2R where no solve is possible; the windowed flux estimator and its window of 2 edge lengths.
 
+**RV-180, round 1 (Opus 5.5, 2026-12-21).** The person's rulings of 2026-12-21, and the review's other findings:
+
+- *Fold.* A fold is a mix of triangle orientations across the axis. A patch whose triangles all turn the other way (a
+  given axis against its faces) is not folded: its projection is mirrored (x and y swapped, every length and angle kept,
+  so the membrane is the same) and it is bulged along the axis as given, depth positive along it. So `axis -Y, depth
+  +0.004` moves the panel as `axis +Y, depth -0.004` does, and one axis over two opposite-facing patches moves both along
+  it. The refusal now reads `<name> folds over itself across the axis: <k> of its <n> triangles face the other way from
+  the rest; give an axis the whole patch faces, or select less`, k the smaller count. `BulgeShape`'s doc says how a
+  given axis reads.
+- *`rim_angle` on a non-convex outline is refused* (`rim_angle`: `cannot be held on <name>: <why>, where the rim's slope
+  has no finite value and the angle would grow as the patch is tessellated finer; give depth`), with nothing changed;
+  `depth` is allowed. The rule, on the patch's triangles projected across the axis and turned counter-clockwise: the
+  outline is the triangle edges only one triangle uses, each directed with the patch on its left. It is refused when
+  that outline is more than one loop (a hole, an inner rim: "its outline has a hole (an inner rim)"), when a vertex on
+  it has more than one outline edge in or out ("its outline touches itself at vertices[v]"), or when it turns
+  clockwise (inward) by more than `Bulge.ReentrantTurn` = **1 degree** at a vertex, the angle between the edge in and
+  the edge out ("its outline turns inward by <a> degrees at vertices[v] (a re-entrant corner)"). A tessellated straight
+  edge turns only by float noise (the panel at 0.05, 0.01 and 0.0025 is held) and a rounded convex outline never turns
+  inward, so neither trips it; the singularity it guards (u ~ r^(pi/alpha) at an interior angle alpha) is at
+  r^0.995 for a 1 degree turn, too weak to move the reading. Checked before the solve.
+- `Window` is `const`. The tests added: the fold refusal, an axis against the faces, two opposite patches under one
+  axis, the L and the holed square refused, a convex square, the disc and the panel (0.05, 0.01, 0.0025) held, the
+  threshold (0.5 degrees held, 2 refused), `rim_angle: cannot be read` (a doubled fan whose rim is one corner), the
+  undefined profile, the coarse warning's 2R/4 and 2R/10 on grids 2 to 6 across and the no-vertex refusal's 4A/P,
+  smooth as d(3û² − 2û³) of the dome's membrane at every vertex, and smooth's rim slope falling with the edge length
+  under 3|d|(1.1g)²L. "Too thin to solve" is not reached by any mesh `PolygonMesh` accepts (it refuses the strip's
+  faces as zero area from about 1e-9 wide, and every wider one solves), so the thin theory now asserts what does
+  happen: the dome refused past its hemisphere, smooth bent.
+
