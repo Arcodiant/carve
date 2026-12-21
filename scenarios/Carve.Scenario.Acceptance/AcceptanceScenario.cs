@@ -45,6 +45,12 @@ public sealed class AcceptanceScenario : IScenario
             return;
         }
 
+        if (Environment.GetEnvironmentVariable("CARVE_LODS_FRAMES") is { Length: > 0 } lods)
+        {
+            await LodsStep.RunAsync(driver, lods);
+            return;
+        }
+
         if (Environment.GetEnvironmentVariable("CARVE_WEATHERING_RUN") is { Length: > 0 } weathering)
         {
             await WeatheringStep.RunAsync(driver, weathering);
