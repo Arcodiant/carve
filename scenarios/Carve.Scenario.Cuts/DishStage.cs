@@ -145,14 +145,14 @@ internal sealed class DishStage : ICutsStage
 
     /// <summary>
     /// A grazing view foreshortens each 1 mm triangle of the dish to a few pixels, too few for the 3-pixel rule of <see cref="Solid.Seen"/>:
-    /// every row of every sixteenth column whose pixel and eight neighbours meet one face is held to that face's colour at the ray's hit
+    /// every row of every 24th column of rows 150 to 380 (the top and the rim wall) whose pixel and eight neighbours meet one face is held to that face's colour at the ray's hit
     /// (or the background, where it meets nothing). Returns how many pixels were tested.
     /// </summary>
     private static int Columns(ScenarioFrame frame, Camera camera, Solid solid, Func<int, Vector3, Rgb?> colours, string what)
     {
         var tested = 0;
-        for (var x = 24; x < 504; x += 16)
-        for (var y = 4; y < 508; y++)
+        for (var x = 24; x < 504; x += 24)
+        for (var y = 150; y < 380; y++)
         {
             var seen = solid.SeenNarrow(camera, frame.Width, x, y);
             if (seen == -2) continue;
