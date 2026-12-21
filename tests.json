@@ -858,6 +858,41 @@
       "est-seconds": 240
     },
     {
+      "id": "scenario-labels",
+      "tier": "regression",
+      "build": "solution",
+      "run": "pwsh -NoProfile -File scripts/run-labels-scenario.ps1 -NoBuild",
+      "inputs": [
+        {
+          "dotnet-closure": "scenarios/Carve.Scenario.Labels/Carve.Scenario.Labels.csproj"
+        },
+        {
+          "dotnet-closure": "src/Carve.Server/Carve.Server.csproj"
+        },
+        {
+          "dotnet-closure": "tests/Carve.LabelsLoad.Tests/Carve.LabelsLoad.Tests.csproj"
+        },
+        "scenarios/Carve.Scenario.Uvs/UvsScene.cs",
+        "scenarios/Carve.Scenario.Crate/CrateBuild.cs",
+        "scenarios/Carve.Scenario.Crate/CameraPixels.cs",
+        "scenarios/Carve.Scenario.Crate/ColourRule.cs",
+        "scenarios/Carve.Scenario.Materials/MaterialsSampler.cs",
+        "scenarios/Carve.Scenario.Orcward/ComparisonPng.cs",
+        "samples/labels.carve",
+        "samples/graphs/**",
+        "samples/fonts/**",
+        "tests/Carve.CharacterLoad.Tests/RunContent.cs",
+        "scripts/run-labels-scenario.ps1",
+        "scripts/run-scenario.ps1",
+        "scripts/bounded-run.ps1"
+      ],
+      "resources": "gpu",
+      "requires": [
+        "vulkan"
+      ],
+      "est-seconds": 120
+    },
+    {
       "id": "scenario-cuts",
       "tier": "regression",
       "build": "solution",

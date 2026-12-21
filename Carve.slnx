@@ -8,6 +8,7 @@
   <Project Path="scenarios/Carve.Scenario.Planks/Carve.Scenario.Planks.csproj" />
   <Project Path="scenarios/Carve.Scenario.Weathered/Carve.Scenario.Weathered.csproj" />
   <Project Path="scenarios/Carve.Scenario.Layered/Carve.Scenario.Layered.csproj" />
+  <Project Path="scenarios/Carve.Scenario.Labels/Carve.Scenario.Labels.csproj" />
   <Project Path="scenarios/Carve.Scenario.Export/Carve.Scenario.Export.csproj" />
   <Project Path="scenarios/Carve.Scenario.Shed/Carve.Scenario.Shed.csproj" />
   <Project Path="scenarios/Carve.Scenario.Character/Carve.Scenario.Character.csproj" />
@@ -43,6 +44,7 @@
   <Project Path="tests/Carve.PlanksLoad.Tests/Carve.PlanksLoad.Tests.csproj" />
   <Project Path="tests/Carve.WeatheredLoad.Tests/Carve.WeatheredLoad.Tests.csproj" />
   <Project Path="tests/Carve.LayeredLoad.Tests/Carve.LayeredLoad.Tests.csproj" />
+  <Project Path="tests/Carve.LabelsLoad.Tests/Carve.LabelsLoad.Tests.csproj" />
   <Project Path="tests/Carve.SoftLoad.Tests/Carve.SoftLoad.Tests.csproj" />
   <Project Path="tests/Carve.GatehouseLoad.Tests/Carve.GatehouseLoad.Tests.csproj" />
   <Project Path="tests/Carve.AcceptanceLoad.Tests/Carve.AcceptanceLoad.Tests.csproj" />

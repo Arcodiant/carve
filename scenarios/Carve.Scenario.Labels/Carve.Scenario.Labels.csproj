@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- M-47's labelled key and screen (T-391): text as a mask on a key's legend and a screen's glow, relabelled through define_material's slot parameters. Stages in the order of LabelsStages. -->
+  <PropertyGroup>
+    <RootNamespace>Carve.Scenario.Labels</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="StbImageWriteSharp" Version="$(StbImageWriteSharpVersion)" />
+    <PackageReference Include="StbImageSharp" Version="$(StbImageSharpVersion)" />
+    <ProjectReference Include="../../src/Carve.Extensibility/Carve.Extensibility.csproj" />
+    <ProjectReference Include="../../extensions/Carve.Debug/Carve.Debug.csproj" />
+  </ItemGroup>
+
+  <!-- Linked, never copied: the Crate's build, camera and colour rule, the Uvs scene, the Materials sampler (a ray test and the UV at a pixel), and Orcward's frame rule. -->
+  <ItemGroup>
+    <Compile Include="../Carve.Scenario.Uvs/UvsScene.cs" Link="UvsScene.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CrateBuild.cs" Link="CrateBuild.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CameraPixels.cs" Link="CameraPixels.cs" />
+    <Compile Include="../Carve.Scenario.Crate/ColourRule.cs" Link="ColourRule.cs" />
+    <Compile Include="../Carve.Scenario.Materials/MaterialsSampler.cs" Link="MaterialsSampler.cs" />
+    <Compile Include="../Carve.Scenario.Orcward/ComparisonPng.cs" Link="ComparisonPng.cs" />
+    <Content Include="../../samples/graphs/legend.texgraph" Link="graphs/legend.texgraph" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/graphs/screen.texgraph" Link="graphs/screen.texgraph" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/graphs/legend/**/*.png" Link="graphs/legend/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/graphs/screen/**/*.png" Link="graphs/screen/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/fonts/*" Link="fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../samples/labels.carve" Link="labels.carve" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../../samples/labels.carve')" />
+  </ItemGroup>
+
+</Project>
