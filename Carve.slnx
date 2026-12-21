@@ -51,6 +51,7 @@
   <Project Path="tests/Carve.MeasureAcceptance.Tests/Carve.MeasureAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.LayersAcceptance.Tests/Carve.LayersAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.LodsAcceptance.Tests/Carve.LodsAcceptance.Tests.csproj" />
+  <Project Path="tests/Carve.PackAcceptance.Tests/Carve.PackAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.ModelScriptAcceptance.Tests/Carve.ModelScriptAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.PartsFunctionsAcceptance.Tests/Carve.PartsFunctionsAcceptance.Tests.csproj" />
   <Project Path="tests/Carve.OrcwardLoad.Tests/Carve.OrcwardLoad.Tests.csproj" />
