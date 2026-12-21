@@ -4,7 +4,7 @@ description: >-
 ---
 # B-45 — RV-179: bevel's end-edge text lost, the angle advice too narrow, a named solidify limit refused, guide lists without solidify
 
-**Status:** Open
+**Status:** In Progress
 
 **Severity:** Major
 
