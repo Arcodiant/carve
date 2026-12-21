@@ -89,6 +89,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | `set_uvs` | Gives faces UVs by coordinates, or clears them | `faces`, `clear` | [UVs](uvs.md) |
 | `project_uvs` | Projects faces planar, box or cylindrical | **`method`**, `faces`, `into`, `view`, `axis` | [UVs](uvs.md) |
 | `unwrap` | Cuts at seams, flattens and packs islands | `faces`, `into`, `margin` | [UVs](uvs.md), `help {"tool":"unwrap"}` |
+| `pack_uvs` | Packs the UV islands of several meshes into one shared tile | **`meshes`**, `size`, `gutter`, `into`, `density`, `rotate`, `share` | [UVs](uvs.md), `help {"tool":"pack_uvs"}` |
 
 ### Materials and bakes
 

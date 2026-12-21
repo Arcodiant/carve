@@ -66,6 +66,7 @@ public sealed class VerbosityToolTests
         { "mark_edges", ["define_mesh " + Cube], """{"edges":[[0,3]]}""", """{"edges":[[0,6]]}""" },
         { "set_uvs", ["define_mesh " + Cube], """{"faces":[{"face":0,"uv":[[0,0],[1,0],[1,1],[0,1]]}]}""", """{"faces":[{"face":99,"uv":[[0,0],[1,0],[1,1],[0,1]]}]}""" },
         { "project_uvs", ["define_mesh " + Cube], """{"method":"box"}""", """{"method":"cube"}""" },
+        { "pack_uvs", ["define_mesh " + Cube, """project_uvs {"method":"box"}"""], """{"meshes":["mesh"]}""", """{"meshes":["zz"]}""" },
         { "define_skeleton", ["define_mesh " + Cube], Rig, """{"bones":[{"name":"a","parent":"zz","position":[0,0,0],"rotation":[0,0,0,1]}]}""" },
         { "set_weights", ["define_mesh " + Cube, "define_skeleton " + Rig], """{"vertices":[0,1,2,3,4,5,6,7],"weights":{"base":1}}""", """{"vertices":[0,1,2,3,4,5,6,7],"weights":{"nope":1}}""" },
         { "weigh", ["define_mesh " + Cube, "define_skeleton " + Rig], "{}", """{"bones":["nope"]}""" },
@@ -170,7 +171,7 @@ public sealed class VerbosityToolTests
                 var (a, b) = (JsonDocument.Parse(plain.Text).RootElement, JsonDocument.Parse(full.Text).RootElement);
                 // moved, split and each of split's pieces is {count, first} at summary (the first 10) and the whole list at full.
                 static string[] Rest(JsonElement e, params string[] skip) => [.. e.EnumerateObject().Where(x => !skip.Contains(x.Name)).Select(x => x.ToString())];
-                Assert.Equal(Rest(a, "warnings", "moved", "split", "deleted", "chamfers", "corners", "rims"), Rest(b, "warnings", "moved", "split", "deleted", "chamfers", "corners", "rims"));
+                Assert.Equal(Rest(a, "warnings", "all", "moved", "split", "deleted", "chamfers", "corners", "rims"), Rest(b, "warnings", "all", "moved", "split", "deleted", "chamfers", "corners", "rims"));
                 static void Short(JsonElement summary, JsonElement whole)
                 {
                     var ids = whole.EnumerateArray().Select(i => i.GetInt32()).ToArray();
@@ -201,8 +202,9 @@ public sealed class VerbosityToolTests
                         Short(shortSplit[i].GetProperty("pieces"), wholeSplit[i].GetProperty("pieces"));
                     }
                 }
+                if (tool == "pack_uvs") Assert.Equal(b.GetProperty("islands").GetInt32(), b.GetProperty("all").GetArrayLength()); // all is every island at full only
                 // A row that differs in anything but moved and split differs in its warnings, and full shows more of them.
-                if (!Rest(a, "moved", "split", "deleted", "chamfers", "corners", "rims").SequenceEqual(Rest(b, "moved", "split", "deleted", "chamfers", "corners", "rims")))
+                if (!Rest(a, "all", "moved", "split", "deleted", "chamfers", "corners", "rims").SequenceEqual(Rest(b, "all", "moved", "split", "deleted", "chamfers", "corners", "rims")))
                 {
                     Assert.True(b.GetProperty("warnings").GetArrayLength() > a.GetProperty("warnings").GetArrayLength(), $"{tool}: full does not show more warnings");
                     Assert.All(b.GetProperty("warnings").EnumerateArray(), w => Assert.Matches(@"^[a-z]+\[[0-9-]+\]: ", w.GetString()!));

@@ -50,9 +50,9 @@ public sealed record UvPackIslandId(string Mesh, int LowestFace);
 /// <summary>
 /// One packed island: its mesh, lowest face and face count, its new UV rectangle, its turn (0 or 90 degrees), whether it
 /// is in a share group, and its own density in texels per metre (the result's, except under
-/// <see cref="UvPackDensity.Keep"/> and for the smaller islands of a share group).
+/// <see cref="UvPackDensity.Keep"/> and for the smaller islands of a share group), and the index of its share group (-1 when in none).
 /// </summary>
-public sealed record UvPackIsland(string Mesh, int LowestFace, int FaceCount, (float U0, float V0, float U1, float V1) Rect, int Turn, bool Shared, double Density);
+public sealed record UvPackIsland(string Mesh, int LowestFace, int FaceCount, (float U0, float V0, float U1, float V1) Rect, int Turn, bool Shared, double Density, int Group = -1);
 
 /// <summary>
 /// What <see cref="UvPack.Run"/> made. When a fixed density does not fit, only <see cref="Density"/> (the one asked for),
@@ -159,7 +159,7 @@ public static class UvPack
                     newUvs[island.Mesh].Add(KeyValuePair.Create(f, (IReadOnlyList<Vector2>?)corners));
                 }
                 packed[block.Members[m]] = new(meshes[island.Mesh].Name, island.Faces[0], island.Faces.Count, (minU, minV, maxU, maxV),
-                    block.Turned ? 90 : 0, island.Group >= 0, toTexels * Math.Sqrt(island.UvArea / island.Area));
+                    block.Turned ? 90 : 0, island.Group >= 0, toTexels * Math.Sqrt(island.UvArea / island.Area), island.Group);
 
                 // Texels already covered by an earlier island of the group are not counted again (exact for a stack of copies).
                 var covered = block.Members.Take(m).Select(e => common.GetValueOrDefault((e, block.Members[m]))).DefaultIfEmpty().Max();

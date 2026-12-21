@@ -15,7 +15,7 @@ internal sealed class EveryToolStage : IReplayStage
     public static readonly string[] ModelChanging =
     [
         "define_mesh", "primitive", "wall", "prism", "sweep", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "bevel", "solidify", "knife", "align", "subdivide", "tessellate", "decimate",
-        "displace", "bulge", "unwrap", "project_uvs", "set_uvs", "set_colour", "define_material", "set_material", "define_layer", "move_layer", "delete_layer", "set_shading", "mark_edges",
+        "displace", "bulge", "unwrap", "project_uvs", "pack_uvs", "set_uvs", "set_colour", "define_material", "set_material", "define_layer", "move_layer", "delete_layer", "set_shading", "mark_edges",
         "define_group", "define_part", "keep_level", "define_skeleton", "set_weights", "weigh", "define_clip", "delete_clip",
         "define_target", "delete_target", "open", "clear", "run_script", "detach", "delete_mesh", "relate", "unrelate", "define_lod", "delete_lod", "set_collision",
     ];
@@ -132,6 +132,7 @@ internal sealed class EveryToolStage : IReplayStage
         var edges = new[] { new[] { 0, 1 }, new[] { 1, 2 }, new[] { 2, 3 }, new[] { 3, 0 }, new[] { 4, 5 }, new[] { 5, 6 }, new[] { 6, 7 }, new[] { 7, 4 }, new[] { 0, 4 }, new[] { 1, 5 }, new[] { 2, 6 }, new[] { 3, 7 } };
         await Ok(d, "mark_edges", new { mesh = "flat", edges, seam = true });
         await Ok(d, "unwrap", new { mesh = "flat" });
+        await Ok(d, "pack_uvs", new { meshes = new[] { "plate", "flat" }, size = 256, gutter = 2 });
 
         // Targets: by positions, from a file and one deleted again.
         await DefineCube(d, "morph");
