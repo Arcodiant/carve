@@ -813,6 +813,45 @@ public class BevelTests
         NoHardLineInsideTheRound(result);
     }
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_mitre_of_two_hard_strips_is_not_outlined_hard(int k)
+    {
+        var recessed = Recessed();
+        Vector3[] mouth = [new(0.12f, 0.12f, 1), new(0.88f, 0.12f, 1), new(0.88f, 0.88f, 1), new(0.12f, 0.88f, 1)];
+        var edges = mouth.Select((p, i) => Edge(recessed, p, mouth[(i + 1) % 4])).ToArray();
+        var hard = recessed.WithShade(MeshShade.Of(ShadingMode.Smooth, recessed.Topology.Edges.Select(e => (e.Lo, e.Hi))));
+        var result = Round(hard, edges, 0.01f, k);
+        Assert.Equal(8, result.Mesh!.HardEdges.Count(e => result.Mesh.Topology.TryGetEdge(e.Lo, e.Hi, out var x) && x.Faces.Count(u => result.NewFaces.Contains(u.Face)) == 1)); // the rims
+        NoHardLineInsideTheRound(result);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_mitre_at_a_3_face_corner_is_not_outlined_hard_either(int k)
+    {
+        var box = Box();
+        var hard = box.WithShade(MeshShade.Of(ShadingMode.Smooth, box.Topology.Edges.Where(e => (e.Lo, e.Hi) != (1, 2)).Select(e => (e.Lo, e.Hi))));
+        var result = Round(hard, [(2, 3), (2, 6)], 0.05f, k);
+        NoHardLineInsideTheRound(result);
+    }
+
+    // B-38: a solidified strip's lips are hard, and bevelling them all leaves no hard line between two faces of the round.
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_solidified_strips_rounded_lips_have_no_hard_line_inside_the_round(int k)
+    {
+        var faces = Enumerable.Range(0, 8).Select(i => new Face([2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1])).ToArray();
+        var strip = PolygonMesh.Create(MudguardSampleTests.StripPoints(), faces).Mesh!;
+        var shell = MeshSolidify.Solidify(strip, 0.03f, 1f).Mesh!.WithShade(MeshShade.Of(ShadingMode.Flat, MeshSolidify.Solidify(strip, 0.03f, 1f).Mesh!.HardEdges));
+        var lips = shell.HardEdges.Select(e => (e.Lo, e.Hi)).ToArray();
+        Assert.Equal(36, lips.Length);
+        NoHardLineInsideTheRound(Round(shell, lips, 0.008f, k));
+    }
+
     private static void NoHardLineInsideTheRound(EditResult result)
     {
         var m = result.Mesh!;

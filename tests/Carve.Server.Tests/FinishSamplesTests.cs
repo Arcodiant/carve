@@ -55,6 +55,39 @@ public sealed class FinishSamplesTests() : TempFolderTests("carve-finish")
         return after - before;
     }
 
+    /// <summary>B-38: the faces a bevel made (its strips and corner faces), each named by its sorted corner positions, which later edits keep.</summary>
+    private static async Task<HashSet<string>> MadeFaces(ToolHarness h, string mesh, JsonElement bevel)
+    {
+        var m = await Call(h, "get_mesh", $$"""{"mesh":"{{mesh}}"}""");
+        var ids = bevel.GetProperty("chamfers").EnumerateArray().SelectMany(c => c.GetProperty("faces").EnumerateArray())
+            .Concat(bevel.GetProperty("corners").EnumerateArray().SelectMany(c => c.GetProperty("faces").EnumerateArray())).Select(i => i.GetInt32()).ToArray();
+        Assert.NotEmpty(ids);
+        return [.. ids.Select(i => FaceKey(m, i))];
+    }
+
+    private static string FaceKey(JsonElement mesh, int face) => string.Join(" ", Ids(mesh.GetProperty("faces")[face].GetProperty("vertices"))
+        .Select(v => string.Join(",", mesh.GetProperty("vertices")[v].GetProperty("at").EnumerateArray().Select(c => Math.Round(c.GetDouble(), 4).ToString("F4", System.Globalization.CultureInfo.InvariantCulture)))).Order());
+
+    /// <summary>B-38: on the finished smooth mesh, no hard edge lies between two faces of one round (strip to strip, strip to corner, inside a corner).</summary>
+    private static async Task NoHardEdgeInsideARound(ToolHarness h, string mesh, List<HashSet<string>> rounds)
+    {
+        var hard = (await Call(h, "set_shading", $$"""{"mesh":"{{mesh}}","shading":"smooth"}""")).GetProperty("hard_edges").EnumerateArray().Select(e => (A: e[0].GetInt32(), B: e[1].GetInt32())).ToArray();
+        var m = await Call(h, "get_mesh", $$"""{"mesh":"{{mesh}}"}""");
+        var faces = m.GetProperty("faces").EnumerateArray().Select((f, i) => (Loop: Ids(f.GetProperty("vertices")), Key: FaceKey(m, i))).ToArray();
+        Assert.NotEmpty(hard);
+        var inside = new List<string>();
+        foreach (var round in rounds)
+        {
+            Assert.Equal(round.Count, faces.Count(f => round.Contains(f.Key))); // every made face is still there, once
+            foreach (var (a, b) in hard)
+            {
+                var both = faces.Where(f => round.Contains(f.Key) && f.Loop.Contains(a) && f.Loop.Contains(b)).ToArray();
+                if (both.Length >= 2) inside.Add($"{a}-{b}: {string.Join(" | ", both.Select(f => f.Key))}");
+            }
+        }
+        Assert.True(inside.Count == 0, $"{mesh}: {inside.Count} hard edges between two faces of one round: {string.Join(" || ", inside)}");
+    }
+
     private static int[] Ids(JsonElement e) => [.. e.EnumerateArray().Select(i => i.GetInt32())];
 
     /// <summary>The two level (same y) edges of a face's loop, higher first: the slot's top and bottom.</summary>
@@ -97,16 +130,19 @@ public sealed class FinishSamplesTests() : TempFolderTests("carve-finish")
         var box = await Edges(h, "mesh", "b < 8");
         Assert.Equal(12, JsonDocument.Parse(box).RootElement.GetArrayLength());
         await Call(h, "mark_edges", $$"""{"edges":{{box}},"hard":true}""");
-        var b1 = await Call(h, "bevel", $$"""{"edges":{{box}},"width":0.02,"segments":2}""");
+        var b1 = await Call(h, "bevel", $$"""{"edges":{{box}},"width":0.02,"segments":2,"verbosity":"full"}""");
         Assert.True(b1.GetProperty("closed").GetBoolean());
+        var round1 = await MadeFaces(h, "mesh", b1);
         var after1 = await Counts(h, "mesh");
         // The panel-mouth loops: each rim's inner ring, where it meets the recess wall.
         var mouths = await Edges(h, "mesh", "a >= 8 and b < 32 and angle > 30");
         Assert.Equal(24, JsonDocument.Parse(mouths).RootElement.GetArrayLength());
         await Call(h, "mark_edges", $$"""{"edges":{{mouths}},"hard":true}""");
-        var b2 = await Call(h, "bevel", $$"""{"edges":{{mouths}},"width":0.01,"segments":1}""");
+        var b2 = await Call(h, "bevel", $$"""{"edges":{{mouths}},"width":0.01,"segments":1,"verbosity":"full"}""");
         Assert.True(b2.GetProperty("closed").GetBoolean());
+        var round2 = await MadeFaces(h, "mesh", b2);
         Assert.Equal(87, await HardenSharp(h, "mesh"));
+        await NoHardEdgeInsideARound(h, "mesh", [round1]); // segments 2; the mouths (round2) are 1-segment chamfers, whose mitre lines are hard as before
         var check = await Call(h, "check", "{}");
         Assert.True(check.GetProperty("ok").GetBoolean());
         Assert.Empty(check.GetProperty("problems").EnumerateArray());
@@ -135,12 +171,14 @@ public sealed class FinishSamplesTests() : TempFolderTests("carve-finish")
         File.Copy(SamplePath("rover.carve"), Path.Combine(Root, "rover.carve"));
         await Call(h, "open", """{"path":"rover.carve"}""");
         var log = new System.Text.StringBuilder();
+        var rounds = new Dictionary<string, HashSet<string>>();
         async Task Round(string mesh, string where, double width, int segments)
         {
             var edges = await Edges(h, mesh, where);
             await Call(h, "mark_edges", $$"""{"mesh":"{{mesh}}","edges":{{edges}},"hard":true}""");
-            var r = await Call(h, "bevel", $$"""{"mesh":"{{mesh}}","edges":{{edges}},"width":{{width}},"segments":{{segments}}}""");
+            var r = await Call(h, "bevel", $$"""{"mesh":"{{mesh}}","edges":{{edges}},"width":{{width}},"segments":{{segments}},"verbosity":"full"}""");
             Assert.True(r.GetProperty("closed").GetBoolean());
+            rounds[mesh] = await MadeFaces(h, mesh, r);
             log.AppendLine($"{mesh}: {where} -> {edges}; bevel {width} x{segments}: {r.GetProperty("vertices")} vertices {r.GetProperty("faces")} faces");
         }
         await Round("Chassis", "all", 0.04, 3);
@@ -169,6 +207,7 @@ public sealed class FinishSamplesTests() : TempFolderTests("carve-finish")
         foreach (var mesh in new[] { "Chassis", "Cab", "Mast", "Lamp", "Wheel_FL", "Mudguard_FL" })
             newlyHard[mesh] = await HardenSharp(h, mesh);
         Assert.Equal(new Dictionary<string, int> { ["Chassis"] = 0, ["Cab"] = 12, ["Mast"] = 0, ["Lamp"] = 0, ["Wheel_FL"] = 32, ["Mudguard_FL"] = 12 }, newlyHard);
+        foreach (var (mesh, round) in rounds) await NoHardEdgeInsideARound(h, mesh, [round]);
         var parts = (await Call(h, "get_parts", "{}")).GetProperty("parts").EnumerateArray().ToDictionary(p => p.GetProperty("name").GetString()!);
         foreach (var n in new[] { "Mudguard_FL", "Mudguard_RL" })
         {
