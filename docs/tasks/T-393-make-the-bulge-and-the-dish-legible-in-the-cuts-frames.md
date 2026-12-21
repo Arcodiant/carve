@@ -4,7 +4,7 @@ description: >-
 ---
 # T-393 — Make the bulge and the dish legible in the Cuts frames
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
