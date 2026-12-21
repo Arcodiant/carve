@@ -4,7 +4,7 @@ description: >-
 ---
 # T-329 — render an LOD and the silhouette comparison
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
