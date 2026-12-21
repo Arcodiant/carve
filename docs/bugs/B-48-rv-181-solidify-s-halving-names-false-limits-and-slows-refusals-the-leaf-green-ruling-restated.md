@@ -4,7 +4,7 @@ description: >-
 ---
 # B-48 — RV-181: solidify's halving names false limits and slows refusals; the leaf-green ruling restated
 
-**Status:** In Progress
+**Status:** Fixed
 
 **Severity:** Minor
 
