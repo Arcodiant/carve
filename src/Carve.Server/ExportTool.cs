@@ -17,7 +17,7 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         "Writes the current mesh to a .glb file (binary glTF 2.0) that a game on the Empyrean engine loads as it is. Takes path, the file to write, and overwrite (default false), which must be true to replace a file that is already there, in either mode. "
         + "mode: 'model' (the default) writes the meshes, and with a skeleton the skin and its clips; 'clips' writes the armature and the animations with no mesh, one file of clips for every character that shares the skeleton (it needs no mesh); 'piece' with meshes writes just those meshes with the whole skeleton and no animations, a costume piece swapped at runtime; 'scene' writes every part as a named node for a game's split load. "
         + "Colours (set_colour) and materials (set_material) are written as glTF primitives and materials, UVs as Carve holds them, morph targets (define_target) as glTF morph targets, one mesh on one node with flat normals. "
-        + "Parts (define_part): the .glb keeps a node only where a part moves or is marked keep, the rest merged into the root's mesh; mode 'scene' gives every part a node. LODs are written as '<node>_LOD0..n' nodes, which the engine groups. "
+        + "Parts (define_part): the .glb keeps a node only where a part moves or is marked keep, the rest merged into the root's mesh; mode 'scene' gives every part a node. LODs are written as '<node>_LOD0..n' nodes, which the engine groups; a collision level (set_collision) as <file>_collision.glb beside it. "
         + "With a skeleton (define_skeleton) the file is skinned, one mesh with JOINTS_0 and WEIGHTS_0 from set_weights, an 'Armature' node and one animation per clip (define_clip); a vertex with no weight is refused unless allow_unweighted: true. "
         + "Game limits: export warns, and still writes, past the limits in carve-limits.json (found above the .glb, or named by limits); write_limits: true creates it. "
         + "Axes and units are the mesh's own: +Y up, +Z front, 1 unit = 1 m, the origin where you authored it. Nothing is scaled, turned, recentred or converted, "
@@ -56,6 +56,8 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         + "A moving part under a static ancestor with a non-uniform scale, turned so the scale would shear it, is refused, writing nothing, since a glTF node cannot hold a shear: give the ancestor a uniform scale or mark it moves too. "
         + "Game limits count the whole file as drawn (four shared wheels are four wheels' triangles). LODs (an LOD 1 or higher): each node the file keeps holds no mesh of its own and gets children '<node>_LOD0', '<node>_LOD1', ... at its own place, each what the node holds drawn at that LOD, in modes model and scene; moving instances that draw the same share one glTF mesh per level. The engine groups them by name: a scene places one with \"LodGroup\": \"models/rover.glb#Mast\", or a game loads the file with ModelLoadOptions.LodGroups; a default load, and so render_glb, merges every level into one overlapped mesh. "
         + "A node that draws nothing at an LOD ends its group at the level before, and the result notes it. The result gives each LOD's triangles and budget, and the groups; over budget is a warning, and so are moving parts, whose groups stand at rest. A skinned model, or one with morph targets, writes LOD0 only, with a warning; modes piece and clips write no LODs. "
+        + "Collision (set_collision): in modes model and scene, a model with a collision level also gets '<file>_collision.glb' beside the .glb: a root node '<file>_collision' with one child per part of the collision mesh (an instance its own), named after the part, its mesh in the model's space at rest, positions and triangles only, no material and no UVs. A game's collider takes a part by its node's name (\"models/rover_collision.glb#Chassis\") or the whole file. "
+        + "overwrite covers both files: with either there and no overwrite: true, neither is written. The result names it: \"; collision <file>_collision.glb to <absolute path>: level 0, 8 part(s) '<part>', ...\". A collision level at which no part has a kept level writes no such file, with a warning; a part named '<file>_collision' is refused; a file from an earlier export is left alone once the level is cleared. check tells which parts a hull cannot take. "
         + "Morph targets with moving parts are written on each mesh that holds them, and export warns that a split load refuses a file with morph targets. "
         + "A skinned model bakes its parts: each part's geometry at its place in the model and each instance a copy, written as below; moves has no effect there, and export warns, naming the moving parts; keep has no effect there either, with no warning. A piece (mode piece) is each named part's own geometry; naming an instance or an empty part is refused as save's mesh is, an instance's refusal naming its source. "
         + "With a skeleton (define_skeleton) the file is skinned, for a character: one glTF mesh named after the file holding every mesh of the model as primitives, "
@@ -190,6 +192,15 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         var source = LimitsSource.Find("export", limitsPath, writeLimits, target.FullPath, out var limitsError, toolFolder.Directory);
         if (source is null) return Error(limitsError!);
 
+        // T-330: the collision file beside the model's, refused before either is written.
+        var collision = kind is "model" or "scene" ? GlbCollision.Parts(model) : [];
+        var stem = target.Stem + GlbCollision.Suffix;
+        var beside = new ToolPath(Path.Combine(Path.GetDirectoryName(target.FullPath)!, stem + Extension), stem + Extension);
+        if (collision.Any(p => p.Name == stem))
+            return Error($"export: the collision file's root node '{stem}' is also the name of part '{stem}', which gets its own node in it; rename the file or the part. Nothing was written.");
+        if (collision.Count > 0 && !replace && File.Exists(beside.FullPath))
+            return Error($"export: the collision file {beside.FullPath} already exists; pass overwrite: true to replace it and the model file. Nothing was written.");
+
         cancellationToken.ThrowIfCancellationRequested(); // RV-82: a cancelled export writes nothing, the bake done or not
         var written = kind == "scene" ? Scene(model, mesh!, target, replace, source, copies, level)
             : clips ? Clips(model, target, replace, source)
@@ -198,6 +209,13 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
             : Static(model, mesh!, target, replace, source, copies, level);
         if (written.IsError == true) return written;
         var bakedText = GraphBakes.Text(baked);
+        if (collision.Count > 0)
+        {
+            if (!ToolPaths.Write("export", beside, GlbCollision.Write(collision, stem), out var replacedBeside, out var besideError, replace))
+                return Error($"{besideError} The .glb was written: {TextOf(written)}");
+            bakedText += $"; collision {beside.Written(replacedBeside)}: level {model.CollisionLevel!.Value.ToString(CultureInfo.InvariantCulture)}, "
+                + $"{collision.Count.ToString(CultureInfo.InvariantCulture)} part(s) {NameList.Quoted(collision.Select(p => p.Name))}";
+        }
         if (!source.NeedsWrite) return Quiet(Line(TextOf(written) + bakedText), level);
 
         // The .glb is written; the limits file follows it, so a refused export writes neither.
@@ -318,20 +336,18 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         return Line(line + WarningsSuffix(warnings));
     }
 
-    /// <summary>T-330: the LODs written that are over budget, then what a game cannot do with the file's chain yet, or why there is none.</summary>
+    /// <summary>T-330: the LODs written that are over budget, then what a game cannot do with the file's chain yet, or why there is none; and a collision level with no mesh.</summary>
     private static string[] LodWarnings(Model model)
     {
-        static string N(int x) => x.ToString(CultureInfo.InvariantCulture);
         var chained = GlbParts.Chained(model);
-        var warnings = model.Lods.Where(l => chained || l.Number == 0)
-            .Select(l => (l.Number, l.Budget, Triangles: model.LodTriangles(l.Number))).Where(l => l.Triangles > l.Budget)
-            .Select(l => $"LOD{N(l.Number)}: {N(l.Triangles)} triangles against a budget of {N(l.Budget!.Value)}, {N(l.Triangles - l.Budget.Value)} over").ToList();
+        var warnings = model.Lods.Where(l => chained || l.Number == 0).Select(l => LodReport.OverBudget(model, l)).OfType<string>().ToList();
         // Interim until engine need 15: LOD groups from a skinned or morphed file; until then only LOD 0 is written.
         if (GlbParts.HasLods(model) && !chained)
             warnings.Add($"the model has LODs, and only LOD0 is written: the engine cannot load LOD groups from a file with {(model.Skeleton is not null ? "a skeleton" : "morph targets")}");
         // Interim until engine need 14: LOD groups that move with their part under a split load.
         if (chained && model.Parts.Where(p => p.Moves).Select(p => p.Name).ToList() is { Count: > 0 } moving)
             warnings.Add($"the LOD groups are in the model's root space, so they draw the moving part(s) {NameList.Quoted(moving)} at rest: a game that moves a part under ModelParts draws all its levels at once, overlapped");
+        if (model.CollisionLevel is { } level && GlbCollision.Parts(model).Count == 0) warnings.Add(LodReport.NoCollision(level));
         return [.. warnings];
     }
 

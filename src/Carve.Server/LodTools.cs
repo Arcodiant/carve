@@ -74,20 +74,28 @@ internal static class LodReport
             return (c.Part.Name, points.Length, Convex(c.Mesh), Flat(points));
         });
 
+    /// <summary>The warning for an LOD over its budget, or null; check and export give the same words.</summary>
+    public static string? OverBudget(Model model, Lod lod) =>
+        lod.Budget is { } budget && model.LodTriangles(lod.Number) is var tris && tris > budget
+            ? $"lods[{lod.Number}]: {tris} triangles against a budget of {budget}, {tris - budget} over; cut more with define_lod or raise the budget" : null;
+
+    /// <summary>The warning for a collision level that gives no part a mesh; check and export give the same words.</summary>
+    public static string NoCollision(int level) =>
+        $"collision: no part has a kept level at or below {level}, so there is no collision mesh; keep_level one or choose another level";
+
     /// <summary>check's warnings for LODs and the collision mesh, never refusals.</summary>
     public static IEnumerable<string> Warnings(Model model)
     {
         foreach (var lod in model.Lods)
         {
-            if (lod.Budget is { } budget && model.LodTriangles(lod.Number) is var tris && tris > budget)
-                yield return $"lods[{lod.Number}]: {tris} triangles against a budget of {budget}, {tris - budget} over; cut more with define_lod or raise the budget";
+            if (OverBudget(model, lod) is { } over) yield return over;
             for (var i = 0; i < lod.Cuts.Count; i++)
                 if (lod.Cuts[i].Part is { } name && model.FindPart(name) is null)
                     yield return $"lods[{lod.Number}].cuts[{i}].part: no part named '{name}', so the cut covers nothing; define_lod again without it";
         }
         if (model.CollisionLevel is not { } level) yield break;
         var parts = Collision(model).ToArray();
-        if (parts.Length == 0) yield return $"collision: no part has a kept level at or below {level}, so there is no collision mesh; keep_level one or choose another level";
+        if (parts.Length == 0) yield return NoCollision(level);
         foreach (var (part, points, convex, flat) in parts)
         {
             if (flat) yield return $"collision['{part}']: {points} points that span no volume (a hull needs 4 or more, not all in one plane), so Empyrean makes no hull; give the part depth or leave it out of the collision level";

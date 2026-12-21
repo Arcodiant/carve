@@ -20,7 +20,7 @@ public sealed class LodExportTests : IDisposable
 
     public void Dispose() => Directory.Delete(_content, true);
 
-    private ParsedModel Load(byte[] glb)
+    private ParsedModel Load(byte[] glb, bool split = true)
     {
         File.WriteAllBytes(Path.Combine(_content, "models", "rover.glb"), glb);
         var services = new ServiceCollection();
@@ -29,7 +29,7 @@ public sealed class LodExportTests : IDisposable
         services.AddEmpyreanGeometry();
         var provider = services.BuildServiceProvider();
         provider.GetRequiredService<IContentRegistry>().Mount(ContentSources.Directory(_content));
-        return provider.GetRequiredService<IModelGeometryLoader>().Load(new ContentPath("models/rover.glb"), new ModelParseOptions(SplitParts: true));
+        return provider.GetRequiredService<IModelGeometryLoader>().Load(new ContentPath("models/rover.glb"), new ModelParseOptions(SplitParts: split));
     }
 
     private static byte[] Export(Model model, bool scene = false)
@@ -113,14 +113,42 @@ public sealed class LodExportTests : IDisposable
     [Theory]
     [InlineData("a gap in the numbers")]
     [InlineData("a level not at the identity")]
-    [InlineData("a node that is not the chain's")]
+    [InlineData("a collision node in the model file")]
     public void A_broken_copy_is_caught(string how)
     {
         var gltf = ModelRoot.ParseGLB(Export(GlbLodTests.Rover()));
         var level = gltf.LogicalNodes.Single(n => n.Name == "Mast_LOD1");
         if (how.Contains("gap", StringComparison.Ordinal)) level.Name = "Mast_LOD3";
         else if (how.Contains("identity", StringComparison.Ordinal)) level.LocalTransform = Matrix4x4.CreateTranslation(0.1f, 0, 0);
-        else gltf.DefaultScene.VisualChildren.Single().CreateNode("Chassis").Mesh = level.Mesh;
+        else
+        {
+            var (name, mesh) = GlbCollision.Parts(GlbLodTests.Rover().WithCollisionLevel(0, out _)!)[0];
+            var written = gltf.CreateMesh(name);
+            written.CreatePrimitive().WithVertexAccessor("POSITION", mesh.Vertices.ToArray())
+                .WithIndicesAccessor(PrimitiveType.TRIANGLES, [.. Shading.Triangles(mesh).SelectMany(t => new[] { t.A, t.B, t.C }).Select(p => mesh.Vertices.ToList().IndexOf(p))]);
+            gltf.DefaultScene.VisualChildren.Single().CreateNode(name).Mesh = written;
+        }
         Assert.NotEmpty(Problems(gltf.WriteGLB().ToArray()));
+    }
+
+    [Fact]
+    public void The_collision_file_gives_the_engine_each_part_by_name_with_the_points_get_parts_reports()
+    {
+        var model = GlbLodTests.Rover().WithCollisionLevel(0, out _)!;
+        var bytes = GlbCollision.Write(GlbCollision.Parts(model), "rover_collision");
+        var parsed = Load(bytes);
+        Assert.Empty(parsed.Warnings ?? []);
+        var tree = parsed.Parts!;
+        Assert.Equal(["Cab", "Chassis", "Lamp", "Mast", "Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"],
+            tree.Parts.Where(p => p.MeshIndex >= 0).Select(p => p.Name).Order(StringComparer.Ordinal));
+        foreach (var (part, mesh) in model.CollisionParts())
+        {
+            var node = Enumerable.Range(0, tree.Parts.Length).Single(i => tree.Parts[i].Name == part.Name);
+            var read = tree.RootSpaceMeshData(node).Vertices.Select(v => v.Position).ToHashSet();
+            Assert.Equal(part.Name.StartsWith("Wheel_", StringComparison.Ordinal) ? 16 : 8, read.Count); // set_collision's Output, which get_parts repeats
+            Assert.True(read.SetEquals(mesh.LiveVertices.Select(v => mesh.Vertices[v])), part.Name);
+        }
+        // The whole file, as a MeshCollider takes it: every part's triangles, the instances each their own.
+        Assert.Equal(148 + 12, Load(bytes, split: false).MeshData.Indices!.Length / 3);
     }
 }
