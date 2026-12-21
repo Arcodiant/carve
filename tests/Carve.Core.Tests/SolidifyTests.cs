@@ -410,6 +410,36 @@ public class SolidifyTests
     }
 
     /// <summary>
+    /// RV-181's steep 4 x 4 sheet at offset 0: success is not monotone in the thickness there, so B-45's halving named 0.2034,
+    /// 1.136E-07 or 0 (never built) by the thickness asked. Whatever is asked, a thickness named is one that builds.
+    /// </summary>
+    [Theory]
+    [InlineData(5f)]
+    [InlineData(0.2f)]
+    [InlineData(0.19f)]
+    [InlineData(0.1f)]
+    [InlineData(0.05f)]
+    [InlineData(0.01f)]
+    [InlineData(0.001f)]
+    public void A_steep_sheet_never_names_a_thickness_that_does_not_build(float thickness)
+    {
+        float[] h = [-0.100402474f, -0.3173388f, 0.113323905f, -0.19670539f, 0.3438097f, -0.2998695f, 0.17081821f, -0.0822592f, -0.3289518f,
+            0.0914677f, -0.25723547f, -0.2532018f, -0.27918765f, 0.39063543f, -0.29516938f, -0.35064682f, -0.23335019f, -0.27710232f,
+            0.3118812f, 0.3215538f, 0.0030899728f, 0.39872035f, 0.34530732f, -0.19040605f, 0.3154193f];
+        var mesh = PolygonMesh.Create([.. Enumerable.Range(0, 25).Select(k => new Vector3(k % 5 / 4f, k / 5 / 4f, h[k]))],
+            [.. Enumerable.Range(0, 16).Select(q => (q % 4) + 5 * (q / 4)).Select(c => new Face([c, c + 1, c + 6, c + 5]))]).Mesh!;
+        var result = MeshSolidify.Solidify(mesh, thickness, 0);
+        if (result.Succeeded) return;
+        const string Named = "the largest thickness that fits is ";
+        foreach (var e in result.Errors.Where(e => e.Message.Contains(Named, StringComparison.Ordinal)))
+        {
+            var named = float.Parse(e.Message[(e.Message.IndexOf(Named, StringComparison.Ordinal) + Named.Length)..], System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(named > 0 && MeshSolidify.Solidify(mesh, named, 0).Succeeded, $"{e.Element}: {e.Message}");
+        }
+        Assert.All(result.Errors, e => Assert.True(e.Message.Contains(Named, StringComparison.Ordinal) || e.Message.Contains("a thinner wall may fit", StringComparison.Ordinal), e.Message));
+    }
+
+    /// <summary>
     /// Walls up from x = 0 and y = 2 push the corners a and c of the triangle b, c, a each its own way, so twice its area is
     /// (1 - t)^2 - 0.25: it turns over at 0.5, before any edge turns back (1.25), and would turn face up again at 1.5.
     /// </summary>

@@ -91,7 +91,8 @@ internal static class FinishJudge
     /// The levels a face may be off its prediction: T-94's ruling, 4 for <c>#3C3C3C</c> and 2 for the rest, and on smooth frames 4
     /// for <c>#4B5320</c>, ruled by the person on 2026-12-21 (measured worst 4, on faces seen at a slant).
     /// <c>#5E8A3A</c> is scenario-cuts' <c>solidify-smooth</c> alone: 3, ruled by the person on 2026-12-21 from "4 of 15594 pixels", the wrong
-    /// denominator: the figure is 4 of the 1096 pixels of that colour (worst 3), and the person was told the first (B-46).
+    /// denominator: the figure is 4 of the 1096 pixels of that colour (worst 3), and the person was told the first (B-46). Asked
+    /// again on 2026-12-21 with the true figure, 4 of 1096, the person ruled that the 3 stands (B-48).
     /// </summary>
     private static int Allowed(string? colour, bool smooth) => (colour, smooth) switch
     {
