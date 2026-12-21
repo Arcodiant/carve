@@ -56,10 +56,10 @@ nodes), and a model with a collision level gets a `<stem>_collision.glb` that th
   group. Over budget is a warning there, as in `check`.
 - **Warnings for a model with moving parts:** the levels are in the model's root space, so a game that moves a part
   under `ModelParts` would draw its levels overlapped (graphics guide *LOD groups*;
-  `textures-and-models.md:125`). Record **engine need 10** in D-1's *Engine needs* table: LOD groups that move
-  with their part under a split load. Cite it at the warning site (`// Interim until engine need 10: ...`).
+  `textures-and-models.md:125`). Record **engine need 13** in D-1's *Engine needs* table: LOD groups that move
+  with their part under a split load. Cite it at the warning site (`// Interim until engine need 13: ...`).
 - **A skinned model, or one with morph targets, with LODs** is written as today (LOD0 only), with a warning that the
-  engine cannot load LOD groups from such a file. Record **engine need 11**: LOD groups from a skinned or morphed
+  engine cannot load LOD groups from such a file. Record **engine need 14**: LOD groups from a skinned or morphed
   file. Cite it at the site. Never refuse it.
 - **The collision file.** A model with a collision level gets `<stem>_collision.glb` beside the model file.
   - Its root is `<stem>_collision`, with one child per collision part (T-327's `CollisionParts`), named after the
@@ -91,10 +91,10 @@ nodes), and a model with a collision level gets a `<stem>_collision.glb` that th
 - **Design-heavy, and decides a format a game reads**: the node layout, the truncation, and the collision file's
   name and shape. Plan Opus, as two agents: the chain, then the collision file.
 - **Decided at planning** (the person, 2026-12-15):
-  - a `_LODn` group per kept node, with engine need 10;
+  - a `_LODn` group per kept node, with engine need 13;
   - a separate `_collision.glb`, one node per part.
 - **Decided by Waystone's filter, for the person to confirm or overturn:** truncate an empty level, and ignore LODs
-  with a warning (plus engine need 11) for a skinned or morphed model.
+  with a warning (plus engine need 14) for a skinned or morphed model.
 - **Checked at planning:** Empyrean 0.129.0 groups sibling `_LODn` nodes and switches them by screen height. Scry drew
   a hand-made two-level file's LOD0 from 3 m and its LOD1 from 60 m through `"LodGroup": "models/box.glb"`. The probe
   is in `artifacts/m12-probe/` on the planning machine. No `MSFT_lod` and no node `extras` are read. SharpGLTF
