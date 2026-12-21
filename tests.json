@@ -799,6 +799,36 @@
       "est-seconds": 180
     },
     {
+      "id": "scenario-lods",
+      "tier": "regression",
+      "build": "solution",
+      "run": "pwsh -NoProfile -File scripts/run-scenario.ps1 lods -NoBuild -TimeoutSeconds 900",
+      "inputs": [
+        {
+          "dotnet-closure": "scenarios/Carve.Scenario.Lods/Carve.Scenario.Lods.csproj"
+        },
+        {
+          "dotnet-closure": "src/Carve.Server/Carve.Server.csproj"
+        },
+        "tests/Carve.Core.Tests/RoverSpec.cs",
+        "tests/Carve.Core.Tests/RoverLodsSpec.cs",
+        "scenarios/Carve.Scenario.Parts/PartsWorld.cs",
+        "scenarios/Carve.Scenario.Shed/ShedChecks.cs",
+        "scenarios/Carve.Scenario.Shed/ShedGeometry.cs",
+        "scenarios/Carve.Scenario.Cuts/CutsGeometry.cs",
+        "scenarios/Carve.Scenario.Crate/ColourRule.cs",
+        "samples/rover.carve",
+        "samples/rover-lods.carve",
+        "scripts/run-scenario.ps1",
+        "scripts/bounded-run.ps1"
+      ],
+      "resources": "gpu",
+      "requires": [
+        "vulkan"
+      ],
+      "est-seconds": 60
+    },
+    {
       "id": "scenario-cuts",
       "tier": "regression",
       "build": "solution",
