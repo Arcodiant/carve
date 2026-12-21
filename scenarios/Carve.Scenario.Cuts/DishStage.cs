@@ -86,7 +86,8 @@ internal sealed class DishStage : ICutsStage
         var wire = await WireAsync(driver, min, max, main, lattice);
         await CheckerAsync(driver, min, max, after, top);
         var rim = await RimAsync(driver, min, max, main, lattice, patch, after);
-        Table(driver, patch, after, profile, wire, rim, lattice);
+        var section = await SectionAsync(driver, min, max, main, after);
+        Table(driver, patch, after, profile, wire, rim, section, lattice);
 
         // Saved, the file is the sample; reopened, the numbers hold.
         var saved = Path.Combine(driver.RunFolder, "key-top.carve");
@@ -243,10 +244,35 @@ internal sealed class DishStage : ICutsStage
         return frame;
     }
 
-    private static void Table(ScenarioDriver driver, BulgePatch patch, Solid after, ScenarioFrame profile, ScenarioFrame wire, ScenarioFrame rim, HashSet<int> lattice)
+    /// <summary>The section's scans: columns down the cap at nine places along z, from the background over the far rim to the cap.</summary>
+    private static Section.Scan[] SectionScans(Camera camera) =>
+        Enumerable.Range(-4, 9).Select(k => new Section.Scan($"the column at z {k * 0.002:F3}", false, camera.Pixel(new Vector3(0, 0.004f, k * 0.002f)).X)).ToArray();
+
+    /// <summary>The far top seen edge-on past the cut: each flat triangle lit with the one view direction of the orthographic frame.</summary>
+    private static Func<int, Vector3, Rgb?> SectionColours(Solid solid) => (face, _) => Lit(face == 0 ? Blue : Key, solid.Normal(face), ToVector(Section.View));
+
+    /// <summary>What lies beyond the cap's dished edge: the top, flat, seen edge-on (the luma the cap is told from).</summary>
+    private static Rgb Beyond => Lit(Key, Vector3.UnitY, ToVector(Section.View));
+
+    // 6. T-393: the section through x = 0 seen edge-on from +x, orthographic at 1024: the cap's top edge dips 0.7 mm in
+    // the middle under the straight far rim, the far half of the dish filling the gap between them.
+    private static async Task<(ScenarioFrame Frame, Camera Camera)> SectionAsync(ScenarioDriver driver, Vector3 min, Vector3 max, Solid solid, Solid after)
+    {
+        var (frame, camera, counts) = await Section.CaptureAsync(driver, "dish-key-section", min, max);
+        Caption(frame, $"1024x1024, direction (1, 0, 0), orthographic, {counts}");
+        var undone = await Solid.ReadAsync(driver);
+        for (var v = 0; v < after.Vertices.Length; v++) Equal($"section: undo, vertex {v}", after.Vertices[v], undone.Vertices[v]);
+        var scans = SectionScans(camera);
+        var held = Section.Check(frame, camera, solid, scans, Beyond, SectionColours(solid), "the key top's section");
+        var (curve, _) = Section.Legible(frame, camera, solid, scans, Beyond);
+        Console.Error.WriteLine($"DISH section: {held} pixels held by the cap's edge, the edge moves {curve} px from the rim columns to the middle");
+        return (frame, camera);
+    }
+
+    private static void Table(ScenarioDriver driver, BulgePatch patch, Solid after, ScenarioFrame profile, ScenarioFrame wire, ScenarioFrame rim, (ScenarioFrame Frame, Camera Camera) section, HashSet<int> lattice)
     {
         var (min, max) = BulgePatch.Bounds(after);
-        var lines = new List<string> { "| break | numbers | profile | wireframe | rim corner | caught |", "|---|---|---|---|---|---|" };
+        var lines = new List<string> { "| break | numbers | profile | wireframe | rim corner | section | caught |", "|---|---|---|---|---|---|---|" };
         foreach (var wrong in new[] { BulgeBreak.None, BulgeBreak.Flat, BulgeBreak.Sign, BulgeBreak.RimMoved })
         {
             var predicted = patch.Predicted(after, wrong);
@@ -255,10 +281,12 @@ internal sealed class DishStage : ICutsStage
             var p = Noted(() => Columns(profile, camera, predicted, Colours(predicted, camera), "break"));
             var w = Noted(() => BulgePatch.Wire(wire, new Camera(min, max, ToVector(WireView), 512), predicted, lattice, "break"));
             var r = Noted(() => BulgePatch.Wire(rim, RimCamera(min, max), predicted, lattice, "break"));
-            var caught = n + p + w + r > 0;
+            var c = Noted(() => Section.Check(section.Frame, section.Camera, predicted, SectionScans(section.Camera), Beyond, SectionColours(predicted), "break"));
+            var caught = n + p + w + r + c > 0;
+            if (wrong is BulgeBreak.Flat or BulgeBreak.Sign && c == 0) Note($"the break table: the section did not catch {wrong}");
             var name = wrong switch { BulgeBreak.None => "none (the real prediction)", BulgeBreak.Flat => "flat top (control)", BulgeBreak.Sign => "dish-sign (a dome)", _ => "dish-rim-moved" };
-            lines.Add($"| {name} | {n} | {p} | {w} | {r} | {(caught ? "yes" : "no")} |");
-            if (wrong == BulgeBreak.None && caught) Note($"the break table: the real prediction noted {n + p + w + r} failures");
+            lines.Add($"| {name} | {n} | {p} | {w} | {r} | {c} | {(caught ? "yes" : "no")} |");
+            if (wrong == BulgeBreak.None && caught) Note($"the break table: the real prediction noted {n + p + w + r + c} failures");
             if (wrong != BulgeBreak.None && !caught) Note($"the break table: {wrong} was not caught by any check");
         }
 

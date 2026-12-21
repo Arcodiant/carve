@@ -93,9 +93,10 @@ internal sealed class BulgeStage : ICutsStage
         var wire = await WireAsync(driver, min, max, main, new HashSet<int>(glass));
         await CheckerAsync(driver, min, max, after, glass);
         var rim = await RimAsync(driver, min, max, main, new HashSet<int>(glass), patch, after);
+        var section = await SectionAsync(driver, min, max, main, after);
 
         // The breaks, against the same frames and the same numbers.
-        Table(driver, patch, after, profile, wire, rim, new HashSet<int>(glass));
+        Table(driver, patch, after, profile, wire, rim, section, new HashSet<int>(glass));
 
         // Saved, the file is the sample; reopened, the numbers hold.
         var saved = Path.Combine(driver.RunFolder, "crt-face.carve");
@@ -226,10 +227,29 @@ internal sealed class BulgeStage : ICutsStage
         return frame;
     }
 
-    private static void Table(ScenarioDriver driver, BulgePatch patch, Solid after, ScenarioFrame profile, ScenarioFrame wire, ScenarioFrame rim, HashSet<int> glass)
+    /// <summary>The section's scans: rows across the cap at nine heights along y, the glass's edge on the left (+z is screen left from +x).</summary>
+    private static Section.Scan[] SectionScans(Camera camera) =>
+        Enumerable.Range(-4, 9).Select(k => new Section.Scan($"the row at y {k * 0.0225:F4}", true, camera.Pixel(new Vector3(0, k * 0.0225f, 0)).Y)).ToArray();
+
+    // 6. T-393: the section through x = 0 seen edge-on from +x, orthographic at 1024: the cap, light grey on the background,
+    // its glass edge bowed out 4 mm in the middle against its straight back edge.
+    private static async Task<(ScenarioFrame Frame, Camera Camera)> SectionAsync(ScenarioDriver driver, Vector3 min, Vector3 max, Solid solid, Solid after)
+    {
+        var (frame, camera, counts) = await Section.CaptureAsync(driver, "bulge-crt-section", min, max);
+        Caption(frame, $"1024x1024, direction (1, 0, 0), orthographic, {counts}");
+        var undone = await Solid.ReadAsync(driver);
+        for (var v = 0; v < after.Vertices.Length; v++) Equal($"section: undo, vertex {v}", after.Vertices[v], undone.Vertices[v]);
+        var scans = SectionScans(camera);
+        var held = Section.Check(frame, camera, solid, scans, Fill, (_, _) => null, "the CRT face's section");
+        var (curve, _) = Section.Legible(frame, camera, solid, scans, Fill);
+        Console.Error.WriteLine($"BULGE section: {held} pixels held by the cap's edge, the edge moves {curve} px from the rim rows to the middle");
+        return (frame, camera);
+    }
+
+    private static void Table(ScenarioDriver driver, BulgePatch patch, Solid after, ScenarioFrame profile, ScenarioFrame wire, ScenarioFrame rim, (ScenarioFrame Frame, Camera Camera) section, HashSet<int> glass)
     {
         var (min, max) = BulgePatch.Bounds(after);
-        var lines = new List<string> { "| break | numbers | profile | wireframe | rim corner | caught |", "|---|---|---|---|---|---|" };
+        var lines = new List<string> { "| break | numbers | profile | wireframe | rim corner | section | caught |", "|---|---|---|---|---|---|---|" };
         foreach (var wrong in new[] { BulgeBreak.None, BulgeBreak.Flat, BulgeBreak.Sign, BulgeBreak.RimMoved })
         {
             var predicted = patch.Predicted(after, wrong);
@@ -237,9 +257,11 @@ internal sealed class BulgeStage : ICutsStage
             var p = Noted(() => BulgePatch.Silhouette(profile, ProfileCamera(min, max), predicted, ProfileProbes(), "break"));
             var w = Noted(() => BulgePatch.Wire(wire, new Camera(min, max, ToVector(WireView), 512), predicted, glass, "break"));
             var r = Noted(() => BulgePatch.Wire(rim, RimCamera(min, max), predicted, glass, "break"));
-            var caught = n + p + w + r > 0;
-            lines.Add($"| {(wrong == BulgeBreak.None ? "none (the real prediction)" : wrong)} | {n} | {p} | {w} | {r} | {(caught ? "yes" : "no")} |");
-            if (wrong == BulgeBreak.None && caught) Note($"the break table: the real prediction noted {n + p + w + r} failures");
+            var c = Noted(() => Section.Check(section.Frame, section.Camera, predicted, SectionScans(section.Camera), Fill, (_, _) => null, "break"));
+            var caught = n + p + w + r + c > 0;
+            lines.Add($"| {(wrong == BulgeBreak.None ? "none (the real prediction)" : wrong)} | {n} | {p} | {w} | {r} | {c} | {(caught ? "yes" : "no")} |");
+            if (wrong == BulgeBreak.None && caught) Note($"the break table: the real prediction noted {n + p + w + r + c} failures");
+            if (wrong is BulgeBreak.Flat or BulgeBreak.Sign && c == 0) Note($"the break table: the section did not catch {wrong}");
             if (wrong != BulgeBreak.None && !caught) Note($"the break table: {wrong} was not caught by any check");
         }
 
