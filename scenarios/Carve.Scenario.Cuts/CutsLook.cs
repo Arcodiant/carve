@@ -25,6 +25,10 @@ internal static class CutsLook
         return new Camera(live.Aggregate(Vector3.Min), live.Aggregate(Vector3.Max), ToVector(direction), 512, orthographic, up, zoom, target);
     }
 
+    /// <summary>A caption's counts: the vertices the live faces use and the live faces.</summary>
+    public static string Counts(Solid solid) =>
+        $"{solid.Faces.SelectMany(f => f.Loop).Distinct().Count()} vertices, {solid.Faces.Count(f => f.Loop.Length > 0)} faces";
+
     /// <summary>A grid of <paramref name="half"/> either way about <paramref name="centre"/> across the view, and in every live face a sample at each corner (0.2 in), at 0.6 and at the middle.</summary>
     public static (string, Vector3)[] Probes(Solid solid, double[] direction, Vector3? up, Vector3 centre, float half)
     {
