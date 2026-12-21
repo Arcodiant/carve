@@ -41,3 +41,7 @@ colour. A model then shows the same cells in the exported `.glb`, through `rende
 - Shared files: `guide/uvs.md` is also edited by T-351 and T-352. Each only adds; a conflict is settled by keeping
   both sides.
 - `define_material`'s description is at 3,678 of 3,686 characters. Do not add to it.
+
+### As built
+
+Ran on Sonnet 5.5. `tools/Carve.SampleTextures/TextureSet.cs` gains `checker.png` (the rule carried as `CheckerHues` and `Checker()`, using `StaveWidth` = 32 as the cell size); `SampleTexturesTests` therefore holds it equal to the tool's output with no change. `tests/Carve.Server.Tests/CheckerPngTests.cs` decodes it with `PngReader` and holds every pixel equal to `CheckerTexture.Pixels`. `guide/uvs.md` names the PNG in the checker look's bullet. `CheckerTexture.cs` and `define_material`'s description are unchanged.
