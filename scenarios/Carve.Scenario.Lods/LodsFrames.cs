@@ -62,11 +62,13 @@ internal static partial class LodsStages
                 // Where LOD 1's lamp would be seen from this camera, LOD 2's frame shows the background.
                 var lampAt = world.Draw("Mast", 1);
                 var (gone, shown) = (0, 0);
+                // Under the lods-swapped break the expected LOD 1 has no lamp: nothing was the lamp, and the count below says so.
+                var lampFaces = lampAt.Occurrences.Any(o => o.Part == "Lamp") ? lampAt.FacesOf("Lamp") : 0..0;
                 for (var y = 4; y < Size - 4; y += 2)
                 for (var x = 4; x < Size - 4; x += 2)
                 {
                     var before = lampAt.Solid.Seen(camera, Size, x, y);
-                    if (before < lampAt.FacesOf("Lamp").Start.Value || before >= lampAt.FacesOf("Lamp").End.Value) continue;
+                    if (before < lampFaces.Start.Value || before >= lampFaces.End.Value) continue;
                     if (drawn.Solid.Seen(camera, Size, x, y) != -1) continue;
                     gone++;
                     var (mx, _) = LodsBreak.Value == "mirror" ? (Size - 1 - x, y) : (x, y);
