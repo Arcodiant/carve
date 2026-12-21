@@ -1,5 +1,5 @@
-break	what it makes wrong	fails because
-cut-ignored	LOD 1 is expected to draw the live model, as if its cuts were not there	the triangles of get_parts, the LOD 1 frames and the compare panels no longer match
-drop-ignored	LOD 2 is expected to keep the lamp, as if its drop were not there	the LOD 2 frames, the mast close and the red of the lamp's loss no longer match
-lods-swapped	LODs 1 and 2 are expected the other's way round	the budgets, triangles, frames and compare panels no longer match
-mirror	every frame is read left for right	each frame's pixels, and the difference panels, no longer match
+break	what it makes wrong	fails because	observed (2026-12-21)
+cut-ignored	LOD 1 is expected to draw the live model, as if its cuts were not there	the triangles of get_parts, the LOD 1 frames and the compare panels no longer match	observed: get_parts LOD 1 triangles expected 608, got 1248; 17 to 39 grid pixels wrong in lod1-back-left, lod1-front and the LOD 1 compare panels (the wheels drawn as the live model); 5 checks
+drop-ignored	LOD 2 is expected to keep the lamp, as if its drop were not there	the LOD 2 frames, the mast close and the red of the lamp's loss no longer match	observed: get_parts LOD 2 triangles expected 148, got 160; the LOD 2 frames and mast close 112 to 1431 grid pixels wrong; no pixels where the lamp was lost; the difference panel 412 pixels not as predicted; 14 checks
+lods-swapped	LODs 1 and 2 are expected the other's way round	the budgets, triangles, frames and compare panels no longer match	observed: get_parts LOD 1 expected 608 got 148 and LOD 2 expected 148 got 608; 128 to 1510 grid pixels wrong in every LOD 1 and 2 frame; 28 checks
+mirror	every frame is read left for right	each frame's pixels, and the difference panels, no longer match	observed: 808 to 3718 grid pixels wrong in every frame, the mast close included; 26 checks
