@@ -794,6 +794,20 @@ public class BevelTests
         }
     }
 
+    // M-30's face masks: a strip or patch face is in a mask exactly where it would be in a group of the same faces.
+    [Fact]
+    public void Rounds_carry_a_face_mask_as_groups_are_carried()
+    {
+        var masked = Box().WithStyle(FaceStyle.None.WithGroup("g", [Front, Top]).WithFaceMask("m", "l", [Front, Top]));
+        var style = Round(masked, [(2, 3), (2, 6), (1, 2)], 0.1f, 3).Mesh!.Style!;
+        // Front, top and the top-front strip's 3 faces; not the patch, whose right face is unmasked.
+        Assert.Equal(2 + 3, style.FacesOfMask("m", "l")!.Count);
+        Assert.Equal(style.Groups.Single().Faces, style.FacesOfMask("m", "l"));
+
+        var all = Round(Box().WithStyle(FaceStyle.None.WithFaceMask("m", "l", Enumerable.Range(0, 6))), [(2, 3), (2, 6), (1, 2)], 0.1f, 3).Mesh!;
+        Assert.Equal(all.LiveFaces.Order(), all.Style!.FacesOfMask("m", "l")!);
+    }
+
     [Fact]
     public void Rounds_are_deterministic_in_any_edge_order()
     {

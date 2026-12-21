@@ -235,6 +235,16 @@ public class SolidifyTests
         }
     }
 
+    // M-30's face masks: the second shell and the rims follow their source face's mask, as they follow its groups.
+    [Fact]
+    public void A_face_mask_is_carried_as_groups_are()
+    {
+        var m = Solid(Bent().WithStyle(FaceStyle.None.WithGroup("g", [0]).WithFaceMask("m", "l", [0])), 0.1f, 0.5f);
+        int[] expected = [0, 2, .. Enumerable.Range(4, 6).Where(rim => Source(m, rim) == 0)];
+        Assert.Equal(expected, m.Style!.FacesOfMask("m", "l"));
+        Assert.Equal(m.Style.Groups.Single().Faces, m.Style.FacesOfMask("m", "l"));
+    }
+
     // The face a rim stands on: the original face holding its original-shell edge.
     private static int Source(PolygonMesh m, int rim) =>
         Enumerable.Range(0, 2).Single(f => m.Faces[rim].Loop.Where(v => v < 6).All(v => m.Faces[f].Loop.Contains(v)));
