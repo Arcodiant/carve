@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-328, T-329
 
-**Verify:** core-unit, server-unit
+**Verify:** core-unit, server-unit, scenario-lods
 
 ## Goal
 
@@ -76,3 +76,17 @@ seen at every LOD and in the comparison render, every pixel worked from the geom
 - **Pins:** `samples/rover.carve` and scenario-parts stay untouched. Ask before re-taking any baseline.
 - The export, the viewer and the game are T-332's.
 - **`scenario-lods` is not in `tests.json` at planning** (T-331 adds it), so it could not stand in `**Verify:**` then: add it to this task's `**Verify:**` line as soon as the suite exists.
+
+### Hand-off
+
+Written on Claude Sonnet 5.5, 2026-12-20, at the call checkpoint. HANDOFF, not finished.
+
+Done and committed: `RoverLodsSpec.cs` / `RoverLodsSpec.Model.cs` / `RoverLodsGeometry` (14 cases pass in core-unit): exact triangles 1,248 / 608 / 148 against budgets 1,500 / 700 / 200 (all within; nothing to ask). The scenario `scenarios/Carve.Scenario.Lods` (build, frames, compare, saved stages; `breaks.tsv` written but the four breaks NOT yet run), joined to `Carve.slnx`, suite `scenario-lods` in `tests.json` (added to Verify), `samples/rover-lods.carve` taken from the scenario's own save (byte-compared by the scenario).
+
+Surprises:
+- `render` takes sizes 256, 512 and 1024 only, so the agreed far size 128 cannot be drawn. The scenario uses 256 as the far size (`Far` in `LodsStages.cs`). Option to confirm: keep 256 (recommended) or add 128 to render (T-329's code).
+- One open failure: `lod2-front` has 7 to 9 sure grid pixels (of ~14,500) on the Chassis +X face beside the front wheel at (94,113,66) against the predicted (93,112,63): blue is 3 off, tolerance is 2. The pixels sit a few px from the wheel's silhouette, so it looks like an edge-filter effect the 'sure' rule does not exclude, not a product fault. It needs a ruling, not an invented number: (a) tolerance 3 for the olive chassis faces in the LOD frames, (b) a stricter sure rule (eight neighbours, `SeenNarrow`) in `PartsJudge.Judge` for this scenario only, or (c) a different front direction (a guess). Recommend (b).
+- The front frames are orthographic from (1.6, 1.2, 2.2) (tried to remove the perspective as a cause; it was not the cause); the mast close is from (1, 1.5, 0.5) so the plain LOD 2 mast box has luma spread 32 (the first direction gave 14).
+- compare at LOD 1 has no surely-lost or gained pixel (the wheels differ only on edge pixels); the panel is still predicted pixel by pixel. LOD 2 at 512 loses 317 sure lamp pixels, all red.
+
+Left: the ruling above; run the four breaks (each must fail; run as `pwsh -NoProfile -Command "$env:CARVE_LODS_BREAK='cut-ignored'; scripts/run-scenario.ps1 lods -TimeoutSeconds 900"` through `cairn test submit --command ... --resources gpu --requires vulkan`); the frame review by a sonnet subagent (frames are in the job's artifacts; looked at myself: wheel rim and cab window read well); CLAUDE.md Layout row and `samples/` entry; the worked example in `guide/parts.md`; core-unit, server-unit and `cairn lint`; `### As built`; `cairn task T-331 verify` and `finish`. Calls used: about 48; images opened: 4.
