@@ -4,7 +4,7 @@ description: >-
 ---
 # T-328 — define_lod, delete_lod and set_collision
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -72,3 +72,19 @@ in Empyrean.
   Ask before re-taking any of them.
 - Runs beside T-329 and T-330. It owns `LodTools.cs`, `CheckTool.cs`, `get_parts` and `guide/parts.md`. All three
   add rows to `guide/tools.md`, so resolve that file by keeping every side.
+
+### As built
+
+Ran on Claude Sonnet 5.5, 2026-12-20.
+
+- `src/Carve.Server/LodTools.cs`: `define_lod {lod, budget?, cuts?}`, `delete_lod {lod}`, `set_collision {level|null}`, registered in `CarveServer.AddTools` after `keep_level`, and `LodReport`, the one place `check`, `get_parts` and `set_collision` get their numbers from. Every refusal of `define_lod` is `Model.LodProblems` named by argument (`cuts[0].part: ...`), all of them at once; shape errors (`drop: false`, an unknown key in a cut) are refused before the model is touched. `delete_lod` and `set_collision` use `WithoutLod` and `WithCollisionLevel`.
+- Answers: `define_lod` gives `{lod, replaced, budget, triangles, over_budget, lods}`, `delete_lod` `{removed, lods}`, `set_collision` `{level, parts:[{part, points}]}`. `points` is the distinct vertex positions the part's faces use.
+- `get_parts` gains `lods:[{lod, budget, triangles, over_budget, cuts}]` and `collision:{level, parts:[{part, points, convex}]}`, each only when the model has it, so every other result is as before. A cut naming a part that is gone is reported as it is.
+- `check` appends warnings after the relationship ones: an LOD over budget "by N", a cut naming a missing part, and for each collision part not convex, over 256 points (`LodReport.MaxHullPoints`, from `ConvexHullCollider.MaxHullPoints`, Physics 0.129.0), or spanning no volume (under 4 distinct points, or all within the tolerance of one plane); and a collision level that no part has a kept level at or below. They make `ok` false, as the envelope warnings do.
+- **The tolerance** is `PolygonMesh.PlanarityTolerance` (1e-4) times the part's points' bounding-box diagonal, the same measure the "face is not planar" warning uses. Convex means no point lies in front of any face's plane by more than that; flat means every point within it of the plane through the three points furthest apart. No new number.
+- A script body refuses the three (`RunScriptTool.RefusedInBody`, as `relate` is); at a script's top level they are statements like any tool (journal, undo, `save_script`, `run_script` need nothing else).
+- Said in `define_lod`'s description and help: an LOD 1 or higher with no cuts is accepted and draws the live model.
+- `save`'s, `relate`'s and `help relate`'s texts and `guide/parts.md` now name version 16. `guide/parts.md` has the section *LODs and collision* (render and export paragraphs are T-329's and T-330's to add); `guide/tools.md` has a row for each tool and the new reports on `check` and `get_parts`. `help {"tool":"define_lod"}` serves the rule in full and a worked example.
+- Tests: `LodToolTests` (38 cases: each description's example run as written and its output compared, every refusal, undo, a script and file round trip, each warning just inside and just outside, a dented box, a 257-point cone, flat parts).
+
+**Pins re-taken, answered by Waystone's filter, not the person, who may confirm or overturn each** (additions only, no entry changed or removed, no assertion loosened): `ToolHarnessTests` tool count 68 to 71; `VerbosityToolTests` a row for each of the three (which `JournalToolTests` reads too); `EveryToolStage.ModelChanging` the three, each called in the stage (the post gets LODs 0 to 2, LOD 2 deleted, collision level 0). `PartToolsListTests` left alone: no description carries `PartSpace` or `PartTarget`. No tools/list digest, golden or committed sample was re-taken.
