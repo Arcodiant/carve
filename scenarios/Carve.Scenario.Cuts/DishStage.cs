@@ -262,6 +262,7 @@ internal sealed class DishStage : ICutsStage
     // the middle under the straight far rim, the far half of the dish filling the gap between them.
     private static async Task<(ScenarioFrame Frame, Camera Camera)> SectionAsync(ScenarioDriver driver, Vector3 min, Vector3 max, Solid solid, Solid after)
     {
+        var clock = Stopwatch.StartNew();
         var (frame, camera, counts) = await Section.CaptureAsync(driver, "dish-key-section", min, max);
         Caption(frame, $"1024x1024, direction (1, 0, 0), orthographic, {counts}");
         var undone = await Solid.ReadAsync(driver);
@@ -269,7 +270,7 @@ internal sealed class DishStage : ICutsStage
         var scans = SectionScans(camera);
         var held = Section.Check(frame, camera, solid, scans, Beyond, SectionColours(solid), "the key top's section");
         var (curve, _) = Section.Legible(frame, camera, solid, scans, Beyond);
-        Console.Error.WriteLine($"DISH section: {held} pixels held by the cap's edge, the edge moves {curve} px from the rim columns to the middle");
+        Console.Error.WriteLine($"DISH section: {held} pixels held by the cap's edge, the edge moves {curve} px from the rim columns to the middle, {clock.Elapsed.TotalSeconds:F1} s with the capture");
         return (frame, camera);
     }
 
