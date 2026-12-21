@@ -235,6 +235,7 @@ internal sealed class BulgeStage : ICutsStage
     // its glass edge bowed out 4 mm in the middle against its straight back edge.
     private static async Task<(ScenarioFrame Frame, Camera Camera)> SectionAsync(ScenarioDriver driver, Vector3 min, Vector3 max, Solid solid, Solid after)
     {
+        var clock = Stopwatch.StartNew();
         var (frame, camera, counts) = await Section.CaptureAsync(driver, "bulge-crt-section", min, max);
         Caption(frame, $"1024x1024, direction (1, 0, 0), orthographic, {counts}");
         var undone = await Solid.ReadAsync(driver);
@@ -242,7 +243,7 @@ internal sealed class BulgeStage : ICutsStage
         var scans = SectionScans(camera);
         var held = Section.Check(frame, camera, solid, scans, Fill, (_, _) => null, "the CRT face's section");
         var (curve, _) = Section.Legible(frame, camera, solid, scans, Fill);
-        Console.Error.WriteLine($"BULGE section: {held} pixels held by the cap's edge, the edge moves {curve} px from the rim rows to the middle");
+        Console.Error.WriteLine($"BULGE section: {held} pixels held by the cap's edge, the edge moves {curve} px from the rim rows to the middle, {clock.Elapsed.TotalSeconds:F1} s with the capture");
         return (frame, camera);
     }
 
