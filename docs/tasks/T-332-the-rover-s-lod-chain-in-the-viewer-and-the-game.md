@@ -4,7 +4,7 @@ description: >-
 ---
 # T-332 — The rover's LOD chain in the viewer and the game
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
