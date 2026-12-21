@@ -4,7 +4,7 @@ description: >-
 ---
 # T-375 — User docs review: README and guide consistent, current and complete
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P2
 
