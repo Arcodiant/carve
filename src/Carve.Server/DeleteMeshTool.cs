@@ -16,7 +16,7 @@ public sealed class DeleteMeshTool(ModelStore store)
         + "A mesh a script run made is dropped from that run's record. "
         + "Returns JSON {deleted: the name}. "
         + "Errors, changing nothing: an unknown mesh (the error lists the meshes), a mesh a part uses as an instance or a child (the error names the part), mesh missing or not a string. "
-        + ExampleMarker + """{"mesh":"post_3"}""";
+        + ExampleMarker + """{"mesh":"bolt_3"}""";
 
     public static McpServerTool Create() => MeshToolSupport.Create<DeleteMeshTool>("delete_mesh", Text, WithVerbosity(new JsonObject
     {
