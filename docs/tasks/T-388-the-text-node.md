@@ -4,7 +4,7 @@ description: >-
 ---
 # T-388 — The text node
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
