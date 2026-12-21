@@ -17,7 +17,7 @@ using Rgb = (int R, int G, int B);
 /// strip joins two differently coloured faces, so it is grey, and its normal is the circle's chord (<see cref="RoundsPlan"/>,
 /// not the mesh's), each strip's vertices lying on that circle. Break switches (<c>CARVE_CUTS_BREAK</c>): <c>rounds-mirror</c>
 /// predicts the geometry mirrored in x, <c>rounds-bezier</c> the arcs on a quadratic Bezier, <c>rounds-soft</c>
-/// the hard rims soft; <c>rounds-hard-frame</c> (B-37) draws the smooth
+/// the hard rims soft; <c>rounds-patch-hard</c> (B-46) marks the 9 strip-to-patch lines hard; <c>rounds-hard-frame</c> (B-37) draws the smooth
 /// frame with the soft rims and the edges between segments marked hard. (The two hard rims marked soft draw the same frame to the byte: at each of
 /// their ends the faces either side are still joined round the vertex through soft edges, so they share a normal as they are.)
 /// </summary>
@@ -139,6 +139,8 @@ internal sealed class RoundsStage : ICutsStage
         Wire(wire, fc, solid, FrontRight, fp, Enumerable.Range(6, 19).ToArray(), "512x512, direction (0.8, 0.5, 1), wireframe, highlight 19 faces, 31 vertices, 25 faces");
 
         // 5. Smooth: the hard rims are the top-front round's two, and none lies between segments or on a soft round.
+        var toPatch = strips.SelectMany(s => s.Value).SelectMany(sf => patch.SelectMany(pf => Between(sf, pf))).Distinct().ToArray();
+        if (Break == "rounds-patch-hard") await CallJsonAsync(driver, "mark_edges", new { edges = toPatch.Select(e => new[] { e.Item1, e.Item2 }).ToArray(), hard = true });
         var shaded = await CallJsonAsync(driver, "set_shading", new { shading = "smooth" });
         var hard = shaded.GetProperty("hard_edges").EnumerateArray().Select(e => (Math.Min(e[0].GetInt32(), e[1].GetInt32()), Math.Max(e[0].GetInt32(), e[1].GetInt32()))).ToHashSet();
         (int, int)[] Between(int a, int b) => real.Edges([a]).Intersect(real.Edges([b])).ToArray();
@@ -150,6 +152,9 @@ internal sealed class RoundsStage : ICutsStage
         Equal("the top-front round's two rims are hard", Break == "rounds-soft" ? 0 : 2, hardRims.Count(hard.Contains));
         Equal("no soft round's rim is hard", 0, softRims.Count(hard.Contains));
         Equal("no edge between segments is hard", 0, between.Count(hard.Contains));
+        // B-46: the lines between a strip and the corner patch (B-38's fault: they came out hard at 2 or more segments).
+        Equal("the strip-to-patch lines found", 9, toPatch.Length);
+        Equal("no strip-to-patch line is hard", 0, toPatch.Count(hard.Contains));
         if (Break == "rounds-hard-frame")
         {
             await CallJsonAsync(driver, "mark_edges", new { edges = softRims.Concat(between).Select(e => new[] { e.Item1, e.Item2 }).ToArray(), hard = true });
