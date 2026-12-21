@@ -296,23 +296,25 @@ public static class MeshBevel
                     editor.AddFace(new Face([points[u[j]].Id, points[l[j]].Id, points[l[j + 1]].Id, points[u[j + 1]].Id]), origin);
             }
         }
-        foreach (var (v, loop) in cornerFaces)
-        {
-            var around = topology.VertexFaces(v);
-            editor.AddFace(new Face([.. loop.Select(x => points[x].Id)]), new FaceOrigin(around.Min(), CornerOriginKind.None) { ValuesFrom = [.. around.Order()] });
-        }
+        foreach (var (v, loop) in cornerFaces) editor.AddFace(new Face([.. loop.Select(x => points[x].Id)]), CornerOrigin(v));
         // Each segment of a chamfer end takes the marks its two faces' other sides agree on, as the one-segment side does.
         foreach (var (arc, from) in arcEdges)
             for (var j = 0; j + 1 < arc.Length; j++) editor.EdgeFrom(points[arc[j]].Id, points[arc[j + 1]].Id, from);
         foreach (var (v, keys, sources) in k == 1 ? polygons : [])
         {
-            var around = topology.VertexFaces(v);
-            var ids = keys.Select(k => points[k].Id).ToArray();
-            editor.AddFace(new Face(ids), new FaceOrigin(around.Min(), CornerOriginKind.None) { ValuesFrom = [.. around.Order()] });
+            var ids = keys.Select(x => points[x].Id).ToArray();
+            editor.AddFace(new Face(ids), CornerOrigin(v));
             for (var i = 0; i < ids.Length; i++)
                 if (sources[i] is { } from) editor.EdgeFrom(ids[i], ids[(i + 1) % ids.Length], from);
         }
         return editor.Commit().WithCornerVertices([.. (k == 1 ? polygons.Select(p => p.Vertex) : cornerFaces.Select(c => c.Vertex))]);
+
+        // A corner face takes the values all the faces round its vertex agree on.
+        FaceOrigin CornerOrigin(int v)
+        {
+            var around = topology.VertexFaces(v);
+            return new FaceOrigin(around.Min(), CornerOriginKind.None) { ValuesFrom = [.. around.Order()] };
+        }
 
         void Add((int, int, int) key, Point point)
         {
@@ -330,8 +332,8 @@ public static class MeshBevel
             var length = (verts[far] - verts[v]).Length();
             var d = (verts[far] - verts[v]) / length;
             var (pa, pb) = (points[a].Sources.Apply(verts) - verts[v], points[b].Sources.Apply(verts) - verts[v]);
-            var kStencil = atVertex ? Stencil.Of(v) : Stencil.Lerp(v, far, (Vector3.Dot(pa, d) + Vector3.Dot(pb, d)) / 2 / length);
-            var kAt = kStencil.Apply(verts);
+            var onEdge = atVertex ? Stencil.Of(v) : Stencil.Lerp(v, far, (Vector3.Dot(pa, d) + Vector3.Dot(pb, d)) / 2 / length);
+            var onEdgeAt = onEdge.Apply(verts);
             var (u1, u2) = (pa - Vector3.Dot(pa, d) * d, pb - Vector3.Dot(pb, d) * d);
             var cos = Math.Clamp(Vector3.Dot(u1, u2) / (double)(u1.Length() * u2.Length()), -1, 1);
             var sweep = Math.PI - Math.Acos(cos);
@@ -345,21 +347,26 @@ public static class MeshBevel
                     double s1 = Math.Sin(sweep - sweep * j / k) / Math.Sin(sweep), s2 = Math.Sin(sweep * j / k) / Math.Sin(sweep);
                     (alpha, beta) = (c + s1 * (1 - c) - s2 * c, c + s2 * (1 - c) - s1 * c);
                 }
-                var stencil = Stencil.Of([.. kStencil.Terms.Select(x => (x.Element, x.Weight * (1 - alpha - beta))),
+                var stencil = Stencil.Of([.. onEdge.Terms.Select(x => (x.Element, x.Weight * (1 - alpha - beta))),
                     .. points[a].Sources.Terms.Select(x => (x.Element, x.Weight * alpha)), .. points[b].Sources.Terms.Select(x => (x.Element, x.Weight * beta))]);
                 var key = (-2, arcs.Count, j);
                 Add(key, new Point(stencil, Vector3.Zero, 0));
                 list.Add(key);
             }
             list.Add(b);
-            var (e1, e2) = (pa + verts[v] - kAt, pb + verts[v] - kAt);
-            var centre = kAt + (float)c * (e1 + e2);
+            var (e1, e2) = (pa + verts[v] - onEdgeAt, pb + verts[v] - onEdgeAt);
+            var centre = onEdgeAt + (float)c * (e1 + e2);
             arcs[(v, a, b)] = ([.. list], centre, (pa + verts[v] - centre).Length());
             return [.. list];
         }
 
-        ((int, int, int)[] Keys, Vector3 Centre, float Radius) Lookup(int v, (int, int, int) a, (int, int, int) b) =>
-            arcs.TryGetValue((v, a, b), out var got) ? got : arcs[(v, b, a)] is var back ? ([.. back.Keys.Reverse()], back.Centre, back.Radius) : default;
+        // An arc made from b to a, looked up from a to b: its keys reversed.
+        ((int, int, int)[] Keys, Vector3 Centre, float Radius) Lookup(int v, (int, int, int) a, (int, int, int) b)
+        {
+            if (arcs.TryGetValue((v, a, b), out var got)) return got;
+            var back = arcs[(v, b, a)];
+            return ([.. back.Keys.Reverse()], back.Centre, back.Radius);
+        }
 
         // A patch point as an affine blend of v and its three neighbours (Cramer's rule): a point off the arcs' plane.
         Stencil Solve(int v, int[] around, Vector3 at)
