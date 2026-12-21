@@ -386,6 +386,30 @@ public class SolidifyTests
     }
 
     /// <summary>
+    /// RV-179: an M-shaped prism (outline (0,0) (4,0) (4,2) (2,1) (0,2), 3 deep) walled inward. Its caps' notch corner meets
+    /// the far side at 1 / (1 + sqrt 1.25) = 0.47214, before any edge turns back or the area reaches 0; the old code named
+    /// 0.6334 and then refused it on the wall's copy of a cap, faces[7], a face the input does not have. With the notch at
+    /// (2, 0.3) the limit is 0.3 / (1 + sqrt 1.7225) = 0.12973 (the old code named 0.4201).
+    /// </summary>
+    [Theory]
+    [InlineData(1f, 0.4721f)]
+    [InlineData(0.3f, 0.1297f)]
+    public void The_named_largest_thickness_fits_where_a_corner_would_cross_a_far_side(float notch, float limit)
+    {
+        Vector3[] outline = [new(0, 0, 0), new(4, 0, 0), new(4, 2, 0), new(2, notch, 0), new(0, 2, 0)];
+        Face[] faces = [new([4, 3, 2, 1, 0]), new([5, 6, 7, 8, 9]), .. Enumerable.Range(0, 5).Select(i => new Face([i, (i + 1) % 5, (i + 1) % 5 + 5, i + 5]))];
+        var mesh = PolygonMesh.Create([.. outline, .. outline.Select(p => p + new Vector3(0, 0, 3))], faces).Mesh!;
+        var error = MeshSolidify.Solidify(mesh, 0.7f, -1).Errors.First();
+        Assert.Contains("a corner of it would cross a side not next to it", error.Message);
+        var named = float.Parse(error.Message[(error.Message.LastIndexOf(' ') + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(limit, named);
+        Assert.True(MeshSolidify.Solidify(mesh, named, -1).Succeeded);
+        var refused = MeshSolidify.Solidify(mesh, named * 1.001f, -1);
+        Assert.False(refused.Succeeded);
+        Assert.All(refused.Errors, e => Assert.InRange(int.Parse(e.Element[6..^1], System.Globalization.CultureInfo.InvariantCulture), 0, 6));
+    }
+
+    /// <summary>
     /// Walls up from x = 0 and y = 2 push the corners a and c of the triangle b, c, a each its own way, so twice its area is
     /// (1 - t)^2 - 0.25: it turns over at 0.5, before any edge turns back (1.25), and would turn face up again at 1.5.
     /// </summary>
