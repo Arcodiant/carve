@@ -67,9 +67,7 @@ internal sealed class SolidifyStage : ICutsStage
             await ReadColoursAsync();
             var camera = CameraOf(solid, Direction);
             var frame = await driver.CaptureAsync(name, new { direction = Direction });
-            var live = solid.Faces.Count(f => f.Loop.Length > 0);
-            var verts = solid.Faces.SelectMany(f => f.Loop).Distinct().Count();
-            Equal($"{name}: the caption", $"512x512, direction (-0.8, 1.2, 1), {verts} vertices, {live} faces", frame.Caption);
+            Equal($"{name}: the caption", $"512x512, direction (-0.8, 1.2, 1), {Counts(solid)}", frame.Caption);
             var probes = Probes(solid, Direction, null, new Vector3(0, 0.3f, 0.04f), 0.5f);
             Looked(frame, camera, solid, probes, flat ? f => Shade(hex.GetValueOrDefault(f), solid.Normal(f), dir) : _ => null, [], name, within: f => solid.Normal(f).Y < -0.1f ? Downward : Exact);
             Contrast(frame, camera, solid);

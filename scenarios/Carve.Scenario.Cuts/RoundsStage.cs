@@ -116,9 +116,7 @@ internal sealed class RoundsStage : ICutsStage
         {
             var camera = CameraOf(solid, direction, up);
             var frame = await driver.CaptureAsync(name, new { direction });
-            var live = solid.Faces.Count(f => f.Loop.Length > 0);
-            var verts = solid.Faces.SelectMany(f => f.Loop).Distinct().Count();
-            Equal($"{name}: the caption", $"512x512, direction ({string.Join(", ", direction.Select(d => d.ToString(System.Globalization.CultureInfo.InvariantCulture)))}), {verts} vertices, {live} faces", frame.Caption);
+            Equal($"{name}: the caption", $"512x512, direction ({string.Join(", ", direction.Select(d => d.ToString(System.Globalization.CultureInfo.InvariantCulture)))}), {Counts(solid)}", frame.Caption);
             var probes = Probes(solid, direction, up, centre, 0.75f);
             Looked(frame, camera, solid, probes, flat ? Colour(direction) : _ => null, [], name);
             Contrast(frame, camera, solid);
@@ -150,7 +148,6 @@ internal sealed class RoundsStage : ICutsStage
         Equal("no soft round's rim is hard", 0, softRims.Count(hard.Contains));
         Equal("no edge between segments is hard", 0, between.Count(hard.Contains));
         var (smooth, sc, _) = await SeeAsync("rounds-smooth", FrontRight, null, flat: false);
-        _ = smooth;
         double Albedo(int f) => f < 6 ? ColourRule.Linear(Convert.ToInt32(Colours[f][3..5], 16)) : ColourRule.Grey.Y;
         double Worst(IEnumerable<(int A, int B)> pairs) => pairs.SelectMany(p => StepAcross(smooth, sc, solid, FrontRight, p.A, p.B, Albedo(p.A), Albedo(p.B))).DefaultIfEmpty(-1).Max();
         var hardStep = Worst([(top[0], front), (top[K - 1], upper)]);

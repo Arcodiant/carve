@@ -46,31 +46,26 @@ internal sealed class AnyVertexStage : ICutsStage
         var outer = (await CallJsonAsync(driver, "select", new { kind = "edges", where = "b < 8" })).GetProperty("edges");
         Equal("select: the outer edges", 12, outer.GetArrayLength());
 
-        async Task<Solid> FrameAsync(string name, double[] direction, Vector3 target, Solid solid, string wire = "", int[]? highlight = null, int zoom = 6)
+        async Task FrameAsync(string name, double[] direction, Vector3 target, Solid solid, int[]? highlight = null, int zoom = 6)
         {
             var camera = CameraOf(solid, direction, null, false, zoom, target);
             var args = highlight is null
                 ? (object)new { direction, zoom, target = new[] { target.X, target.Y, target.Z } }
                 : new { direction, zoom, target = new[] { target.X, target.Y, target.Z }, mode = "wireframe", highlight = new { faces = highlight } };
             var frame = await driver.CaptureAsync(name, args);
-            var live = solid.Faces.Count(f => f.Loop.Length > 0);
-            var verts = solid.Faces.SelectMany(f => f.Loop).Distinct().Count();
             var dir = ToVector(direction);
             var probes = Probes(solid, direction, null, target, 0.72f / zoom);
-            var caption = $"512x512, direction ({string.Join(", ", direction.Select(Number))}), {wire}zoom {zoom}, target ({Number(Math.Round(target.X, 4))}, {Number(target.Y)}, {Number(Math.Round(target.Z, 4))}), {verts} vertices, {live} faces";
+            var wire = highlight is null ? "" : $"wireframe, highlight {highlight.Length} faces, ";
+            Equal($"{name}: the caption", $"512x512, direction ({string.Join(", ", direction.Select(Number))}), {wire}zoom {zoom}, target ({Number(Math.Round(target.X, 4))}, {Number(target.Y)}, {Number(Math.Round(target.Z, 4))}), {Counts(solid)}", frame.Caption);
             if (highlight is null)
             {
-                Equal($"{name}: the caption", caption, frame.Caption);
                 Looked(frame, camera, solid, probes, f => Shade(FaceColour(f), solid.Normal(f), dir), [], name, corners: false);
                 Contrast(frame, camera, solid);
             }
             else
             {
-                Equal($"{name}: the caption", $"512x512, direction ({string.Join(", ", direction.Select(Number))}), wireframe, highlight {highlight.Length} faces, zoom {zoom}, target ({Number(Math.Round(target.X, 4))}, {Number(target.Y)}, {Number(Math.Round(target.Z, 4))}), {verts} vertices, {live} faces", frame.Caption);
                 Wire(frame, camera, solid, direction, probes, highlight, frame.Caption!, corners: false, exclusion: 10);
             }
-
-            return solid;
         }
 
         // The inset diagonals at the corner (1, 1, 1) slide 0.02 x sqrt 2 along themselves, to 0.02 in on two axes.
@@ -103,7 +98,7 @@ internal sealed class AnyVertexStage : ICutsStage
         await FrameAsync("corner-seg2", CornerDirection, Corner, solid2);
         var fresh = Enumerable.Range(54, 56).ToArray();
         SameList("segments 2: created faces", fresh.Select(i => $"{i}"), Ids(two.GetProperty("created").GetProperty("faces").EnumerateArray()));
-        await FrameAsync("corner-seg2-wire", CornerDirection, Corner, solid2, wire: "wireframe, ", highlight: fresh);
+        await FrameAsync("corner-seg2-wire", CornerDirection, Corner, solid2, highlight: fresh);
         Equal("undo: the bevel", "bevel", (await CallJsonAsync(driver, "undo", new { })).GetProperty("undone").GetString());
 
         // 3. One panel mouth, the top's: its four edges, straight through the mouth's 4-edge corners.
