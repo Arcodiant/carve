@@ -51,6 +51,7 @@ internal static class RenderGlbTool
         + "(every bone at its node's rest transform, through the file's inverse binds), as a game draws it with no clip playing. Use it on what export wrote, to see the export and not "
         + "Carve's preview of it. The scene, light, background and cameras are render's, and the frame is fitted to the file's rest pose as render fits a posed model, "
         + "so a render_glb frame and a render frame of the same model, view, size, clip and time line up. A clip can carry a limb past the rest pose's frame, as in render. "
+        + "A file with an LOD chain (sibling nodes <stem>_LOD0, <stem>_LOD1, ..., as export writes them) is drawn as LOD0, the model as a game draws it up close: the levels above LOD0 are not drawn, and the answer says the file has a chain and counts what is drawn. "
         + "The model being edited is not changed. "
         + RenderGlbTexts.Sampling
         + "Given targets (name to weight, 0 to 1), the file's morph targets are drawn at those weights by the engine's MorphWeights, before skinning, as a game does. "
@@ -204,6 +205,7 @@ internal static class RenderGlbTool
         if (glb.TargetWeights.Count > 0) parts.Add("targets " + string.Join(", ", glb.TargetWeights.Select(w => string.Create(CultureInfo.InvariantCulture, $"{w.Key} {w.Value}"))));
         RenderTool.AddZoomAndTarget(parts, zoom, target);
         var text = $"{string.Join(", ", parts)}; {glb.Vertices} vertices, {glb.Triangles} triangles, as the engine loaded them";
+        if (glb.Chains > 0) text += $"; the file has an LOD chain ({glb.Chains} LOD group(s)), so LOD0 of each is drawn and the counts are of what is drawn";
         return text + glb.WarningsText;
     }
 }
