@@ -10,3 +10,4 @@
 - T-317: scenario-finish shows the crate and the rover before and after finishing, exported and drawn by the viewer and render_glb, with its load checks
 - T-319: A fresh agent on a pinned model finishes an unseen grey-box prop through carve alone, and the round is checked and its frames reviewed
 - T-374: scenario-cuts: the corner and solidify frames above the contrast floor
+- B-36: RV-175: the edge-mark docs and the finishing round's checks miss what they claim
