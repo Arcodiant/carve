@@ -135,6 +135,7 @@ internal sealed class SolidifyStage : ICutsStage
         }
 
         var (smooth, sc, _) = await SeeAsync("solidify-smooth", flat: false);
+        await SmoothAsync(driver, smooth, shaded, Direction);
         double Worst(IEnumerable<(int A, int B)> pairs) => pairs.SelectMany(p => StepAcross(smooth, sc, current!, Direction, p.A, p.B, Albedo(p.A), Albedo(p.B))).DefaultIfEmpty(-1).Max();
         var lipStep = Worst(rims.SelectMany(r => Enumerable.Range(0, 8).Where(s => real.Edges([r]).Intersect(real.Edges([s])).Any()).Select(s => (s, r))));
         var shellStep = Worst(Enumerable.Range(0, 7).Select(s => (s, s + 1)));
@@ -144,7 +145,9 @@ internal sealed class SolidifyStage : ICutsStage
         Equal($"the lip is a crease ({lipStep:0.000}) and a shell is not ({shellStep:0.000})", true, lipStep > 0.1 && shellStep < 0.1);
 
         // 4. Undo: shading, then the wall; the frame is the frame before, byte for byte. Thickness 0 is refused and changes nothing.
+        if (Break == "solidify-soft-frame") { await CallJsonAsync(driver, "undo", new { }); }
         Equal("undo: the shading", "set_shading", (await CallJsonAsync(driver, "undo", new { })).GetProperty("undone").GetString());
+        if (Break == "solidify-swapped") { await CallJsonAsync(driver, "undo", new { }); await CallJsonAsync(driver, "undo", new { }); }
         Equal("undo: the wall", "solidify", (await CallJsonAsync(driver, "undo", new { })).GetProperty("undone").GetString());
         var undone = await driver.CaptureAsync("solidify-undone", new { direction = Direction });
         driver.AssertBytesEqual("solidify-undone is solidify-before", before.Pixels, undone.Pixels);

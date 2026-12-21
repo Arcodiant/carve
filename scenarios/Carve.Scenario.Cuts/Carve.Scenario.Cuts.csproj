@@ -21,6 +21,9 @@
   <!-- The Crate scenario's colour rule (T-30), for the knife stage's coloured faces. -->
   <ItemGroup>
     <Compile Include="../Carve.Scenario.Crate/ColourRule.cs" Link="ColourRule.cs" />
+    <!-- The smooth frames' prediction from the corner normals (B-37). -->
+    <Compile Include="../Carve.Scenario.Finish/FinishWorld.cs" Link="FinishWorld.cs" />
+    <Compile Include="../Carve.Scenario.Finish/FinishJudge.cs" Link="FinishJudge.cs" />
   </ItemGroup>
 
   <!-- T-256's bevelled block, which the bevel stage compares the block it saves with. -->

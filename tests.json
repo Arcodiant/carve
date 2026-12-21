@@ -796,6 +796,8 @@
         "scenarios/Carve.Scenario.Shed/ShedChecks.cs",
         "scenarios/Carve.Scenario.Shed/ShedGeometry.cs",
         "scenarios/Carve.Scenario.Crate/ColourRule.cs",
+        "scenarios/Carve.Scenario.Finish/FinishWorld.cs",
+        "scenarios/Carve.Scenario.Finish/FinishJudge.cs",
         "scripts/run-scenario.ps1",
         "scripts/bounded-run.ps1"
       ],

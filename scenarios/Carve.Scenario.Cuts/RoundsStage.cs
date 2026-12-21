@@ -17,7 +17,9 @@ using Rgb = (int R, int G, int B);
 /// strip joins two differently coloured faces, so it is grey, and its normal is the circle's chord (<see cref="RoundsPlan"/>,
 /// not the mesh's), each strip's vertices lying on that circle. Break switches (<c>CARVE_CUTS_BREAK</c>): <c>rounds-mirror</c>
 /// predicts the geometry mirrored in x, <c>rounds-bezier</c> the arcs on a quadratic Bezier, <c>rounds-soft</c>
-/// the hard rims soft; <c>rounds-soft-frame</c> (B-37) draws the smooth frame with the hard rims marked soft.
+/// the hard rims soft; <c>rounds-hard-frame</c> (B-37) draws the smooth
+/// frame with the soft rims and the edges between segments marked hard. (The two hard rims marked soft draw the same frame to the byte: at each of
+/// their ends the faces either side are still joined round the vertex through soft edges, so they share a normal as they are.)
 /// </summary>
 internal sealed class RoundsStage : ICutsStage
 {
@@ -148,9 +150,9 @@ internal sealed class RoundsStage : ICutsStage
         Equal("the top-front round's two rims are hard", Break == "rounds-soft" ? 0 : 2, hardRims.Count(hard.Contains));
         Equal("no soft round's rim is hard", 0, softRims.Count(hard.Contains));
         Equal("no edge between segments is hard", 0, between.Count(hard.Contains));
-        if (Break == "rounds-soft-frame")
+        if (Break == "rounds-hard-frame")
         {
-            await CallJsonAsync(driver, "mark_edges", new { edges = hardRims.Select(e => new[] { e.Item1, e.Item2 }).ToArray(), hard = false });
+            await CallJsonAsync(driver, "mark_edges", new { edges = softRims.Concat(between).Select(e => new[] { e.Item1, e.Item2 }).ToArray(), hard = true });
         }
 
         var (smooth, sc, _) = await SeeAsync("rounds-smooth", FrontRight, null, flat: false);

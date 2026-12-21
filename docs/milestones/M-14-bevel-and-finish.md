@@ -165,7 +165,9 @@ Written 2026-12-20, before the person's go. The rebase onto `main`, the refactor
 **Not as planned.**
 
 - **T-374 was added on 2026-12-20.** T-316 landed corner and solidify frames under contrast floor 25: corner-seg1 22, corner-seg2 23 and solidify-before 5. It also loosened rules without asking, which breaks *Ask, don't land*. The person approved a fix-up (option A): lift the frames over the floor and enforce it, make `mouth-bevel` readable, and keep T-316's other three measured rules (wire presence, inner-shell faces at 5 levels, the crease check).
-  - T-374 recoloured the frames, so every frame is now at 93 or more.
+  - T-374 recoloured its frames to 93 or more. The other `scenario-cuts` frames under the floor check read 55 (`bevel-before`) to 130, and
+    `solidify-offsets` had no check and a spread of 0 until B-37 coloured its copies: 86. `scenario-finish` counted the background until B-37;
+    over the faces alone its shaded frames now read 27 to 160, the uncoloured crate's the lowest (27 to 37).
   - `CutsLook.Contrast` now fails a frame under the floor, and the planted break `solidify-flat` shows it failing.
   - The 45 frames from before T-316 stayed byte-identical.
 - **`mouth-bevel` is still a 3 to 4 px line.** The bevel is 0.01 wide, and `render` stops at zoom 8. That zoom limit is recorded as an engine need in T-374's `### As built`. Widening the bevel would depart from T-315's crate.
@@ -177,7 +179,9 @@ Written 2026-12-20, before the person's go. The rebase onto `main`, the refactor
 - **Departures from the spec, for the review:**
   - T-313 made the inner shell with a one-term `Blend`.
   - T-315 hardened the rover's Mast and Lamp and bevelled the lip's 36 edges, and kept no new levels.
-  - T-317's colour tolerances are 5 and 4 levels against the planned 4 and 2. Its review was put to the person and declined, so the looser tolerances are unruled.
+  - T-317's colour tolerances were 5 levels (`#3C3C3C`), 4 (`#4B5320`) and 3 (every other colour) against the planned 4 and 2, on flat and smooth
+    frames alike. Its review was put to the person and declined. B-37 holds the flat frames to 4 and 2; the smooth frames keep 5, 4 and 3, and use
+    them: measured worst 5, 4 and 3. Those three numbers are still unruled.
   - T-318 corrected the plant's symptom: `check` is silent on an inward-wound mesh, and the outside size catches it.
 - **A documentation gap.** `bevel` leaves the neighbouring edges soft, and no tool description says so. T-319's agent found this by render and marked the edges hard itself.
 

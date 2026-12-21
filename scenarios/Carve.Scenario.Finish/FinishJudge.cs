@@ -175,7 +175,7 @@ internal static class FinishJudge
                 if (off > allowed) wrong.Add($"({x}, {y}) is {seen}, expected {expected} (colour {t.Colour}, face {t.Id})");
                 var luma = Luma(seen);
                 (min, max) = (Math.Min(min, luma), Math.Max(max, luma));
-                if (off <= allowed && x % 16 == 0 && y % 16 == 0)
+                if (off <= Math.Min(allowed, 3) && x % 16 == 0 && y % 16 == 0)
                 {
                     matched++;
                     var (mid, mindex, mu, mv) = Sure(w, camera, size - 1 - x, y);
@@ -238,9 +238,17 @@ internal static class FinishJudge
     {
         var (edges, drawn, sunk, missing) = (0, 0, 0, new List<string>());
         var step = Math.Max(1, w.Edges.Length / 400);
-        for (var e = 0; e < w.Edges.Length; e += step)
+        var lines = w.Edges.Where((_, e) => e % step == 0);
+        if (FinishBreak.Value == "one-miss")
         {
-            var (a, b, id) = w.Edges[e];
+            // A line across the widest triangle in sight, which is no edge of the mesh.
+            var t = w.Tris.Where(t => Vector3.Dot(t.Face, camera.Direction) > 0.2f && InSight(w, camera, (t.A + ((t.B + t.C) / 2)) / 2)).MaxBy(t => Vector3.Cross(t.B - t.A, t.C - t.A).LengthSquared())!;
+            var lift = FinishWorld.LineLift * w.Radius * t.Face;
+            lines = lines.Append((((t.A + t.B) / 2) + lift, ((t.A + t.C) / 2) + lift, t.Id));
+        }
+
+        foreach (var (a, b, id) in lines)
+        {
             if (Vector3.Distance(a, b) < 0.03f) continue;
             var (x, y) = camera.Pixel((a + b) / 2);
             if (x < 6 || y < 6 || x > frame.Width - 6 || y > frame.Height - 6 || InCaption(x, y)) continue;

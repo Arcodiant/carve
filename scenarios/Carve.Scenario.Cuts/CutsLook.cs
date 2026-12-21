@@ -1,6 +1,8 @@
 using System.Numerics;
+using System.Text.Json;
 using Carve.Debug;
 using Carve.Scenario.Crate;
+using Carve.Scenario.Finish;
 using Carve.Scenario.Shed;
 using static Carve.Scenario.Shed.Checks;
 using static Carve.Scenario.Cuts.CutsChecks;
@@ -119,6 +121,18 @@ internal static class CutsLook
         var g = ColourRule.Grey;
         var l = ColourRule.Lit(g.X, g.Y, g.Z, normal, direction);
         return Srgb(l[0], l[1], l[2]);
+    }
+
+    /// <summary>
+    /// B-37: a smooth frame, every fourth pixel of it, against the colours the corner normals give (scenario-finish's <see cref="FinishJudge.Shaded"/>
+    /// and its smooth levels), the hard edges those <paramref name="shading"/>, set_shading's answer, lists: a rim drawn soft that should be hard, or hard that
+    /// should be soft, is told here where the light step across it alone does not tell it. Solidify's frame only: rounds-smooth's saturated faces are up to
+    /// 8 levels off this prediction (measured), over any ruled level.
+    /// </summary>
+    public static async Task SmoothAsync(ScenarioDriver driver, ScenarioFrame frame, JsonElement shading, double[] direction)
+    {
+        var world = await FinishWorld.CrateAsync(driver, MeshShading.Of(shading));
+        FinishJudge.Shaded(frame, world, new Camera(world.Min, world.Max, ToVector(direction), 512), frame.Name, 1000, smooth: true);
     }
 
     private static double Light(ScenarioFrame f, Vector2 at, Vector3 normal, Vector3 toEye, double albedo) =>
