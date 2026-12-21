@@ -41,6 +41,8 @@ internal sealed class RenderSystem(
     private Material? _layoutMaterial;
     // T-121: the image under the layout, as asked by the view being applied; its textures and materials, and the ones now drawn.
     private MaterialTexture? _uvImage;
+    // T-351: the meshes of a tile of several, as asked by the view being applied.
+    private UvTile? _uvTile;
     private UvImageDraw? _nextUv;
     private UvImageDraw? _uv;
     private UvWindow _uvWindow = UvWindow.Unit;
@@ -186,7 +188,7 @@ internal sealed class RenderSystem(
         if (look == Look.Uvs)
         {
             // The layout replaces the model: a flat scene of its own, framed by ApplyView on the window it is drawn in.
-            var layout = UvLayout.Compose(mesh, faces ?? new ElementWindow(0, 0, mesh.Faces.Count), highlight, _uvImage is not null);
+            var layout = UvLayout.Compose(mesh, faces ?? new ElementWindow(0, 0, mesh.Faces.Count), highlight, _uvImage is not null, _uvTile);
             _uvWindow = layout.Window;
             _nextMaterial = LayoutMaterial;
             _nextSubmeshMaterials = null;
@@ -207,7 +209,7 @@ internal sealed class RenderSystem(
             [
                 () => resources.CreateMesh(layout.Fill, layout.Colours),
                 () => resources.CreateMesh(layout.Edges),
-                () => null,
+                () => layout.Hatch is { } hatch ? resources.CreateMesh(hatch) : null,
                 () => layout.Seams is { } seams ? resources.CreateMesh(seams) : null,
             ];
         }
@@ -420,7 +422,8 @@ internal sealed class RenderSystem(
     public void ApplyView(RenderSpec spec)
     {
         _uvImage = spec.Mode == Look.Uvs ? spec.UvImage : null;
-        Looks.Apply(spec.Mode, spec.Highlight, _space, spec.Mode == Look.Uvs ? spec.UvFaces : null, _uvImage);
+        _uvTile = spec.Mode == Look.Uvs ? spec.UvTile : null;
+        Looks.Apply(spec.Mode, spec.Highlight, _space, spec.Mode == Look.Uvs ? spec.UvFaces : null, _uvTile is null ? _uvImage : (_uvTile, _uvImage));
         if (spec.Mode == Look.Uvs)
         {
             ApplyLayoutView();
@@ -478,12 +481,16 @@ internal sealed class RenderSystem(
         Vector2 Measure(string text) => surface.Text.MeasureText(text, 1);
 
         var labels = spec.Mode == Look.Uvs
-            ? LabelLayout.UvLabels(_uvWindow, spec.Size, spec.Labels == LabelSet.Faces ? UvLayout.FaceLabels(Looks.Shown!, spec.UvFaces ?? new ElementWindow(0, 0, Looks.Shown!.Faces.Count)) : [], Measure)
+            ? LabelLayout.UvLabels(_uvWindow, spec.Size, spec.Labels != LabelSet.Faces ? []
+                : spec.UvTile is { } tile ? UvLayout.FaceLabels(Looks.Shown!, tile)
+                : UvLayout.FaceLabels(Looks.Shown!, spec.UvFaces ?? new ElementWindow(0, 0, Looks.Shown!.Faces.Count)), Measure, spec.UvTile is { } t ? UvLegend.Height(t) : 0)
             : LabelLayout.Plan(Looks.Shown!, _space, _frame!, spec.Camera.Direction, spec.Projection, spec.Labels, spec.Size, Measure, spec.LabelWindow);
         foreach (var label in labels)
         {
             Draw(surface, label);
         }
+
+        if (spec.UvTile is { } legend) DrawLegend(surface, legend);
 
         // The bones come after the ids and before the caption, over the model and over the ids' backings.
         if (spec.Bones is { } bones)
@@ -511,6 +518,21 @@ internal sealed class RenderSystem(
         if (spec.TileCaption is { } caption)
         {
             Draw(surface, LabelLayout.Caption(caption, Measure));
+        }
+    }
+
+    /// <summary>The legend of a tile of several meshes (T-351), on an opaque strip along the frame's bottom.</summary>
+    private static void DrawLegend(IImmediateSurface surface, UvTile tile)
+    {
+        var height = UvLegend.Height(tile);
+        var top = tile.Size - height;
+        surface.Primitives.DrawRect(new ScreenRect(0, top, tile.Size, height), RenderComposition.Background);
+        foreach (var (entry, i) in UvLegend.Entries(tile).Select((e, i) => (e, i)))
+        {
+            var y = top + UvLegend.Pad + entry.Row * UvLegend.Row;
+            var tint = UvTile.Tint(i);
+            surface.Primitives.DrawRect(new ScreenRect(entry.X, y + 3, UvLegend.Swatch, UvLegend.Swatch), new Vector4(tint.R / 255f, tint.G / 255f, tint.B / 255f, 1));
+            surface.Text.DrawText(entry.Text, new Vector2(entry.X + UvLegend.NameAt, y + 1), LabelLayout.TextColour);
         }
     }
 

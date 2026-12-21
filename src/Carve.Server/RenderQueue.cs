@@ -47,6 +47,9 @@ internal sealed record RenderSpec(
     /// <summary>The <c>uvs</c> look's mesh, as its face range in the drawn whole; null for every other look.</summary>
     public ElementWindow? UvFaces { get; init; }
 
+    /// <summary>The <c>uvs</c> look's meshes when it draws several (T-351), in place of <see cref="UvFaces"/>; else null. Compared by value.</summary>
+    public UvTile? UvTile { get; init; }
+
     /// <summary>The image drawn under the <c>uvs</c> look's layout (T-121), or null for the checker alone. Compared by value.</summary>
     public Carve.Core.MaterialTexture? UvImage { get; init; }
 
