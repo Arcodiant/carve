@@ -5,3 +5,4 @@
 - T-388: text draws a string in a named font into an antialiased greyscale mask, laid out and clipped in a UV box; a missing glyph is drawn as .notdef and named in validation's new notes; the legend and screen samples
 - T-389: scenario-patina opens the legend and screen samples, relabels them through edit_graph and parameters, shows a missing glyph's note, and compares exports byte for byte with the samples
 - T-390: A material's graph slot takes parameters, {graph, output, size, parameters}, set on the graph for its bake, kept in Carve file version 16, shown by get_mesh and check with the graph's notes
+- T-391: scenario-labels builds a key labelled A and a screen reading SATURN through the tools, relabels them B and TITAN, saves, reopens and exports; the .glb has no PNG beside it and no extra triangle
