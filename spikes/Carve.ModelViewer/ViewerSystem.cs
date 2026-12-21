@@ -136,7 +136,13 @@ internal sealed class ViewerSystem(
             }
 
             content.Mount(ContentSources.Directory(options.Content));
-            model = models.LoadModel(new ContentPath(options.Model), generateMipmaps: true);
+            model = options.Lod is null
+                ? models.LoadModel(new ContentPath(options.Model), generateMipmaps: true)
+                : models.LoadModel(new ContentPath(options.Model), new ModelLoadOptions(GenerateMipmaps: true, SplitParts: false) { LodGroups = true });
+            if (options.Lod is not null && model.LodGroups is not { Length: > 0 })
+            {
+                throw new InvalidOperationException("--lod needs a file with LOD groups, and this one has none");
+            }
         }
         catch (Exception e)
         {
@@ -182,25 +188,23 @@ internal sealed class ViewerSystem(
         entities.AddComponent(sun, new DirectionalLight { Color = Vector3.One, Intensity = ViewerLook.SunIntensity });
         entities.GetOrAddComponent<WorldTransform>(sun) = new WorldTransform { Matrix = ViewerLook.SunWorld() };
 
-        var instance = scenes.CreateEntity(Scene);
-        _instance = instance;
-        entities.AddComponent(instance, new MeshInstance
+        if (options.Lod is null)
         {
-            Mesh = model.Mesh,
-            Material = model.Material!,
-            SubmeshMaterials = model.SubmeshMaterials,
-            Mode = RenderMode.Mode3D,
-        });
-        entities.AddComponent(instance, new Transform3D
+            _instance = scenes.CreateEntity(Scene);
+            AddInstance(_instance, model.Mesh, model.Material!, model.SubmeshMaterials);
+        }
+        else
         {
-            Position = Vector3.Zero,
-            Orientation = Quaternion.Identity,
-            Scale = Vector3.One,
-        });
+            // Level n of every group, each already in root space, and nothing else of the file; the merged mesh (every level overlapped) is not drawn.
+            foreach (var level in Levels(model))
+            {
+                AddInstance(scenes.CreateEntity(Scene), level.Mesh, level.Material ?? model.Material!, level.SubmeshMaterials);
+            }
+        }
 
         if (_weights is not null)
         {
-            entities.AddComponent(instance, new MorphWeights { Weights = _weights });
+            entities.AddComponent(_instance, new MorphWeights { Weights = _weights });
         }
 
         // One near and far that hold for every view: each eye is outside the bounding sphere.
@@ -210,6 +214,21 @@ internal sealed class ViewerSystem(
         _camera = scenes.CreateEntity(Scene);
         entities.AddCamera3D(_camera, ViewFrame.FieldOfViewY, radius * 0.1f, (furthest + radius) * 1.1f);
     }
+
+    private void AddInstance(Entity entity, Mesh mesh, Material material, Material?[]? submeshMaterials)
+    {
+        entities.AddComponent(entity, new MeshInstance { Mesh = mesh, Material = material, SubmeshMaterials = submeshMaterials, Mode = RenderMode.Mode3D });
+        entities.AddComponent(entity, new Transform3D { Position = Vector3.Zero, Orientation = Quaternion.Identity, Scale = Vector3.One });
+    }
+
+    /// <summary>Each group's level <c>--lod</c>, or its coarsest when it has fewer (as the engine draws a far group).</summary>
+    private IEnumerable<(string Name, int Level, Mesh Mesh, Material? Material, Material?[]? SubmeshMaterials)> Levels(Model model) =>
+        model.LodGroups!.Select(g =>
+        {
+            var n = Math.Min(options.Lod!.Value, g.Levels.Length - 1);
+            var l = g.Levels[n];
+            return (g.Name, n, l.Mesh, l.Material, l.SubmeshMaterials);
+        });
 
     /// <summary>With no window the viewer is the headless capture of old; the key is the engine's own switch.</summary>
     private bool Windowed => !(configuration.GetValue<bool?>("Empyrean:Graphics:VirtualSurface") ?? true);
@@ -338,7 +357,12 @@ internal sealed class ViewerSystem(
     private string Describe()
     {
         var mesh = _model!.Mesh;
-        var triangles = (mesh.IndexCount > 0 ? mesh.IndexCount : mesh.VertexCount) / 3;
+        long triangles = (mesh.IndexCount > 0 ? mesh.IndexCount : mesh.VertexCount) / 3;
+        var groups = options.Lod is null ? null : Levels(_model).Select(l => new { name = l.Name, level = l.Level, triangles = (long)(l.Mesh.IndexCount > 0 ? l.Mesh.IndexCount : l.Mesh.VertexCount) / 3 }).ToArray();
+        if (groups is not null)
+        {
+            triangles = groups.Sum(g => g.triangles);
+        }
         // Interim until engine need 3: the engine's Material has no name to report (D-1, Engine needs), so view.json lists none.
         // An empty entry means the submesh takes the base material.
         var materials = _model.SubmeshMaterials is { Length: > 0 } submeshes
@@ -350,6 +374,8 @@ internal sealed class ViewerSystem(
             {
                 model = options.Model,
                 triangles,
+                lod = options.Lod,
+                groups,
                 bounds = new { min = Numbers(mesh.Bounds.Min), max = Numbers(mesh.Bounds.Max) },
                 materials = materials.Select(m => new
                 {
