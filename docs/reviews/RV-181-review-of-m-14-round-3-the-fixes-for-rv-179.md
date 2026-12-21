@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-181 — Review of M-14, round 3: the fixes for RV-179
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-14
 
@@ -46,7 +46,9 @@ So three calls on one mesh give three different "largest" values, two of them fa
 
 Fix: search down from the solve's value, not up from 0, and do not cap the search at the requested thickness. For example, step down by a fixed factor, at most a dozen or so builds, and take the first one that builds. Where nothing is found, say so ("no thickness up to {x} was found to build") rather than naming 0. Soften the help to "a thickness solidify has built", dropping "the largest". Add the sheet above as a test: the value named at 0.001 and at 5 builds, and is never 0.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-48. The solved value is built once and named only if it builds; no halving and no loop. A test on the steep sheet holds it at every thickness asked.
 
 ### On a dense mesh, one refused solidify now runs a dozen full builds: 13 s where the old code took 0.36 s
 
@@ -60,13 +62,17 @@ The far-side solve itself is cheap on quads. A flat 4,000-gon takes 3.8 s agains
 
 Fix: limit the builds, as in the finding above. Also skip the check build where the solve is exact by the help's own rule: every corner on at most three planes, and every face flat to the planarity limit.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-48. The steep case falls from 14.1 s to 0.8 s. A refusal on a 40,000-quad sheet still costs one check build, about 1.5 s against 0.4 s before M-14; accepted calls are unchanged. A skip for exact solves was not taken, because the build also checks the rims, which the solve does not cover. Recorded as known in the retrospective.
 
 ### The `#5E8A3A` tolerance is still in force on a ruling made from the wrong figure, and nothing records that the right one was put to the person
 
 `docs/milestones/M-14-bevel-and-finish.md:184`, `scenarios/Carve.Scenario.Finish/FinishJudge.cs:93` and `:100`, `CLAUDE.md:99` and B-46's Fix. Minor; rubric 7, and RV-179's own fix ("put '4 of 1096, worst 3' to the person ... Record the ruling"). B-46 corrected the records to say that the person approved 3 levels from "4 of 15594 pixels" and was told the wrong denominator. Every record stops there: no later ruling on the right figure (4 of 1096, 14 times as common), no date, no "confirmed". `Allowed` still grants 3. As written, RV-179's outcome "fixed" covers the bookkeeping but not the ask. Confirmed by reading (`git grep` over `d1977b2c`). Fix: put 4 of 1096, worst 3, to the person. Record the answer, with its date, in the retrospective, `FinishJudge`'s comment and the `CLAUDE.md` row. If the person declines, hold `#5E8A3A` to 2.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: B-48 records the person's second ruling of 2026-12-21: on the true figure, 4 of 1,096 pixels, the 3 levels stand.
 
 ## Summary
 
