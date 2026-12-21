@@ -24,7 +24,7 @@ public sealed class SolidifyTool(ModelStore store)
         + "The second shell copies colours, materials, groups, UVs, weights and morph targets, its faces wound the other way; the rims are unmapped (no UVs; finish with project_uvs or unwrap) and the two long edges of each are hard (the short edges where two rims meet at a corner of the opening stay soft: mark them hard if the opening has corners). "
         + "Original vertices and faces keep their ids; vertices of the original may move. "
         + "Returns JSON {vertices, faces, edges, closed, bounds:{min,max}, warnings:[], created:{vertices:[],faces:[]}, deleted:{vertices:[],faces:[]}, split:[], moved, rims}: created lists the second shell's vertices (one per original vertex in use, in order) and faces (the shell's faces in face order, then the rims), rims is the rim faces, and moved and rims are {count, first} with the first 10 at summary, whole at full. "
-        + "Bad input (a thickness not above 0, an offset outside -1 to 1, a mesh with no faces, a face with holes, an edge on three faces or on two that wind the same way, a vertex whose faces form more than one fan, a face with no area, planes too near parallel to meet at a corner, a thickness so large the wall folds: an edge would turn back on itself or the face would turn over) is a tool error that lists every problem, and the mesh is unchanged. "
+        + "Bad input (a thickness not above 0, an offset outside -1 to 1, a mesh with no faces, a face with holes, an edge on three faces or on two that wind the same way, a vertex whose faces form more than one fan, a face with no area, planes too near parallel to meet at a corner, a thickness so large the wall folds: an edge would turn back on itself, a corner cross a side or the face turn over) is a tool error that lists every problem, and the mesh is unchanged. "
         + "One undo step undoes the whole solidify. Needs a mesh, from define_mesh or open, first; when the model has several meshes, mesh names the one to solidify. "
         + PartSpaceText
         + "Worked example, a mudguard: a strip (radius 0.46 about z, 15 to 165 degrees in 8 quads, z -0.11 to 0.18, faces outward) given a wall of 0.03 growing outward:\n"
@@ -47,7 +47,8 @@ public sealed class SolidifyTool(ModelStore store)
         + "edges[a-b]: is on {k} faces[ that wind the same way along it]: solidify walls an edge on one face or on two that agree. faces[n]: has no area, so no side to thicken. "
         + "vertices[n]: its {k} faces form more than one fan round it: solidify walls a vertex only where its faces join edge to edge. "
         + "vertices[n]: its faces' planes are too near parallel to meet at a corner of the wall, which would run far off: no thickness fits here. "
-        + "faces[n]: a thickness of {t} folds the wall here (an edge of it would turn back on itself, or the face would turn over): the largest thickness that fits is {x}.\n"
+        + "faces[n]: a thickness of {t} folds the wall here (an edge of it would turn back on itself, a corner of it would cross a side not next to it, the face would turn over, or its copy, faces[m], crosses itself): the largest thickness that fits is {x}. "
+        + "faces[n] is always a face of the input, and {x} is one solidify has built: exact to 4 figures where each face moves in its own plane; where a corner meets more than three planes or a face is not flat, found by halving, so it surely fits and a little more may too.\n"
         + "Worked example on the strip: define_mesh " + Strip + "\n"
         + ExampleMarker + Example;
 
