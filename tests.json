@@ -865,7 +865,7 @@
       "requires": [
         "vulkan"
       ],
-      "est-seconds": 30
+      "est-seconds": 60
     },
     {
       "id": "scenario-shapes",

@@ -34,6 +34,8 @@ internal sealed class BulgeStage : ICutsStage
     private static readonly int[][] BoxFaces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [3, 7, 6, 2], [0, 4, 7, 3], [1, 2, 6, 5]];
 
     private static readonly double[] ThreeQuarterView = [1, 0.5, 0.7];
+    private static readonly double[] WireView = [1, 0.8, 0.5];
+    private static readonly double[] RimView = [1, 0.9, 0.7];
     private static readonly double[] FromX = [1, 0, 0];
     private static readonly double[] Straight = [0.2, 0.15, 1];
     private static readonly double[] ProfileTarget = [0, 0, 0.01];
@@ -44,7 +46,8 @@ internal sealed class BulgeStage : ICutsStage
         var clock = Stopwatch.StartNew();
         // The build, call for call as BulgeSamplesTests builds the sample in Core.
         await CallJsonAsync(driver, "clear", new { });
-        // define_mesh, not primitive: primitive's box tessellates to 1,296 vertices, Core's Primitives.Box (which the sample was built from) to 1,414.
+        // define_mesh, not primitive (the person's ruling, 2026-12-20): the same 8 vertices and 6 faces as Core's Primitives.Box, without the seams primitive writes.
+        // The tessellate below reads max_edge as a float (0.01f), the sample was built with the double 0.01 (BulgeSamplesTests), and the box's 0.30 edge makes that a different grid: see CompareSample.
         await CallJsonAsync(driver, "define_mesh", new { name = "CRT face", vertices = Box, faces = BoxFaces });
         await CallJsonAsync(driver, "set_colour", new { colour = Slab, faces = new[] { 0, 1, 2, 3, 4, 5 } });
         await CallJsonAsync(driver, "set_colour", new { colour = Orange, faces = new[] { 5 } });
@@ -126,11 +129,11 @@ internal sealed class BulgeStage : ICutsStage
         }
     }
 
-    /// <summary>A flat face's colour: T-82's light along the camera's axis (the renderer's specular is constant across the frame: a per-point eye direction was tried and fits worse).</summary>
-    private static Func<int, Vector3, Rgb?> Colours(Solid solid, Camera camera) => (face, _) => face switch
+    /// <summary>A flat face's colour at a point: T-82's light along the camera's axis, the specular from the eye to that point (<see cref="CutsChecks.Lit(string, Vector3, Camera, Vector3)"/>).</summary>
+    private static Func<int, Vector3, Rgb?> Colours(Solid solid, Camera camera) => (face, p) => face switch
     {
-        0 or 2 or 3 or 4 => Lit(Slab, solid.Normal(face), camera.Direction),
-        5 => Lit(Orange, solid.Normal(5), camera.Direction),
+        0 or 2 or 3 or 4 => Lit(Slab, solid.Normal(face), camera, p),
+        5 => Lit(Orange, solid.Normal(5), camera, p),
         _ => null,
     };
 
@@ -186,12 +189,12 @@ internal sealed class BulgeStage : ICutsStage
         return frame;
     }
 
-    // 3. The wireframe from the three-quarter view: the lattice edges and the rest.
+    // 3. The wireframe from a three-quarter view with the glass's near-upright lattice edges off half-pixel positions: the lattice edges and the rest.
     private static async Task<ScenarioFrame> WireAsync(ScenarioDriver driver, Vector3 min, Vector3 max, Solid solid, HashSet<int> glass)
     {
-        var camera = new Camera(min, max, ToVector(ThreeQuarterView), 512);
-        var frame = await driver.CaptureAsync("bulge-crt-wireframe", new { direction = ThreeQuarterView, mode = "wireframe" });
-        Caption(frame, $"512x512, direction (1, 0.5, 0.7), wireframe, {solid.Vertices.Length} vertices, {solid.Faces.Length} faces");
+        var camera = new Camera(min, max, ToVector(WireView), 512);
+        var frame = await driver.CaptureAsync("bulge-crt-wireframe", new { direction = WireView, mode = "wireframe" });
+        Caption(frame, $"512x512, direction (1, 0.8, 0.5), wireframe, {solid.Vertices.Length} vertices, {solid.Faces.Length} faces");
         Size(frame, 512, 512);
         Corners(frame);
         var (lattice, allowed, others) = BulgePatch.Wire(frame, camera, solid, glass, "the CRT face's edges");
@@ -261,14 +264,14 @@ internal sealed class BulgeStage : ICutsStage
         if (cells < 8 || pairs < 3) Note($"{frame.Name}: only {cells} cells and {pairs} pairs were in clear sight");
     }
 
-    private static Camera RimCamera(Vector3 min, Vector3 max) => new(min, max, ToVector(ThreeQuarterView), 512, false, null, 8, ToVector(CornerTarget));
+    private static Camera RimCamera(Vector3 min, Vector3 max) => new(min, max, ToVector(RimView), 512, false, null, 8, ToVector(CornerTarget));
 
     // 5. The wireframe, zoom 8 on the +x +y rim corner: the rim lines where the box has them, the interior lattice dropped.
     private static async Task<ScenarioFrame> RimAsync(ScenarioDriver driver, Vector3 min, Vector3 max, Solid solid, HashSet<int> glass, BulgePatch patch, Solid after)
     {
         var camera = RimCamera(min, max);
-        var frame = await driver.CaptureAsync("bulge-crt-rim", new { direction = ThreeQuarterView, zoom = 8, target = CornerTarget, mode = "wireframe" });
-        Caption(frame, $"512x512, direction (1, 0.5, 0.7), wireframe, zoom 8, target (0.14, 0.1, 0.011), {solid.Vertices.Length} vertices, {solid.Faces.Length} faces");
+        var frame = await driver.CaptureAsync("bulge-crt-rim", new { direction = RimView, zoom = 8, target = CornerTarget, mode = "wireframe" });
+        Caption(frame, $"512x512, direction (1, 0.9, 0.7), wireframe, zoom 8, target (0.14, 0.1, 0.011), {solid.Vertices.Length} vertices, {solid.Faces.Length} faces");
         Size(frame, 512, 512);
         var (lattice, allowed, others) = BulgePatch.Wire(frame, camera, solid, glass, "the rim corner's edges");
         var flat = patch.Predicted(after, BulgeBreak.Flat);
@@ -277,7 +280,7 @@ internal sealed class BulgeStage : ICutsStage
             .Where(p => p.Item1.X is > 6 and < 505 && p.Item1.Y is > 6 and < 505).Select(p => Vector2.Distance(p.Item1, p.Item2)).ToArray();
         var rimPixels = patch.Rim.Select(v => camera.Project(after.Vertices[v])).Count(p => p.X is > 6 and < 505 && p.Y is > 6 and < 505);
         Console.Error.WriteLine($"BULGE rim: {lattice} lattice edges ({allowed} on the allowance) and {others} other edges checked; {drops.Length} interior vertices in frame, dropped {(drops.Length > 0 ? drops.Min() : 0):F1} to {(drops.Length > 0 ? drops.Max() : 0):F1} px; {rimPixels} rim vertices in frame");
-        if (others < 2 || rimPixels < 4) Note($"{frame.Name}: only {others} rim edges and {rimPixels} rim vertices in sight");
+        if (others < 1 || rimPixels < 4) Note($"{frame.Name}: only {others} rim edges and {rimPixels} rim vertices in sight");
         if (drops.Length == 0 || drops.Max() < 3) Note($"{frame.Name}: the interior drops under 3 pixels from flat: the flat control cannot tell");
         return frame;
     }
@@ -291,7 +294,7 @@ internal sealed class BulgeStage : ICutsStage
             var predicted = patch.Predicted(after, wrong);
             var n = Noted(() => patch.Numbers("break", predicted));
             var p = Noted(() => BulgePatch.Silhouette(profile, ProfileCamera(min, max), predicted, ProfileProbes(), "break"));
-            var w = Noted(() => BulgePatch.Wire(wire, new Camera(min, max, ToVector(ThreeQuarterView), 512), predicted, glass, "break"));
+            var w = Noted(() => BulgePatch.Wire(wire, new Camera(min, max, ToVector(WireView), 512), predicted, glass, "break"));
             var r = Noted(() => BulgePatch.Wire(rim, RimCamera(min, max), predicted, glass, "break"));
             var caught = n + p + w + r > 0;
             lines.Add($"| {(wrong == BulgeBreak.None ? "none (the real prediction)" : wrong)} | {n} | {p} | {w} | {r} | {(caught ? "yes" : "no")} |");

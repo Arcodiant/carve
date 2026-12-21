@@ -127,13 +127,13 @@ Pins moved: tool count 60 to 61 (`ToolHarnessTests`), `bulge` in `PartToolsListT
 **The samples, step by step** (what `BulgeSamplesTests` builds through the Core; the scenario makes the same calls through the tools).
 Box ids (`primitive` box / `Primitives.Box`): face 0 = -z, 1 = +z, 2 = -y, 3 = +y, 4 = -x, 5 = +x.
 
-- crt-face: `primitive box size [0.30,0.225,0.02] at [0,0,0]`; `set_colour` all faces `#2e3033` (0.18,0.19,0.20), then face 5 `#ff8c1a`;
+- crt-face: the box is Core's `Primitives.Box` (0.30 x 0.225 x 0.02 at the origin; 8 vertices, 6 faces), not the `primitive` tool: a call sequence makes it with `define_mesh` on those 8 vertices and 6 faces, since `primitive`'s box tessellates to 1,296 vertices against 1,414 for `Primitives.Box`, and writes seams the sample lacks; `set_colour` all faces `#2e3033` (0.18,0.19,0.20), then face 5 `#ff8c1a`;
   `define_group glass [1]`; `project_uvs {method planar, view +z, faces [1], into [0,0,0.5,1]}` then `project_uvs {method box,
   faces [0,2,3,4,5], into [0.5,0,1,1]}`; `tessellate {group glass, max_edge 0.01}`; `bulge {group glass, depth 0.004, profile dome}`;
   `set_shading smooth`; `mark_edges {hard true}` on every edge whose two faces are different original sides (a glass piece, id 6
   or over, counts as face 1): 116 edges, taken from the mesh's topology after the bulge (the 4 z-edges, the 4 -z rim edges and
   every piece of the 4 glass rim edges).
-- key-top: `primitive box size [0.018,0.008,0.018] at [0,0.004,0]`; `set_colour` all `#b3b3b8` (0.70,0.70,0.72), then face 0 (-z) `#2a5fd6`;
+- key-top: the box is Core's `Primitives.Box` (0.018 x 0.008 x 0.018 centred at [0,0.004,0]), by `define_mesh` the same way, not `primitive`; `set_colour` all `#b3b3b8` (0.70,0.70,0.72), then face 0 (-z) `#2a5fd6`;
   `define_group top [3]`; `project_uvs {method planar, view +y, faces [3], into [0,0,0.5,1]}` then `project_uvs {method box,
   faces [0,1,2,4,5], into [0.5,0,1,1]}`; `tessellate {group top, max_edge 0.001}`; `bulge {group top, depth -0.0007, profile dome}`.
   No shading change.

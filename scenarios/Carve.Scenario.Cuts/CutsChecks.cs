@@ -58,6 +58,40 @@ internal static class CutsChecks
     }
 
     /// <summary>
+    /// The pixel of a flat face coloured <paramref name="hex"/> at <paramref name="point"/>: <see cref="Lit(string, Vector3, Vector3)"/>
+    /// with the light along the camera's axis (it turns with the camera) but the specular worked from the eye to the point,
+    /// as the renderer does under a perspective camera. On a face seen at a grazing angle the eye vector turns enough across the
+    /// face to move a dark face's pixel by 3 levels (the +y slab face in the CRT frames), which one view vector cannot predict.
+    /// </summary>
+    public static Rgb Lit(string hex, Vector3 normal, Camera camera, Vector3 point)
+    {
+        var n = Vector3.Normalize(normal);
+        var v = Vector3.Normalize(camera.Eye - point);
+        var l = ColourRule.ToLight(camera.Direction);
+        var nl = Math.Max(0, Vector3.Dot(n, l));
+        var diffuse = 0.25 + (ColourRule.Light * nl / Math.PI);
+        var sky = ColourRule.SkyLight(n);
+        var nv = Vector3.Dot(n, v);
+        double spec = 0;
+        if (nl > 0 && nv > 0)
+        {
+            var h = Vector3.Normalize(l + v);
+            var nh = Vector3.Dot(n, h);
+            var a2 = Math.Pow(ColourRule.Roughness, 4);
+            var d = a2 / (Math.PI * Math.Pow((nh * nh * (a2 - 1)) + 1, 2));
+            var k = Math.Pow(ColourRule.Roughness + 1, 2) / 8;
+            var g = nl / ((nl * (1 - k)) + k) * (nv / ((nv * (1 - k)) + k));
+            var f = ColourRule.F0 + ((1 - ColourRule.F0) * Math.Pow(1 - Vector3.Dot(v, h), 5));
+            spec = ColourRule.Light * d * g * f / (4 * nv);
+        }
+
+        var sky2 = ColourRule.SkySpecular(n, v);
+        double Channel(int c, double light, double reflected) => ColourRule.Linear(c) * (diffuse + light) + spec + reflected;
+        var (r, g2, b) = (Convert.ToInt32(hex[1..3], 16), Convert.ToInt32(hex[3..5], 16), Convert.ToInt32(hex[5..7], 16));
+        return (ColourRule.Encode(Channel(r, sky[0], sky2[0])), ColourRule.Encode(Channel(g2, sky[1], sky2[1])), ColourRule.Encode(Channel(b, sky[2], sky2[2])));
+    }
+
+    /// <summary>
     /// The ray test must give <paramref name="face"/> at every probe named <paramref name="name"/> it is sure of, and be
     /// sure of at least <paramref name="least"/> of them.
     /// </summary>
