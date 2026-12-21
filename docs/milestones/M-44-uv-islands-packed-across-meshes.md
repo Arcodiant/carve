@@ -126,6 +126,20 @@ fractional `uv_offset` is refused rather than exported.
 - [ ] [T-354](../tasks/T-354-scenario-pack-frames.md) — scenario-pack's eleven frames of the terminal before and after the pack, in the checker and uvs looks and through render_glb, each probe worked from the geometry, with breaks that fail them
 - [ ] [T-355](../tasks/T-355-uv-packing-acceptance-run.md) — A fresh agent gives three separately unwrapped meshes one shared UV tile at even density with pack_uvs, keeping a named share and finding a planted accidental overlap
 
+## Notes
+
+### Refactor pass
+
+Edited: `TextureSet.cs`'s checker divided by the barrel's `StaveWidth` (32), so a change to the barrel would have moved
+`checker.png`; it now has its own `CheckerCell` (`Size / 8`, equal to `CheckerTexture.CellPixels`), no pixel changed (ffb6a74b).
+`pack_uvs` parsed `into` with a copy of `unwrap`'s private reader, the same errors in the same order; the reader moved to
+`MeshToolSupport.Into` beside `IntoNumber` and both tools call it (9a00c0e8). Left: `PackUvsTool.Whole` against `BakeTool.Whole`
+(bake also takes `4.0`, so sharing it would change pack_uvs' refusals); `UvPackIslands.Area` against `PolygonMesh.FaceArea`
+(Newell's sum and the triangles' sum differ in the last bits, which could move a packed UV and `terminal-parts.carve`); the
+checker rule restated in `TextureSet.cs` (the tool is engine-free, `CheckerPngTests` holds the two equal) and the scenario's own
+tints and probes (worked apart from the product on purpose). Re-run: `cairn milestone M-44 verify`, every suite the edits moved
+(`server-unit`, `server-regression`, `core-unit`, `scenario-pack` and the rest) passing; only `review` fails, as expected.
+
 ## Retrospective
 
 Written 2026-12-21 by the orchestrator (Claude Opus 5.5), before the person's go. The rebase onto `main`, the refactor
