@@ -133,7 +133,7 @@ public static class GraphSlotBake
     /// <summary>
     /// <paramref name="graph"/> with the slot's <paramref name="parameters"/> set through <see cref="GraphParameters.WithOverrides"/>, or
     /// the graph as it is when there are none. Returns the error in validation's words (<c>parameters['label']: is 3, but must be a
-    /// text of 1 to 64 characters</c>) in <paramref name="error"/>.
+    /// text of 1 to 64 UTF-16 code units</c>) in <paramref name="error"/>.
     /// </summary>
     public static TextureGraph? WithParameters(TextureGraph graph, GraphSlotParameters parameters, NodeRegistry registry, out string? error)
     {

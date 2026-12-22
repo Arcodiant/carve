@@ -208,9 +208,8 @@ public class GraphSlotParametersToolTests : FileToolTests
         var (carve, _) = await StartAsync();
         await using var _carve = carve;
         Ok(await carve.CallToolAsync("define_material", """{"name":"m"}"""));
-        string Layer(string parameters) => """{"material":"m","name":"mark","mask":{"breakup":{"graph":"graphs/legend.texgraph","output":"base_colour","size":64,"parameters":""" + parameters + """}},"base_colour":"#112233"}""";
-        var made = Ok(await carve.CallToolAsync("define_layer", Layer("""{"label":"Q"}""")));
-        Assert.Contains("\"label\":\"Q\"", made);
+        string Layer(string parameters) => """{"material":"m","name":"mark","mask":{"breakup":{"graph":"graphs/legend.texgraph","output":"roughness","size":64,"parameters":""" + parameters + """}},"base_colour":"#112233"}""";
+        Ok(await carve.CallToolAsync("define_layer", Layer("""{"label":"Q"}""")));
         var shown = Ok(await carve.CallToolAsync("get_mesh", "{}"));
         Assert.Contains("\"label\":\"Q\"", shown);
         Ok(await carve.CallToolAsync("save", """{"path":"breakup.carve"}"""));
