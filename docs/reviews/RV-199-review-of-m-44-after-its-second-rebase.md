@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** RV-196
 
-**Diff:** —
+**Diff:** 43db0cd18e1766985a122addcfe485f32944513d against 831f84f3ff0f09b81645f03f2fdf0820b6a47910
 
 **Criteria:** 89b0e566ee3f09f54b102c42ade0a6fe4406f4db (with D-6)
 
@@ -48,7 +48,9 @@ same `SheetComposer.Compose` with `gutter: 0` (`:684`). "three tiles wide with n
 two tiles" would say the same thing in render's own words, and the pack guard
 (`GuardTests.Names`) does not match "tile".
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: "tiles", render's word for one image of a combined sheet, in `RenderTool.cs`'s `compare` help (both places) and in `guide/parts.md`'s account of `compare` (dbe079e7)
 
 ## Summary
 
