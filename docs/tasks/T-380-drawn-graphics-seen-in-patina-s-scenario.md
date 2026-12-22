@@ -4,7 +4,7 @@ description: >-
 ---
 # T-380 — Drawn graphics seen in patina's scenario
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
