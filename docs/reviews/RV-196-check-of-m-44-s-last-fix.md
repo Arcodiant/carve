@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-196 — Check of M-44's last fix
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-44
 
