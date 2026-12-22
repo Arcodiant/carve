@@ -1,6 +1,6 @@
 ---
 description: >-
-  scenario-pack's eleven frames of the terminal before and after the pack, in the checker and uvs looks and through render_glb, each probe worked from the geometry, with breaks that fail them
+  scenario-pack's twelve views (fourteen captures, with `after-checker-below`) of the terminal before and after the pack, in the checker and uvs looks and through render_glb, each probe worked from the geometry, with breaks that fail them
 ---
 # T-354 — scenario-pack frames
 
