@@ -7,7 +7,7 @@ using Xunit;
 namespace Patina.Graphs.Tests;
 
 /// <summary>
-/// T-376's drawing core worked by hand at 16 texels: a horizontal and a diagonal stroke, a filled square, a square with a
+/// T-376's drawing core worked by hand at 16 texels, as areas under its 8 x 8 samples: a horizontal and a diagonal stroke, a filled square, a square with a
 /// square hole by the nonzero rule, a sub-texel line, the clip at each edge of <c>rect</c> with nothing wrapped, the arc
 /// flattening's bound, and a table of broken copies each check must catch.
 /// </summary>
@@ -42,12 +42,15 @@ public class DrawingCoreTests
     {
         var a = draw([Line(false, (2 * T, 8 * T), (14 * T, 8 * T))], Frame(width: 3 * T), N);
         float At(int x, int y) => a[y * N + x];
-        Assert.Equal(1f, At(8, 7), 1e-6f);                       // d 0.5: 0.5 + 1.5 - 0.5, clamped
+        // The stroke covers v 6.5..9.5: rows 7 and 8 whole, rows 6 and 9 half (four of the eight sample rows), row 5 none.
+        Assert.Equal(1f, At(8, 7), 1e-6f);
         Assert.Equal(1f, At(8, 8), 1e-6f);
-        Assert.Equal(0.5f, At(8, 6), 1e-6f);                     // d 1.5
+        Assert.Equal(0.5f, At(8, 6), 1e-6f);
         Assert.Equal(0.5f, At(8, 9), 1e-6f);
-        Assert.Equal(0f, At(8, 5));                              // d 2.5
-        Assert.Equal(0.5f + 1.5f - (float)Math.Sqrt(2.5), At(0, 7), 1e-6f); // round end: d = sqrt(1.5^2 + 0.5^2)
+        Assert.Equal(0f, At(8, 5));
+        // Round end, radius 1.5 about (2, 8): its area in texel (0, 7) is 0.118 + the integral of sqrt(2.25 - t^2) over
+        // t 1.118..1.5, 0.380; 64 samples come within 0.02 of an area.
+        Assert.Equal(0.380f, At(0, 7), 0.02f);
     }
 
     // A stroke 2 texels wide from the top left corner to the bottom right.
@@ -56,14 +59,16 @@ public class DrawingCoreTests
         var a = draw([Line(false, (0, 0), (1, 1))], Frame(width: 2 * T), N);
         for (var x = 1; x < N - 3; x++)
         {
+            // The band |u - v| <= sqrt 2. Across a texel one right, u - v runs 0..2 with a triangular spread, so the band
+            // holds 1 - (2 - sqrt 2)^2 / 2 of it; two right, u - v runs 1..3 and the band holds (sqrt 2 - 1)^2 / 2.
             Assert.Equal(1f, a[x * N + x], 1e-6f);
-            Assert.Equal(1.5f - (float)Math.Sqrt(0.5), a[x * N + x + 1], 1e-6f);   // one texel right: d = 1/sqrt 2
-            Assert.Equal(1.5f - (float)Math.Sqrt(2), a[x * N + x + 2], 1e-6f);     // two: d = sqrt 2
+            Assert.Equal(1 - (float)Math.Pow(2 - Math.Sqrt(2), 2) / 2, a[x * N + x + 1], 0.02f);
+            Assert.Equal((float)Math.Pow(Math.Sqrt(2) - 1, 2) / 2, a[x * N + x + 2], 0.02f);
             Assert.Equal(0f, a[x * N + x + 3]);
         }
     }
 
-    // A filled square from 4.25 to 11.75 texels: a quarter texel inside each edge texel's centre.
+    // A filled square from 4.25 to 11.75 texels: each edge texel three quarters inside (six of its eight sample columns).
     private static void FilledSquare(Drawer draw)
     {
         double lo = 4.25 * T, hi = 11.75 * T;
@@ -71,10 +76,10 @@ public class DrawingCoreTests
         Assert.Equal(1f, a[8 * N + 8]);
         Assert.Equal(0.75f, a[8 * N + 4], 1e-6f);
         Assert.Equal(0.75f, a[8 * N + 11], 1e-6f);
-        Assert.Equal(0.75f, a[4 * N + 4], 1e-6f);
+        Assert.Equal(0.5625f, a[4 * N + 4], 1e-6f);              // a corner: 0.75 each way
         Assert.Equal(0f, a[8 * N + 3]);
         Assert.Equal(0f, a[12 * N + 8]);
-        Assert.Equal(64 - 28 * 0.25 + 0, a.Sum(), 1e-4);         // 8 x 8 texels, 28 of them on the edge at 0.75
+        Assert.Equal(7.5 * 7.5, a.Sum(), 1e-4);                  // its area: 36 whole, 24 edges at 0.75, 4 corners
     }
 
     // An outer square 2..14 and an inner 6..10: the inner run against the outer's winding is a hole, with it is filled.
@@ -139,14 +144,18 @@ public class DrawingCoreTests
     [Fact]
     public void ASubTexelLineFadesAndKeepsItsInk()
     {
-        // A quarter-texel stroke: not widened, its one-texel ramp scaled by 0.25, so a column holds 0.25 of ink.
+        // A quarter-texel stroke is not widened: it covers two of a texel's eight sample rows, so a column holds 0.25.
         var centred = Real([Line(false, (0, 8.5 * T), (1, 8.5 * T))], Frame(width: 0.25 * T), N);
         Assert.Equal(0.25f, centred[8 * N + 5], 1e-6f);
         Assert.Equal(0f, centred[7 * N + 5]);
         var off = Real([Line(false, (0, 8.25 * T), (1, 8.25 * T))], Frame(width: 0.25 * T), N);
-        Assert.Equal(0.25f * 0.75f, off[8 * N + 5], 1e-6f);    // d 0.25
-        Assert.Equal(0.25f * 0.25f, off[7 * N + 5], 1e-6f);    // d 0.75
-        Assert.Equal(0.25f, off[7 * N + 5] + off[8 * N + 5], 1e-6f);
+        Assert.Equal(0.25f, off[8 * N + 5], 1e-6f);             // v 8.125..8.375, inside row 8
+        Assert.Equal(0f, off[7 * N + 5]);
+        // A sixteenth-texel stroke is narrower than a sample's step: each of the two nearest sample rows takes
+        // 0.5 * (1 - 0.5) of it, so it fades rather than vanishes and a column still holds its width.
+        var thin = Real([Line(false, (0, 8.5 * T), (1, 8.5 * T))], Frame(width: T / 16), N);
+        Assert.Equal(1f / 16, thin[8 * N + 5], 1e-6f);
+        Assert.Equal(0f, thin[7 * N + 5]);
     }
 
     [Theory]

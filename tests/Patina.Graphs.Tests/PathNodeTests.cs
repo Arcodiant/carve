@@ -137,6 +137,18 @@ public class PathNodeTests(ITestOutputHelper output)
         return read.Graph!;
     }
 
+    /// <summary>The sample with its two path nodes also given as named outputs, so the size check can read the masks.</summary>
+    private static TextureGraph SampleWithMaskOutputs()
+    {
+        var text = File.ReadAllText(SampleFile).Replace("\"nodes\": {",
+            "\"nodes\": { \"trace_out\": { \"type\": \"output\", \"inputs\": { \"in\": \"trace\" }, \"params\": { \"name\": \"trace\" } }, " +
+            "\"graticule_out\": { \"type\": \"output\", \"inputs\": { \"in\": \"graticule\" }, \"params\": { \"name\": \"graticule\" } },");
+        var read = TexGraphFile.Read(text);
+        Assert.True(read.Loaded, read.Error?.ToString());
+        Assert.Empty(read.Faults);
+        return read.Graph!;
+    }
+
     [Theory]
     [InlineData("base_colour")]
     [InlineData("glow")]
@@ -167,14 +179,17 @@ public class PathNodeTests(ITestOutputHelper output)
 
     /// <summary>
     /// The export rule's figure (RV-68): the sample at 2048, box-filtered 4 x 4, lies within 4 levels of the sample at
-    /// 512 in every channel of every texel of every output.
+    /// 512 in every texel. Held, by the person's rulings (2026-12-22), on the drawn masks themselves (the trace and
+    /// graticule paths): base_colour and glow are held only to their PNGs, base_colour because its trace is added to its
+    /// halo then clamped, glow because blur at a 5-texel radius is up to 4.75 levels off across sizes (blur's own, left
+    /// as it is here).
     /// </summary>
     [Theory]
-    [InlineData("base_colour")]
-    [InlineData("glow")]
+    [InlineData("trace")]
+    [InlineData("graticule")]
     public void At2048BoxFilteredItAgreesWith512WithinFourLevels(string name)
     {
-        var evaluator = new GraphEvaluator(Sample());
+        var evaluator = new GraphEvaluator(SampleWithMaskOutputs());
         var small = OutputImage.Rgba8(evaluator, name, 512);
         var large = OutputImage.Rgba8(evaluator, name, 2048);
         var worst = new List<(int Diff, int X, int Y, int C)>();
