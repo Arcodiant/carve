@@ -136,6 +136,26 @@ public sealed class ExportLodToolTests() : FileToolTests("carve-export-lods")
         Assert.Contains($"; collision m_collision.glb to {Beside} (replaced): ", line);
     }
 
+    /// <summary>B-52 (RV-189): when the limits file cannot be written after the .glb and the collision file were, the error names both written files.</summary>
+    [Fact]
+    public async Task A_failed_limits_write_names_the_collision_file_that_was_written()
+    {
+        var (carve, _) = await StartAsync(mesh: null);
+        using var _carve = carve;
+        carve.Store.OpenModel(Colliding(), "open");
+        // A read-only limits file with no numbers: write_limits must fill it, and the write fails after the .glb and collision file.
+        var limits = Path.Combine(Root, "shared", "carve-limits.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(limits)!);
+        File.WriteAllText(limits, "{}");
+        File.SetAttributes(limits, FileAttributes.ReadOnly);
+        string error;
+        try { error = Refused(await carve.CallToolAsync("export", JsonSerializer.Serialize(new { path = "m.glb", limits, write_limits = true }))); }
+        finally { File.SetAttributes(limits, FileAttributes.Normal); }
+        Assert.Contains("The .glb was written: ", error);
+        Assert.EndsWith($"; collision m_collision.glb to {Beside}: level 0, 8 part(s) 'Chassis', 'Cab', 'Mast', 'Lamp', 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'", error);
+        Assert.True(File.Exists(Beside));
+    }
+
     [Theory]
     [InlineData("m.glb")]
     [InlineData("m_collision.glb")]

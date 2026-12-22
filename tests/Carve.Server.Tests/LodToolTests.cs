@@ -254,6 +254,17 @@ public sealed class LodToolTests() : TempFolderTests("carve-lod")
         Assert.False(entry.GetProperty("convex").GetBoolean());
     }
 
+    /// <summary>B-52 (RV-189): a box with every face wound inward is convex by its points, as the engine's hull is, and check names the winding instead of "not convex".</summary>
+    [Fact]
+    public async Task An_inward_wound_box_is_convex_and_named_as_wound_inward()
+    {
+        await using var carve = await StartAsync();
+        await CollisionPartAsync(carve, "box", Cube, [.. CubeFaces.Select(f => f.Reverse().ToArray())]);
+        Assert.Equal(["collision['box']: every face is wound inward (inside out); its hull is the part all the same, but the level draws inside out wherever it is shown; wind it outward or keep another level"], await CheckWarningsAsync(carve));
+        var entry = Json(await carve.CallToolAsync("get_parts", "{}")).GetProperty("collision").GetProperty("parts")[0];
+        Assert.True(entry.GetProperty("convex").GetBoolean());
+    }
+
     [Theory]
     [InlineData(255, false)] // 256 points: the limit
     [InlineData(256, true)] // 257 points: one over
