@@ -314,7 +314,7 @@ internal static class RenderTool
         + "'compare': true, with lod 1 or more, measures whether the LOD still reads at the size it will be seen at: one image, three frames wide with no gap, each 'size' square: LOD 0, the LOD, and the difference of their silhouettes, grey where both cover a pixel, red where only LOD 0 does (lost), cyan where only the LOD does (gained), black where neither does. "
         + "All three share one camera, framed on LOD 0, so a dropped part does not move the picture; 'target' is inside LOD 0's bounds. Use size 256 for a distant look. "
         + "The caption: '1536x512, view front, lod 1 against lod 0, silhouette 312 of 18,420 px differ (1.69%): 280 lost, 32 gained; 608 triangles (budget 700)'. The share is lost and gained together over the pixels LOD 0 covers. A pixel is covered when any of the model shows in it, edges included, and only what falls inside the frame is counted. It is a measurement: nothing says pass or fail. "
-        + "view, direction, zoom, target, projection, size and part work with compare; bones are drawn on the first two panels and never counted. "
+        + "view, direction, zoom, target, projection, size and part work with compare; bones are drawn on the first two frames and never counted. "
         + "Errors: a lod below 0 or that the model lacks (its LODs are listed), a lod that draws nothing, compare without lod or with lod 0, and compare with views, labels, highlight, layer or a mode other than shaded. ";
 
     /// <summary>The text of render's <c>mesh</c>: it aims labels and highlight, never what is drawn.</summary>
