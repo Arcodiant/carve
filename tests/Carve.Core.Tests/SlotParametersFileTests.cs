@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Carve.Core.Tests;
 
-/// <summary>Carve file version 16 (M-47, T-390): a graph slot's <c>parameters</c> after <c>size</c>, written only when a slot has some.</summary>
+/// <summary>Carve file version 17 (M-47, T-390): version 16 (LODs) with a graph slot's <c>parameters</c> after <c>size</c>, written only when a slot has some.</summary>
 [Trait("Tier", "unit")]
 public sealed class SlotParametersFileTests
 {
@@ -27,10 +27,10 @@ public sealed class SlotParametersFileTests
     ]);
 
     [Fact]
-    public void A_slot_with_parameters_is_version_16_and_reads_back_bit_exact()
+    public void A_slot_with_parameters_is_version_17_and_reads_back_bit_exact()
     {
         var text = CarveFile.Write(With(Mixed()), Folder);
-        Assert.Contains("\"carve\": 16", text);
+        Assert.Contains("\"carve\": 17", text);
         Assert.Contains("\"size\": 256, \"parameters\": {", text);
         var read = CarveFile.Read(text, Folder);
         Assert.Empty(read.Errors);
@@ -79,10 +79,54 @@ public sealed class SlotParametersFileTests
     [Fact]
     public void A_version_15_file_does_not_take_parameters()
     {
-        var text = CarveFile.Write(With(Mixed()), Folder).Replace("\"carve\": 16", "\"carve\": 15");
+        var text = CarveFile.Write(With(Mixed()), Folder).Replace("\"carve\": 17", "\"carve\": 15");
         var read = CarveFile.Read(text, Folder);
         Assert.Null(read.Model);
         Assert.Contains(read.Errors, e => e.Element.Contains("parameters"));
+    }
+
+    /// <summary>Version 16 holds LODs but not parameters: a version 16 file carrying them is refused as an unknown key, as 15 is.</summary>
+    [Fact]
+    public void A_version_16_file_does_not_take_parameters()
+    {
+        var text = CarveFile.Write(With(Mixed()), Folder).Replace("\"carve\": 17", "\"carve\": 16");
+        var read = CarveFile.Read(text, Folder);
+        Assert.Null(read.Model);
+        Assert.Contains(read.Errors, e => e.Element.Contains("parameters"));
+    }
+
+    private static Model Lodded(Model model) => model.WithLods([new(0) { Budget = 100 }]).WithCollisionLevel(0, out _)!;
+
+    /// <summary>A model with LODs and parameters is version 17, version 16's LODs and collision kept beside the parameters.</summary>
+    [Fact]
+    public void Lods_and_parameters_round_trip_as_version_17()
+    {
+        var model = Lodded(With(Mixed()));
+        var text = CarveFile.Write(model, Folder);
+        Assert.StartsWith("{\n  \"carve\": 17,\n", text);
+        Assert.Contains("\"lods\": [", text);
+        Assert.Contains("\"collision\": {\"level\": 0}", text);
+        Assert.Contains("\"parameters\": {", text);
+        var read = CarveFile.Read(text, Folder);
+        Assert.Empty(read.Errors);
+        Assert.Equal(CarveFile.SlotParametersVersion, read.Version);
+        Assert.Equal(0, read.Model!.CollisionLevel);
+        Assert.Equal([0], read.Model.Lods.Select(l => l.Number));
+        Assert.Equal(Mixed(), ((MaterialGraph)read.Model.Materials[0].BaseColourTexture!).Parameters);
+        Assert.Equal(text, CarveFile.Write(read.Model, Folder));
+    }
+
+    /// <summary>LODs with a graph slot that has no parameters stay version 16, written as before.</summary>
+    [Fact]
+    public void Lods_without_parameters_stay_version_16()
+    {
+        var text = CarveFile.Write(Lodded(With(default)), Folder);
+        Assert.StartsWith("{\n  \"carve\": 16,\n", text);
+        Assert.DoesNotContain("parameters", text);
+        var read = CarveFile.Read(text, Folder);
+        Assert.Empty(read.Errors);
+        Assert.Equal(CarveFile.LodsVersion, read.Version);
+        Assert.Equal(text, CarveFile.Write(read.Model!, Folder));
     }
 
     [Fact]

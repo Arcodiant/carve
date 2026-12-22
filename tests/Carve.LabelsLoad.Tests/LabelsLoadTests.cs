@@ -86,7 +86,7 @@ public class LabelsLoadTests
         var sample = Read(path);
         Assert.Equal(CarveFile.Write(sample, Path.GetDirectoryName(path)!), CarveFile.Write(saved, RunFolder));
         Assert.StartsWith("{", File.ReadAllText(path).TrimStart());
-        Assert.Contains("\"carve\": 16", File.ReadAllText(path));
+        Assert.Contains("\"carve\": 17", File.ReadAllText(path));
         Assert.Contains("\"label\": \"TITAN\"", File.ReadAllText(path));
     }
 }
