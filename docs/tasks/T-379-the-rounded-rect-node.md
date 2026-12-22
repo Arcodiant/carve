@@ -4,7 +4,7 @@ description: >-
 ---
 # T-379 — The rounded_rect node
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
