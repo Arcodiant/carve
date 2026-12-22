@@ -7,6 +7,7 @@
     <name>=<x,y,z>; a word beginning -- goes to the viewer as it is, so
     --Empyrean:Graphics:VirtualSurface=false opens a window, and
     --sky lights the model with Carve's fixed sky as well as the viewer's sun, and
+    --lod 1 draws level 1 of every LOD group of the file (the file must have groups), and
     --targets Bulk=0.5,Lean=0 sets the morph target weights it starts with (the next word is its value).
     With no view the viewer uses front.
 .EXAMPLE
@@ -41,7 +42,7 @@ $arguments = @('exec', $dll, '--content', $Content, '--model', $Model, '--out', 
 $valueOf = $null
 foreach ($view in $Views) {
     if ($valueOf) { $arguments += $view; $valueOf = $null }   # the value of --targets, as it is
-    elseif ($view -eq '--targets') { $arguments += $view; $valueOf = $view }
+    elseif ($view -in '--targets','--lod') { $arguments += $view; $valueOf = $view }
     elseif ($view.StartsWith('--')) { $arguments += $view }
     else { $arguments += @('--view', $view) }
 }

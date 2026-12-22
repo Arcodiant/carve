@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The LODs (M-12, T-331): the rover refined to level 2 through the tools, given three LODs and a collision level, and seen at every LOD and in comparison renders, each pixel worked from the geometry. -->
+  <PropertyGroup>
+    <RootNamespace>Carve.Scenario.Lods</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Carve.Extensibility/Carve.Extensibility.csproj" />
+    <ProjectReference Include="../../extensions/Carve.Debug/Carve.Debug.csproj" />
+  </ItemGroup>
+
+  <!-- Linked, never copied: the rover's numbers (T-91, typed once), the shed's checks and camera, the Cuts ray test and the Crate's colour rule. -->
+  <ItemGroup>
+    <Compile Include="../../tests/Carve.Core.Tests/RoverSpec.cs" Link="RoverSpec.cs" />
+    <Compile Include="../../tests/Carve.Core.Tests/RoverLodsSpec.cs" Link="RoverLodsSpec.cs" />
+    <Compile Include="../Carve.Scenario.Parts/PartsWorld.cs" Link="PartsWorld.cs" />
+    <Compile Include="../Carve.Scenario.Shed/ShedChecks.cs" Link="ShedChecks.cs" />
+    <Compile Include="../Carve.Scenario.Shed/ShedGeometry.cs" Link="ShedGeometry.cs" />
+    <Compile Include="../Carve.Scenario.Cuts/CutsGeometry.cs" Link="CutsGeometry.cs" />
+    <Compile Include="../Carve.Scenario.Crate/ColourRule.cs" Link="ColourRule.cs" />
+  </ItemGroup>
+
+  <!-- The rover as M-9 saved it, and the LODs sample the build must save byte for byte (absent until it is first written). -->
+  <ItemGroup>
+    <None Include="../../samples/rover.carve" Link="rover.carve" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/rover-lods.carve" Link="rover-lods.carve" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../../samples/rover-lods.carve')" />
+  </ItemGroup>
+
+</Project>

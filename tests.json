@@ -224,6 +224,20 @@
       "est-seconds": 10
     },
     {
+      "id": "lods-unit",
+      "tier": "unit",
+      "build": "solution",
+      "run": "dotnet test tests/Carve.LodsAcceptance.Tests/Carve.LodsAcceptance.Tests.csproj -c Debug --no-build --filter Tier!=regression",
+      "inputs": [
+        {
+          "dotnet-closure": "tests/Carve.LodsAcceptance.Tests/Carve.LodsAcceptance.Tests.csproj"
+        },
+        "scripts/lods-round/*"
+      ],
+      "resources": "cpu",
+      "est-seconds": 10
+    },
+    {
       "id": "layers-unit",
       "tier": "unit",
       "build": "solution",
@@ -280,6 +294,9 @@
         },
         {
           "dotnet-closure": "tests/Carve.LayersAcceptance.Tests/Carve.LayersAcceptance.Tests.csproj"
+        },
+        {
+          "dotnet-closure": "tests/Carve.LodsAcceptance.Tests/Carve.LodsAcceptance.Tests.csproj"
         },
         "tests/Carve.Server.Tests/Fixtures/*.png",
         "samples/gatehouse.*",
@@ -780,6 +797,47 @@
         "vulkan"
       ],
       "est-seconds": 180
+    },
+    {
+      "id": "scenario-lods",
+      "tier": "regression",
+      "build": "solution",
+      "run": "pwsh -NoProfile -File scripts/run-lods-scenario.ps1 -NoBuild",
+      "inputs": [
+        {
+          "dotnet-closure": "scenarios/Carve.Scenario.Lods/Carve.Scenario.Lods.csproj"
+        },
+        {
+          "dotnet-closure": "src/Carve.Server/Carve.Server.csproj"
+        },
+        {
+          "dotnet-closure": "spikes/Carve.ModelViewer/Carve.ModelViewer.csproj"
+        },
+        {
+          "dotnet-closure": "tests/Carve.LodsLoad.Tests/Carve.LodsLoad.Tests.csproj"
+        },
+        "tests/Carve.Core.Tests/RoverSpec.cs",
+        "tests/Carve.Core.Tests/RoverLodsSpec.cs",
+        "tests/Carve.Core.Tests/RoverSpec.Model.cs",
+        "tests/Carve.CharacterLoad.Tests/RunContent.cs",
+        "tests/Carve.ModelViewer.Tests/FramePixels.cs",
+        "scenarios/Carve.Scenario.Parts/PartsWorld.cs",
+        "scenarios/Carve.Scenario.Shed/ShedChecks.cs",
+        "scenarios/Carve.Scenario.Shed/ShedGeometry.cs",
+        "scenarios/Carve.Scenario.Cuts/CutsGeometry.cs",
+        "scenarios/Carve.Scenario.Crate/ColourRule.cs",
+        "samples/rover.carve",
+        "samples/rover-lods.carve",
+        "scripts/run-scenario.ps1",
+        "scripts/bounded-run.ps1",
+        "scripts/run-viewer.ps1",
+        "scripts/run-lods-scenario.ps1"
+      ],
+      "resources": "gpu",
+      "requires": [
+        "vulkan"
+      ],
+      "est-seconds": 240
     },
     {
       "id": "scenario-cuts",

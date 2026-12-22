@@ -10,6 +10,9 @@ internal sealed record RenderedFrame(RenderTargetPixels Pixels, int Vertices, in
 
     /// <summary>True when the model drawn has graph slots no render had baked yet, so they were drawn empty (an edit landed after this render's bake).</summary>
     public bool Unbaked { get; init; }
+
+    /// <summary>The model drawn, so a caption can count its LOD's triangles (T-329); null for a loaded <c>.glb</c>.</summary>
+    public Carve.Core.Model? Model { get; init; }
 }
 
 /// <summary>
@@ -56,6 +59,12 @@ internal sealed record RenderSpec(
     /// <summary>The kept level drawn (<see cref="Carve.Core.Model.CombinedAt"/>, T-94), or null for the live geometry.</summary>
     public int? Level { get; init; }
 
+    /// <summary>The LOD drawn (<see cref="Carve.Core.Model.CombinedAtLod"/>, T-329), or null for the live geometry. Never with <see cref="Level"/>.</summary>
+    public int? Lod { get; init; }
+
+    /// <summary>Whether the camera frames the live geometry, whatever <see cref="Lod"/> is drawn, so a comparison's panels share one camera (T-329).</summary>
+    public bool FrameOnLive { get; init; }
+
     /// <summary>The skeleton drawn over the model, or null for none. Compared by reference: one per call.</summary>
     internal BoneDraw? Bones { get; init; }
 
@@ -74,6 +83,9 @@ internal sealed class RenderRequest(RenderSpec spec, long postedVersion) : Offsc
 
     /// <summary>Whether that mesh's graph slots were drawn empty, unbaked (<see cref="RenderedFrame.Unbaked"/>), set as it is served.</summary>
     public bool ServedUnbaked { get; set; }
+
+    /// <summary>The model drawn (<see cref="RenderedFrame.Model"/>), set as it is served.</summary>
+    public Carve.Core.Model? ServedModel { get; set; }
 }
 
 /// <summary>

@@ -310,6 +310,7 @@ public sealed class GetPartsTool(ModelStore store)
         + "warnings the part's envelope warnings: its geometry leaving its own envelope, or its envelope, placed in its parent, leaving the parent's (warnings only, never refused; check gives the same ones). "
         + "world_bounds are placed in single precision, so 0.3 may read 0.29999998. "
         + "A model with relationships (relate) also gets relationships:[{name, kind, a, on|b, axis, axes, at, min, tolerance (as relate stores them), holds, measured, message, note?}] beside parts, in declaration order, measured on the live geometry; note says what was not tested (clear_of against an open part). "
+        + "A model with LODs (define_lod) also gets lods:[{lod, budget, triangles, over_budget, cuts:[{part or depth, level or drop}]}], by number, triangles the LOD draws with instances counted and budget and over_budget null when it has none; one with a collision level (set_collision) gets collision:{level, parts:[{part, points, convex}]}, the parts the collision mesh takes with their distinct points. check warns of the same. "
         + "Worked example on the rover after keep_level 0, the entry of the front right wheel, an instance of Wheel_FL turned half a turn about +Y:\n"
         + "Output entry: " + ExampleEntry;
 
@@ -323,8 +324,25 @@ public sealed class GetPartsTool(ModelStore store)
         var warnings = model.EnvelopeWarnings();
         var parts = model.Parts.Select(p => PartToolSupport.Entry(model, p, warnings)).ToArray();
         // T-339: relationships beside parts only when the model declares some, so every other result is as it was.
-        if (model.Relationships.Count == 0) return Ok(new { parts });
-        return Ok(new { parts, relationships = Relationships(model) });
+        var body = new Dictionary<string, object> { ["parts"] = parts };
+        if (model.Relationships.Count > 0) body["relationships"] = Relationships(model);
+        // T-328: LODs and the collision mesh only when the model has them, so every other result is as it was.
+        if (model.Lods.Count > 0)
+            body["lods"] = model.Lods.Select(l =>
+            {
+                var tris = model.LodTriangles(l.Number);
+                return new Dictionary<string, object?>
+                {
+                    ["lod"] = l.Number,
+                    ["budget"] = l.Budget,
+                    ["triangles"] = tris,
+                    ["over_budget"] = LodReport.Over(l, tris),
+                    ["cuts"] = l.Cuts.Select(LodReport.Cut).ToArray(),
+                };
+            }).ToArray();
+        if (model.CollisionLevel is { } level)
+            body["collision"] = new { level, parts = LodReport.Collision(model).Select(c => new { part = c.Part, points = c.Points, convex = c.Convex }).ToArray() };
+        return Ok(body);
     }
 
     /// <summary><c>get_parts</c>' entries: each relationship as relate declares it, then holds, measured, message and note when there is one.</summary>

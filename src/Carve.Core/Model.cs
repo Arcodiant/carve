@@ -27,7 +27,7 @@ public sealed class Model
     public const string DefaultName = "mesh";
 
     /// <summary>The model with no meshes.</summary>
-    public static readonly Model Empty = new([], null, [], [], [], [], []);
+    public static readonly Model Empty = new([], null, [], [], [], [], [], [], null);
 
     private readonly NamedMesh[] _meshes;
     private readonly Part[] _parts;
@@ -39,13 +39,18 @@ public sealed class Model
     private readonly Material[] _materials;
     private readonly GeneratedRun[] _generated;
     private readonly Relationship[] _relationships;
+    private readonly Lod[] _lods;
 
-    private Model(NamedMesh[] meshes, Skeleton? skeleton, Clip[] clips, Material[] materials, Part[] parts, GeneratedRun[] generated, Relationship[] relationships)
+    private Model(NamedMesh[] meshes, Skeleton? skeleton, Clip[] clips, Material[] materials, Part[] parts, GeneratedRun[] generated, Relationship[] relationships,
+        Lod[] lods, int? collisionLevel)
     {
         _generated = generated;
         Generated = Array.AsReadOnly(generated);
         _relationships = relationships;
         Relationships = Array.AsReadOnly(relationships);
+        _lods = lods;
+        Lods = Array.AsReadOnly(lods);
+        CollisionLevel = collisionLevel;
         _meshes = meshes;
         _parts = parts;
         Skeleton = skeleton;
@@ -94,7 +99,7 @@ public sealed class Model
             if (relationships[i] is not { } r) throw new ArgumentException($"relationships[{i}]: is null; give a relationship", nameof(relationships));
             if (!names.Add(r.Name)) throw new ArgumentException($"relationships[{i}].name: a relationship named '{r.Name}' comes earlier; relationship names must be unique", nameof(relationships));
         }
-        return new Model(_meshes, Skeleton, _clips, _materials, _parts, _generated, [.. relationships]);
+        return new Model(_meshes, Skeleton, _clips, _materials, _parts, _generated, [.. relationships], _lods, CollisionLevel);
     }
 
     /// <summary>
@@ -103,7 +108,7 @@ public sealed class Model
     /// </summary>
     public Model WithoutMeshes(IReadOnlyCollection<string> names) =>
         new(System.Array.FindAll(_meshes, m => !names.Contains(m.Name)), Skeleton, _clips, _materials,
-            System.Array.FindAll(_parts, p => !names.Contains(p.Name)), _generated, _relationships);
+            System.Array.FindAll(_parts, p => !names.Contains(p.Name)), _generated, _relationships, _lods, CollisionLevel);
 
     /// <summary>
     /// The model with the meshes and parts named in <paramref name="order"/> put into that order among the slots they already
@@ -128,7 +133,7 @@ public sealed class Model
         }
         var ranks = Ranks(order);
         return new(Sorted(_meshes, m => m.Name, ranks), Skeleton, _clips, Sorted(_materials, m => m.Name, Ranks(materials ?? [])),
-            Sorted(_parts, p => p.Name, ranks), _generated, _relationships);
+            Sorted(_parts, p => p.Name, ranks), _generated, _relationships, _lods, CollisionLevel);
     }
 
     /// <summary>
@@ -149,7 +154,7 @@ public sealed class Model
             return [.. next];
         }
         return new(Moved(_meshes, System.Array.FindIndex(earlier._meshes, m => m.Name == name), m => m.Name == name), Skeleton, _clips, _materials,
-            Moved(_parts, System.Array.FindIndex(earlier._parts, p => p.Name == name), p => p.Name == name), _generated, _relationships);
+            Moved(_parts, System.Array.FindIndex(earlier._parts, p => p.Name == name), p => p.Name == name), _generated, _relationships, _lods, CollisionLevel);
     }
 
     /// <summary>The model with <paramref name="runs"/> as its record of generated meshes (T-244), its meshes unchanged.</summary>
@@ -158,7 +163,7 @@ public sealed class Model
     {
         ArgumentNullException.ThrowIfNull(runs);
         if (runs.Any(r => r is null)) throw new ArgumentException("a run is null", nameof(runs));
-        return new Model(_meshes, Skeleton, _clips, _materials, _parts, [.. runs], _relationships);
+        return new Model(_meshes, Skeleton, _clips, _materials, _parts, [.. runs], _relationships, _lods, CollisionLevel);
     }
 
     /// <summary>The model with the meshes <paramref name="drop"/> picks taken out of its record (T-247, T-261), a run left with none dropped; its meshes unchanged.</summary>
@@ -184,7 +189,7 @@ public sealed class Model
         replaced = at >= 0;
         var next = replaced ? (Material[])_materials.Clone() : [.. _materials, null!];
         next[replaced ? at : next.Length - 1] = material;
-        var model = new Model(_meshes, Skeleton, _clips, next, _parts, _generated, _relationships);
+        var model = new Model(_meshes, Skeleton, _clips, next, _parts, _generated, _relationships, _lods, CollisionLevel);
         // RV-165: a layer the new material drops, or whose mask loses its faces term, takes its face masks with it.
         if (replaced)
             foreach (var old in _materials[at].Layers.Where(l => l.Mask.Faces && material.Layers.FirstOrDefault(n => n.Name == l.Name) is not { Mask.Faces: true }))
@@ -270,7 +275,7 @@ public sealed class Model
     {
         var next = (Material[])_materials.Clone();
         next[System.Array.IndexOf(_materials, m)] = m with { Layers = LayerStack.Of(layers) };
-        return new Model(_meshes, Skeleton, _clips, next, _parts, _generated, _relationships);
+        return new Model(_meshes, Skeleton, _clips, next, _parts, _generated, _relationships, _lods, CollisionLevel);
     }
 
     /// <summary>
@@ -285,14 +290,17 @@ public sealed class Model
         var next = _meshes.Select(n => Masked(n.Mesh, faces?.GetValueOrDefault(n.Name) ?? []) is var m && ReferenceEquals(m, n.Mesh) ? n : n with { Mesh = m }).ToArray();
         var parts = _parts.Select(p => p.Levels.All(l => l.Mesh.Style?.FacesOfMask(material, layer) is null) ? p
             : p with { Levels = [.. p.Levels.Select(l => l with { Mesh = Masked(l.Mesh, []) })] }).ToArray();
-        return new Model(next, Skeleton, _clips, _materials, parts, _generated, _relationships);
+        return new Model(next, Skeleton, _clips, _materials, parts, _generated, _relationships, _lods, CollisionLevel);
     }
 
-    /// <summary>This model with <paramref name="source"/>'s part records, for a copy rebuilt mesh by mesh under the same names (<see cref="Skinning.Morphed"/>), so it is placed as its source is.</summary>
-    internal Model WithPartsFrom(Model source) => new(_meshes, Skeleton, _clips, _materials, source._parts, _generated, _relationships);
+    /// <summary>
+    /// This model with <paramref name="source"/>'s part records, relationships, LODs and collision level, for a copy rebuilt mesh by
+    /// mesh under the same names (<see cref="Skinning.Morphed"/>, its only caller), so it is placed and kept as its source is (B-52).
+    /// </summary>
+    internal Model WithPartsFrom(Model source) => new(_meshes, Skeleton, _clips, _materials, source._parts, _generated, source._relationships, source._lods, source.CollisionLevel);
 
     /// <summary>The empty model's meshes with these materials, for a model rebuilt mesh by mesh (<see cref="Skinning.Morphed"/>).</summary>
-    internal Model WithMaterials(IReadOnlyList<Material> materials) => new(_meshes, Skeleton, _clips, [.. materials], _parts, _generated, _relationships);
+    internal Model WithMaterials(IReadOnlyList<Material> materials) => new(_meshes, Skeleton, _clips, [.. materials], _parts, _generated, _relationships, _lods, CollisionLevel);
 
     /// <summary>The material names, quoted and comma-separated, in definition order.</summary>
     public string ListMaterialNames() => NameList.Quoted(_materials.Select(m => m.Name));
@@ -313,7 +321,7 @@ public sealed class Model
         var at = System.Array.FindIndex(_clips, c => c.Name == clip.Name);
         var next = at >= 0 ? (Clip[])_clips.Clone() : [.. _clips, null!];
         next[at >= 0 ? at : next.Length - 1] = clip;
-        return new Model(_meshes, Skeleton, next, _materials, _parts, _generated, _relationships);
+        return new Model(_meshes, Skeleton, next, _materials, _parts, _generated, _relationships, _lods, CollisionLevel);
     }
 
     /// <summary>The model with <paramref name="clips"/> in place of its clips.</summary>
@@ -323,11 +331,11 @@ public sealed class Model
         ArgumentNullException.ThrowIfNull(clips);
         if (clips.GroupBy(c => c.Name).FirstOrDefault(g => g.Count() > 1) is { } twice)
             throw new ArgumentException($"two clips are named '{twice.Key}'; clip names must be unique", nameof(clips));
-        return new Model(_meshes, Skeleton, [.. clips], _materials, _parts, _generated, _relationships);
+        return new Model(_meshes, Skeleton, [.. clips], _materials, _parts, _generated, _relationships, _lods, CollisionLevel);
     }
 
     /// <summary>The model without the clip called <paramref name="name"/> (unchanged when there is none).</summary>
-    public Model WithoutClip(string name) => new(_meshes, Skeleton, System.Array.FindAll(_clips, c => c.Name != name), _materials, _parts, _generated, _relationships);
+    public Model WithoutClip(string name) => new(_meshes, Skeleton, System.Array.FindAll(_clips, c => c.Name != name), _materials, _parts, _generated, _relationships, _lods, CollisionLevel);
 
     /// <summary>The meshes in definition order.</summary>
     public IReadOnlyList<NamedMesh> Meshes { get; }
@@ -339,7 +347,7 @@ public sealed class Model
     public Model WithSkeleton(Skeleton skeleton)
     {
         ArgumentNullException.ThrowIfNull(skeleton);
-        return new Model(_meshes, skeleton, _clips, _materials, _parts, _generated, _relationships);
+        return new Model(_meshes, skeleton, _clips, _materials, _parts, _generated, _relationships, _lods, CollisionLevel);
     }
 
     /// <summary>The names in definition order.</summary>
@@ -371,7 +379,7 @@ public sealed class Model
         var next = at >= 0 ? (NamedMesh[])_meshes.Clone() : [.. _meshes, null!];
         next[at >= 0 ? at : next.Length - 1] = new NamedMesh(name, mesh, at >= 0 && _meshes[at].Interior, at >= 0 && _meshes[at].Tiling);
         // A mesh with no part record yet is a top-level part at the origin (M-9: every mesh is a part).
-        return new Model(next, Skeleton, _clips, _materials, FindPart(name) is null ? [.. _parts, Part.Of(name)] : _parts, _generated, _relationships);
+        return new Model(next, Skeleton, _clips, _materials, FindPart(name) is null ? [.. _parts, Part.Of(name)] : _parts, _generated, _relationships, _lods, CollisionLevel);
     }
 
     /// <summary>The model with the mesh <paramref name="name"/> marked interior or not (T-283); the same model when it has no such mesh.</summary>
@@ -381,7 +389,7 @@ public sealed class Model
         if (at < 0 || _meshes[at].Interior == interior) return this;
         var next = (NamedMesh[])_meshes.Clone();
         next[at] = next[at] with { Interior = interior };
-        return new Model(next, Skeleton, _clips, _materials, _parts, _generated, _relationships);
+        return new Model(next, Skeleton, _clips, _materials, _parts, _generated, _relationships, _lods, CollisionLevel);
     }
 
     /// <summary>The model with the mesh <paramref name="name"/> marked tiling or not (T-298); the same model when it has no such mesh.</summary>
@@ -391,7 +399,7 @@ public sealed class Model
         if (at < 0 || _meshes[at].Tiling == tiling) return this;
         var next = (NamedMesh[])_meshes.Clone();
         next[at] = next[at] with { Tiling = tiling };
-        return new Model(next, Skeleton, _clips, _materials, _parts, _generated, _relationships);
+        return new Model(next, Skeleton, _clips, _materials, _parts, _generated, _relationships, _lods, CollisionLevel);
     }
 
     /// <summary>Whether the mesh <paramref name="name"/>, or the source of the instance of that name, is marked tiling (T-298).</summary>
@@ -483,7 +491,7 @@ public sealed class Model
                 errors.AddRange(Placement(parts[i], n => byName.GetValueOrDefault(n), owners.Contains, () => NameList.Quoted(all.Select(p => p.Name)), materialNames.Contains)
                     .Select(p => new MeshError(at + p.Field, p.Problem)));
         }
-        return errors.Count > 0 ? (null, errors) : (new Model([.. meshes], skeleton, [.. clips], [.. materials], all, [], []), errors);
+        return errors.Count > 0 ? (null, errors) : (new Model([.. meshes], skeleton, [.. clips], [.. materials], all, [], [], [], null), errors);
     }
 
     /// <summary>
@@ -717,7 +725,7 @@ public sealed class Model
         var at = System.Array.FindIndex(_parts, p => p.Name == part.Name);
         var next = at >= 0 ? (Part[])_parts.Clone() : [.. _parts, null!];
         next[at >= 0 ? at : next.Length - 1] = part;
-        return new Model(_meshes, Skeleton, _clips, _materials, next, _generated, _relationships);
+        return new Model(_meshes, Skeleton, _clips, _materials, next, _generated, _relationships, _lods, CollisionLevel);
     }
 
     /// <summary>The model with the part <paramref name="name"/>'s live mesh kept as level <paramref name="level"/> (as <see cref="WithLevel(string, int, out string?)"/>).</summary>
@@ -895,10 +903,12 @@ public sealed class Model
     }
 
     /// <summary>As <see cref="OffsetOf(string)"/> within <see cref="CombinedOf"/>: where the named part's own occurrence starts in what is drawn, or null when it is not drawn there.</summary>
-    public (int Vertices, int Faces)? OffsetOf(string name, string? part, int? level)
+    public (int Vertices, int Faces)? OffsetOf(string name, string? part, int? level) => OffsetIn(Drawn(part, level), name);
+
+    private static (int Vertices, int Faces)? OffsetIn(IEnumerable<Occurrence> drawn, string name)
     {
         int vertices = 0, faces = 0;
-        foreach (var (p, mesh, _) in Drawn(part, level))
+        foreach (var (p, mesh, _) in drawn)
         {
             if (p.Name == name) return (vertices, faces);
             vertices += mesh.Vertices.Count;
@@ -1008,6 +1018,132 @@ public sealed class Model
         return targets.Count == 0 ? mapped : mapped.WithTargets(MorphTargets.Of(targets.Select(t => MorphTarget.Of(t.Name, t.Deltas))));
     }
 
+    // ---- LODs and the collision mesh (D-2, M-12, T-327) ---------------------------------------------------------------
+
+    /// <summary>
+    /// The LODs, by ascending number: 1, 2, ... with no gap, after an LOD 0 (a budget for the live model) when it has one. Kept by
+    /// every change, so a snapshot and undo carry them; a cut keeps the name of a part that is later removed.
+    /// </summary>
+    public IReadOnlyList<Lod> Lods { get; }
+
+    /// <summary>The kept level the collision mesh is made from (<see cref="CollisionParts"/>), or null for no collision mesh. Kept by every change.</summary>
+    public int? CollisionLevel { get; }
+
+    /// <summary>The LOD numbered <paramref name="number"/>, or null when it is not defined.</summary>
+    public Lod? FindLod(int number) => System.Array.Find(_lods, l => l.Number == number);
+
+    /// <summary>
+    /// What is wrong with defining <paramref name="lod"/> in this model, each by its field: its own problems
+    /// (<see cref="Lod.Problems"/>), an LOD before it that is not defined, and a cut naming a part the model lacks.
+    /// </summary>
+    public IReadOnlyList<(string Field, string Problem)> LodProblems(Lod lod)
+    {
+        var problems = Lod.Problems(lod).ToList();
+        if (lod.Number > 1 && FindLod(lod.Number - 1) is null)
+            problems.Add(("lod", $"LOD {lod.Number} needs LOD {lod.Number - 1}, which is not defined; LOD numbers run from 1 with no gap"));
+        for (var i = 0; i < lod.Cuts.Count; i++)
+            if (lod.Cuts[i]?.Part is { Length: > 0 } name && FindPart(name) is null)
+                problems.Add(($"cuts[{i}].part", $"no part named '{name}'; " + (_parts.Length == 0 ? "the model has no parts" : $"the parts are {ListPartNames()}")));
+        return problems;
+    }
+
+    /// <summary>The model with <paramref name="lod"/>: it replaces the LOD of that number, or is added.</summary>
+    /// <exception cref="ArgumentException">The LOD has a problem (<see cref="LodProblems"/>), as <c>field: problem</c>.</exception>
+    public Model WithLod(Lod lod) => WithLod(lod, out var problem) ?? throw new ArgumentException(problem, nameof(lod));
+
+    /// <summary>The model with <paramref name="lod"/>, as <see cref="WithLod(Lod)"/>, or null with <paramref name="problem"/> the first of <see cref="LodProblems"/> as <c>field: problem</c>.</summary>
+    public Model? WithLod(Lod lod, out string? problem)
+    {
+        ArgumentNullException.ThrowIfNull(lod);
+        problem = LodProblems(lod) is [var (field, first), ..] ? $"{field}: {first}" : null;
+        return problem is not null ? null
+            : WithLodArray([.. _lods.Where(l => l.Number != lod.Number).Append(lod).OrderBy(l => l.Number)]);
+    }
+
+    /// <summary>The model with <paramref name="lods"/> in place of its LODs (the Carve file's). A part a cut names is not looked up (<see cref="Lod.ListProblems"/>).</summary>
+    /// <exception cref="ArgumentException">The list has a problem (<see cref="Lod.ListProblems"/>), as <c>field: problem</c>.</exception>
+    public Model WithLods(IReadOnlyList<Lod> lods) =>
+        Lod.ListProblems(lods) is [var (field, problem), ..] ? throw new ArgumentException($"{field}: {problem}", nameof(lods)) : WithLodArray([.. lods]);
+
+    /// <summary>The model without its highest LOD, <paramref name="number"/>, or null with <paramref name="problem"/> when that is not defined or a higher one is.</summary>
+    public Model? WithoutLod(int number, out string? problem)
+    {
+        problem = _lods.Length == 0 ? "lod: the model has no LODs"
+            : FindLod(number) is null ? $"lod: there is no LOD {number}; the highest is LOD {_lods[^1].Number}"
+            : _lods[^1].Number != number ? $"lod: only the highest LOD can be removed, and that is LOD {_lods[^1].Number}"
+            : null;
+        return problem is not null ? null : WithLodArray(_lods[..^1]);
+    }
+
+    private Model WithLodArray(Lod[] lods) => new(_meshes, Skeleton, _clips, _materials, _parts, _generated, _relationships, lods, CollisionLevel);
+
+    /// <summary>The model with its collision mesh made from kept level <paramref name="level"/>, or with none when null; null with <paramref name="problem"/> when the level is negative.</summary>
+    public Model? WithCollisionLevel(int? level, out string? problem)
+    {
+        problem = level < 0 ? $"level: {level} is negative; a level number is 0 or more" : null;
+        return problem is not null ? null : new(_meshes, Skeleton, _clips, _materials, _parts, _generated, _relationships, _lods, level);
+    }
+
+    /// <summary>
+    /// What LOD <paramref name="lod"/> draws, in pre-order, each part at its world transform (T-327's rule). A part no cut covers
+    /// draws live, and a covered one its newest kept level ≤ the cut's (<see cref="LevelMesh"/>), or nothing when it has none.
+    /// Where cuts overlap the coarsest wins: a drop, then the lowest level. LOD 0 is the live model, defined or not.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The model has no such LOD.</exception>
+    public IReadOnlyList<Occurrence> LodOccurrences(int lod)
+    {
+        if (lod == 0) return Occurrences();
+        var cuts = (FindLod(lod) ?? throw new ArgumentOutOfRangeException(nameof(lod), lod, "the model has no such LOD")).Cuts;
+        var result = new List<Occurrence>();
+        foreach (var part in Parts)
+        {
+            var line = new List<string>(); // the part, then its ancestors, so its depth is one less than their count
+            for (var p = part; p is not null; p = ParentOf(p)) line.Add(p.Name);
+            var over = cuts.Where(c => c.Part is { } name ? line.Contains(name) : c.Depth <= line.Count - 1).ToArray();
+            var mesh = over.Length == 0 ? Shown(part)
+                : over.Any(c => c.Drop) ? null
+                : LevelMesh(part.Name, over.Min(c => c.Level!.Value));
+            if (mesh is not null) result.Add(new Occurrence(part, mesh, WorldTransform(part.Name)!.Value));
+        }
+        return result;
+    }
+
+    /// <summary>The mesh the part <paramref name="name"/> draws at LOD <paramref name="lod"/>, in its own space, or null when it draws nothing there or there is no such part.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The model has no such LOD.</exception>
+    public PolygonMesh? LodMesh(string name, int lod) => LodOccurrences(lod).FirstOrDefault(o => o.Part.Name == name).Mesh;
+
+    /// <summary>As <see cref="Combined"/> for LOD <paramref name="lod"/> (<see cref="LodOccurrences"/>), only the subtree of <paramref name="part"/> when given. Null when nothing is drawn.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The model has no such LOD.</exception>
+    public PolygonMesh? CombinedAtLod(int lod, string? part = null)
+    {
+        if (lod == 0) return CombinedOf(part, null);
+        PolygonMesh? none = null;
+        return Joined([.. LodOccurrencesUnder(lod, part)], ref none);
+    }
+
+    /// <summary>What LOD <paramref name="lod"/> draws, only the subtree of <paramref name="part"/> when given.</summary>
+    private IEnumerable<Occurrence> LodOccurrencesUnder(int lod, string? part)
+    {
+        var under = part is null ? null : SubtreeOf(part);
+        return LodOccurrences(lod).Where(o => under is null || under.Contains(o.Part.Name));
+    }
+
+    /// <summary>As <see cref="OffsetOf(string, string?, int?)"/> within <see cref="CombinedAtLod"/>: where the named part's own occurrence starts in what the LOD draws, or null when it is not drawn there.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The model has no such LOD.</exception>
+    public (int Vertices, int Faces)? OffsetAtLod(string name, int lod, string? part = null)
+        => OffsetIn(LodOccurrencesUnder(lod, part), name);
+
+    /// <summary>The triangles LOD <paramref name="lod"/> draws, every instance counted, as export's limits count what is drawn; only the subtree of <paramref name="part"/> when given.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The model has no such LOD.</exception>
+    public int LodTriangles(int lod, string? part = null) => LodOccurrencesUnder(lod, part).Sum(o => o.Mesh.Faces.Sum(f => f.TriangleCount));
+
+    /// <summary>
+    /// The collision mesh, one entry per part (each instance its own), in pre-order: the part's newest kept level ≤
+    /// <see cref="CollisionLevel"/> placed in the model's space at rest. A part with none is left out; empty when the level is null.
+    /// </summary>
+    public IReadOnlyList<(Part Part, PolygonMesh Mesh)> CollisionParts() =>
+        CollisionLevel is { } level ? [.. Occurrences(level).Select(o => (o.Part, Join([(o.Mesh, o.World)])!))] : [];
+
     // ---- Pieces of a part tree (T-92) ---------------------------------------------------------------------------------
 
     /// <summary>
@@ -1035,7 +1171,7 @@ public sealed class Model
         var used = all.SelectMany(MaterialsUsedBy).ToHashSet(StringComparer.Ordinal);
         var materials = System.Array.FindAll(_materials, m => used.Contains(m.Name));
         Part[] part = [Part.Of(name) with { Levels = levels }];
-        return all.All(m => m.Weights is null) ? new Model([found], null, [], materials, part, [], []) : new Model([found], Skeleton, _clips, materials, part, [], []);
+        return all.All(m => m.Weights is null) ? new Model([found], null, [], materials, part, [], [], [], null) : new Model([found], Skeleton, _clips, materials, part, [], [], [], null);
     }
 
     /// <summary>

@@ -4,7 +4,7 @@ description: >-
 ---
 # T-329 — render an LOD and the silhouette comparison
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-327
 
-**Verify:** server-unit, server-regression, scenario-parts, scenario-cube
+**Verify:** server-unit, server-regression, scenario-parts, scenario-cube, scenario-replay, scenario-sky, scenario-rig, scenario-crate, scenario-uvs, scenario-shed, scenario-export, scenario-character, scenario-soft, scenario-materials, scenario-planks, scenario-weathered, scenario-weathered-sizes, scenario-layered, scenario-cuts, scenario-shapes, scenario-stairs, scenario-room, scenario-measure, scenario-morph, scenario-gatehouse, scenario-orcward, scenario-bakes, core-unit
 
 ## Goal
 
@@ -78,3 +78,33 @@ seen at: LOD0, the LOD and a difference map side by side, with the silhouette di
 - **Changing `RenderTool`/`RenderComposition` can move every scenario's frames.** Name in `**Verify:**` every suite
   whose frames a shared render change could touch (M-19), and say in `### As built` which suites you ran.
 - Runs beside T-328 and T-330. It owns `RenderTool.cs` and the render files.
+
+### As built
+
+Built by one agent on Claude Opus 5.5, 2026-12-20; the frames were reviewed by a separate agent on Claude Sonnet.
+
+- **`lod`** draws `Model.CombinedAtLod`, framed on what it draws, as `level` does. `Model.OffsetAtLod` is new, so labels and
+  highlight take the ids of the mesh the LOD draws. An undefined LOD, or one that draws nothing (whole or under `part`), is refused.
+- **`compare`** posts four frames of one version of the model: LOD 0 and the LOD, each shaded and in the new internal
+  `Look.Mask` (flat white, unlit). `RenderSpec.FrameOnLive` gives all four LOD 0's camera. `Silhouettes.cs` makes the map, the
+  counts and the caption; `SheetComposer` places the panels with no gutter, so the image is 3 x `size` wide.
+- **The pump** puts a new mesh in once for every changed field (pose, targets, weights, part, level, LOD), before its fault,
+  target and highlight checks. Before, a part or level deleted after it was drawn left every later plain render failing, and a
+  highlight was checked against the mesh of the render before. Both would have met `lod` as soon as `delete_lod` was used.
+- **Docs:** render's row in `guide/tools.md`, a paragraph in `guide/parts.md`'s *LODs and collision*, and `RenderTool.LodText` in
+  render's `Reference`. `EditToolDefinitionTests`' list of render's arguments gained `lod` and `compare`.
+
+**Settled by the implementer where the Scope is silent; the person may overturn any:**
+
+- A pixel is covered when any of its four samples is, so an edge pixel counts whole.
+- With `part`, the triangles read `96 of 608 triangles (budget 700)`: the budget is for the whole LOD, not the part.
+- `bones` is allowed with `compare`: drawn on the two shaded panels, never in the masks. `layer` is refused, as a look.
+- When LOD 0 covers no pixel the caption says there is no share.
+
+**A limit:** what an LOD draws outside LOD 0's frame, or far enough in front of its bounds to be clipped, is not counted.
+
+**Checked.** The two boxes' difference panel is held pixel by pixel to rectangles worked by hand: 11,500 of 43,500 px lost, and
+16,000 gained from the wider level. Three breaks each failed the tests: the panels swapped, the mask taken from shaded pixels, the
+LOD framed on itself. Every suite in `**Verify:**` ran before the rebase onto T-328, and passed. Its 911 PNGs are byte-identical to
+the same files from jobs of other branches without this change; the 15 further PNGs in the `scenario-cuts` baseline are stages of a
+branch this one does not hold, so they were not compared. The review found no defect in the frames.

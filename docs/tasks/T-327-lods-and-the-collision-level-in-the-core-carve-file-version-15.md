@@ -4,7 +4,7 @@ description: >-
 ---
 # T-327 — LODs and the collision level in the Core and the Carve file
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -88,3 +88,62 @@ types, the resolution rule and the format this task lands.
   files by content (`PartsLoad`, `RoomLoad`, `MaterialsLoad` and the rest), and any test that pins
   `ReadableVersions`.
 - No tool, render or export change here. Those are T-328, T-329 and T-330, which run side by side after this one.
+
+### As built
+
+Agent 1 (the types, the rule) and agent 2 (the file) both ran on Claude Opus 5.5, 2026-12-20.
+
+**The version is 16** (`CarveFile.LodsVersion`). 15 is M-30's layer stacks, the last on `main`; no branch or worktree of M-14,
+M-44 or M-45 takes 16. A model is written as 16 only when it has an LOD or a collision level, and otherwise byte for byte as before.
+
+**The JSON.** Version 15 with two top-level keys after `relationships`, each written only when the model has it:
+
+```
+  "lods": [
+    {"lod": 0, "budget": 1500},
+    {"lod": 1, "budget": 700, "cuts": [{"part": "Axle_F", "level": 1}, {"part": "Axle_R", "level": 1}]},
+    {"lod": 2, "budget": 200, "cuts": [{"depth": 0, "level": 0}, {"part": "Lamp", "drop": true}]}
+  ],
+  "collision": {"level": 0},
+```
+
+- One LOD per line, by ascending number. `lod` is required; `budget` and `cuts` are left out when there is none.
+- A cut has `part` or `depth`, then `level` or `"drop": true`. `"drop": false` is refused, as is any key not shown.
+- Refusals name the field: `lods[1].cuts[0].level`, `collision.level`. The rules on values and numbers (`Lod.ListProblems`) are
+  reported once every LOD has the right shape. An unknown part name is accepted.
+- `relationships` and `generated` are always in a version 16 file, empty or not, as in version 15.
+- `open mesh=` and `save mesh=` take one part, with no LODs and no collision level.
+
+**The types** (`src/Carve.Core/Lod.cs`): `LodCut { Part, Depth, Level, Drop }`; `Lod(Number) { Budget, Cuts }`;
+`Lod.Problems(lod)` (the LOD alone: `lod`, `budget`, `cuts`, `cuts[i]`, `cuts[i].part|depth|level|drop`);
+`Lod.ListProblems(lods)` (a file's list, as `lods[1].cuts[0].level`; no part look-up).
+
+**On `Model`:**
+
+- `Lods`, `FindLod(n)`, `LodProblems(lod)` (adds a missing LOD before it, and unknown part names), `WithLod(lod)` (throws),
+  `WithLod(lod, out problem)`, `WithoutLod(n, out problem)` (the highest only), `WithLods(list)` (the file's; no part look-up).
+- `LodOccurrences(n)` is the rule: part, mesh and world matrix, in pre-order. `LodMesh(part, n)`, `CombinedAtLod(n, part?)` and
+  `LodTriangles(n)` (instances counted) stand on it. LOD 0 is always the live model, defined or not. Any other undefined LOD
+  throws `ArgumentOutOfRangeException`, so check `FindLod` first.
+- `CollisionLevel`, `WithCollisionLevel(level?, out problem)` (field `level`; null clears it) and `CollisionParts()`: each part with
+  a kept level at or below it and that mesh, already placed in model space at rest, instances each their own entry.
+- Every change to a model keeps its LODs and collision level, and undo restores them.
+
+**Edits that leave a cut naming a missing part:** `delete_mesh`, and `run_script` when a rerun drops a mesh or a placed part it
+made before. Both go through `Model.WithoutMeshes`. No tool renames a part. `clear`, and `open` of a whole file, replace the
+model with its LODs. A file may also hold such a cut. It covers nothing.
+
+**Answered by Waystone's filter, not the person, who may confirm or overturn each:**
+
+- An LOD 1 or higher with no cuts is accepted and draws the live model (`LodTests.A_part_no_cut_covers_draws_live`). T-328
+  should say so in `define_lod`'s description or help.
+- Tests that pin the readable versions were re-pinned, numbers only: the list now runs to 16 and the first too-new version is 17.
+  They are `SaveOpenToolTests.A_file_that_cannot_be_opened_changes_nothing`, and in `CarveFileTests`
+  `AMissingVersionIsRefused`, `ANonIntegerVersionIsRefused`, `AnotherVersionIsRefused` and
+  `AnotherVersionIsRefusedBeforeItsKeys`.
+
+**Read literally from the Scope, asked of nobody:** an LOD 0 with no budget is kept as given, and LOD 0 can be removed only when
+no higher LOD is defined (its budget is cleared by defining it again).
+
+**Left for T-328:** `save`'s and `relate`'s descriptions and `guide/parts.md` name versions 14 and 15 only, since no tool text
+changes here. No tool sets an LOD yet, so nothing has gone through `save` and `open` as tools; the file is tested in the Core.

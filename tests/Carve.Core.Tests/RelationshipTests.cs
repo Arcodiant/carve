@@ -78,11 +78,12 @@ public sealed class RelationshipTests
         Assert.Equal([.. Four.Where(r => r.Name != "gap")], model.WithoutRelationship("gap").Relationships);
     }
 
-    /// <summary>Every public method that gives a changed model, driven on a model with relationships: each keeps them.</summary>
+    /// <summary>Every public method that gives a changed model, driven on a model with relationships, an LOD and a collision level (T-327): each keeps them.</summary>
     [Fact]
-    public void Every_model_changing_method_keeps_the_relationships()
+    public void Every_model_changing_method_keeps_the_relationships_the_lods_and_the_collision_level()
     {
-        var model = TwoParts().WithRelationships(Four);
+        Lod[] lods = [new Lod(1) { Budget = 9, Cuts = [new LodCut { Part = "B", Drop = true }] }];
+        var model = TwoParts().WithRelationships(Four).WithLods(lods).WithCollisionLevel(0, out _)!;
         var skeleton = Skeleton.Create([new BoneSpec("root", null, Vector3.Zero, Quaternion.Identity)]).Skeleton!;
         var rigged = model.WithSkeleton(skeleton);
         var clip = Clip.Create("c", 1, true, [], skeleton).Clip!;
@@ -112,14 +113,20 @@ public sealed class RelationshipTests
             ["WithLayerMoved"] = layered.WithLayer("m", new MaterialLayer("q", new LayerMask(Faces: true)), null, null, out _)!.WithLayerMoved("m", "q", 0, out _),
             ["WithoutLayer"] = layered.WithoutLayer("m", "p", out _),
         };
+        // The setters of the one keep the others.
+        Assert.Equal(0, model.WithRelationships([]).WithLods([]).CollisionLevel);
+        Assert.Equal(lods, model.WithRelationships([]).WithCollisionLevel(null, out _)!.Lods);
+        Assert.Equal(Four, model.WithLod(new Lod(2)).WithoutLod(2, out _)!.WithLods([]).WithCollisionLevel(null, out _)!.Relationships);
         foreach (var (method, next) in driven)
         {
             Assert.True(next is not null, method);
             Assert.True(Four.SequenceEqual(next!.Relationships), method);
+            Assert.True(lods.SequenceEqual(next.Lods), method);
+            Assert.True(next.CollisionLevel == 0, method);
         }
 
-        // The list covers every public method that gives a Model, but the ones that make a new model or set the relationships.
-        string[] notChanges = ["PartPiece", "WithRelationship", "WithoutRelationship", "WithRelationships"];
+        // The list covers every public method that gives a Model, but the ones that make a new model or set one of the three.
+        string[] notChanges = ["PartPiece", "WithRelationship", "WithoutRelationship", "WithRelationships", "WithLod", "WithLods", "WithoutLod", "WithCollisionLevel"];
         var methods = typeof(Model).GetMethods(BindingFlags.Public | BindingFlags.Instance).Where(m => m.ReturnType == typeof(Model)).Select(m => m.Name).Distinct();
         Assert.Empty(methods.Except(driven.Keys).Except(notChanges));
     }

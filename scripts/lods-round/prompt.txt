@@ -1,0 +1,10 @@
+Finish a model for a game with carve's tools. Use only carve's tools' own descriptions. All numbers are metres, y up.
+
+Open start.carve in this folder. It is a windmill with its yard. Then:
+
+1. Give it three LODs, LOD 0 to LOD 2, each within a triangle budget: LOD 0 at most 4200 triangles, LOD 1 at most 400 and LOD 2 at most 120. Each LOD after LOD 0 must draw fewer triangles than the one before. Build the LODs from the model's own parts; do not decimate. Every LOD must still read as the same windmill from the distance it is meant for.
+2. Give it a collision mesh that the check tool accepts, with no collision warning.
+3. Make sure check has no other warning left over from your work.
+4. Save the model as windmill.carve and export it to game/Content/models/windmill.glb.
+
+When you are done, tell me briefly what you did, anything that did not go as the tools' descriptions said, and anything in them that was unclear, missing or wrong.

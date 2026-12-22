@@ -4,7 +4,7 @@ description: >-
 ---
 # T-332 — The rover's LOD chain in the viewer and the game
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -14,7 +14,9 @@ description: >-
 
 **Depends on:** T-330, T-331
 
-**Verify:** viewer-cube, server-unit
+**Verify:** viewer-cube, server-unit, scenario-lods, scenario-export, scenario-materials, scenario-parts
+
+(B-53, 2026-12-21: scenario-export, scenario-materials and scenario-parts added, as they run the viewer this task rewrote; the milestone's verify ran all suites.)
 
 ## Goal
 
@@ -27,7 +29,7 @@ Scry scenes place the rover's groups at three distances, so the engine's own sel
   `game/Content/models/rover-lods.glb` and `rover-lods_collision.glb` in the run folder. The answer is held to:
   - six groups (`rover-lods`, `Mast`, four wheels), each with three levels;
   - the collision file named;
-  - the moving-parts warning of engine need 10, and no other warning.
+  - the moving-parts warning of engine need 14, and no other warning.
 - **The viewer** (`spikes/Carve.ModelViewer`) gets `--lod <n>`. It loads with `ModelLoadOptions.LodGroups` and
   draws level n of every group (each level is already in root space), and nothing else of the file. A file with no
   groups is an error.
@@ -73,3 +75,16 @@ Scry scenes place the rover's groups at three distances, so the engine's own sel
 - **Pins:** the viewer's existing frames for the crate, the rover and the materials scenarios (`--lod` is new and
   off by default). Ask before re-taking any.
 - **`scenario-lods` is not in `tests.json` at planning** (T-331 adds it), so it could not stand in `**Verify:**` then: add it to this task's `**Verify:**` line as soon as the suite exists.
+
+### As built
+
+Written by an agent on Claude Sonnet 5.5, 2026-12-21.
+
+- **Export stage** (`scenarios/Carve.Scenario.Lods/LodsExport.cs`, after the reopen): `rover-lods.glb` and `rover-lods_collision.glb` into `game/Content/models`, the answer held to six groups, three LODs, the collision file and engine need 14's warning alone; four scenes in `game/Content/scenes` (`near`, `mid`, `far`, `collision`).
+- **Viewer** `--lod <n>` (`ViewerOptions`, `ViewerSystem`; `run-viewer.ps1` passes it), tested by `ViewerLodTests` on a two-level fixture. `scripts/run-lods-scenario.ps1` runs the scenario, then the viewer at lod 0, 1 and 2 (front and angle at 512, a `viewer-side` at 2048), then `tests/Carve.LodsLoad.Tests` (10 checks, in `Carve.slnx`). `tests.json` `scenario-lods` runs the script; `CLAUDE.md` has the rows. Nothing was pinned or re-taken: the existing viewer frames and goldens are untouched (`--lod` is off by default).
+- **Distances are worked per group.** The engine selects each group by its own bounds (largest side over the view height at the group's centre, 60 degree reference, lens ignored), so one distance cannot put every group at one level. `near` and `mid` are on the plane equidistant from Wheel_FL's centre and the Mast's, at 1.05 and 1.96 m (the middle of Wheel_FL's LOD0 and LOD1 bands; `near` has a 2.2 rad lens, so it is cropped, and its wheels are LOD0 only within about 1.4 m). The checks assert Wheel_FL in the middle of its band and the Mast at the same level there; the other wheels' levels are written in `distance-working.txt`, not asserted. `far` (orchestrator's change) is 9.2 m from the rover-lods group's centre, a 0.45 rad lens: that group (chassis and cab, 2.0 m) measures 0.183, the middle of LOD2, and every group is LOD2; the checks assert that, and rover-lods LOD0 in `near`.
+- **The wheel's sides are fitted, not counted.** At 2048 the 24-gon's sagitta is 2 px and a prism seen in perspective has a hull of two caps, so the check fits the silhouette (rays from the wheel's centre, the 160 to 250 degree arc left out for the chassis's shadow) against the projected 8, 16 and 24 sided prisms: rms in px lod0 24 sides 0.69 (16: 2.59), lod1 16 sides 0.70 (24: 3.34), lod2 8 sides 0.73 (16: 13.68).
+- **The collision scene draws a viewing copy.** `ModelParts` refuses a file whose parts have no material ("Part 'Chassis' has a mesh but no material"), and the exported collision file has none by design. So the export stage also writes `rover-lods_collision-view.glb`, the same nodes, meshes and buffer with one plain material, and `collision.json` draws that, 2.8 m beside the model; a check holds its nodes, accessors and buffer equal to the exported file's, and the checks of the exported file stay on it. No engine need: a game does not draw its collision file. The model there is not at LOD0 (the camera is 3.9 m off).
+- **The mid scene's yellow lens is hidden by geometry.** The lens is a 0.14 m square facing +X at root x about -0.32; the `mid` camera is at x -0.306, about 1.9 m away, in the lens's plane: edge-on, about 0.15 px wide (22 px face-on). It shows in the viewer frames at LOD0 and LOD1. The mirror check (cab right of the lens) runs at LOD0 and LOD1 only: at LOD2 the lamp is dropped.
+- **Checked.** Scry renders of `near`, `mid`, `far` and `collision` read in words by a Sonnet reviewer match `distance-working.txt` (near fine wheels, mid 16 sides, far 8 sides with no hub, window or lamp; the proxy follows the chassis, 8-sided wheel hulls and mast, its cab hull blockier than the model's); the viewer frames were reviewed (24, 16, 8 sides; lamp and window dropped at LOD2). The person approved the set (four Scry frames and T-331's LOD1, LOD2 and LOD0 frames) through Waystone.
+- **Not checked.** The lug ring was not made out in Scry at `near` (cropped) nor in the viewer at 512 (a plain raised ring, no separate lugs, by the sample's design); no scene shows the rover whole at LOD0; the proxy wheel hulls' sides were not counted in the frame; the rear wheels are hidden in the collision frame.

@@ -89,6 +89,25 @@ public class ModelStoreTests
     }
 
     [Fact]
+    public void Undo_restores_the_lods_and_the_collision_level()
+    {
+        var store = new ModelStore();
+        store.Push(Triangle(), "define_mesh");
+        var lod = new Lod(1) { Budget = 10, Cuts = [new LodCut { Depth = 0, Drop = true }] };
+        store.Change("define_lod", m => (m.WithLod(lod, out var refused), refused), out _);
+        store.Change("set_collision", m => (m.WithCollisionLevel(0, out var refused), refused), out _);
+        store.Push(Triangle(), "move");
+        Assert.Equal([lod], store.Current.Model.Lods);
+        Assert.Equal(0, store.Current.Model.CollisionLevel);
+        store.Undo();
+        store.Undo();
+        Assert.Equal([lod], store.Current.Model.Lods);
+        Assert.Null(store.Current.Model.CollisionLevel);
+        store.Undo();
+        Assert.Empty(store.Current.Model.Lods);
+    }
+
+    [Fact]
     public void Undo_restores_uvs_and_seams_with_the_rest_of_the_mesh()
     {
         // T-53: UVs and seams live on the mesh, so the snapshot undo keeps them with no code of its own.
