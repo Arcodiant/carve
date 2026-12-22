@@ -26,7 +26,7 @@ public class PackLoadTests
     public void The_exports_texcoords_are_the_packed_uvs_at_every_corner()
     {
         // The scenario wrote each live face corner of the three meshes and the second door as world position and UV, from get_mesh, after the pack.
-        var expected = File.ReadAllLines(Path.Combine(RunFolder, "packed-corners.tsv")).Select(l => l.Split('\t').Select(float.Parse).ToArray()).Select(n => Key(n[0], n[1], n[2], n[3], n[4])).ToHashSet();
+        var expected = File.ReadAllLines(Path.Combine(RunFolder, "packed-corners.tsv")).Select(l => l.Split('\t').Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray()).Select(n => Key(n[0], n[1], n[2], n[3], n[4])).ToHashSet();
         var model = RunContent.Loader(RunFolder).Load(Glb);
         Assert.Empty(model.Warnings ?? []);
         var got = model.MeshData.Vertices.Select(v => Key(v.Position.X, v.Position.Y, v.Position.Z, v.TexCoord.X, v.TexCoord.Y)).ToHashSet();

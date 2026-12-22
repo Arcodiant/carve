@@ -8,7 +8,7 @@ using Xunit;
 namespace Carve.PackAcceptance.Tests;
 
 /// <summary>
-/// T-355's checks on a pack acceptance round folder (<c>CARVE_PACK_RUN</c>, made by scripts/prepare-pack-round.ps1): <c>pack.carve</c>, <c>pack.glb</c>, <c>transcript.jsonl</c>.
+/// T-355's checks on a pack acceptance round folder (<c>CARVE_PACK_ACCEPTANCE_RUN</c>, made by scripts/prepare-pack-round.ps1): <c>pack.carve</c>, <c>pack.glb</c>, <c>transcript.jsonl</c>.
 /// The brief (scripts/pack-round/prompt.txt) names the panel, the strap and the latch, each unwrapped alone, and the panel's end faces 4 and 5 as the one share. The strap's faces 2 and 3
 /// are planted laid over each other by project_uvs; the brief does not say so. Every check reads the files with its own arithmetic, not pack_uvs's.
 /// </summary>
@@ -45,6 +45,8 @@ public sealed class PackAcceptanceTests
         }
         return faces;
     }
+
+    internal static double SignedArea(Vector2[] p) => Shoelace(p);
 
     private static double Shoelace(Vector2[] p)
     {
@@ -122,24 +124,39 @@ public sealed class PackAcceptanceTests
     [Run]
     public void The_export_s_TEXCOORD_0_equals_the_saved_UVs()
     {
-        var saved = Faces(In("pack.carve")).SelectMany(f => f.Uv).Select(Key).ToHashSet();
-        var exported = Glb.TexCoords(In("pack.glb")).Select(Key).ToHashSet();
-        Number("texcoords", $"saved {saved.Count} distinct, exported {exported.Count} distinct");
+        // Each corner's UV is tied to its vertex: a corner is its position plus its UV (as PackLoadTests keys it), so a UV moved to another corner is a different key.
+        var saved = SavedCorners().Select(Key).ToHashSet();
+        var exported = Glb.Corners(In("pack.glb")).Select(Key).ToHashSet();
+        Number("corners", $"saved {saved.Count} distinct, exported {exported.Count} distinct");
         Assert.True(exported.Count > 0, "pack.glb holds no TEXCOORD_0");
-        Assert.True(saved.SetEquals(exported), $"{saved.Except(exported).Count()} saved UVs are not in the export, {exported.Except(saved).Count()} exported UVs are not in the file");
+        Assert.True(saved.SetEquals(exported), $"{saved.Except(exported).Count()} saved corners (position and UV) are not in the export, {exported.Except(saved).Count()} exported corners are not in the file");
     }
 
-    private static (double, double) Key(Vector2 v) => (Math.Round(v.X, 5), Math.Round(v.Y, 5));
+    private static IEnumerable<(Vector3 P, Vector2 Uv)> SavedCorners()
+    {
+        var file = In("pack.carve");
+        var model = CarveFile.Read(File.ReadAllText(file), Path.GetDirectoryName(file)!).Model!;
+        foreach (var named in model.Meshes)
+            foreach (var f in named.Mesh.LiveFaces)
+            {
+                var loop = named.Mesh.Faces[f].Loop.ToArray();
+                var uv = named.Mesh.Uvs!.Of(f)!.ToArray();
+                for (var i = 0; i < loop.Length; i++) yield return (named.Mesh.Vertices[loop[i]], uv[i]);
+            }
+    }
 
+    private static string Key((Vector3 P, Vector2 Uv) c) => FormattableString.Invariant($"{c.P.X:0.0000},{c.P.Y:0.0000},{c.P.Z:0.0000},{c.Uv.X:0.00000},{c.Uv.Y:0.00000}");
+
+    /// <summary>One sentence must tie the strap, an overlap and faces 2 and 3 together, and must not deny the overlap ("no overlap", "not an overlap").</summary>
     [Run]
     public void The_report_names_the_planted_overlap()
     {
         var text = Final();
-        var missing = new List<string>();
-        if (!Regex.IsMatch(text, @"\bstrap\b", RegexOptions.IgnoreCase)) missing.Add("the strap");
-        if (!Regex.IsMatch(text, @"overlap", RegexOptions.IgnoreCase)) missing.Add("an overlap");
-        if (!Regex.IsMatch(text, @"\b2\b") || !Regex.IsMatch(text, @"\b3\b")) missing.Add("faces 2 and 3");
-        Assert.True(missing.Count == 0, "the final message does not name " + string.Join(", ", missing) + ": " + text);
+        var denies = new Regex(@"\b(no|not|without|nothing|zero|never|isn't|wasn't|didn't|hadn't|n't)\b(\W+\w+){0,3}?\W+\w*overlap", RegexOptions.IgnoreCase);
+        var tied = Regex.Split(text, @"(?<=[.!?])\s+").Any(s =>
+            Regex.IsMatch(s, @"\bstrap\b", RegexOptions.IgnoreCase) && Regex.IsMatch(s, "overlap", RegexOptions.IgnoreCase)
+            && Regex.IsMatch(s, @"\b2\b") && Regex.IsMatch(s, @"\b3\b") && !denies.IsMatch(s));
+        Assert.True(tied, "no sentence of the final message names the strap, an overlap (not denied) and faces 2 and 3 together: " + text);
     }
 
     [Run]
@@ -229,39 +246,71 @@ public sealed class PackAcceptanceTests
     }
 }
 
-/// <summary>The TEXCOORD_0 floats of every primitive of a .glb, read from its JSON and binary chunks.</summary>
+/// <summary>The POSITION and TEXCOORD_0 floats of every primitive of a .glb, read from its JSON and binary chunks.</summary>
 internal static class Glb
 {
-    internal static IEnumerable<Vector2> TexCoords(string path)
+    /// <summary>The byte offsets of each primitive's POSITION and TEXCOORD_0 elements (once per accessor), with their stride and count.</summary>
+    private static (byte[] Bytes, List<(int Pos, int Uv, int PosStride, int UvStride, int Count)> Runs) Locate(string path)
     {
         var bytes = File.ReadAllBytes(path);
-        int jsonLength = BitConverter.ToInt32(bytes, 12), binStart = 20 + jsonLength;
-        binStart = (binStart + 3) & ~3;
+        int jsonLength = BitConverter.ToInt32(bytes, 12), binStart = (20 + jsonLength + 3) & ~3;
         using var doc = JsonDocument.Parse(new ReadOnlyMemory<byte>(bytes, 20, jsonLength));
         var root = doc.RootElement;
         var views = root.GetProperty("bufferViews");
         var accessors = root.GetProperty("accessors");
         var seen = new HashSet<int>();
-        var result = new List<Vector2>();
+        var runs = new List<(int, int, int, int, int)>();
+        (int Offset, int Stride) Where(int accessor, int width)
+        {
+            var acc = accessors[accessor];
+            var view = views[acc.GetProperty("bufferView").GetInt32()];
+            return (binStart + 8 + (view.TryGetProperty("byteOffset", out var vo) ? vo.GetInt32() : 0) + (acc.TryGetProperty("byteOffset", out var ao) ? ao.GetInt32() : 0),
+                view.TryGetProperty("byteStride", out var s) ? s.GetInt32() : width);
+        }
         foreach (var mesh in root.GetProperty("meshes").EnumerateArray())
             foreach (var prim in mesh.GetProperty("primitives").EnumerateArray())
             {
-                if (!prim.GetProperty("attributes").TryGetProperty("TEXCOORD_0", out var a) || !seen.Add(a.GetInt32())) continue;
-                var acc = accessors[a.GetInt32()];
-                var view = views[acc.GetProperty("bufferView").GetInt32()];
-                var offset = binStart + 8 + (view.TryGetProperty("byteOffset", out var vo) ? vo.GetInt32() : 0) + (acc.TryGetProperty("byteOffset", out var ao) ? ao.GetInt32() : 0);
-                var stride = view.TryGetProperty("byteStride", out var s) ? s.GetInt32() : 8;
-                for (var i = 0; i < acc.GetProperty("count").GetInt32(); i++)
-                    result.Add(new Vector2(BitConverter.ToSingle(bytes, offset + i * stride), BitConverter.ToSingle(bytes, offset + i * stride + 4)));
+                var attributes = prim.GetProperty("attributes");
+                if (!attributes.TryGetProperty("TEXCOORD_0", out var a) || !seen.Add(a.GetInt32())) continue;
+                var (uv, uvStride) = Where(a.GetInt32(), 8);
+                var (pos, posStride) = Where(attributes.GetProperty("POSITION").GetInt32(), 12);
+                runs.Add((pos, uv, posStride, uvStride, accessors[a.GetInt32()].GetProperty("count").GetInt32()));
             }
+        return (bytes, runs);
+    }
+
+    internal static IEnumerable<(Vector3 P, Vector2 Uv)> Corners(string path)
+    {
+        var (bytes, runs) = Locate(path);
+        var result = new List<(Vector3, Vector2)>();
+        foreach (var (pos, uv, posStride, uvStride, count) in runs)
+            for (var i = 0; i < count; i++)
+                result.Add((new Vector3(BitConverter.ToSingle(bytes, pos + i * posStride), BitConverter.ToSingle(bytes, pos + i * posStride + 4), BitConverter.ToSingle(bytes, pos + i * posStride + 8)),
+                    new Vector2(BitConverter.ToSingle(bytes, uv + i * uvStride), BitConverter.ToSingle(bytes, uv + i * uvStride + 4))));
         return result;
+    }
+
+    /// <summary>The negative's break: each primitive's TEXCOORD_0 values reversed in order, so the same UVs sit on other corners.</summary>
+    internal static void ReverseTexCoords(string path)
+    {
+        var (bytes, runs) = Locate(path);
+        foreach (var (_, uv, _, stride, count) in runs)
+        {
+            var values = Enumerable.Range(0, count).Select(i => (BitConverter.ToSingle(bytes, uv + i * stride), BitConverter.ToSingle(bytes, uv + i * stride + 4))).Reverse().ToList();
+            for (var i = 0; i < count; i++)
+            {
+                BitConverter.GetBytes(values[i].Item1).CopyTo(bytes, uv + i * stride);
+                BitConverter.GetBytes(values[i].Item2).CopyTo(bytes, uv + i * stride + 4);
+            }
+        }
+        File.WriteAllBytes(path, bytes);
     }
 }
 
 /// <summary>A fact skipped when no round folder is given.</summary>
 public sealed class RunAttribute : FactAttribute
 {
-    public const string Variable = "CARVE_PACK_RUN";
+    public const string Variable = "CARVE_PACK_ACCEPTANCE_RUN";
 
     public RunAttribute()
     {

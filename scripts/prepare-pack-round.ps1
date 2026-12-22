@@ -5,7 +5,7 @@
     -Round is the folder to make, an absolute path (G:\My Drive\artifacts\carve\M-44\T-355\round-N or under artifacts/). It gets prompt.txt, start.carve,
     .mcp.json for carve published (Release) from this worktree into -Servers (not the published copy in %LOCALAPPDATA%\carve-mcp), and
     run-session.cmd (one headless session, model pinned with --model, carve only, no built-in tools, the prompt on stdin).
-    Check a finished round with: $env:CARVE_PACK_RUN = <round>; dotnet test tests/Carve.PackAcceptance.Tests.
+    Check a finished round with: $env:CARVE_PACK_ACCEPTANCE_RUN = <round>; dotnet test tests/Carve.PackAcceptance.Tests.
     -NoPublish reuses the server already in -Servers (the negatives do).
 #>
 [CmdletBinding()]

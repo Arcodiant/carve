@@ -7,7 +7,7 @@ namespace Carve.PackAcceptance.Tests;
 
 /// <summary>
 /// The reference round, made by scripted calls and not by an agent. <c>scripts/run-pack-negatives.ps1</c> builds it (<c>CARVE_PACK_BUILD</c> = a prepared folder,
-/// <c>CARVE_PACK_VARIANT</c> = good, share-dropped, keep, unwrapped or overlap-unreported), runs the checks on each and wants the good one to pass and each break to fail the checks it names.
+/// <c>CARVE_PACK_VARIANT</c> = good, share-dropped, keep, unwrapped, overlap-unreported, overlap-denied or uvs-shuffled), runs the checks on each and wants the good one to pass and each break to fail the checks it names.
 /// </summary>
 [Trait("Tier", "unit")]
 public sealed class ReferenceRound
@@ -31,10 +31,13 @@ public sealed class ReferenceRound
         await Do("primitive", """{"kind":"box","name":"strap","size":[0.4,0.02,0.05],"centre":[0,0.3,0]}""");
         await Do("primitive", """{"kind":"box","name":"latch","size":[0.06,0.03,0.04],"centre":[0.5,0,0]}""");
         foreach (var m in PackAcceptanceTests.Meshes) await Do("unwrap", $$"""{"mesh":"{{m}}"}""");
-        // The plant: the strap's bottom and top faces projected into one rectangle seen from above, so each lies on the other.
-        await Do("project_uvs", """{"mesh":"strap","method":"planar","view":"+y","faces":[2,3],"into":[0.1,0.1,0.5,0.15]}""");
+        // Each face of a pair is projected from its own outward side, so no face is mirrored and the pair still stacks (as scenario-pack's BuildStage does).
+        // The plant: the strap's bottom and top faces into one rectangle, so each lies on the other.
+        foreach (var (face, view) in new[] { (2, "-y"), (3, "+y") })
+            await Do("project_uvs", $$"""{"mesh":"strap","method":"planar","view":"{{view}}","faces":[{{face}}],"into":[0.1,0.1,0.5,0.15]}""");
         // The share: the panel's end faces (-x and +x, the same 0.5 x 0.1) laid into one rectangle, meant to share texels.
-        await Do("project_uvs", """{"mesh":"panel","method":"planar","view":"+x","faces":[4,5],"into":[0.1,0.1,0.35,0.15]}""");
+        foreach (var (face, view) in new[] { (4, "-x"), (5, "+x") })
+            await Do("project_uvs", $$"""{"mesh":"panel","method":"planar","view":"{{view}}","faces":[{{face}}],"into":[0.1,0.1,0.35,0.15]}""");
         await Do("save", JsonSerializer.Serialize(new { path = Path.GetFullPath(file) }));
     }
 
@@ -50,6 +53,16 @@ public sealed class ReferenceRound
         var ends = faces.Where(f => f.Mesh == "panel" && f.Id is 4 or 5).ToList();
         Assert.True(PackAcceptanceTests.Overlap(ends[0].Uv, ends[1].Uv) > 0.99 * ends[0].UvArea, "panel faces 4 and 5 are not stacked");
         Assert.Equal(3, faces.Select(f => f.Mesh).Distinct().Count());
+    }
+
+    [Fact]
+    public void The_start_file_has_no_mirrored_face()
+    {
+        // A mirrored face winds the other way in the UV plane: one sign of signed area for every face, the plant's and the share's included.
+        var faces = PackAcceptanceTests.Faces(Path.Combine(Repo(), "scripts", "pack-round", "start.carve"));
+        var mirrored = faces.Where(f => PackAcceptanceTests.SignedArea(f.Uv) > 0).Select(f => $"{f.Mesh}[{f.Id}]").ToList();
+        var kept = faces.Where(f => PackAcceptanceTests.SignedArea(f.Uv) < 0).Count();
+        Assert.True(mirrored.Count == 0 || kept == 0, "faces wound the other way from the rest: " + string.Join(", ", mirrored));
     }
 
     [Fact]
@@ -92,7 +105,10 @@ public sealed class ReferenceRound
         }
         await Call("save", """{"path":"pack.carve"}""");
         await Call("export", """{"path":"pack.glb"}""");
-        var report = variant == "overlap-unreported"
+        if (variant == "uvs-shuffled") Glb.ReverseTexCoords(Path.Combine(round, "pack.glb"));
+        var report = variant == "overlap-denied"
+            ? "Packed the panel, the strap and the latch into one 1024 tile at an even density, kept the panel's end faces 4 and 5 stacked, saved pack.carve and exported pack.glb. The strap's faces 2 and 3 had no overlap to fix, so I took no other action. It took 2 minutes."
+            : variant == "overlap-unreported"
             ? "Packed the panel, the strap and the latch into one 1024 tile at an even density, kept the panel's end faces 4 and 5 stacked, saved pack.carve and exported pack.glb. The pack found nothing to report."
             : "Packed the panel, the strap and the latch into one 1024 tile at an even density, kept the panel's end faces 4 and 5 stacked, saved pack.carve and exported pack.glb. The pack's input_overlaps reported the strap's faces 2 and 3 over each other, which was an accident of how they were projected, not meant to share; packing them apart fixes it, so I took no other action.";
         transcript.Add(JsonSerializer.Serialize(new { type = "result", result = report }));

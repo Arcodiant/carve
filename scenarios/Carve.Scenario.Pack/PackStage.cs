@@ -58,12 +58,7 @@ internal sealed class PackStage : IPackStage
         Console.Error.WriteLine($"pack: density {density:F2} texels/m, worst edge off by {worst:F3} texels");
         Equal($"every edge's texels within one of density x metres (worst {worst:F3})", true, worst <= 1.0);
 
-        // The door by numbers: its 0.16 m edge is under one checker cell, so its density is read from its own edges against the housing's.
-        var door = after["door_a"];
-        var doorTexels = Vector2.Distance(door.Uv[0][0], door.Uv[0][1]) * TileSize / Vector3.Distance(door.V[door.F[0][0]], door.V[door.F[0][1]]);
-        var housing = after["housing"];
-        var housingTexels = Vector2.Distance(housing.Uv[0][0], housing.Uv[0][1]) * TileSize / Vector3.Distance(housing.V[housing.F[0][0]], housing.V[housing.F[0][1]]);
-        Equal($"the door's density {doorTexels:F1} is the housing's {housingTexels:F1} within 1 texel per metre of rounding", true, Math.Abs(doorTexels - housingTexels) <= 2.5);
+        // The door is held by the every-edge check above (its 0.16 m edge is under one checker cell, and one texel of rounding there is 6 texels per metre, so a density line would need its own tolerance).
 
         // No overlap but the share: the faces' UV rectangles (every face is a rectangle, so its bounds are its shape).
         var faces = after.SelectMany(m => Enumerable.Range(0, m.Value.F.Length).Select(f => (Mesh: m.Key, Face: f, Bounds: m.Value.Bounds(f), Area: Math.Abs(m.Value.AreaUv(f))))).ToArray();

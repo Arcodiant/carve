@@ -52,6 +52,17 @@ public sealed class GuardTests
         Assert.All(texts, t => Assert.False(string.IsNullOrWhiteSpace(t.Item2), $"{t.Item1} is empty"));
         Assert.Equal(tools.Count * 2 + 1 + topics.Count, texts.Count);
 
+        // The agent is served each argument's description too, in the tool's input schema.
+        static IEnumerable<string> SchemaTexts(JsonElement e) => e.ValueKind switch
+        {
+            JsonValueKind.Object => e.EnumerateObject().SelectMany(p => p.Name == "description" && p.Value.ValueKind == JsonValueKind.String ? new[] { p.Value.GetString()! } : SchemaTexts(p.Value)),
+            JsonValueKind.Array => e.EnumerateArray().SelectMany(SchemaTexts),
+            _ => [],
+        };
+        var schema = tools.SelectMany(t => t.TryGetProperty("inputSchema", out var s) ? SchemaTexts(s).Select(d => ($"{t.GetProperty("name").GetString()} argument", d)) : []).ToList();
+        Assert.True(schema.Count > tools.Count, $"only {schema.Count} parameter descriptions found in the input schemas");
+        texts.AddRange(schema);
+
         var hits = texts.SelectMany(t => Names.Matches(t.Item2).Select(m => $"{t.Item1}: {m.Value}")).ToList();
         Assert.True(hits.Count == 0, string.Join("; ", hits));
     }
