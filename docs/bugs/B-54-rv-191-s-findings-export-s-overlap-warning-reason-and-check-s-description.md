@@ -4,7 +4,7 @@ description: >-
 ---
 # B-54 — RV-191's findings: export's overlap warning reason and check's description
 
-**Status:** In Progress
+**Status:** Fixed
 
 **Severity:** Minor
 

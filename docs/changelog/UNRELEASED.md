@@ -12,3 +12,4 @@
 - B-49: The windmill's Hut blockout (level 0) in the LODs acceptance start model is wound inward, so agents saw it and never met the convexity plant; turn it outward and run the acceptance rounds again
 - B-53: Fix RV-189's docs, tracker and acceptance findings on M-12: the guide's stale render_glb paragraph, scripts and tools rows, CLAUDE.md's Layout, members' Verify lines, and an acceptance check for brief item 3 run again on the kept rounds
 - B-52: Fix RV-189's code findings on M-12: convexity measured far from the origin and on inward-wound parts, hull queries into Core, the overlap warning for every separately loaded part, export's partial-write message, render_glb's strip failing on files SharpGLTF cannot read, and the tests that would not fail
+- B-54: RV-191's findings: export's overlap warning reason and check's description
