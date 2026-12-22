@@ -16,9 +16,9 @@ public sealed record GlyphBitmap(byte[] Pixels, int Width, int Height, int Offse
 /// <remarks>The unsafe code of Patina.Graphs is this file's: stb's API takes pointers into the font's bytes.</remarks>
 public sealed unsafe class FontFace
 {
-    private readonly byte[] _bytes;       // pinned: allocated on the pinned object heap, so its address is stable
-    private readonly byte* _data;
+    private readonly byte[] _bytes;       // pinned: allocated on the pinned object heap, so its address is stable; stb and GposKerning read this one copy
     private readonly stbtt_fontinfo _info;
+    private readonly int _glyphs;         // maxp's glyph count: a glyph index at or past it reads as glyph 0
     private readonly GposKerning? _gpos;
 
     /// <summary>Set only on <see cref="WithoutKerning"/>'s copy: T-388's broken copy that lays out with no kerning.</summary>
@@ -32,11 +32,11 @@ public sealed unsafe class FontFace
         return copy;
     }
 
-    private FontFace(byte[] bytes, stbtt_fontinfo info, GposKerning? gpos, int unitsPerEm, int ascent, int descent, int lineGap)
+    private FontFace(byte[] bytes, stbtt_fontinfo info, GposKerning? gpos, int glyphs, int unitsPerEm, int ascent, int descent, int lineGap)
     {
         _bytes = bytes;
-        _data = (byte*)System.Runtime.CompilerServices.Unsafe.AsPointer(ref bytes[0]);
         _info = info;
+        _glyphs = glyphs;
         _gpos = gpos;
         UnitsPerEm = unitsPerEm;
         Ascent = ascent;
@@ -62,23 +62,31 @@ public sealed unsafe class FontFace
     /// <summary>True when kerning comes from the font's GPOS table (otherwise from its legacy <c>kern</c> table, if any).</summary>
     public bool HasGpos => _gpos is not null;
 
-    /// <summary>Reads a font from a file's bytes. Refuses, naming the reason: an empty file, a collection (<c>.ttc</c>), a file that is not a font, a font with no <c>cmap</c>.</summary>
+    /// <summary>
+    /// Reads a font from a file's bytes. Refuses, naming the reason: an empty file, a collection (<c>.ttc</c>), a file that
+    /// is not a font, a font with no <c>cmap</c>, and (RV-194) a font whose tables fail <see cref="FontTables"/>' bounds
+    /// checks, made on the face's own copy before stb sees it, or whose GPOS <c>kern</c> lookups list more subtables than
+    /// <see cref="GposKerning.MaxSubtables"/>. A glyph's outline is not checked.
+    /// </summary>
     /// <exception cref="FontException">The bytes are not a font this reader can use.</exception>
     public static FontFace Load(byte[] fileBytes)
     {
         ArgumentNullException.ThrowIfNull(fileBytes);
         if (fileBytes.Length == 0) throw new FontException("The font file is empty.");
 
-        var r = new SfntReader(fileBytes);
-        if (r.IsCollection) throw new FontException("The font file is a TrueType collection (.ttc); name a single .ttf or .otf instead.");
-        var version = r.Tag(0);
-        if (fileBytes.Length < 12 || (r.U32(0) != 0x00010000 && version != "OTTO" && version != "true"))
-            throw new FontException("The file is not a TrueType or OpenType font: it does not start with an sfnt header.");
-        if (r.FindTable("cmap") < 0) throw new FontException("The font has no cmap table, so it cannot map a character to a glyph.");
-
-        // A pinned copy: stb keeps the pointer for the life of the face.
+        // The one copy, pinned: stb keeps the pointer for the life of the face. Checked after copying, so what is checked is
+        // what stb reads.
         var bytes = GC.AllocateUninitializedArray<byte>(fileBytes.Length, pinned: true);
         fileBytes.CopyTo(bytes, 0);
+        var r = new SfntReader(bytes);
+        if (r.IsCollection) throw new FontException("The font file is a TrueType collection (.ttc); name a single .ttf or .otf instead.");
+        var version = r.Tag(0);
+        if (bytes.Length < 12 || (r.U32(0) != 0x00010000 && version != "OTTO" && version != "true"))
+            throw new FontException("The file is not a TrueType or OpenType font: it does not start with an sfnt header.");
+        FontTables.CheckDirectory(r);
+        if (r.FindTable("cmap") < 0) throw new FontException("The font has no cmap table, so it cannot map a character to a glyph.");
+        var glyphs = FontTables.CheckTables(r);
+
         var info = new stbtt_fontinfo();
         fixed (byte* p = bytes)
         {
@@ -88,15 +96,17 @@ public sealed unsafe class FontFace
         var head = r.FindTable("head");
         var unitsPerEm = head < 0 ? 0 : r.U16(head + 18);
         if (unitsPerEm <= 0) throw new FontException("The font has no usable head table: its units per em is 0.");
-        if (r.FindTable("hhea") < 0) throw new FontException("The font has no hhea table, so it has no vertical metrics.");
 
         int ascent, descent, lineGap;
         fixed (byte* p = bytes) stbtt_GetFontVMetrics(info, &ascent, &descent, &lineGap);
-        return new FontFace(bytes, info, GposKerning.Read(fileBytes), unitsPerEm, ascent, descent, lineGap);
+        return new FontFace(bytes, info, GposKerning.Read(bytes), glyphs, unitsPerEm, ascent, descent, lineGap);
     }
 
-    /// <summary>The glyph index for a codepoint. 0 means the font has no glyph for it (<c>.notdef</c>), as the engine's <c>HasGlyph</c> does.</summary>
-    public int GlyphIndex(int codepoint) => stbtt_FindGlyphIndex(_info, codepoint);
+    /// <summary>The glyph index for a codepoint. 0 means the font has no glyph for it (<c>.notdef</c>), as the engine's <c>HasGlyph</c> does; so does a <c>cmap</c> entry naming a glyph past the font's count.</summary>
+    public int GlyphIndex(int codepoint) => Glyph(stbtt_FindGlyphIndex(_info, codepoint));
+
+    /// <summary>A glyph index, or 0 (<c>.notdef</c>) for one outside the font's glyphs: stb reads <c>hmtx</c> past its end for those.</summary>
+    private int Glyph(int glyph) => (uint)glyph < (uint)_glyphs ? glyph : 0;
 
     /// <summary>True when the font has a real glyph for the codepoint.</summary>
     public bool HasGlyph(int codepoint) => GlyphIndex(codepoint) != 0;
@@ -105,7 +115,7 @@ public sealed unsafe class FontFace
     public int Advance(int glyph)
     {
         int advance, bearing;
-        stbtt_GetGlyphHMetrics(_info, glyph, &advance, &bearing);
+        stbtt_GetGlyphHMetrics(_info, Glyph(glyph), &advance, &bearing);
         return advance;
     }
 
@@ -113,7 +123,7 @@ public sealed unsafe class FontFace
     public int LeftSideBearing(int glyph)
     {
         int advance, bearing;
-        stbtt_GetGlyphHMetrics(_info, glyph, &advance, &bearing);
+        stbtt_GetGlyphHMetrics(_info, Glyph(glyph), &advance, &bearing);
         return bearing;
     }
 
@@ -126,8 +136,8 @@ public sealed unsafe class FontFace
         : _info.kern != 0 ? stbtt__GetGlyphKernInfoAdvance(_info, leftGlyph, rightGlyph)
         : 0;
 
-    /// <summary>What stb's own <c>stbtt_GetGlyphKernAdvance</c> gives, which stops at the first GPOS lookup covering the left glyph (engine need 13): kept so a test can show the difference.</summary>
-    public int StbKerning(int leftGlyph, int rightGlyph) => stbtt_GetGlyphKernAdvance(_info, leftGlyph, rightGlyph);
+    /// <summary>What stb's own <c>stbtt_GetGlyphKernAdvance</c> gives, which stops at the first GPOS lookup covering the left glyph (engine need 13): kept so a test can show the difference, on the sample font only, since stb's GPOS reader checks no offset.</summary>
+    internal int StbKerning(int leftGlyph, int rightGlyph) => stbtt_GetGlyphKernAdvance(_info, leftGlyph, rightGlyph);
 
     /// <summary>Pixels per font unit for an em of <paramref name="emPixels"/> pixels.</summary>
     public float ScaleForEm(float emPixels) => emPixels / UnitsPerEm;
@@ -141,7 +151,7 @@ public sealed unsafe class FontFace
     public GlyphBitmap Rasterise(int glyph, float scale, float shiftX, float shiftY)
     {
         int w, h, xoff, yoff;
-        var pixels = stbtt_GetGlyphBitmapSubpixel(_info, scale, scale, shiftX, shiftY, glyph, &w, &h, &xoff, &yoff);
+        var pixels = stbtt_GetGlyphBitmapSubpixel(_info, scale, scale, shiftX, shiftY, Glyph(glyph), &w, &h, &xoff, &yoff);
         if (pixels == null || w <= 0 || h <= 0)
         {
             if (pixels != null) stbtt_FreeBitmap(pixels, null);
@@ -161,7 +171,7 @@ public sealed unsafe class FontFace
     public (int X0, int Y0, int X1, int Y1) GlyphBox(int glyph, float scale, float shiftX, float shiftY)
     {
         int x0, y0, x1, y1;
-        stbtt_GetGlyphBitmapBoxSubpixel(_info, glyph, scale, scale, shiftX, shiftY, &x0, &y0, &x1, &y1);
+        stbtt_GetGlyphBitmapBoxSubpixel(_info, Glyph(glyph), scale, scale, shiftX, shiftY, &x0, &y0, &x1, &y1);
         return (x0, y0, x1, y1);
     }
 }
