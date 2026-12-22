@@ -21,19 +21,21 @@ internal static class PatinaStages
         new LibraryStage(),
         new MeshNodesStage(),
         new TextStage(),
+        new DrawingStage(),
     ];
 
     /// <summary>The key of the configuration (<c>--Patina:Stages=</c> on the command line) that picks a suite's share of the run (T-172); unset runs everything.</summary>
     public const string SelectionKey = "Patina:Stages";
 
-    /// <summary>The stages of one suite: <c>base</c> every stage but the library's, <c>library-1</c> and <c>library-2</c> half of its samples each (the second with the planted faults), <c>text</c> the text stage alone (T-389); none or <c>all</c> every stage; anything else is refused.</summary>
+    /// <summary>The stages of one suite: <c>base</c> every stage but the library's, <c>library-1</c> and <c>library-2</c> half of its samples each (the second with the planted faults), <c>text</c> the text stage alone (T-389), <c>drawing</c> M-48's drawing samples (T-380); none or <c>all</c> every stage; anything else is refused.</summary>
     public static IReadOnlyList<IPatinaStage> For(string? selection) => selection switch
     {
-        "base" => [.. All.Where(s => s is not LibraryStage)],
+        "base" => [.. All.Where(s => s is not LibraryStage and not DrawingStage)],
         "text" => [new TextStage()],
         "library-1" => [new LibraryStage(1)],
         "library-2" => [new LibraryStage(2)],
+        "drawing" => [new DrawingStage()],
         null or "" or "all" => All,
-        _ => throw new ArgumentException($"{SelectionKey} is '{selection}': one of base, text, library-1, library-2, all"),
+        _ => throw new ArgumentException($"{SelectionKey} is '{selection}': one of base, text, library-1, library-2, drawing, all"),
     };
 }

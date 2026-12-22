@@ -38,13 +38,13 @@ committed variants are `legend/variants/b/` (the legend with `label` `B`) and `s
 label.
 `phosphor-trace` is an oscilloscope screen drawn by two `path` nodes: a faint graticule and a waveform
 clipped at the screen's right edge, blurred and added back as a glow, then coloured black to `#40ff80`;
-it has the named output `glow` beside its base colour.
+it has the named output `glow` beside its base colour. Its swatch sheet: [swatch](../../samples/graphs/phosphor-trace/swatch.png).
 `orbits` is two circular orbits (each two `A` arcs) round a small filled planet and a transfer Bézier that leaves the inner orbit,
-crosses the outer and is clipped at the screen rect's right edge, drawn by four `path` nodes, joined by `blend` `max` and coloured by `gradient_map`.
+crosses the outer and is clipped at the screen rect's right edge, drawn by four `path` nodes, joined by `blend` `max` and coloured by `gradient_map`. Its swatch sheet: [swatch](../../samples/graphs/orbits/swatch.png).
 `ringed-planet` is a planet (a filled `arc`) with a tilted ring passing behind it: the ring's back half (`start` 180,
 `sweep` 180) is blended under the planet and its front half (`start` 0, `sweep` 180) over it, then the grey is coloured
-by `gradient_map`.
+by `gradient_map`. Its swatch sheet: [swatch](../../samples/graphs/ringed-planet/swatch.png).
 `bezel` is a screen bezel drawn by `rounded_rect` and `path` nodes: a stroked rounded frame, a row of
 tick marks in one `path`, and four filled keys, one turned 8 degrees about its own centre and clipped
-at its `rect`'s bottom edge; grey tones coloured by a gradient map, base colour only.
+at its `rect`'s bottom edge; grey tones coloured by a gradient map, base colour only. Its swatch sheet: [swatch](../../samples/graphs/bezel/swatch.png).
 `samples/graphs/faults/` holds two graphs that `check` finds faults in.

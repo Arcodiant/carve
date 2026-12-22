@@ -115,9 +115,9 @@ internal static class SwatchCubeCheck
     /// that read above <see cref="SwatchTiling.BlackMax"/>, and the pixels judged, per face. A face's wrong pixels are held to 0.5 %
     /// of its own judged pixels, so a fault on the top face, which a third of the frame's whole could hide, still fails.
     /// </summary>
-    private static (int[] Wrong, int[] Judged) ByFace(ScenarioFrame frame, byte[] texels, Grid grid, int tiling)
+    private static (int[] Wrong, int[] Judged) ByFace(ScenarioFrame frame, byte[] texels, Grid grid, int tiling, int size = 64, double whiteMin = 128, double blackMax = 127.99, List<string>? wrongAt = null)
     {
-        var predicted = SwatchTiling.Predict(texels, 0, tiling, tiling, grid.Plain, Facing);
+        var predicted = SwatchTiling.Predict(texels, 0, tiling, tiling, grid.Plain, Facing, size, whiteMin, blackMax);
         var wrong = new int[6];
         var judged = new int[6];
         for (var at = 0; at < predicted.Length; at++)
@@ -126,12 +126,20 @@ internal static class SwatchCubeCheck
             var face = grid.Hits[at % N, at / N]!.Value.Face;
             var luma = 0.2126 * frame.Pixels[at * 4] + 0.7152 * frame.Pixels[at * 4 + 1] + 0.0722 * frame.Pixels[at * 4 + 2];
             judged[face]++;
-            if (predicted[at] > 0 ? luma < SwatchTiling.WhiteMin : luma > SwatchTiling.BlackMax) wrong[face]++;
+            if (predicted[at] > 0 ? luma < SwatchTiling.WhiteMin : luma > SwatchTiling.BlackMax)
+            {
+                wrong[face]++;
+                wrongAt?.Add(FormattableString.Invariant($"{at % N},{at / N} {SwatchCubeRays.NameOf(face)} {(predicted[at] > 0 ? "white" : "black")} luma {luma:0.0}"));
+            }
         }
         return (wrong, judged);
     }
 
-    private static bool FaceWrong((int[] Wrong, int[] Judged) r) => Enumerable.Range(0, 6).Any(f => r.Wrong[f] > r.Judged[f] / 200);
+    /// <summary>T-380: another graph's cube at angle 0 and tiling 1, judged face by face as the grid's is, its texels <paramref name="size"/> a side and classed white or black by luma.</summary>
+    internal static (int[] Wrong, int[] Judged) Judge(ScenarioFrame frame, byte[] texels, int size, double whiteMin, double blackMax, bool mirror = false, List<string>? wrongAt = null) =>
+        ByFace(frame, texels, Trace(0, mirror ? (_, h) => h with { U = 1 - h.U } : null), 1, size, whiteMin, blackMax, wrongAt);
+
+    internal static bool FaceWrong((int[] Wrong, int[] Judged) r) => Enumerable.Range(0, 6).Any(f => r.Wrong[f] > r.Judged[f] / 200);
 
     public static async Task RunAsync(ScenarioDriver driver, PatinaChecks checks, StringBuilder measured, StringBuilder log)
     {

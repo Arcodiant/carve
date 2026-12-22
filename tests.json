@@ -156,6 +156,7 @@
           "dotnet-closure": "tests/Patina.Graphs.Tests/Patina.Graphs.Tests.csproj"
         },
         "guide/tools.md",
+        "guide/patina/samples.md",
         "samples/graphs/**",
         {
           "dotnet-closure": "tests/Patina.Server.Tests/Patina.Server.Tests.csproj"
@@ -1410,6 +1411,28 @@
         "vulkan"
       ],
       "est-seconds": 180
+    },
+    {
+      "id": "scenario-patina-drawing",
+      "tier": "regression",
+      "build": "solution",
+      "run": "pwsh -NoProfile -File scripts/run-scenario.ps1 patina -Server patina -NoBuild -CarveArguments:--Patina:Stages=drawing",
+      "inputs": [
+        {
+          "dotnet-closure": "scenarios/Carve.Scenario.Patina/Carve.Scenario.Patina.csproj"
+        },
+        {
+          "dotnet-closure": "src/Patina.Server/Patina.Server.csproj"
+        },
+        "samples/graphs/**",
+        "scripts/run-scenario.ps1",
+        "scripts/bounded-run.ps1"
+      ],
+      "resources": "gpu",
+      "requires": [
+        "vulkan"
+      ],
+      "est-seconds": 150
     },
     {
       "id": "scenario-bakes",

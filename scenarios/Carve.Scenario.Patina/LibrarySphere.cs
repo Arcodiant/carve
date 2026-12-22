@@ -25,16 +25,16 @@ internal static class LibrarySphere
     public const double MetalMin = 0.62;
 
     /// <summary>Per pixel the predicted tone, NaN where the pixel is not judged.</summary>
-    public static double[] Tones(byte[] baseColour, byte[]? roughnessFile, float angle, int tiling, double metalDrop)
+    public static double[] Tones(byte[] baseColour, byte[]? roughnessFile, float angle, int tiling, double metalDrop, int size = Size)
     {
-        var tone = new double[Size * Size];
+        var tone = new double[size * size];
         for (var i = 0; i < tone.Length; i++)
         {
             var m = roughnessFile is null ? 0 : roughnessFile[i * 4 + 2] / 255.0;
             tone[i] = SwatchStage.Luma(baseColour.AsSpan(i * 4, 4)) * (1 - metalDrop * m);
         }
         static float Wrapped(float d) => MathF.Abs(d - MathF.Round(d));
-        static int Wrap(int v) => ((v % Size) + Size) % Size;
+        int Wrap(int v) => ((v % size) + size) % size;
         var hits = SwatchSphere.HitsAt(angle);
         var result = new double[N * N];
         for (var y = 0; y < N; y++)
@@ -45,14 +45,14 @@ internal static class LibrarySphere
                 if (hits[x, y] is not { } hit || hit.Facing < Facing || hits[x + 1, y] is not { } right || hits[x, y + 1] is not { } below) continue;
                 var footprint = MathF.Max(
                     MathF.Max(Wrapped((right.U - hit.U) * tiling), Wrapped((below.U - hit.U) * tiling)),
-                    MathF.Max(Wrapped((right.V - hit.V) * tiling), Wrapped((below.V - hit.V) * tiling))) * Size;
+                    MathF.Max(Wrapped((right.V - hit.V) * tiling), Wrapped((below.V - hit.V) * tiling))) * size;
                 var reach = (int)MathF.Ceiling(footprint / 2);
-                var tx = (int)MathF.Floor(hit.U * tiling * Size);
-                var ty = (int)MathF.Floor(hit.V * tiling * Size);
+                var tx = (int)MathF.Floor(hit.U * tiling * size);
+                var ty = (int)MathF.Floor(hit.V * tiling * size);
                 double sum = 0;
                 for (var dy = -reach; dy <= reach; dy++)
                     for (var dx = -reach; dx <= reach; dx++)
-                        sum += tone[Wrap(ty + dy) * Size + Wrap(tx + dx)];
+                        sum += tone[Wrap(ty + dy) * size + Wrap(tx + dx)];
                 result[y * N + x] = sum / ((2 * reach + 1) * (2 * reach + 1));
             }
         }
