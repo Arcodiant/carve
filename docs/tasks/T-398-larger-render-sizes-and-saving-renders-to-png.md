@@ -4,7 +4,7 @@ description: >-
 ---
 # T-398 — Larger render sizes and saving renders to PNG
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P2
 
