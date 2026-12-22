@@ -6,13 +6,13 @@ description: >-
 
 **Status:** Open
 
-**Pri:** P3
+**Pri:** P1
 
-**Milestone:** — (off-milestone)
+**Milestone:** M-45
 
 **Batch:** — (standalone)
 
-**Depends on:** — (none)
+**Depends on:** T-393
 
 **Verify:** scenario-cuts
 
@@ -34,3 +34,6 @@ scenario-cuts runs well inside its 300 s timeout again, even under load, so a bu
   quiet, and 172 s, about 219 s and 236 s under load, against its 300 s timeout. The person chose to record this
   split and leave it for now, rather than raising the timeout.
 - The bulge and dish stages take about 45 s each. Most of the rest is the earlier stages.
+- **Brought into M-45** (the person, 2026-12-22): the final milestone verify failed only on scenario-cuts, stopped at
+  its 300 s timeout on a shared runner after the RV-180 fixes added a seventh frame and new controls. Every check it
+  reached had passed.
