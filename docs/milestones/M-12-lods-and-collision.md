@@ -137,6 +137,7 @@ resolves those files by keeping every side.
 - [ ] [B-49](../bugs/B-49-the-lods-acceptance-round-s-start-model-has-its-hut-inside-out-at-level-0.md) — the acceptance start model's Hut inside out at level 0: fixed and the rounds run again (the person, 2026-12-21)
 - [ ] [B-52](../bugs/bugs\B-52-rv-189-s-code-findings-convexity-far-from-the-origin-and-inward-the-modelparts-overlap-warning-render-glb-s-chain-strip.md) — RV-189's code findings
 - [ ] [B-53](../bugs/bugs\B-53-rv-189-s-docs-tracker-and-acceptance-findings.md) — RV-189's docs, tracker and acceptance findings
+- [ ] [B-54](../bugs/B-54-rv-191-s-findings-export-s-overlap-warning-reason-and-check-s-description.md) — RV-191's findings: export's overlap warning reason and check's description
 
 ## Retrospective
 
