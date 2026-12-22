@@ -25,10 +25,25 @@ internal static class CutsStages
         new RoundsStage(),
         new AnyVertexStage(),
         new SolidifyStage(),
+        new BulgeStage(),
+        new DishStage(),
         new DecimateStage(),
         new RefineStage(),
         new FlipStage(),
         new FeatureStage(),
         new WornEdgesStage(),
     ];
+
+    /// <summary>The key of the configuration (<c>--Cuts:Stages=</c> on the command line) that picks a suite's share of the run (T-395); unset runs everything.</summary>
+    public const string SelectionKey = "Cuts:Stages";
+
+    /// <summary>The stages of one suite: <c>base</c> every stage but the bulge and the dish, <c>bulge</c> and <c>dish</c> those two alone; none or <c>all</c> every stage; anything else is refused.</summary>
+    public static IReadOnlyList<ICutsStage> For(string? selection) => selection switch
+    {
+        "base" => [.. All.Where(s => s is not (BulgeStage or DishStage))],
+        "bulge" => [.. All.Where(s => s is BulgeStage)],
+        "dish" => [.. All.Where(s => s is DishStage)],
+        null or "" or "all" => All,
+        _ => throw new ArgumentException($"{SelectionKey} is '{selection}': one of base, bulge, dish, all"),
+    };
 }

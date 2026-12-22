@@ -195,12 +195,8 @@ public static class Displacement
         return normals;
     }
 
-    /// <summary>pin_border's fixed vertices: every corner of a live face outside <paramref name="faces"/>.</summary>
-    private static IEnumerable<int> Border(PolygonMesh mesh, IEnumerable<int> faces)
-    {
-        var inside = faces.ToHashSet();
-        return mesh.LiveFaces.Where(f => !inside.Contains(f)).SelectMany(f => mesh.Faces[f].Corners);
-    }
+    /// <summary>pin_border's fixed vertices: every corner of a live face outside <paramref name="faces"/> (shared with bulge's rim).</summary>
+    private static IEnumerable<int> Border(PolygonMesh mesh, IEnumerable<int> faces) => SelectionBorder.OutsideCorners(mesh, faces);
 
     /// <summary>
     /// T-274: the faces refined by the displaced field's error (<see cref="Tessellation.Refine"/>), then every corner of them

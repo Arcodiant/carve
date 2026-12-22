@@ -15,7 +15,13 @@ namespace Carve.Scenario.Cuts;
 /// </summary>
 internal static class CutsChecks
 {
-    /// <summary><c>CARVE_CUTS_BREAK</c>: a stage's scenario-side break, making what it predicts wrong on purpose (<c>bevel-mirror</c>, <c>bevel-soft</c>); its checks must then fail.</summary>
+    /// <summary>
+    /// <c>CARVE_CUTS_BREAK</c>, read here once: a stage's scenario-side break, making what it predicts wrong on purpose; its checks
+    /// must then fail. The names: <c>bevel-mirror</c> and <c>bevel-soft</c> (<see cref="BevelStage"/>), <c>bulge-flat</c>, <c>bulge-sign</c>
+    /// and <c>bulge-rim-moved</c> (the CRT face, <see cref="BulgeStage"/>), <c>dish-sign</c> and <c>dish-rim-moved</c> (the key top,
+    /// <see cref="DishStage"/>); <see cref="BulgePatch"/> maps the bulge and dish names to <see cref="BulgeBreak"/>, and a name in
+    /// none of those lists fails the run (<see cref="BulgePatch.CheckName"/>), not silently no break.
+    /// </summary>
     public static string? Break { get; } = Environment.GetEnvironmentVariable("CARVE_CUTS_BREAK");
 
     public static Vector3 ToVector(double[] d) => new((float)d[0], (float)d[1], (float)d[2]);
@@ -58,6 +64,20 @@ internal static class CutsChecks
     }
 
     /// <summary>
+    /// The pixel of a flat face coloured <paramref name="hex"/> at <paramref name="point"/>: <see cref="Lit(string, Vector3, Vector3)"/>
+    /// with the light along the camera's axis (it turns with the camera) but the specular worked from the eye to the point,
+    /// as the renderer does under a perspective camera. On a face seen at a grazing angle the eye vector turns enough across the
+    /// face to move a dark face's pixel by 3 levels (the +y slab face in the CRT frames), which one view vector cannot predict.
+    /// </summary>
+    public static Rgb Lit(string hex, Vector3 normal, Camera camera, Vector3 point)
+    {
+        var (r, g, b) = (Convert.ToInt32(hex[1..3], 16), Convert.ToInt32(hex[3..5], 16), Convert.ToInt32(hex[5..7], 16));
+        var lit = ColourRule.Lit(ColourRule.Linear(r), ColourRule.Linear(g), ColourRule.Linear(b), normal, camera.Direction, camera.Eye - point);
+        // The frame's pixels are clamped, so a highlight that saturates a channel predicts 255, as ColourRule.Encode does.
+        return Srgb(Math.Clamp(lit[0], 0, 1), Math.Clamp(lit[1], 0, 1), Math.Clamp(lit[2], 0, 1));
+    }
+
+    /// <summary>
     /// The ray test must give <paramref name="face"/> at every probe named <paramref name="name"/> it is sure of, and be
     /// sure of at least <paramref name="least"/> of them.
     /// </summary>
@@ -88,7 +108,11 @@ internal static class CutsChecks
     /// be the background where a ray meets nothing, and otherwise not the background and in the face's colour from
     /// <paramref name="colourOf"/>, when it gives one.
     /// </summary>
-    public static void Look(ScenarioFrame frame, Camera camera, Solid solid, (string Name, Vector3 At)[] probes, Func<int, Rgb?> colourOf, (Vector2 From, Vector2 To)[] lines, string what)
+    public static void Look(ScenarioFrame frame, Camera camera, Solid solid, (string Name, Vector3 At)[] probes, Func<int, Rgb?> colourOf, (Vector2 From, Vector2 To)[] lines, string what) =>
+        Look(frame, camera, solid, probes, (face, _) => colourOf(face), lines, what);
+
+    /// <summary>As above, the colour asked from the face and the point the ray meets on it (a specular highlight follows the eye's direction there, not the camera's axis).</summary>
+    public static void Look(ScenarioFrame frame, Camera camera, Solid solid, (string Name, Vector3 At)[] probes, Func<int, Vector3, Rgb?> colourOf, (Vector2 From, Vector2 To)[] lines, string what)
     {
         Size(frame, 512, 512);
         Corners(frame);
@@ -110,7 +134,10 @@ internal static class CutsChecks
             }
 
             NotBackground(frame, (x, y), $"{what}: {name} {at}, face {seen}");
-            if (colourOf(seen) is { } colour)
+            var (o, d) = camera.Ray(x, y);
+            var n = solid.Normal(seen);
+            var hit = o + d * (Vector3.Dot(solid.Vertices[solid.Faces[seen].Loop[0]] - o, n) / Vector3.Dot(n, d));
+            if (colourOf(seen, hit) is { } colour)
             {
                 Colour(frame, (x, y), colour, Exact, $"{what}: {name} {at}, face {seen}");
             }
@@ -120,5 +147,60 @@ internal static class CutsChecks
         {
             Note($"{frame.Name}: only {tested} probes were surely a face or the background");
         }
+    }
+
+    /// <summary>
+    /// The edge colour over the fill at 3 of 4 samples, in linear: at some slopes (upright, 45 degrees, 2:1, flat) 4x MSAA
+    /// never gives a 1-pixel line all four, so its brightest pixel is this blend; the person chose to accept it for
+    /// <see cref="TessellateStage"/>'s edges (T-237) and, in M-45, for the lattice edges of the bulge stages
+    /// (<see cref="BulgeStage"/>, T-359's key top). Every other edge keeps the plain <see cref="Checks.Line"/>.
+    /// </summary>
+    public static readonly Rgb ThreeQuarters = Srgb(0.75 * 0.85 + 0.25 * 0.09, 0.75 * 0.85 + 0.25 * 0.095, 0.75 * 0.85 + 0.25 * 0.10);
+
+    /// <summary>The luma spread a shaded frame must show over its sure face pixels (the Room scenario's <c>RoomLook.ContrastFloor</c>, restated: the Room project is not linked).</summary>
+    public const int ContrastFloor = 25;
+
+    /// <summary>
+    /// The luma of the lightest sure face pixel less the darkest is at least <see cref="ContrastFloor"/>: a frame too flat
+    /// to show its point fails. Every eighth pixel, a face counted where its eight neighbours agree (and, when
+    /// <paramref name="only"/> is given, it is a face it accepts: a control that looks at one flat face must fail). Returns the spread.
+    /// </summary>
+    public static double Contrast(ScenarioFrame frame, Camera camera, Solid solid, Func<int, bool>? only = null)
+    {
+        var luma = new List<double>();
+        for (var x = 4; x < frame.Width - 4; x += 8)
+        {
+            for (var y = 4; y < frame.Height - 4; y += 8)
+            {
+                var seen = solid.SeenNarrow(camera, frame.Width, x, y);
+                if (seen >= 0 && (only is null || only(seen)))
+                {
+                    var p = frame.Pixel(x, y);
+                    luma.Add(0.2126 * p.R + 0.7152 * p.G + 0.0722 * p.B);
+                }
+            }
+        }
+
+        var spread = luma.Count == 0 ? 0 : luma.Max() - luma.Min();
+        Console.Error.WriteLine($"CONTRAST {frame.Name}: {spread:F0} of {ContrastFloor} over {luma.Count} pixels");
+        if (spread < ContrastFloor)
+        {
+            Note($"{frame.Name}: contrast {spread:F0} on the luma, under {ContrastFloor}: the frame is too flat to show its point");
+        }
+
+        return spread;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="check"/> and takes back the failures it noted: a control. Returns how many it noted; the caller
+    /// says what a control that noted none means (a check that cannot fail).
+    /// </summary>
+    public static int Noted(Action check)
+    {
+        var from = Failures.Count;
+        check();
+        var made = Failures.Count - from;
+        Failures.RemoveRange(from, made);
+        return made;
     }
 }

@@ -101,7 +101,7 @@ internal sealed record Solid(Vector3[] Vertices, (int[] Loop, int[][] Holes)[] F
     }
 
     /// <summary>Even-odd: is <paramref name="p"/>, on the loop's plane, inside the loop, seen along the normal's largest axis.</summary>
-    private bool Inside(int[] loop, Vector3 p, Vector3 n)
+    internal bool Inside(int[] loop, Vector3 p, Vector3 n)
     {
         var (ax, ay, az) = (Math.Abs(n.X), Math.Abs(n.Y), Math.Abs(n.Z));
         Vector2 Flat(Vector3 v) => az >= ax && az >= ay ? new(v.X, v.Y) : ay >= ax ? new(v.Z, v.X) : new(v.Y, v.Z);

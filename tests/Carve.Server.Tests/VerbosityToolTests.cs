@@ -85,6 +85,7 @@ public sealed class VerbosityToolTests
         { "bake", ["define_mesh " + Cube, """project_uvs {"method":"box"}"""], """{"size":64,"padding":0,"maps":["normal"],"bevel":{"width":0.1}}""", """{"size":64,"maps":["nope"]}""" },
         { "tessellate", ["define_mesh " + Cube], """{"max_edge":0.25,"faces":[1]}""", """{"max_edge":0}""" },
         { "decimate", ["define_mesh " + Cube, """tessellate {"max_edge":0.25}"""], """{"max_faces":40}""", """{"tolerance":0}""" },
+        { "bulge", ["define_mesh " + Cube, """define_group {"name":"top","faces":[3]}""", """tessellate {"max_edge":0.25,"faces":[3]}"""], """{"group":"top","depth":0.1}""", """{"depth":0.1}""" },
         // RV-126: with refine, created and split are ranges and a short list at summary, as tessellate's are.
         { "displace", ["define_mesh " + Cube, """subdivide {"levels":2}"""], """{"source":{"noise":{"seed":7,"scale":0.35,"octaves":5}},"amount":0.1,"faces":[3],"refine":{"tolerance":0.005,"max_edge":0.25,"min_edge":0.02}}""", """{"amount":"x"}""" },
     };

@@ -15,7 +15,7 @@ carve's `help` tool serves what did not fit in one.
 - [Asking the mesh](asking-the-mesh.md): `get_mesh`, `check`, `select`, `section`, `render`'s labels, sheets and layer views, and measuring between parts with `measure` and `cast_ray`.
 - [Dense meshes](dense-meshes.md): warning grouping, `verbosity` and the result budget.
 - [Cutting](cutting.md): plane cut, loop cut, bevel, solidify, knife, merge, delete, bridge, move, rotate, scale (with `symmetric`), align, mirror, and two worked shapes from a cylinder.
-- [Several meshes, colours and smooth surfaces](meshes-colours-and-surfaces.md): named and interior meshes, `primitive`, `wall`, `prism`, `sweep`, groups, colours, shading, subdivide, tessellate, decimate, displace.
+- [Several meshes, colours and smooth surfaces](meshes-colours-and-surfaces.md): named and interior meshes, `primitive`, `wall`, `prism`, `sweep`, groups, colours, shading, subdivide, tessellate, decimate, displace, bulge.
 - [Parts and levels](parts.md): the part tree, instances, `uv_offset`, kept levels, scene export, and relationships between parts (`relate`, `unrelate`).
 - [UVs](uvs.md): `set_uvs`, `project_uvs`, seams and `unwrap`, the checker and layout looks.
 - [Materials and textures](materials.md): PBR materials, PNG and graph texture slots, and layer stacks (`define_layer`, `move_layer`, `delete_layer`).
