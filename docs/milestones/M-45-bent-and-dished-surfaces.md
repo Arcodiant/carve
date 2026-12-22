@@ -109,7 +109,7 @@ no sound and no motion here, so there is no listening or real-time pass.
 - [ ] [T-358](../tasks/T-358-the-bulged-crt-face-in-the-cuts-scenario.md) — scenario-cuts builds the CRT face through the tools, bulges its glass 4 mm, checks the depth and the fixed rim after save and reopen, and shows it in five frames worked from the geometry
 - [ ] [T-359](../tasks/T-359-the-dished-key-top-in-the-cuts-scenario.md) — scenario-cuts builds the key top through the tools, dishes it 0.7 mm, checks the depth and the fixed rim after save and reopen, and shows it in five frames worked from the geometry
 - [ ] [T-393](../tasks/T-393-make-the-bulge-and-the-dish-legible-in-the-cuts-frames.md) — The CRT face's bulge and the key top's dish are made visible in scenario-cuts' frames, by a glossy highlight, a normals frame or a clearer profile, each worked from the geometry
-- [ ] [T-395](../tasks/T-395-split-scenario-cuts-so-it-stays-under-two-thirds-of-its-timeout.md) — scenario-cuts is split into suites that each stay under two thirds of their timeout, the bulge, dish and section stages in one of their own
+- [ ] [T-395](../tasks/T-395-split-scenario-cuts-so-it-stays-under-two-thirds-of-its-timeout.md) — scenario-cuts is split into suites that each stay under two thirds of their timeout, the bulge stage and the dish stage each in a suite of their own, their section frames inside them
 
 ## Retrospective
 

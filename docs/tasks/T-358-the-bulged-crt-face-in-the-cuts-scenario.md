@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-357
 
-**Verify:** scenario-cuts-bulge
+**Verify:** scenario-cuts, scenario-cuts-bulge
 
 ## Goal
 

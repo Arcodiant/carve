@@ -866,7 +866,7 @@
       "requires": [
         "vulkan"
       ],
-      "est-seconds": 50
+      "est-seconds": 80
     },
     {
       "id": "scenario-cuts-bulge",
