@@ -4,7 +4,7 @@ description: >-
 ---
 # T-376 — Drawing core and the path node's lines
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
