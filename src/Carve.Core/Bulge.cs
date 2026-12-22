@@ -353,8 +353,10 @@ public static class Bulge
     /// <summary>
     /// Why <c>rim_angle</c> cannot be held on a patch, or null when its projected outline is convex: one loop (no hole, no
     /// inner rim), each vertex on it with one edge in and one out, and no turn inward (clockwise, with the patch on the left of
-    /// its counter-clockwise outline) past <see cref="ReentrantTurn"/>. At a re-entrant corner the membrane's slope is
-    /// unbounded, so the steepest rim slope grows as the mesh refines; at a hole's rim it is set by the hole.
+    /// its counter-clockwise outline) past the larger of <see cref="ReentrantTurn"/> (1 degree) and the float-grid term, 2 s over
+    /// the shorter of the vertex's two edges with s from <see cref="GridSpacing"/> at the outline's largest coordinate. At a
+    /// re-entrant corner the membrane's slope is unbounded, so the steepest rim slope grows as the mesh refines; at a hole's rim
+    /// it is set by the hole.
     /// </summary>
     private static string? Reentrant((double X, double Y)[] p, List<(int I, int J, int K)> triangles, int[] vertices, IReadOnlyList<Vector3> positions)
     {
