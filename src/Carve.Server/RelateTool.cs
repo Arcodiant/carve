@@ -11,7 +11,7 @@ namespace Carve.Server;
 public sealed class RelateTool(ModelStore store)
 {
     public const string Text =
-        "Declares a named relationship between parts, kept by the model: by every edit and undo, in save_script's script and in the Carve file (version 14, 15 with a layered material, 16 with an LOD or a collision level). "
+        "Declares a named relationship between parts, kept by the model: by every edit and undo, in save_script's script and in the Carve file (version 14, 15 with a layered material, 16 with an LOD or a collision level, 17 with a graph slot's parameters). "
         + "Arguments: name (required; a name the model has is replaced in place), kind (required), a (required), and by kind:\n"
         + "- rests_on {a, on?, axis?}: a sits on the one part on (to rest on several parts, one relationship each), moving along axis (+x -x +y -y +z -z, default -y). on left out is the ground, the plane y = 0, and then axis must be -y.\n"
         + "- centred_on {a, on, axes}: a's centre is on's along each of axes, distinct letters from xyz (\"z\", \"xz\").\n"
@@ -31,7 +31,7 @@ public sealed class RelateTool(ModelStore store)
         "relate stores a relationship; whether it holds is measured after every edit (see check and get_parts). "
         + "The fields stored are those the kind takes, with defaults written out: rests_on's axis -y, clear_of's min 0, symmetric's at 0 and every tolerance 0.001. "
         + "The second operand is on for rests_on and centred_on, and b for clear_of and symmetric; the other name is an error. "
-        + "A model with a relationship is saved as Carve file version 14 (15 if a material also has layers, 16 with an LOD or a collision level), with relationships after parts, one per line in declaration order.\n"
+        + "A model with a relationship is saved as Carve file version 14 (15 if a material also has layers, 16 with an LOD or a collision level, 17 with a graph slot's parameters), with relationships after parts, one per line in declaration order.\n"
         + "Worked example: the rover with six relationships, each holding as built; each line is a call:\n"
         + "1. open {\"path\":\"samples/rover.carve\"}\n"
         + "2. relate {\"name\":\"cab-seat\",\"kind\":\"rests_on\",\"a\":\"Cab\",\"on\":\"Chassis\"}\n"

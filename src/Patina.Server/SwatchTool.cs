@@ -118,7 +118,9 @@ public sealed class SwatchTool(GraphStore store, NodeRegistry registry, EngineSt
         var set = overrides.Count == 0 ? "" : "parameters " + GraphParameters.Describe(overrides);
         var mesh = MeshNote(graph, registry);
         var meshTitle = mesh == "" ? "" : "   mesh inputs neutral";
-        CallToolResult Show(byte[] rgba, int width, int height, string caption) => Image(rgba, width, height, caption + (mesh == "" ? "" : "; " + mesh));
+        var notes = Notes(graph, registry);
+        CallToolResult Show(byte[] rgba, int width, int height, string caption) =>
+            Image(rgba, width, height, caption + (mesh == "" ? "" : "; " + mesh) + string.Concat(notes.Select(n => "; note: " + n)));
 
         int size;
         if (Arg("size") is { ValueKind: not JsonValueKind.Null } sizeArg)

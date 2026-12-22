@@ -64,7 +64,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | Tool | What it does | Key arguments | More |
 |---|---|---|---|
 | `get_mesh` | Reads a mesh back, whole or in parts | `include`, `faces`, `target`, `level` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"get_mesh"}` |
-| `check` | Lists what is wrong, by element id; warns of an LOD over its budget, a cut naming a part that is gone, and a collision part that is not convex, is wound inward, has over 256 points or spans no volume | `targets` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"check"}`, `help {"topic":"warnings"}` |
+| `check` | Lists what is wrong, by element id (a graph's glyph notes among its `notes`); warns of an LOD over its budget, a cut naming a part that is gone, and a collision part that is not convex, is wound inward, has over 256 points or spans no volume | `targets` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"check"}`, `help {"topic":"warnings"}` |
 | `select` | Returns the ids that match an expression | **`kind`**, **`where`** | [Asking the mesh](asking-the-mesh.md), `help {"tool":"select"}` |
 | `section` | Cuts with a plane and measures the cut's loops, area and length, changing nothing | **`point`**, **`normal`** | [Asking the mesh](asking-the-mesh.md) |
 | `measure` | Measures distance, gap along an axis, overlap or clearance between parts, in metres, with the surface points, changing nothing | **`kind`**, **`a`**, `b`, `axis` | [Asking the mesh](asking-the-mesh.md#measuring), `help {"tool":"measure"}` |
@@ -95,9 +95,9 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 
 | Tool | What it does | Key arguments | More |
 |---|---|---|---|
-| `define_material` | Defines a named PBR material, with PNG or graph textures | **`name`**, `base_colour`, `metallic`, `roughness`, `emissive`, the five `*_texture` slots | [Materials](materials.md), `help {"tool":"define_material"}` |
+| `define_material` | Defines a named PBR material, with PNG or graph textures | **`name`**, `base_colour`, `metallic`, `roughness`, `emissive`, the five `*_texture` slots (a graph slot takes `parameters`) | [Materials](materials.md), `help {"tool":"define_material"}` |
 | `set_material` | Puts a material on faces or a group | **`material`**, `faces`, `group` | [Materials](materials.md) |
-| `define_layer` | Adds a layer to a material's stack, or replaces the layer of that name | **`material`**, **`name`**, **`mask`**, `index`, the six channels, `mode`, `opacity` | [Materials](materials.md), `help {"tool":"define_layer"}` |
+| `define_layer` | Adds a layer to a material's stack, or replaces the layer of that name | **`material`**, **`name`**, **`mask`**, `index`, the six channels (a graph channel takes `parameters`), `mode`, `opacity` | [Materials](materials.md), `help {"tool":"define_layer"}` |
 | `move_layer` | Moves a layer to another place in the stack | **`material`**, **`name`**, **`index`** | [Materials](materials.md) |
 | `delete_layer` | Removes a layer and its face masks | **`material`**, **`name`** | [Materials](materials.md) |
 | `bake` | Writes PNG maps of a mesh in its UV layout | `maps`, `size`, `folder`, `surface`, `occlusion`, `curvature`, `bevel` | [Baked maps](baking.md), `help {"tool":"bake"}` |
@@ -148,7 +148,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | `define_graph` | Replaces the open graph with a whole `.texgraph` body | **`graph`** | [patina](patina/README.md) |
 | `nodes` | Lists the node types, each with a worked example | `type` | [Nodes](patina/nodes.md) |
 | `edit_graph` | Edits the open graph by a list of operations, all or nothing | **`operations`** | [patina](patina/README.md) |
-| `get_graph` | Reads the open graph back, with its faults and parameters | | [patina](patina/README.md) |
+| `get_graph` | Reads the open graph back, with its faults, notes and parameters | | [patina](patina/README.md) |
 | `save` | Writes the open graph to a `.texgraph` file | **`path`** | [patina](patina/README.md) |
 | `open` | Replaces the open graph with a `.texgraph` file's | **`path`** | [patina](patina/README.md) |
 | `push_snapshot` | Copies the open graph onto the snapshot stack | `label` | [patina](patina/README.md) |

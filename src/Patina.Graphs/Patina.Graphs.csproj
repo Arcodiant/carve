@@ -1,10 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Engine-free texture graphs (D-7, T-110): the .texgraph format, validation, tiled evaluation and PNG encoding.
-       Never references the engine, an Arcodiant package, System.Random or the wall clock (PatinaGraphsIsEngineFreeTests). -->
+       Never references the engine, an Arcodiant package, System.Random or the wall clock, and takes no package but StbTrueTypeSharp (PatinaGraphsIsEngineFreeTests). -->
   <PropertyGroup>
     <RootNamespace>Patina.Graphs</RootNamespace>
+    <!-- Fonts/FontFace.cs is the one file that takes stb's pointers (T-386). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The one package Patina.Graphs takes, for reading fonts (M-47, T-386). -->
+    <PackageReference Include="StbTrueTypeSharp" Version="$(StbTrueTypeSharpVersion)" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- PngWriterTests' table of broken copies reaches PngWriter's internal Write overload and PngWriterFault (T-187). -->

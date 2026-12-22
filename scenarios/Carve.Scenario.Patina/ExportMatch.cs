@@ -137,7 +137,8 @@ internal static class ExportMatch
         return result;
     }
 
-    private static byte[] Mirror(byte[] image, int size)
+    /// <summary>The image mirrored in u (each row reversed); a break the checks must fail.</summary>
+    internal static byte[] Mirror(byte[] image, int size)
     {
         var result = new byte[image.Length];
         for (var y = 0; y < size; y++)

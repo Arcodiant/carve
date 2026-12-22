@@ -6,6 +6,14 @@ lists them, and `edit_graph`'s `set_parameters` changes them. `swatch`, `export`
 and `check` take `parameters` for that call only, so one graph gives variants
 without being changed.
 
+A parameter may also drive a node's string parameter, a label of 1 to N UTF-16
+code units (most characters are 1, an emoji 2; `\n` breaks a line): its value
+is a JSON string and its range the shortest `maxLength` among the nodes it
+drives. All it drives must be strings, and `min` and `max` on it are a fault.
+`{"parameters":{"title":"SATURN"}}` sets it for a call; a number there is
+refused, here for a `text` node's `text`, which takes 512:
+`parameters['title']: is 3, but must be a text of 1 to 512 UTF-16 code units`.
+
 A `graph` node uses another `.texgraph` by `path`, relative to the file of the
 graph that uses it (a graph never saved: patina's working directory). Its other
 parameters are the nested graph's exposed parameters by name; its inputs are
@@ -23,3 +31,5 @@ alpha, RGB and RGBA PNGs, not interlaced, and ignores alpha; a missing file or
 one it does not read is a fault on its `path`. `open` and `get_graph` name the
 file it reads, and a carve material's graph slot is baked again when the PNG
 changes.
+
+In carve, a material's graph slot sets a graph's parameters for itself (`parameters` on the slot), so one graph such as `legend.texgraph` labels many surfaces; see [Materials](../materials.md#one-graph-many-labels).

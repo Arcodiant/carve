@@ -86,6 +86,20 @@ public static class ToolSupport
     /// down (RV-82), each mesh node named as expanded, <c>&lt;node&gt;/&lt;id&gt;</c>.
     /// </summary>
     public static string MeshNote(TextureGraph graph, NodeRegistry? registry = null)
+        => MeshNoteOf(graph, registry);
+
+    /// <summary>
+    /// The graph's notes (T-388, <see cref="GraphValidator.Notes"/>), each as its whole text; none for a graph with none.
+    /// get_graph, open, export, swatch (its result) and check (its <c>notes</c>) give them.
+    /// </summary>
+    public static IReadOnlyList<string> Notes(TextureGraph graph, NodeRegistry? registry = null) =>
+        [.. GraphValidator.Notes(graph, registry ?? Program.Registry).Select(n => n.Message)];
+
+    /// <summary>The notes as lines, each <c>note: ...</c> and ending in a newline; "" for none.</summary>
+    public static string NoteLines(TextureGraph graph, NodeRegistry? registry = null) =>
+        string.Concat(Notes(graph, registry).Select(n => "note: " + n + "\n"));
+
+    private static string MeshNoteOf(TextureGraph graph, NodeRegistry? registry)
     {
         var nodes = MeshNodeNames(graph, registry ?? Program.Registry, "").ToList();
         return nodes.Count == 0 ? "" : "mesh inputs neutral: " + string.Join(", ", nodes) + "; the real maps come from the mesh when a carve material names the graph";

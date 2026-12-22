@@ -1,3 +1,4 @@
+using Patina.Graphs.Fonts;
 using System.Collections.Immutable;
 using Patina.Graphs.Imaging;
 using Patina.Graphs.Nodes;
@@ -53,6 +54,16 @@ public static class GraphValidator
         [.. Analyse(graph, registry ?? NodeRegistry.BuiltIn, [], 0, new NodeBudget(graph.Nodes.Count) { ListOnly = true })
             .Files.Distinct(StringComparer.OrdinalIgnoreCase)];
 
+    /// <summary>
+    /// The graph's notes (T-388): what validation found that does not refuse the graph, all levels down, in node id order,
+    /// each naming its node and parameter in the form <c>nodes['label'].params['text']: ...</c>. A <c>text</c> node gives
+    /// them: a glyph its font lacks (drawn as .notdef) and a glyph wider than its box (clipped); lines outside its box's
+    /// height are faults (the ruling of 2026-12-21). A node with a fault in its parameters or its font gives none; a node
+    /// whose only faults are lines outside its box still gives its notes, beside those faults.
+    /// </summary>
+    public static IReadOnlyList<GraphNote> Notes(TextureGraph graph, NodeRegistry? registry = null) =>
+        Analyse(graph, registry ?? NodeRegistry.BuiltIn).Notes;
+
     /// <summary>Each of the graph's own <c>image</c> nodes (T-240) as validation read it, in id order: its file (null when its path is not one) and the image's size (0 when it was not read; its faults say why). get_graph shows them.</summary>
     public static IReadOnlyList<ImageUse> Images(TextureGraph graph, NodeRegistry? registry = null)
     {
@@ -95,6 +106,9 @@ public static class GraphValidator
 
         /// <summary>Each PNG decoded so far, by its full path (RV-94): one file read by several image nodes, or by a graph used many times, is decoded and held once.</summary>
         public Dictionary<string, PngImage> Images { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Each font parsed so far, by its full path (T-388), held once as a PNG is.</summary>
+        public Dictionary<string, FontFace> Fonts { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>For <see cref="Files"/>: an image node's PNG is listed when it is there, never read or decoded.</summary>
         public bool ListOnly { get; init; }
@@ -155,10 +169,21 @@ public static class GraphValidator
             PngImage? image = null;
             if (type is ImageNode)
                 image = isExpanded ? a.Images.GetValueOrDefault(id).Image : ReadImage(a, id, graph, node, budget);
+            FontFace? font = null;
+            if (type is TextNode)
+                font = isExpanded ? a.Fonts.GetValueOrDefault(id).Face : ReadFont(a, id, graph, node, budget);
             var resolved = new ResolvedNode(id, type, new NodeParameters(type, values) { Image = image }, values);
             if (a.Faults.Count == faultsBeforeParameters)
                 foreach (var (parameter, message) in type.CheckParameters(resolved.Parameters))
                     a.Fault(id, null, parameter, parameter is null ? $"node '{id}': {message}" : $"node '{id}' parameter '{parameter}': {message}");
+            if (font is not null && a.Faults.Count == faultsBeforeParameters)
+            {
+                var plan = resolved.Parameters.TextPlan = ((TextNode)type).Plan(resolved.Parameters, font, Path.GetFileName(a.Fonts[id].File!));
+                foreach (var message in TextNode.LineFaults(plan))
+                    a.Fault(id, null, "text", $"node '{id}' parameter 'text': {message}");
+                foreach (var message in TextNode.Notes(plan, resolved.Parameters.Text("text")))
+                    a.Notes.Add(new GraphNote(id, "text", $"nodes['{id}'].params['text']: {message}"));
+            }
             if (type is InputNode && !isExpanded) InputFaults(a, id, node, resolved.Parameters);
             resolved.Connected.UnionWith(node.Inputs.Keys);
             var faultsBefore = a.Faults.Count;
@@ -320,6 +345,63 @@ public static class GraphValidator
         }
     }
 
+    /// <summary>
+    /// A text node's font (T-388) read and parsed, or a fault on its <c>font</c> naming the file: no font, a file that is
+    /// not there or cannot be read, and one <see cref="FontFace"/> refuses (a collection, not a font). A font at fault as a
+    /// value has its own fault already.
+    /// </summary>
+    private static FontFace? ReadFont(GraphAnalysis a, string id, TextureGraph graph, GraphNode node, NodeBudget budget)
+    {
+        if (!node.Params.TryGetValue("font", out var fontValue))
+        {
+            a.Fault(id, null, "font", $"node '{id}' parameter 'font': a text node needs font, the .ttf or .otf it draws in, relative to this graph's file; there is no default font");
+            return null;
+        }
+        if (ParamSpec.FilePath("font").Check(fontValue) is not null) return null;
+        var full = Resolve(graph, fontValue.Text!);
+        a.Fonts[id] = (full, null);
+        if (full is null)
+        {
+            a.Fault(id, null, "font", $"node '{id}' parameter 'font' is {fontValue}, which is not a path");
+            return null;
+        }
+        if (!File.Exists(full))
+        {
+            var extension = Path.GetExtension(full);
+            a.Fault(id, null, "font", $"node '{id}' parameter 'font': {Missing(full, extension.Length > 0 ? extension : ".ttf")}");
+            return null;
+        }
+        var known = budget.Fonts.GetValueOrDefault(full);
+        if (budget.ListOnly || known is not null)
+        {
+            a.Files.Add(full);
+            a.Fonts[id] = (full, known);
+            return known;
+        }
+        byte[] bytes;
+        try
+        {
+            bytes = File.ReadAllBytes(full);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            a.Fault(id, null, "font", $"node '{id}' parameter 'font': could not read {full}: {e.Message}");
+            return null;
+        }
+        a.Files.Add(full);
+        try
+        {
+            var face = budget.Fonts[full] = FontFace.Load(bytes);
+            a.Fonts[id] = (full, face);
+            return face;
+        }
+        catch (FontException e)
+        {
+            a.Fault(id, null, "font", $"node '{id}' parameter 'font': {full} is not a font patina reads: {e.Message}");
+            return null;
+        }
+    }
+
     /// <summary>Two input nodes of one name.</summary>
     private static void InputNames(GraphAnalysis a)
     {
@@ -470,6 +552,7 @@ public static class GraphValidator
             use.Outputs[output] = ($"{id}/{from}", port);
         }
         foreach (var (nestedId, image) in inner.Images) a.Images[$"{id}/{nestedId}"] = image;
+        foreach (var (nestedId, font) in inner.Fonts) a.Fonts[$"{id}/{nestedId}"] = font;
         use.Failed = false;
         return use;
     }
@@ -758,6 +841,12 @@ internal sealed class GraphAnalysis
 
     /// <summary>Each image node (T-240), the graph's own and expanded ones, to the file its path names and the image decoded from it (null at fault).</summary>
     public Dictionary<string, (string? File, PngImage? Image)> Images { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Each text node's font (T-388), as <see cref="Images"/> holds image nodes' PNGs.</summary>
+    public Dictionary<string, (string? File, FontFace? Face)> Fonts { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The notes (T-388), in node id order.</summary>
+    public List<GraphNote> Notes { get; } = [];
 
     /// <summary>
     /// The graph as plain nodes for a graph using it to take in (T-140): every node but the outputs, its sources resolved

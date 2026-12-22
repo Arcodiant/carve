@@ -95,6 +95,9 @@ public sealed class CarveFileResult
 /// "level": L | "drop": true}, ...]}</c>, <c>budget</c> and <c>cuts</c> left out when there is none; <c>collision</c> is
 /// <c>{"level": L}</c>. A cut naming a part the file does not hold is kept. It is written only when the model has an LOD or a
 /// collision level, so every other file is as before.
+/// Version 17 (M-47, T-390) is version 16 with a graph slot's <c>parameters</c> object after <c>size</c> (a slot, a layer's graph
+/// channel or a <c>mask.breakup</c>), each value a number, a string or a pair of whole numbers. It is written only when some graph
+/// has parameters, so every other file is as before; a version 16 file carrying <c>parameters</c> is refused as an unknown key.
 /// Version 13 (T-289) is version 12 with, at the end of a part's record, <c>"keep": true</c> and <c>"uv_offset": [u, v]</c> (each only when set),
 /// and in a run of <c>generated</c>, after <c>meshes</c>, <c>placements</c> (only when the run has any): one line each,
 /// <c>{"name", "function", "args" (the arguments' JSON as a string), "call_key" (64 hex), "instance_of" (when an instance)}</c>.
@@ -111,7 +114,7 @@ public sealed class CarveFileResult
 /// <c>weights</c>; two-space indent, one vertex, face, colour, group, weighted vertex, bone or clip key per line, <c>\n</c>
 /// line ends and a newline at the end. Each float is the shortest text that reads back to the same <see cref="float"/>,
 /// each weight the shortest that reads back to the same <see cref="double"/>.</para>
-/// <para>Reading takes version 1 (one mesh, named <see cref="Model.DefaultName"/>) and versions 2 to 16, keys in any order and
+/// <para>Reading takes version 1 (one mesh, named <see cref="Model.DefaultName"/>) and versions 2 to 17, keys in any order and
 /// any whitespace, and holds the file to exactly what the tools accept: geometry to <see cref="PolygonMesh.Create"/>, bones
 /// to <see cref="Skeleton.Create"/>, weights to <see cref="VertexWeights.Raw"/>, clips to <see cref="Clip.Create"/>, the
 /// whole to <see cref="Model.Create"/>. An unknown key or another version is refused, so a newer file is never half-read.
@@ -126,7 +129,7 @@ public static class CarveFile
     public const int Version = 8;
 
     /// <summary>The versions <see cref="Read(string)"/> reads.</summary>
-    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
 
     /// <summary>The version that holds graph slots: version 9 with a slot naming a <c>.texgraph</c> output (M-29, T-160).</summary>
     public const int GraphSlotsVersion = 10;
@@ -148,6 +151,8 @@ public static class CarveFile
 
     /// <summary>The version that holds LODs and the collision level: version 15 with top-level <c>lods</c> and <c>collision</c> after <c>relationships</c> (M-12, T-327).</summary>
     public const int LodsVersion = 16;
+    /// <summary>Version 17 (M-47, T-390): version 16 (LODs) with a graph slot's <c>parameters</c> after <c>size</c>, written only when a slot, or a layer's graph, has some.</summary>
+    public const int SlotParametersVersion = 17;
 
     /// <summary>The version that holds a part tree and kept levels (M-9, T-92).</summary>
     public const int PartTreeVersion = 7;
@@ -155,8 +160,8 @@ public static class CarveFile
     /// <summary>The version that holds a part tree and kept levels beside morph targets (M-9, T-132).</summary>
     public const int PartsAndTargetsVersion = 9;
 
-    /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7 and 9 to 16.</summary>
-    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion or InteriorVersion or PlacementsVersion or RelationshipsVersion or LayersVersion or LodsVersion;
+    /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7 and 9 to 17.</summary>
+    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion or InteriorVersion or PlacementsVersion or RelationshipsVersion or LayersVersion or LodsVersion or SlotParametersVersion;
 
     private const string VersionKey = "carve";
     private const string VerticesKey = "vertices";
@@ -215,6 +220,7 @@ public static class CarveFile
     private static readonly string[] EnvelopeKeys = ["min", "max"];
     private static readonly string[] TargetKeys = ["name", "deltas"];
     private static readonly string[] GraphSlotKeys = ["graph", "output", "size"];
+    private static readonly string[] GraphSlotKeysV17 = [.. GraphSlotKeys, "parameters"];
     private static readonly string[] MaterialUseKeys = ["material", "faces"];
     private static readonly string[] MaterialFactorKeys = ["base_colour", "metallic", "roughness", "emissive", "occlusion", "double_sided"];
     private static readonly string[] MaterialKeys = ["name", .. MaterialFactorKeys, .. new Material("m").Textures.Select(t => t.Field)];
@@ -240,7 +246,7 @@ public static class CarveFile
         return Write(Model.Of(Model.DefaultName, mesh));
     }
 
-    /// <summary>The file's text for a model, version 2 to 16 as the remarks say. The same model always gives the same text.</summary>
+    /// <summary>The file's text for a model, version 2 to 17 as the remarks say. The same model always gives the same text.</summary>
     /// <exception cref="ArgumentException">A material has a texture, whose path needs the file's folder: use <see cref="Write(Model, string)"/>.</exception>
     public static string Write(Model model)
     {
@@ -314,7 +320,9 @@ public static class CarveFile
         // Version 14 for any model with a relationship (M-11, T-337): version 13's shape.
         // Version 15 for any model with a material that has a layer (M-30, T-265): version 14's shape (relationships written, if empty).
         // Version 16 for any model with an LOD or a collision level (M-12, T-327): version 15's shape.
-        var version = model.Lods.Count > 0 || model.CollisionLevel is not null ? LodsVersion
+        // Version 17 for any model with a graph slot or a layer's graph that sets parameters (M-47, T-390): version 16's shape (layers, relationships, LODs and collision written as 16 writes them).
+        var version = model.Materials.Any(m => m.Textures.Any(t => t.Texture is MaterialGraph { Parameters.IsEmpty: false }) || m.LayerGraphs.Any(g => !g.Parameters.IsEmpty)) ? SlotParametersVersion
+            : model.Lods.Count > 0 || model.CollisionLevel is not null ? LodsVersion
             : model.Materials.Any(m => m.Layers.Count > 0) ? LayersVersion
             : model.Relationships.Count > 0 ? RelationshipsVersion
             : model.Parts.Any(p => p.Keep || p.UvOffset != default) || model.Generated.Any(r => r.Placements.Count > 0) ? PlacementsVersion
@@ -546,6 +554,18 @@ public static class CarveFile
 
     private static string Uv(Vector2 uv) => $"[{Number(uv.X)}, {Number(uv.Y)}]";
 
+    /// <summary>A graph slot's object (T-160); version 17 (M-47, T-390) adds <c>parameters</c> after <c>size</c>, only when the slot has some, by name.</summary>
+    private static string GraphSlotText(string folder, MaterialGraph g)
+    {
+        var text = $"{{\"graph\": {Text(RelativePath(folder, g.Path)!)}, \"output\": {Text(g.Output)}, \"size\": {g.Size.ToString(CultureInfo.InvariantCulture)}";
+        if (!g.Parameters.IsEmpty)
+            text += ", \"parameters\": {" + string.Join(", ", g.Parameters.Items.Select(p => $"{Text(p.Key)}: {SlotValueText(p.Value)}")) + "}";
+        return text + "}";
+    }
+
+    private static string SlotValueText(GraphSlotValue v) =>
+        v.IsText ? Text(v.Text!) : v.IsPair ? Invariant($"[{v.A}, {v.B}]") : v.Number.ToString("R", CultureInfo.InvariantCulture);
+
     /// <summary>A material on one line: its name, then each field that is not its default (hex by its text, floats by their bits), in record order.</summary>
     private static string MaterialText(Material m, string? folder)
     {
@@ -558,7 +578,7 @@ public static class CarveFile
         if (m.DoubleSided) parts.Add("\"double_sided\": true");
         foreach (var (field, texture) in m.Textures)
             if (texture is MaterialGraph g)
-                parts.Add($"\"{field}\": {{\"graph\": {Text(RelativePath(folder!, g.Path)!)}, \"output\": {Text(g.Output)}, \"size\": {g.Size.ToString(CultureInfo.InvariantCulture)}}}");
+                parts.Add($"\"{field}\": {GraphSlotText(folder!, g)}");
             else if (texture is not null) parts.Add($"\"{field}\": {Text(RelativePath(folder!, texture.Path)!)}");
         // Version 15 (T-265): the layers, bottom to top, on the material's line.
         if (m.Layers.Count > 0) parts.Add($"\"{LayersKey}\": [{string.Join(", ", m.Layers.Select(l => LayerText(l, folder!)))}]");
@@ -573,8 +593,7 @@ public static class CarveFile
     /// </summary>
     private static string LayerText(MaterialLayer l, string folder)
     {
-        string Graph(MaterialGraph g) =>
-            $"{{\"graph\": {Text(RelativePath(folder, g.Path)!)}, \"output\": {Text(g.Output)}, \"size\": {g.Size.ToString(CultureInfo.InvariantCulture)}}}";
+        string Graph(MaterialGraph g) => GraphSlotText(folder, g);
         var parts = new List<string> { $"\"name\": {Text(l.Name)}" };
         foreach (var (field, c) in l.Channels)
             if (c is not null)
@@ -1135,7 +1154,7 @@ public static class CarveFile
             // Version 10 (T-160): a graph slot; its file is not read here (open warns of a missing or broken one).
             if (version >= GraphSlotsVersion && t.ValueKind == JsonValueKind.Object)
             {
-                if (ReadGraphSlot(t, $"{at}.{field}", folder, errors) is { } graph) textures[field] = graph;
+                if (ReadGraphSlot(t, $"{at}.{field}", folder, version, errors) is { } graph) textures[field] = graph;
                 continue;
             }
             if (Str(t, $"{at}.{field}", errors, version >= GraphSlotsVersion ? "a string or a graph slot object" : "a string") is not { } given) continue;
@@ -1165,7 +1184,7 @@ public static class CarveFile
         {
             var j = 0;
             foreach (var entry in layerList.EnumerateArray())
-                if (ReadLayer(entry, Invariant($"{at}.{LayersKey}[{j++}]"), folder, errors) is { } layer) layers.Add(layer);
+                if (ReadLayer(entry, Invariant($"{at}.{LayersKey}[{j++}]"), folder, version, errors) is { } layer) layers.Add(layer);
         }
         if (errors.Count > before || name is null) return null;
 
@@ -1183,7 +1202,7 @@ public static class CarveFile
     /// 1) as written; each channel a colour string (base_colour, emissive) or number (the factors), or a graph slot; normal a
     /// graph slot only. The values' ranges are <see cref="MaterialLayer.Problems"/>' to check.
     /// </summary>
-    private static MaterialLayer? ReadLayer(JsonElement item, string at, string? folder, List<MeshError> errors)
+    private static MaterialLayer? ReadLayer(JsonElement item, string at, string? folder, int version, List<MeshError> errors)
     {
         var before = errors.Count;
         if (Fields(item, at, "a layer", LayerKeys, errors) is not { } f) return null;
@@ -1191,7 +1210,7 @@ public static class CarveFile
         LayerChannel? Channel(string key)
         {
             if (!f.TryGetValue(key, out var c)) return null;
-            if (c.ValueKind == JsonValueKind.Object) return ReadGraphSlot(c, $"{at}.{key}", folder, errors) is { } g ? LayerChannel.Of(g) : null;
+            if (c.ValueKind == JsonValueKind.Object) return ReadGraphSlot(c, $"{at}.{key}", folder, version, errors) is { } g ? LayerChannel.Of(g) : null;
             if (key is "normal")
             {
                 errors.Add(new MeshError($"{at}.{key}", $"normal is {Describe(c)}, not a graph slot object"));
@@ -1210,7 +1229,7 @@ public static class CarveFile
             else errors.Add(new MeshError($"{at}.mode", $"mode '{modeName}' is not one of {MaterialLayer.ModeNames}"));
         }
         var opacity = f.TryGetValue("opacity", out var op) ? Float(op, $"{at}.opacity", errors) : 1f;
-        var mask = Required(f, at, "mask", "a layer", errors) is { } mk ? ReadMask(mk, $"{at}.mask", folder, errors) : null;
+        var mask = Required(f, at, "mask", "a layer", errors) is { } mk ? ReadMask(mk, $"{at}.mask", folder, version, errors) : null;
         if (errors.Count > before) return null;
         return new MaterialLayer(name!, mask!, channels["base_colour"], channels["metallic"], channels["roughness"], channels["emissive"],
             channels["occlusion"], channels["normal"]?.Graph, mode, opacity!.Value);
@@ -1223,7 +1242,7 @@ public static class CarveFile
     }
 
     /// <summary>Version 15's layer mask (T-265): <c>group</c>, <c>material</c> (strings), <c>faces</c> (true), <c>map</c> and <c>breakup</c> (a graph slot).</summary>
-    private static LayerMask? ReadMask(JsonElement item, string at, string? folder, List<MeshError> errors)
+    private static LayerMask? ReadMask(JsonElement item, string at, string? folder, int version, List<MeshError> errors)
     {
         var before = errors.Count;
         if (Fields(item, at, "a layer mask", MaskKeys, errors) is not { } f) return null;
@@ -1266,7 +1285,7 @@ public static class CarveFile
                 if (width is not null && lo is not null && hi is not null) map = MaskMap.Curvature(width.Value, lo.Value, hi.Value, invert);
             }
         }
-        var breakup = f.TryGetValue("breakup", out var b) ? ReadGraphSlot(b, $"{at}.breakup", folder, errors) : null;
+        var breakup = f.TryGetValue("breakup", out var b) ? ReadGraphSlot(b, $"{at}.breakup", folder, version, errors) : null;
         return errors.Count > before ? null : new LayerMask(group, material, faces, map, breakup);
     }
 
@@ -1366,14 +1385,36 @@ public static class CarveFile
         return null;
     }
 
+    /// <summary>Version 17's <c>parameters</c> (M-47, T-390): an object, each value a number, a string or a pair of whole numbers. An empty object is refused: it is never written.</summary>
+    private static GraphSlotParameters ReadSlotParameters(JsonElement element, string at, List<MeshError> errors)
+    {
+        if (element.ValueKind != JsonValueKind.Object) { errors.Add(new MeshError(at, $"is {Describe(element)}, but must be an object of the graph's parameters by name")); return default; }
+        var items = new List<KeyValuePair<string, GraphSlotValue>>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var before = errors.Count;
+        foreach (var p in element.EnumerateObject())
+        {
+            var where = $"{at}['{p.Name}']";
+            if (!seen.Add(p.Name)) { errors.Add(new MeshError(where, "is given twice")); continue; }
+            if (p.Name.Length == 0) { errors.Add(new MeshError(at, "a parameter's name is not empty")); continue; }
+            var v = p.Value;
+            if (GraphSlotValue.TryRead(v, out var value)) items.Add(new(p.Name, value));
+            else errors.Add(new MeshError(where, $"is {Describe(v)}, but must be a number, a string or a pair of whole numbers"));
+        }
+        if (errors.Count == before && items.Count == 0) errors.Add(new MeshError(at, "is empty; a slot without parameters leaves the key out"));
+        return errors.Count > before ? default : GraphSlotParameters.Of(items);
+    }
+
     /// <summary>A version 10 graph slot (T-160): <c>graph</c>, resolved against the folder, <c>output</c> and <c>size</c>, each required; its shape is checked by <see cref="Material.Problems"/>.</summary>
-    private static MaterialGraph? ReadGraphSlot(JsonElement item, string at, string? folder, List<MeshError> errors)
+    private static MaterialGraph? ReadGraphSlot(JsonElement item, string at, string? folder, int version, List<MeshError> errors)
     {
         var before = errors.Count;
-        if (Fields(item, at, "a graph slot", GraphSlotKeys, errors) is not { } f) return null;
+        if (Fields(item, at, "a graph slot", version >= SlotParametersVersion ? GraphSlotKeysV17 : GraphSlotKeys, errors) is not { } f) return null;
         var given = Required(f, at, "graph", "a graph slot", errors) is { } g ? Str(g, $"{at}.graph", errors) : null;
         var output = Required(f, at, "output", "a graph slot", errors) is { } o ? Str(o, $"{at}.output", errors) : null;
         var size = Required(f, at, "size", "a graph slot", errors) is { } z ? Int(z, $"{at}.size", "size", errors) : null;
+        var parameters = default(GraphSlotParameters);
+        if (f.TryGetValue("parameters", out var ps)) parameters = ReadSlotParameters(ps, $"{at}.parameters", errors);
         if (errors.Count > before) return null;
         if (folder is null)
         {
@@ -1383,7 +1424,7 @@ public static class CarveFile
         try
         {
             var full = given!.Length == 0 ? throw new ArgumentException("the path is empty") : Path.GetFullPath(Path.Combine(folder, given));
-            return new MaterialGraph(full, output!, size!.Value);
+            return new MaterialGraph(full, output!, size!.Value, parameters);
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
         {

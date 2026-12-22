@@ -4,7 +4,7 @@ description: >-
 ---
 # M-47 — Text as a mask
 
-**Status:** Active
+**Status:** Done
 
 **Depends on:** M-28
 
@@ -161,7 +161,129 @@ CONTENT  (carve scenario `labels`, from a plain launch, through the tools)
 - [ ] [T-387](../tasks/T-387-graph-parameters-drive-text.md) — A graph's exposed parameter may drive a text parameter, so swatch, export and check set a label's string through parameters as they set a number
 - [ ] [T-388](../tasks/T-388-the-text-node.md) — text draws a string in a named font into an antialiased greyscale mask, laid out and clipped in a UV box; a missing glyph is drawn as .notdef and named in validation's new notes; the legend and screen samples
 - [ ] [T-389](../tasks/T-389-labels-in-patina-s-scenario.md) — scenario-patina opens the legend and screen samples, relabels them through edit_graph and parameters, shows a missing glyph's note, and compares exports byte for byte with the samples
-- [ ] [T-390](../tasks/T-390-graph-slot-parameters-in-carve.md) — A material's graph slot takes parameters, {graph, output, size, parameters}, set on the graph for its bake, kept in Carve file version 16, shown by get_mesh and check with the graph's notes
+- [ ] [T-390](../tasks/T-390-graph-slot-parameters-in-carve.md) — A material's graph slot takes parameters, {graph, output, size, parameters}, set on the graph for its bake, kept in Carve file version 17, shown by get_mesh and check with the graph's notes
 - [ ] [T-391](../tasks/T-391-the-labelled-key-and-screen-in-carve.md) — scenario-labels builds a key labelled A and a screen reading SATURN through the tools, relabels them B and TITAN, saves, reopens and exports; the .glb has no PNG beside it and no extra triangle
 
 ## Retrospective
+
+Written 2026-12-21, before the person's go. The rebase onto `main`, the refactor pass and the review come after it.
+
+**As planned.**
+
+- **The text node works end to end.** Patina.Graphs takes StbTrueTypeSharp 1.26.12, allowed by name in the narrowed
+  guards (T-386). It has its own GPOS kerning reader, and a layout held against the engine's `IFont.BreakLines` by a
+  cross-check (13 strings and widths). The engine breaks lines by the same rules, so there was no divergence to rule on.
+  String graph parameters (T-387), the `text` node with validation `notes` and the legend and screen samples (T-388),
+  patina's text stage (T-389), slot parameters in Carve file version 17 (T-390; 16 at planning, see below), and `scenario-labels` (T-391) all
+  landed. The key reads A then B, the screen SATURN then TITAN, through MCP. They are saved and reopened with
+  byte-identical frames and exported. `render_glb` equals `render` on both frames (0 pixels differ).
+- **The two-sided canary** is in: `SATURN`'s mask hash `35ac644b…` (T-388), and carve's bakes of the samples equal
+  patina's committed PNGs (T-390's `GraphSlotParametersTests`).
+- **The person ruled on the look twice and approved both times.** The four sample PNGs were approved in T-388. Carve's
+  A/SATURN and B/TITAN frames, with T-391's chosen thresholds, were approved in T-391 round 1. No colour changed.
+- **The order held.** T-386 beside T-387, then T-388, then T-389 beside T-390, then T-391. Both pairs touched
+  `CLAUDE.md` only, and kept both sides.
+- **No existing graph, sample PNG or committed sample changed.** Version 17 is written only when a slot has
+  parameters.
+- **`cairn milestone M-47 verify`** (2026-12-21, on the `local` queue, see below): every check passes but `review`,
+  which comes after the go. 6 of 6 members are done and merged; 45 suites ran, 0 carried, 0 failed.
+  `uncovered` warns for `CLAUDE.md` and `tools/Patina.SampleGraphs/Program.cs`.
+- **Models:**
+
+  | Member | Model | Agents (calls) |
+  |---|---|---|
+  | T-386 | Sonnet 5.5 | 2 (61, 11): the second only landed it, see below |
+  | T-387 | Sonnet 5.5 | 1 (33) |
+  | T-388 | Opus 5.5 (the member's notes asked for it) | 2 (68, 55): hand-off at the call checkpoint, then the look ruling |
+  | T-389 | Sonnet 5.5 | 1 (52) |
+  | T-390 | Sonnet 5.5 | 1 (75): past the checkpoint, with `verify` the step under way |
+  | T-391 | Sonnet 5.5 | 2 (51, 20): hand-off before the look review, as planned |
+
+  Sonnet held on every member it ran, with no rework of its code; the review then found gaps in what it tested (see
+  *After the go*). The orchestrator's table had T-388 on Sonnet; the member's own note (Opus, two agents) was followed
+  instead. **T-390's note also asked for Opus and two agents** ("design-heavy"). It ran on Sonnet in one agent: the
+  orchestrator missed that note, and followed its own table.
+
+**Not as planned.**
+
+- **Overflowing lines are a fault, not a note** (the person, in T-388's look review). T-388's first agent chose the
+  drawing rule: a line is outside when the middle of its ascent-to-descent band is outside the box. The person ruled
+  "reject the tool call and explain why; add optional behaviours if a need appears". The notes list is now two kinds:
+  a missing glyph drawn as `.notdef`, and a glyph wider than the box. A carve slot whose label overflows is refused
+  at `define_material`.
+- **T-388's 8192 timing case changed.** `SATURN` at size 1 is six lines in a square, and so a fault under that
+  ruling. A single `S` at size 1 was timed instead: 150.8 s and 1,403 MB peak in Debug. No glyph cache was added.
+  The person has not confirmed the substitute case.
+- **T-386's `finish` did not land it.** The branch was never rebased over T-387, which landed first, and `finish`
+  left a finish commit with no merge, though the agent reported `VERIFY PASS`. A second agent rebased (one
+  `CLAUDE.md` conflict) and landed it. Every later brief asked for the landing to be shown with
+  `git log origin/milestone/M-47`, and none failed again.
+- **`TextLayout.Lay` took an `aspect` parameter** (default 1) that the spec did not have. The node passes 1, since
+  graphs are square, so a non-square output cannot arise yet. The person has not ruled on it.
+- **Choices members made that the spec did not settle**, all recorded in their `### As built`:
+  - `define_graph`'s type index went to 3,702 characters with `text`. T-388 trimmed the `stripes`, `gradient_map`
+    and `input` entries; their full text stays in `nodes`.
+  - `define_material`'s graph-slot rules and worked example moved into its `help` Reference (T-390).
+  - patina relabels through the graph parameter (`set_parameters`), not the node's `params`.
+  - The screen is judged on the flat swatch only, since its label is in `glow`.
+  - `SATURN 中` wraps the `.notdef` onto a second line (T-389).
+  - `open` reports a missing font as a fault rather than refusing.
+  - A u-mirror break on the cube faces was replaced with a turn.
+  - `GeneratedFileTests.Samples()` skips `labels.carve`, as it skips `crate-layered.carve`.
+- **T-391's first agent committed 25 files of run output under `test-artifacts/`.** `cairn test artifacts` writes
+  there by default, and `.gitignore` only had `artifacts/`. They were removed and `test-artifacts/` ignored
+  (Sonnet 5.5; after the rebase onto `main` and the history rewrite, that commit is `22d2071d`). After the go, the person
+  ruled to drop the files from history too, which `git filter-branch` did over the milestone's commits only. T-82 made the same slip, and M-19 named it as a trap to put in every brief, but this
+  milestone's briefs left it out.
+- **The milestone verify hung on the Azure queue.** It held one HTTPS connection to the storage account for 33
+  minutes, submitted nothing and wrote nothing. A first run was also stopped at a 30-minute limit with no output.
+  With the person's go, `~/.cairn/config.json` was switched to the `local` backend for the run and put back after.
+  The local runner (Mantorok) was draining for another session's M-45 work, then restarted and ran every suite.
+- **Slot parameters are Carve file version 17, not 16.** At the rebase onto `main`, after M-44 took version 16 for
+  LODs, slot parameters became version 17 (version 16 + parameters), by the person's ruling.
+
+**Never verified.**
+
+- **The legacy `kern` fallback** has no test font. The GPOS format 1 pass-on, type 9 and value-record sizes are now
+  held by hand-built tables (RV-194).
+- **Hostile fonts:** the TrueType tables are bounds-checked (RV-194, 17 refusals tested). The round-2 reviewer loaded
+  all 325 fonts in `C:\Windows\Fonts`: 315 load and none is falsely refused, and the 10 symbol fonts with no Unicode
+  `cmap` are refused as a fault (RV-198). CFF outlines, composite recursion and glyph outlines are not checked
+  (below).
+- **T-390's three required breaks** each have a named test, but the code was not broken to watch them fail.
+- **No frame of carve's slot parameters was looked at in T-390.** T-391's frames, which the person approved, are the
+  first render.
+- **T-391's reopened and `.glb` frames** were judged by hash only (byte-equal to the B/TITAN frames).
+- **The legend's `B` on patina's cube** (`text-legend-b-cube.png`, T-389) was seen by the agent only, not the person.
+- **A non-square output:** it cannot arise yet.
+- **The tools live through an ordinary MCP client** outside the scenarios.
+- **The orchestrator opened no frame.** Every look was a member's or the person's.
+
+**Known and left.**
+
+- **[T-397](../tasks/T-397-validate-untrusted-fonts-before-stb-reads-them.md)** (P2, off-milestone): fonts are still
+  not safe against a hostile file. A CFF `.otf` is read by stb through an unbounded buffer, a composite glyph that names
+  itself overflows the stack, and glyph outlines are unchecked. Each crashes the process with an exception .NET cannot
+  catch. The person accepted the CFF risk for M-47 (RV-198) and asked for font validation as its own work.
+- **The members' `### As built` quote the notes as they were built** (`(character N)`). Since RV-198 the notes read
+  `(codepoint N)`; the guide and tests say so.
+- Engine need 13 (stb's partial GPOS kerning) stands; Patina's reader is the interim. No new engine need was found.
+- `tools/Patina.SampleGraphs/Program.cs` is an input of no suite (`verify` warns `uncovered`).
+- **Layer graph channels' and breakups' notes were never warned** (T-390 disclosed it). RV-194 closed it: `define_layer`,
+  `check` and `open` now name them.
+- Worktree folders `branches/task/T-386` to `T-391` were left on disk where `finish` could not delete its own cwd.
+  All are unregistered from git.
+- The Azure queue's client call has no timeout, so a hung connection holds `verify` silently. For cairn, not this
+  repo.
+
+**For the next plan.**
+
+- **Name the `test-artifacts/` trap in every brief** that runs `cairn test artifacts`, or pass `--out` under the
+  ignored `artifacts/`. It has now happened twice.
+- **Have every member brief show the landing** (`git log origin/milestone/<id>` with its merge), not only
+  `VERIFY PASS`. A `finish` from an un-rebased branch reported clean and did not land.
+- **Settle overflow and similar refusal-or-warning questions at planning.** The line rule was the one ruling that
+  moved the spec mid-milestone, and three members built on what it changed.
+- **M-49 (the label atlas)** should size each box for its longest label, since an overflow is refused at define time.
+  Each atlas entry is one `define_material` with its own `parameters`, kept apart by the bake key (T-390's
+  `### As built`).

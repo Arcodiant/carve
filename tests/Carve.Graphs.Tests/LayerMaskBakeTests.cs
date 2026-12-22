@@ -201,6 +201,8 @@ public class LayerMaskBakeTests(ITestOutputHelper output)
             ("a material", Key(model, dirt with { Mask = dirt.Mask with { Material = Wood } })),
             ("faces", Key(model, dirt with { Mask = dirt.Mask with { Faces = true } })),
             ("the mesh's surface", Key(moved, dirt)),
+            ("a breakup's parameters", Key(model, dirt with { Mask = dirt.Mask with { Breakup = dirt.Mask.Breakup! with { Parameters = Labelled("A") } } })),
+            ("a breakup's other parameters", Key(model, dirt with { Mask = dirt.Mask with { Breakup = dirt.Mask.Breakup! with { Parameters = Labelled("B") } } })),
         };
         var all = new HashSet<string> { key };
         foreach (var (what, k) in changed) Assert.True(all.Add(k), $"{what} leaves the key as it was or as another change's");
@@ -210,4 +212,6 @@ public class LayerMaskBakeTests(ITestOutputHelper output)
         var alone = paint with { Mask = new LayerMask(Breakup: paint.Mask.Breakup) };
         Assert.Equal(Key(model, alone, f: GraphSlotBake.Read(alone.Mask.Breakup!.Path)), Key(moved, alone, f: GraphSlotBake.Read(alone.Mask.Breakup!.Path)));
     }
+
+    private static GraphSlotParameters Labelled(string text) => GraphSlotParameters.Of([new("label", GraphSlotValue.Of(text))]);
 }

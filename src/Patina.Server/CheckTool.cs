@@ -120,6 +120,7 @@ public sealed class CheckTool(GraphStore store, NodeRegistry registry, ToolFolde
             var evaluator = new GraphEvaluator(graph, registry);
             set = CheckSet.OfGraph(evaluator, side);
             if (MeshNote(graph, registry) is { Length: > 0 } meshNote) set = new(set.Source, set.Outputs, [.. set.Notes, meshNote]);
+            if (Notes(graph, registry) is { Count: > 0 } graphNotes) set = new(set.Source, set.Outputs, [.. set.Notes, .. graphNotes]);
             neutral = evaluator.Outputs.Where(o => evaluator.TypesReaching(o).Overlaps(Carve.Graphs.MeshNodes.TypeNames)).ToHashSet();
             pixels = side;
         }

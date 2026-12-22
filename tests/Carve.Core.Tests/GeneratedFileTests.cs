@@ -185,7 +185,7 @@ public class GeneratedFileTests : IDisposable
     // rover-related.carve (T-339) is a version 14 file with relationships, held by content by RelationsTests;
     // rover-lods.carve (T-331) is a version 16 file with LODs and a collision level, held by LodFileTests.
     public static TheoryData<string> Samples() =>
-        [.. Directory.GetFiles(Path.Combine(RepoRoot(), "samples"), "*.carve").Select(f => Path.GetFileName(f)!).Where(n => n is not ("stairs.carve" or "stone-room.carve" or "terminal-parts.carve" or "rover-related.carve" or "crate-layered.carve" or "rover-lods.carve")).Order(StringComparer.Ordinal)];
+        [.. Directory.GetFiles(Path.Combine(RepoRoot(), "samples"), "*.carve").Select(f => Path.GetFileName(f)!).Where(n => n is not ("stairs.carve" or "stone-room.carve" or "terminal-parts.carve" or "rover-related.carve" or "crate-layered.carve" or "rover-lods.carve" or "labels.carve")).Order(StringComparer.Ordinal)];
 
     [Theory]
     [MemberData(nameof(Samples))]

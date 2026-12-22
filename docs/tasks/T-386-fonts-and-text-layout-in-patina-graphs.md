@@ -4,7 +4,7 @@ description: >-
 ---
 # T-386 — Fonts and text layout in Patina.Graphs
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -146,3 +146,34 @@ T-388's `text` node rasterises what this lays out.
 - **A later engine bump may raise StbTrueTypeSharp.** NuGet unifies upward, and that would change the rasteriser's
   bytes. T-388's canary catches it. Say so beside the version property.
 - **User docs**: no tool changes here, so no `guide/` page changes. Write that under `### As built`.
+
+### As built
+
+Run on Claude Sonnet 5.5 (the task note asked for Opus; this ran on Sonnet).
+
+**Signatures** (namespace `Patina.Graphs.Fonts`, engine-free):
+- `FontFace.Load(byte[]) : FontFace`; throws `FontException` naming the reason: empty, a `.ttc` collection, not an sfnt, no `cmap`, no `head`/`hhea`, or stb cannot initialise it. Immutable, pinned bytes, shareable between threads (a test runs it in parallel).
+- Properties in font units: `UnitsPerEm` (the `head` table), `Ascent`, `Descent`, `LineGap` (the `hhea` table, through stb's `stbtt_GetFontVMetrics`), `LineHeight = Ascent - Descent + LineGap`. Plex Sans Bold: 1000, 1025, -275, 0.
+- `GlyphIndex(cp)`, `HasGlyph(cp)` (index 0 is missing), `Advance(glyph)`, `LeftSideBearing(glyph)` (stb's `hmtx` reads), `Kerning(leftGlyph, rightGlyph)` (GPOS sum, else legacy `kern` through stb), `StbKerning` (stb's own answer, for tests only), `ScaleForEm(emPixels)`.
+- `GposKerning.Read(byte[])` (null when no GPOS), `.Kerning(l, r)`, `.LookupCount`.
+- `TextLayout.Lay(face, text, ReadOnlySpan<double> box, emSize, HorizontalAlign align, VerticalAlign valign, spacing, aspect = 1) : TextLayoutResult(Lines, Glyphs, Missing)`. `LaidLine(Start, Length, Width)` is a UTF-16 range of the string and its inked width in U; `PlacedGlyph(Index, Codepoint, Glyph, Line, X, Y)` is the pen position on the baseline in UV; `MissingGlyph(Index, Codepoint)`.
+- `aspect` (image width over height, default 1) is an addition to the spec's signature: an em is `emSize` tall in V and `emSize / aspect` wide in U, so a non-square image keeps square glyphs. T-388 passes the image's own.
+
+**A glyph bitmap, for T-388:** `face.Rasterise(glyph, scale, shiftX, shiftY) : GlyphBitmap(Pixels, Width, Height, OffsetX, OffsetY)`. `scale` is pixels per font unit (`face.ScaleForEm(emPixels)`, with emPixels = emSize x image height). The shifts are the sub-pixel part of the pen's pixel position (0..1, y down). The bitmap is 8-bit coverage, top row first, covering only its own box; `OffsetX`/`OffsetY` give its top-left in whole pixels relative to the pen on the baseline (OffsetY is negative above it). A glyph with no outline (a space) gives a 0x0 bitmap. Pen pixel = floor of (UV x image size); the fraction is the shift.
+
+**Layout, and what the engine does** (all held equal to `IFont.BreakLines` by `TextLayoutEngineCrossCheckTests`, 13 strings): breaks only at ASCII spaces; a space never makes a line overflow (it hangs); at a soft break the whole run of spaces is dropped, and a run inside a line keeps its advances; a line of leading spaces is not broken at those spaces; a word wider than the box hard-breaks before the glyph that passes it; `\n` always breaks and a text ending in `\n` ends with an empty line; an empty string has no lines; a line holds at least one glyph. No divergence found from the engine in any rule. The first baseline is the block top plus the ascent, then one line height per line. The line width for alignment is advances plus kerning plus spacing between glyphs (none after the last).
+Missing codepoints take glyph 0 and its advance; an astral codepoint is one glyph indexed by its first UTF-16 char.
+
+**Engine facts found:** the engine's pixel size is the ascent-descent height, not the em (stb's `ScaleForPixelHeight`): the cross-check loads at `Ascent - Descent` px so one pixel is one font unit. The engine's `FontLoader` runs in the headless graphics services with no frame drawn, so the cross-check is `unit` (suite `patina-unit`), not `regression`. Engine need 13 (D-1) already records stb's partial kerning; no new row.
+
+**Metrics tables read:** `head` (units per em), `hhea` (ascent, descent, line gap), `hmtx` (advance, bearing), `cmap` (through stb), `GPOS` (ScriptList, FeatureList, LookupList; types 2 and 9; by Patina), `kern` only as the no-GPOS fallback.
+
+**Guards:** renamed `ReferencesNoPackageAssemblyButStbTrueTypeSharp` and `TheProjectFileDeclaresNoPackageButStbTrueTypeSharp`; both share one predicate, and `TheGuardsRefuseASecondPackage` shows it failing on a second name and on near misses. T-196's gap is not widened.
+
+**Broken copies:** `TextLayoutTests.EachBrokenCopyIsCaught` computes each of the five and shows it differs from what a test above holds (stb kerning, lookup 0 only through `GposKerning.KerningOfLookup`, a break at a non-space, centring with trailing spacing, layout in pixels). The first two are exercised against the real reader; the last three are hand-built copies, not mutated production code.
+
+**Not checked:** a font with a GPOS format 1 pair that passes to a later subtable, and a type 9 extension, are read as the spec says but Plex Sans Bold exercises only what it has; stb's `InitFont` on a truncated or hostile font is only tried on one truncated file. Kerning `kern`-only fallback has no test font.
+
+**User docs:** no tool changes here, so no `guide/` page changed.
+
+**Landing:** continued by Sonnet 5.5. `finish` had not landed because the branch was not on T-387; the rebase onto `origin/milestone/M-47` conflicted only in `CLAUDE.md`'s `Patina.Graphs` row, resolved by keeping the milestone's row and inserting the T-386 fonts text after the validation clause. No code changed; verify passed after the rebase.

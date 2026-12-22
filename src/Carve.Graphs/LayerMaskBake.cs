@@ -100,7 +100,7 @@ public static class LayerMaskBake
             w.Write(map.Rays); w.Write(map.Reach); w.Write(map.Width);
         }
         w.Write(breakup is not null);
-        if (breakup is not null) { w.Write(breakup.Hash); w.Write(mask.Breakup!.Output); }
+        if (breakup is not null) { w.Write(breakup.Hash); w.Write(mask.Breakup!.Output); GraphSlotBake.WriteParameters(w, mask.Breakup.Parameters); }
         if (ReadsMesh(mask, breakup))
         {
             GraphSlotBake.WriteMesh(w, model, mesh);
@@ -125,7 +125,7 @@ public static class LayerMaskBake
     private static void MultiplyBreakup(BakeImage into, MaterialGraph graph, GraphSlotFiles files, MeshBakeSource source, int size, int? tileSize, CancellationToken cancel)
     {
         var registry = MeshNodes.Register(NodeRegistry.BuiltIn, files.ReadsMesh ? source : null);
-        var evaluator = new GraphEvaluator(GraphSlotBake.Load(graph.Path, registry), registry);
+        var evaluator = new GraphEvaluator(GraphSlotBake.Load(graph, registry), registry);
         if (!evaluator.Has(graph.Output))
             throw new GraphOutputException($"the graph has no output '{graph.Output}'; its outputs are {string.Join(", ", evaluator.Outputs)}");
         if (evaluator.KindOf(graph.Output) != PortKind.Grey)

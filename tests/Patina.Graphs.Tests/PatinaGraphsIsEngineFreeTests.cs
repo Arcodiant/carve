@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Patina.Graphs.Tests;
 
-/// <summary>Patina.Graphs references no engine or Arcodiant assembly, and uses no System.Random and no clock (D-7).</summary>
+/// <summary>Patina.Graphs references no engine or Arcodiant assembly, no package but StbTrueTypeSharp, and uses no System.Random and no clock (D-7).</summary>
 [Trait("Tier", "unit")]
 public class PatinaGraphsIsEngineFreeTests
 {
@@ -21,9 +21,18 @@ public class PatinaGraphsIsEngineFreeTests
         Assert.Empty(engine);
     }
 
-    /// <summary>T-188: no package at all; the PNGs are <c>PngWriter</c>'s, on the runtime's zlib. Every reference is a framework assembly.</summary>
+    /// <summary>The one package Patina.Graphs takes, for reading fonts (M-47, T-386).</summary>
+    private const string AllowedPackage = "StbTrueTypeSharp";
+
+    /// <summary>The names in <paramref name="names"/> that are not <see cref="AllowedPackage"/> (exactly, by name).</summary>
+    private static string[] OtherThanTheAllowedPackage(IEnumerable<string> names) => [.. names.Where(n => n != AllowedPackage)];
+
+    /// <summary>
+    /// T-188, narrowed by name at T-386: no package assembly but StbTrueTypeSharp; the PNGs are <c>PngWriter</c>'s, on the
+    /// runtime's zlib. Every other reference is a framework assembly.
+    /// </summary>
     [Fact]
-    public void ReferencesNoPackageAssembly()
+    public void ReferencesNoPackageAssemblyButStbTrueTypeSharp()
     {
         var framework = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
         var packages = Package.GetReferencedAssemblies()
@@ -31,16 +40,18 @@ public class PatinaGraphsIsEngineFreeTests
             .Select(name => name.Name!)
             .ToArray();
 
-        Assert.Equal([], packages);
+        Assert.Equal([], OtherThanTheAllowedPackage(packages));
+        Assert.Contains(AllowedPackage, packages); // the scan sees the reference it should
     }
 
     /// <summary>
-    /// RV-80: the project file declares no package either. A package referenced but not used leaves no trace in the
-    /// assembly's references, so <see cref="ReferencesNoPackageAssembly"/> cannot see it; as Carve's product-reference
-    /// guard does, this holds the project file as well as the built assembly.
+    /// RV-80, narrowed by name at T-386: the project file declares no package but a <c>PackageReference</c> to
+    /// StbTrueTypeSharp. A package referenced but not used leaves no trace in the assembly's references, so
+    /// <see cref="ReferencesNoPackageAssemblyButStbTrueTypeSharp"/> cannot see it; as Carve's product-reference guard does,
+    /// this holds the project file as well as the built assembly.
     /// </summary>
     [Fact]
-    public void TheProjectFileDeclaresNoPackage()
+    public void TheProjectFileDeclaresNoPackageButStbTrueTypeSharp()
     {
         var root = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(root, "Carve.slnx"))) root = Path.GetDirectoryName(root) ?? throw new DirectoryNotFoundException("Carve.slnx not found above the test folder");
@@ -50,7 +61,17 @@ public class PatinaGraphsIsEngineFreeTests
             .Select(e => (string?)e.Attribute("Include") ?? (string?)e.Attribute("Update") ?? e.ToString())
             .ToArray();
 
-        Assert.Equal([], packages);
+        Assert.Equal([], OtherThanTheAllowedPackage(packages));
+        Assert.Equal([AllowedPackage], packages);
+    }
+
+    /// <summary>Each guard's predicate fails on a second package name, and on a near miss of the allowed one.</summary>
+    [Fact]
+    public void TheGuardsRefuseASecondPackage()
+    {
+        Assert.Equal(["SixLabors.ImageSharp"], OtherThanTheAllowedPackage([AllowedPackage, "SixLabors.ImageSharp"]));
+        Assert.Equal(["StbTrueTypeSharp.Extra", "stbtruetypesharp"], OtherThanTheAllowedPackage(["StbTrueTypeSharp.Extra", AllowedPackage, "stbtruetypesharp"]));
+        Assert.Empty(OtherThanTheAllowedPackage([AllowedPackage]));
     }
 
     [Fact]

@@ -4,7 +4,7 @@ description: >-
 ---
 # T-391 — The labelled key and screen in carve
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-389, T-390
 
-**Verify:** server-unit, scenario-materials
+**Verify:** server-unit, scenario-materials, scenario-labels
 
 ## Goal
 
@@ -92,3 +92,15 @@ in `render` and in the `.glb`, with no PNG beside the model and no triangle beyo
 - **Files**: all new (`scenarios/Carve.Scenario.Labels/*`, `tests/Carve.LabelsLoad.Tests/*`,
   `scripts/run-labels-scenario.ps1`, `samples/labels.carve`), plus `Carve.slnx`, `tests.json`, `CLAUDE.md` and the
   guide page. Nothing else runs beside it.
+
+### As built
+
+Two agents, both Sonnet 5.5 (claude-sonnet-5-5): the first built the scenario and checks, the second did the frame review and the person's look ruling.
+
+- **Built:** `scenarios/Carve.Scenario.Labels` (Build, Seen, Relabel, Saved stages; `LabelsWorld.cs` the shared checks), `tests/Carve.LabelsLoad.Tests` (four checks), `scripts/run-labels-scenario.ps1`, suite `scenario-labels` in `tests.json`, `samples/labels.carve` (version 16, byte for byte the scenario's save). `GeneratedFileTests.Samples()` excludes `labels.carve` as it does `crate-layered.carve` (that theory holds samples to versions 2 to 10). All four `CARVE_LABELS_BREAK` values (`old-label`, `mirror`, `glow-dark`, `parameters-dropped`) were run and each fails the scenario.
+- **User docs:** `guide/materials.md` (the worked case, the sample named) and the `CLAUDE.md` rows. No tool or README change.
+- **Suite time:** `scenario-labels` ran 50 to 74 s in `verify` (estimate 120 s).
+- **Frames looked at:** by hash the 14 frames are 8 distinct images; opened all 8 (front, three-quarter, close-key and grazing-screen, each A/SATURN and B/TITAN). The reopened and glb frames are byte-equal to the B/TITAN ones and were not opened. Copies in `artifacts/M-47/T-391/round-1/` (the G: drive was missing). Ink dark and legible on the key, glow green and crisp on the dark glass, TITAN narrower than SATURN as the relabel should be, no artefacts.
+- **The person's ruling (round 1):** approved, with the thresholds confirmed as chosen: plastic and glass within 3 luma of the colour rule (windows plastic +-8, glass +-6); ink 0 to 37 above the matte prediction (window -6 to +45); ink at least 60 luma darker than plastic; glow at least 60 luma over glass; relabel changes glyph-class sites by at least 40 luma and others by no more than 3, nothing outside the two label faces. No colour changed.
+- **Surprising:** `check` needs `mesh` with two meshes; the first frame renders bake four slots; `define_material` replacing a material bakes only that material's slots.
+- **Version 17, not 16.** At the rebase onto `main`, after M-44 took Carve file version 16 for LODs, slot parameters became version 17 (version 16 + parameters), by the person's ruling. `samples/labels.carve` was saved again by the scenario and now says `"carve": 17`.

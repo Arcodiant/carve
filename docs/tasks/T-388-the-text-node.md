@@ -4,7 +4,7 @@ description: >-
 ---
 # T-388 — The text node
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -144,3 +144,52 @@ Two samples show it: a key legend and a screen label.
   notes), patina's `ToolSupport` and the five tools' result code, `NodeCatalogue`, define_graph's index,
   `tools/Patina.SampleGraphs/Program.cs` if a sample needs listing, `samples/graphs/legend*` and `screen*`, the tests
   and the guide pages. T-390 runs after this task.
+
+### As built
+
+Two agents, both on Opus 5.5 (claude-opus-5-5): the first built the node, the notes, the tools' results, the samples
+and the tests and handed off before the look ruling; the second took the ruling, acted on it, timed the node, wrote
+the docs and finished.
+
+- **The node.** `src/Patina.Graphs/Nodes/TextNode.cs`, registered in `NodeRegistry`, version 2 in
+  `TexGraphFormat.Current`, no inputs and one grey output `out`. Parameters as the sketch: `text` (String, at most 512,
+  `"Text"`), `font` (FilePath), `size` 0.005..1 (0.1), `box` (4 floats in 0..1, `[0, 0, 1, 1]`, y down; `w` or `h` of 0,
+  `x + w > 1` and `y + h > 1` are faults on `box`), `align` (`centre`), `valign` (`middle`), `spacing` -0.5..1 (0).
+- **Layout.** `Fonts/TextPlan.cs`: made once per validation by `GraphValidator` and held on that node's
+  `NodeParameters` (`internal TextPlan? TextPlan`), never on the shared type. `FontFace.GlyphBox` lets a glyph that
+  misses a tile be skipped without rasterising. Each glyph is rasterised for each tile it touches; there is no cache.
+- **A non-square output** cannot arise yet: a graph has one `size`, so every output is square, and the plan is laid out
+  with `aspect` 1. `TextLayout` takes an aspect for the day one can.
+- **Lines and the box (the person's ruling, 2026-12-21).** A line is inside the box when the middle of its
+  ascent-to-descent band lies inside the box's height. A line outside it is a **fault** on `text`, not a note: "reject
+  the tool call and explain why; in future, if need is presented, we can add different optional behaviours". The fault
+  texts: `node 't' parameter 'text': 2 of 3 lines fall below the box, which cannot hold them; make the box taller, the
+  size smaller or the text shorter, or set valign` (`1 of 2 lines falls above the box, which cannot hold it; ...`).
+- **`GraphValidator.Notes(graph, registry)`** returns `IReadOnlyList<GraphNote>`, `GraphNote(string Node, string
+  Parameter, string Message)`, `Message` the whole text. Notes never refuse. The note texts:
+  - `nodes['t'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (character 2); it is drawn as .notdef`
+    (once per codepoint, at its first character, counted from 1 in codepoints);
+  - `nodes['t'].params['text']: the glyph for U+0057 'W' (character 1) is wider than the box; it is clipped`
+    (printable ASCII shows the character, the rest only `U+XXXX`).
+- **patina.** `ToolSupport.Notes` and `NoteLines`: a `note: ...` line in `get_graph` (before the graph text), `open`
+  and `export` (at the end); `; note: ...` in `swatch`'s caption (not its picture); an entry in `check`'s `notes`. No
+  description changed but define_graph's index, which gained `text (a string's mask)`; to fit (3,702 measured) stripes'
+  gist became `bands`, gradient_map's `colour a grey` and input's `an input of this graph`, and every description is
+  at most 3,686. `nodes` has `text`'s entry with a worked example run by `NodeToolTests`.
+- **The canary** (SATURN in Plex Sans Bold at 256, the screen sample's parameters, SHA-256 of the mask's bytes):
+  `35ac644bf812f3c5a573f9613d7419783b89f497997010abcebfb27de3269978`.
+- **Samples.** `samples/graphs/legend.texgraph` (256) and `screen.texgraph` (512), the string exposed as `label`, with
+  their PNGs in `legend/` and `screen/`, colours as planned. The person approved the four PNGs (legend base colour and
+  roughness, screen base colour and glow) on 2026-12-21. `G:` was not mounted for the second agent, so they were shown
+  from the worktree's `samples/graphs/` rather than a `round-1` folder. `CheckSamplesTests` is clean on both: no check
+  rule flags a label. No other graph or PNG changed.
+- **Time and memory** (`TextBoundedMemoryTests`, `regression`, a Debug patina through stdio; AMD Ryzen 9 8940HX, 32
+  logical processors, CPU load 48 % before and 29 % after, an earlier run at 12 to 18 %): the screen sample at 4096,
+  `glow`, 2.6 s and a 441 MB peak (2.5 s, 442 MB in the earlier run); one glyph `S` at size 1 at 8192, 150.8 s and a
+  1,403 MB peak, under the 2 GB bound. The spec named `SATURN` at size 1; in a square it lays out as six lines, five of
+  which the box cannot hold, a fault under the ruling, so the largest single glyph is timed instead. 150.8 s is in the
+  range of the other 8192 exports in Debug (turn 129 s, distance 147 s, blur 640 s), so no glyph cache was added.
+- **User docs.** `guide/patina/nodes.md` gained a `Text` section (an example, fonts by path, UV units, clipping, the
+  line fault and notes); `guide/patina/samples.md` the two samples; `guide/tools.md` `get_graph`'s row now says it
+  gives notes. `CLAUDE.md`'s Layout rows for `Patina.Graphs`, `Patina.Server`, `tools/Patina.SampleGraphs`,
+  `tests/Patina.Graphs.Tests` and `tests/Patina.Server.Tests` name the node, the notes, the samples and the tests.

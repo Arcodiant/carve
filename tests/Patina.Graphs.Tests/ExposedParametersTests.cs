@@ -155,7 +155,7 @@ public class ExposedParametersTests
         var g = TextureGraph.Empty(64).WithNode("c", GraphNode.Of("colour")).WithNode("out", GraphNode.Of("output", [new("in", "c")], [new("role", ParamValue.Of("normal"))]))
             .WithNode("name_out", GraphNode.Of("output", [new("in", "c")], [new("name", ParamValue.Of("edge"))]))
             .WithParameter("p", GraphParameter.Of(ParamValue.Of("edge"), "name_out.name"));
-        Assert.Equal("parameters['p']: drives 'name_out.name', a name, which a graph parameter cannot drive; it drives a whole number, a number, a choice, two whole numbers or a colour", Faults(g));
+        Assert.Equal("parameters['p']: drives 'name_out.name', a name, which a graph parameter cannot drive; it drives a whole number, a number, a choice, two whole numbers, a colour or a text", Faults(g));
     }
 
     /// <summary>A node carrying both list kinds, for the person's ruling (2026-11-20): a list stays a fault when driven.</summary>
@@ -239,6 +239,32 @@ public class ExposedParametersTests
             Assert.Equal(Committed(Path.Combine("bricks", "variants", "grey"), role), Rgba(grey, role));
         }
         Assert.NotEqual(Rgba(g, OutputRole.BaseColour), Rgba(grey, OutputRole.BaseColour));
+    }
+
+    /// <summary>
+    /// T-389's variants, as tools/Patina.SampleGraphs lists them: the legend with label B and the screen with label TITAN,
+    /// each exactly its committed PNGs (every output the graph has, byte for byte), and not the sample's own letter.
+    /// </summary>
+    [Theory]
+    [InlineData("legend", "b", "B")]
+    [InlineData("screen", "titan", "TITAN")]
+    public void The_label_variants_equal_their_committed_pngs_byte_for_byte(string name, string variant, string label)
+    {
+        var read = TexGraphFile.ReadFile(Path.Combine(Root(), "samples", "graphs", name + ".texgraph"));
+        Assert.Null(read.Error);
+        Assert.Empty(read.Faults);
+        var set = GraphParameters.WithOverrides(read.Graph!, new Dictionary<string, ParamValue> { ["label"] = ParamValue.Of(label) });
+        Assert.True(set.Ok, set.Error);
+        var evaluator = new GraphEvaluator(set.Graph!);
+        var differing = 0;
+        foreach (var output in evaluator.Outputs.Where(OutputRoles.HasOwnFile))
+        {
+            var file = OutputRoles.FileOf(output);
+            var made = OutputImage.Make(evaluator, output, set.Graph!.Size).Png;
+            Assert.Equal(File.ReadAllBytes(Path.Combine(Root(), "samples", "graphs", name, "variants", variant, file)), made);
+            if (!made.AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(Root(), "samples", "graphs", name, file)))) differing++;
+        }
+        Assert.True(differing > 0, "the variant is the sample's own pictures");
     }
 
     /// <summary>

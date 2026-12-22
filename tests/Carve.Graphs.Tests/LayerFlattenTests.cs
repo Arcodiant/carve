@@ -73,6 +73,8 @@ public class LayerFlattenTests(ITestOutputHelper output)
             ("a mask's rays", Key(Layers(paint, dirt with { Mask = dirt.Mask with { Map = dirt.Mask.Map! with { Rays = 16 } } }))),
             ("a breakup's output", Key(Layers(paint with { Mask = paint.Mask with { Breakup = paint.Mask.Breakup! with { Output = "grime" } } }, dirt))),
             ("a breakup's bytes", Key(copied)),
+            ("a channel's label", Key(Layers(paint with { Roughness = LayerChannel.Of(paint.Mask.Breakup! with { Parameters = Labelled("A") }) }, dirt))),
+            ("a channel's other label", Key(Layers(paint with { Roughness = LayerChannel.Of(paint.Mask.Breakup! with { Parameters = Labelled("B") }) }, dirt))),
             ("the masked faces", Key(crate.With("crate", mesh.WithStyle(mesh.Style!.WithFaceMask(Wood, "paint", [50, 52]))))),
             ("a vertex", Key(crate.With("crate", mesh.WithVertices([.. mesh.Vertices.Select((v, i) => i == 0 ? v + new System.Numerics.Vector3(0, 0.001f, 0) : v)])))),
             ("the UVs", Key(crate.With("crate", mesh.WithUvs(mesh.Uvs!.WithFace(mesh.Uvs.MappedFaces[0], [.. mesh.Uvs.Of(mesh.Uvs.MappedFaces[0])!.Select(u => u * 0.99f)]))))),
@@ -81,6 +83,8 @@ public class LayerFlattenTests(ITestOutputHelper output)
             Assert.Fail($"one key for: {string.Join(", ", group.Select(k => k.Changed))}");
         Assert.Equal(Key(crate), Key(Crate())); // and nothing else moves it
     }
+
+    private static GraphSlotParameters Labelled(string text) => GraphSlotParameters.Of([new("label", GraphSlotValue.Of(text))]);
 
     [Fact]
     public void An_empty_mask_equals_the_base()

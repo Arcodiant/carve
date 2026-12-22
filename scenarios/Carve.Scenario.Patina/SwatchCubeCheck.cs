@@ -79,9 +79,9 @@ internal static class SwatchCubeCheck
     /// <summary>The cube's faces are lit less than the sphere's front, so a white texel is lit-white at luma 80 or more (measured below).</summary>
     private const float Facing = 0.3f;
 
-    private sealed record Grid((SwatchSphere.Hit Hit, int Face)?[,] Hits, SwatchSphere.Hit?[,] Plain);
+    internal sealed record Grid((SwatchSphere.Hit Hit, int Face)?[,] Hits, SwatchSphere.Hit?[,] Plain);
 
-    private static Grid Trace(float angle, Func<int, SwatchSphere.Hit, SwatchSphere.Hit>? flaw = null)
+    internal static Grid Trace(float angle, Func<int, SwatchSphere.Hit, SwatchSphere.Hit>? flaw = null)
     {
         var rays = new SwatchCubeRays(angle);
         var hits = new (SwatchSphere.Hit, int)?[N + 1, N + 1];

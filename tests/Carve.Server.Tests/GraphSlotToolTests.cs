@@ -48,9 +48,13 @@ public class GraphSlotToolTests : FileToolTests
         var (carve, tools) = await StartAsync();
         using var scope = carve;
 
+        // The graph slots' worked example moved to the Reference (T-390), which help serves; it is run as written there.
         var examples = Examples(tools, "define_material");
-        Assert.Equal(2, examples.Length);
-        var result = Body(Ok(await carve.CallToolAsync("define_material", examples[1])));
+        Assert.Single(examples);
+        var help = Ok(await carve.CallToolAsync("help", """{"tool":"define_material"}"""));
+        var start = help.IndexOf("{\"name\":\"weathered-iron\"", StringComparison.Ordinal);
+        var example = help[start..(help.IndexOf("}}. ", start, StringComparison.Ordinal) + 2)];
+        var result = Body(Ok(await carve.CallToolAsync("define_material", example)));
         var material = result.GetProperty("material");
         Assert.Equal("weathered-iron", material.GetProperty("name").GetString());
         Assert.Equal(graph, Slot(material, "base_colour_texture").GetProperty("graph").GetString());
@@ -61,7 +65,7 @@ public class GraphSlotToolTests : FileToolTests
         Assert.Equal(512, Slot(material, "metallic_roughness_texture").GetProperty("size").GetInt32());
         Assert.Equal(JsonValueKind.Null, Slot(material, "normal_texture").ValueKind);
         Assert.Empty(result.GetProperty("warnings").EnumerateArray());
-        Assert.Contains("graphs/iron.texgraph a graph of size 512", Description(tools, "define_material"));
+        Assert.Contains("graphs/iron.texgraph a graph of size 512", help);
 
         var listed = Body(Ok(await carve.CallToolAsync("get_mesh", "{}"))).GetProperty("materials").EnumerateArray().Single();
         Assert.Equal(material.GetRawText(), listed.GetRawText());
@@ -82,7 +86,7 @@ public class GraphSlotToolTests : FileToolTests
     }
 
     [Theory]
-    [InlineData("""{"graph":"graphs/iron.texgraph","output":"base_colour","seed":3}""", "base_colour_texture.seed: a graph slot takes only graph, output and size")]
+    [InlineData("""{"graph":"graphs/iron.texgraph","output":"base_colour","seed":3}""", "base_colour_texture.seed: a graph slot takes only graph, output, size and parameters")]
     [InlineData("""{"output":"base_colour"}""", "base_colour_texture: a graph slot needs graph")]
     [InlineData("""{"graph":"graphs/iron.texgraph"}""", "base_colour_texture: a graph slot needs output")]
     [InlineData("""{"graph":7,"output":"base_colour"}""", "base_colour_texture.graph: expected a string, got")]

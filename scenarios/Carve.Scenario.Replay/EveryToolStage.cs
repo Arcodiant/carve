@@ -74,6 +74,11 @@ internal sealed class EveryToolStage : IReplayStage
         await Ok(d, "unwrap", new { mesh = "plate" });
         await Ok(d, "define_material", new { name = "iron", roughness = 0.25, base_colour_texture = Path.Combine(inputs, "iron-base.png") });
         await Ok(d, "set_material", new { mesh = "plate", material = "iron", faces = new[] { 1 } });
+        // Slot parameters (M-47, T-390): a small graph with a string parameter, written here, labelled by the slot; the script keeps `parameters` as given.
+        File.Copy(Sample("fonts/IBMPlexSans-Bold.ttf"), Path.Combine(inputs, "IBMPlexSans-Bold.ttf"), true);
+        File.WriteAllText(Path.Combine(inputs, "label.texgraph"),
+            """{ "version": 2, "size": 64, "seed": 0, "parameters": { "label": { "value": "A", "drives": ["t.text"] } }, "nodes": { "t": { "type": "text", "params": { "box": [0.1, 0.1, 0.8, 0.8], "font": "IBMPlexSans-Bold.ttf", "size": 0.6 } }, "o": { "type": "output", "inputs": { "in": "t" }, "params": { "role": "base_colour" } } } }""");
+        await Ok(d, "define_material", new { name = "tag", base_colour_texture = new { graph = Path.Combine(inputs, "label.texgraph"), output = "base_colour", size = 64, parameters = new { label = "B" } } });
         // Layers (M-30, T-267): two on iron, the second moved under the first, the first replaced (by name, to index 1), a third added and removed.
         await Ok(d, "define_layer", new { material = "iron", name = "rust", base_colour = "#8B4A22", roughness = 1, mode = "multiply", mask = new { faces = new Dictionary<string, int[]> { ["plate"] = [1] } } });
         await Ok(d, "define_layer", new { material = "iron", name = "paint", base_colour = "#2E5E3A", opacity = 0.8, mask = new { group = "top", map = new { occlusion = new { rays = 16, reach = 0.1 }, range = new[] { 0.5, 0.9 }, invert = true } } });
