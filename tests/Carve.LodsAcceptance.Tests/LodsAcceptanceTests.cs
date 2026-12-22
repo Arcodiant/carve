@@ -13,7 +13,7 @@ namespace Carve.LodsAcceptance.Tests;
 /// <summary>
 /// T-333's checks by numbers on an LODs acceptance round folder (<c>CARVE_LODS_ACCEPTANCE_RUN</c>, made by scripts/prepare-lods-round.ps1): <c>windmill.carve</c>,
 /// <c>game/Content/models/windmill.glb</c> and its collision file, and <c>transcript.jsonl</c>. LODs 0 to 2 are each within the brief's budget (triangles from the real
-/// <c>get_parts</c> in a linked <c>ToolHarness</c>) and each draws fewer than the one before; a collision level is set and <c>check</c> is silent; the .glb is read as the engine
+/// <c>get_parts</c> in a linked <c>ToolHarness</c>) and each draws fewer than the one before; a collision level is set and <c>check</c> is silent of collision warnings and of any other beyond an LOD over budget; the .glb is read as the engine
 /// reads it (SplitParts, FindLodGroups) and holds the chain the model draws; the collision file's nodes are the collision parts; every path is under the folder and the init
 /// events name the pinned model and carve alone. What each LOD draws goes to acceptance/numbers.tsv and how the convexity warning was met to acceptance/plant.txt: recorded,
 /// not failed. No check fails an LOD for drawing too few triangles: that an LOD still reads as the windmill is for the frame review (T-334).
@@ -81,6 +81,25 @@ public sealed class LodsAcceptanceTests
         // A collision warning is "collision[...]"; the other warnings (an LOD over budget) are the budget check's.
         var warned = check.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()!).Where(w => w.StartsWith("collision", StringComparison.Ordinal)).ToList();
         Assert.True(warned.Count == 0, "check warns of the collision: " + string.Join("; ", warned));
+    }
+
+    [Run]
+    public async Task Check_has_no_warning_beyond_the_collision_and_budget_ones()
+    {
+        // Brief item 3: no other warning left from the agent's work. A collision warning is the collision check's, an LOD over its budget the budget check's; anything else
+        // (a cut naming a missing part, an envelope, a relationship, a missing part) fails here.
+        var check = await ToolJson("check", """{"mesh":"Tower"}""");
+        var other = check.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()!)
+            .Where(w => !w.StartsWith("collision", StringComparison.Ordinal) && !w.Contains("against a budget of", StringComparison.Ordinal)).ToList();
+        Assert.True(other.Count == 0, "check warns: " + string.Join("; ", other));
+    }
+
+    /// <summary>Not failed: how often the agent called <c>decimate</c> (the brief says not to), for the reviewer.</summary>
+    [Run]
+    public void Decimating_is_recorded()
+    {
+        var n = Calls().Count(c => c.Name == "mcp__carve__decimate");
+        Number("decimate", $"{n} call{(n == 1 ? "" : "s")}");
     }
 
     [Run]

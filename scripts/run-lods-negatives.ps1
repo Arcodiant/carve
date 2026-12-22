@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
-    Shows T-333's LODs acceptance checks passing a reference round and failing seven planted breaks of it.
+    Shows T-333's LODs acceptance checks passing a reference round and failing eight planted breaks of it.
 .DESCRIPTION
     For each variant makes a round folder with prepare-lods-round.ps1 (-NoPublish), fills it with the reference round
     (tests/Carve.LodsAcceptance.Tests/ReferenceRound.cs: scripted calls, not an agent), runs the checks on it and compares the failing
     checks with the ones the break must give: lod-over-budget (LOD1 at level 1, 604 triangles), lods-out-of-order (LOD2 the same as LOD1),
     no-collision, non-convex-collision (level 0 kept), chain-missing (the .glb exported before any LOD), path-outside (a save beside the folder),
-    other-server (a second MCP server in the init event). Prints a table, also written to <Work>/negatives.tsv, and exits 1 when the good
+    other-server (a second MCP server in the init event), other-warning (a face deleted: a check warning that is neither collision nor budget). Prints a table, also written to <Work>/negatives.tsv, and exits 1 when the good
     round fails, a break is not caught by exactly its named checks or a run is stopped.
 #>
 [CmdletBinding()]
@@ -32,7 +32,7 @@ $t = @{
     Budget = 'Each_lod_is_within_its_budget'; Order = 'Each_lod_after_0_draws_fewer_triangles_than_the_one_before'
     Collision = 'A_collision_level_is_set_and_check_has_no_collision_warning'; Glb = 'The_glb_loads_with_split_parts_and_the_engine_groups_each_kept_node_with_its_levels'
     CollisionFile = 'The_collision_file_s_nodes_are_the_collision_parts'; Paths = 'Every_file_tool_path_is_under_the_session_folder'
-    Init = 'The_init_event_names_the_pinned_model_and_carve_alone'
+    Init = 'The_init_event_names_the_pinned_model_and_carve_alone'; Other = 'Check_has_no_warning_beyond_the_collision_and_budget_ones'
 }
 $table = @(
     @{ Variant = 'good'; Expect = @() },
@@ -42,7 +42,8 @@ $table = @(
     @{ Variant = 'non-convex-collision'; Expect = @($t.Collision) },
     @{ Variant = 'chain-missing'; Expect = @($t.Glb) },
     @{ Variant = 'path-outside'; Expect = @($t.Paths) },
-    @{ Variant = 'other-server'; Expect = @($t.Init) }
+    @{ Variant = 'other-server'; Expect = @($t.Init) },
+    @{ Variant = 'other-warning'; Expect = @($t.Other) }
 )
 $rows = @(); $bad = $false
 foreach ($v in $table) {

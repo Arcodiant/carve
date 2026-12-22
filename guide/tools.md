@@ -63,13 +63,13 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | Tool | What it does | Key arguments | More |
 |---|---|---|---|
 | `get_mesh` | Reads a mesh back, whole or in parts | `include`, `faces`, `target`, `level` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"get_mesh"}` |
-| `check` | Lists what is wrong, by element id; warns of an LOD over its budget, a cut naming a part that is gone, and a collision part that is not convex, has over 256 points or spans no volume | `targets` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"check"}`, `help {"topic":"warnings"}` |
+| `check` | Lists what is wrong, by element id; warns of an LOD over its budget, a cut naming a part that is gone, and a collision part that is not convex, is wound inward, has over 256 points or spans no volume | `targets` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"check"}`, `help {"topic":"warnings"}` |
 | `select` | Returns the ids that match an expression | **`kind`**, **`where`** | [Asking the mesh](asking-the-mesh.md), `help {"tool":"select"}` |
 | `section` | Cuts with a plane and measures the cut's loops, area and length, changing nothing | **`point`**, **`normal`** | [Asking the mesh](asking-the-mesh.md) |
 | `measure` | Measures distance, gap along an axis, overlap or clearance between parts, in metres, with the surface points, changing nothing | **`kind`**, **`a`**, `b`, `axis` | [Asking the mesh](asking-the-mesh.md#measuring), `help {"tool":"measure"}` |
 | `cast_ray` | Lists what a ray through the model hits, nearest first, changing nothing | **`origin`**, **`direction`**, `reach`, `ignore` | [Asking the mesh](asking-the-mesh.md#measuring), `help {"tool":"cast_ray"}` |
 | `render` | Draws the model offscreen in a look (`mode`), view or sheet | `view`, `views`, `mode`, `labels`, `highlight`, `size`, `pose`, `clip`, `time`, `targets`, `bones`, `weights`, `part`, `level`, `lod`, `compare`, `image`, `layer`, `show` | [Asking the mesh](asking-the-mesh.md), [LODs and collision](parts.md#lods-and-collision) for `lod`/`compare`, [Materials: Layers](materials.md#layers) for `layer`/`show` and the layer `image`, `help {"tool":"render"}` |
-| `render_glb` | Draws an exported `.glb` as the game loads it | **`path`**, `clip`, `time`, `targets`, `view`, `size` | [Characters](characters.md) |
+| `render_glb` | Draws an exported `.glb` as the game loads it | **`path`**, `clip`, `time`, `targets`, `view`, `size` | [Characters](characters.md), [LODs and collision](parts.md#lods-and-collision) |
 | `help` | Serves the reference cut from a description, and topics | `tool`, `topic` | `help {}` |
 
 ### Groups, colours and shading
@@ -134,7 +134,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 |---|---|---|---|
 | `save` | Writes the model to a `.carve` file | **`path`** | [Modelling](modelling.md), `help {"tool":"save"}` |
 | `open` | Reads a `.carve` file, the whole model or one mesh | **`path`**, `mesh`, `drop_targets` | [Modelling](modelling.md), `help {"tool":"open"}`, `help {"topic":"warnings"}` |
-| `export` | Writes a `.glb` for the game: `model`, `clips`, `piece` or `scene`, with the model's LODs as `<node>_LODn` nodes and its collision level as `<file>_collision.glb` | **`path`**, `overwrite`, `mode`, `meshes`, `allow_unweighted`, `limits`, `write_limits` | [Modelling](modelling.md), [Characters](characters.md), `help {"tool":"export"}`, `help {"topic":"warnings"}` |
+| `export` | Writes a `.glb` for the game: `model`, `clips`, `piece` or `scene`, with the model's LODs as `<node>_LODn` nodes and its collision level as `<file>_collision.glb` | **`path`**, `overwrite`, `mode`, `meshes`, `allow_unweighted`, `limits`, `write_limits` | [Modelling](modelling.md), [LODs and collision](parts.md#lods-and-collision), [Characters](characters.md), `help {"tool":"export"}`, `help {"topic":"warnings"}` |
 | `save_script` | Writes the session's calls as a `.carvescript` | **`path`** | [Scripts](scripts.md), `help {"topic":"scripts"}` |
 | `run_script` | Runs a `.carvescript` as one undo step | **`path`** or **`source`**, `params` | [Scripts](scripts.md), `help {"topic":"scripts"}` |
 | `detach` | Cuts generated meshes loose from their script | **`meshes`** | [Scripts](scripts.md) |

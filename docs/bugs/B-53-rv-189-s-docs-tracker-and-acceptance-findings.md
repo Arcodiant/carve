@@ -4,7 +4,7 @@ description: >-
 ---
 # B-53 — RV-189's docs, tracker and acceptance findings
 
-**Status:** Open
+**Status:** Fixed
 
 **Severity:** Major
 
@@ -47,3 +47,19 @@ See each finding.
 - Not B-52's files (src/, the Core and Server tests): leave those.
 
 ## Verified by
+
+Claude Sonnet 5.5 (claude-sonnet-5-5), 2026-12-21. No frames, no game run, no src/ or Core/Server test edits (B-52's).
+
+Per RV-189 finding:
+- guide/parts.md says two things about export's LOD chain: guide/parts.md:12 is cut to one sentence pointing to `#lods-and-collision`, where the current text is (and the over-8-levels warning). Held by nothing automatic (prose); read against line 55. Also (coordinator's addition, B-52's wording): guide/parts.md:54 and guide/tools.md's `check` row now say a collision part can warn as not convex and as wound inward (inside out); described in words, not quoted, because B-52 (commit 3935b910 on bug/B-52) had not landed on this branch. guide/tools.md's `get_parts` row says only "convexity", left as it was.
+- guide/scripts.md lacks the new refused tools: the **Refused** list now names `define_lod`, `delete_lod`, `set_collision`, `relate`, `unrelate`. Prose, not held by a test.
+- T-332's Verify: adds scenario-export, scenario-materials, scenario-parts, with a dated note; T-333's: adds lods-unit, with a dated note. Held by `cairn lint`/verify reading the Verify lines.
+- The acceptance checks do not check brief item 3: new fact `Check_has_no_warning_beyond_the_collision_and_budget_ones` (check on the saved model; a warning that is not `collision...` and not "against a budget of" fails). New recorded (not failed) `Decimating_is_recorded` writes `decimate	N calls` to numbers.tsv. Held by the lods-unit suite and by the new negative `other-warning` (a face deleted from the Tower before the LODs: check warns "4 edges belong to only one face"), caught by that check alone. `run-lods-negatives.ps1`: good passes, all eight breaks caught by exactly their checks, the seven earlier ones unchanged.
+- CLAUDE.md's Layout: the Acceptance row names `LodsStep.cs` and `CARVE_LODS_FRAMES`; the LodsAcceptance row names `lods-unit`, its `server-unit` closure, B-49's winding test, the new check and the decimate record, and says eight breaks. Prose.
+- guide/tools.md: `render_glb`'s and `export`'s *More* link `parts.md#lods-and-collision`. Prose.
+
+Rounds under the new check (copies in scratch; the kept originals untouched; each now 26 of 26 facts): B-49 round-4, round-5, round-6 all pass, `check` warnings empty, decimate 0 calls. T-334 round-1 and round-3 pass, same. T-334 round-2: the new check passes (warnings empty, decimate 0 calls), and the other 25 pass; `Every_file_tool_path_is_under_the_session_folder` fails on the copy only because that round's tool calls use absolute paths of its original folder (`C:\Users\andre\AppData\Local\Temp\carve-T-334\round-2`), which a copy elsewhere is not under; I did not re-run it at that path as a folder already exists there that I did not make. No round that passed now fails; nothing to report to the person.
+
+Judgement call, not the spec's wording: "no warning at all" would also fail the `lod-over-budget` break (an LOD over budget is a `check` warning), changing a break the spec says must not change. So the new check leaves out collision warnings and over-budget warnings, which their own checks own; any other warning (stale cut, open edge, envelope, relationship, missing part) fails. If the person wants a strict no-warning check, the budget and collision checks would each also fail on their breaks.
+
+Not checked: the new check against B-52's reworded convexity text (it relies on the `collision` prefix and the phrase "against a budget of"); a real fresh-agent round (none run); `cairn bug B-53 verify`'s run on the siblings' merged state.
