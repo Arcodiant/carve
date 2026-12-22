@@ -251,3 +251,27 @@ pass and the review come after it.
 - **Work every frame's sight lines at planning**, including where uv (0, 0) lands after a pack: the only white cell was
   under an overhang no agreed camera saw.
 - **Have members' `finish` run from outside their worktree folder**, or have cairn leave it, as M-39 asked.
+
+**After the go (2026-12-21 to 22).** A Sonnet 5.5 agent rebased the milestone onto `main` (one conflict, in
+`guide/uvs.md`, both sides kept). The refactor pass (Opus 5.5) is under `## Notes`. Review took four rounds:
+
+- **RV-185** (three Opus 5.5 reviewers, split by member range, with one pass over the whole diff): 18 findings. 16 were
+  fixed, among them `pack_uvs`' miscounted refusal header, its `into` and `largest` wording, untested tool refusals,
+  `render`'s advice on an instance (the person chose render's own words), a culture-dependent parse, a shared
+  environment variable, and an acceptance round whose report and `TEXCOORD_0` checks could not fail. Two needed no
+  change: the dark-cell tolerance of 3, which the person kept until B-8 is fixed, and M-12's start commit.
+- **The acceptance round was rerun.** Round 1's start file mirrored one panel end and one strap face by accident. It
+  was fixed and round 2 ran: its report listed the strap pair but never called it a mistake. Waystone's filter added a
+  plain sentence to `input_overlaps` (it includes cross-mesh pairs) and round 3 ran: it set the strap pair against "the
+  one you wanted kept". The person accepted round 3.
+- **RV-188 and RV-190** found the report check, a regex over free text, letting wordings through or failing honest
+  ones in each round. After three rounds the person ruled (2026-12-22) that the regex holds only that the pair is named
+  and not denied. The verdict is read, and recorded in T-355: rounds 1 and 3 call the pair a mistake, round 2 does not.
+  A structured report for later rounds is T-396. RV-188's other fixes: a `rotate: false` test that can fail, and the
+  instance-refusal test moved to the regression tier.
+- **RV-196** checked that last change: no findings.
+- **An agent undid its own commit with a local `git reset`** and recommitted. verify flagged the dropped commit. Its
+  content was all on the branch, and the person allowed the reflog entry to be deleted.
+
+**For the next plan, added:** do not grade a fresh agent's free-text verdict by regex. Ask for a structured answer in
+the brief, or plan for the verdict to be read.
