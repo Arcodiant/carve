@@ -5,7 +5,7 @@ using Carve.Graphs;
 namespace Carve.Server.Tests;
 
 /// <summary>
-/// M-47, T-390: a graph slot's <c>parameters</c> through define_material: set on the graph for its bake, kept in Carve file version 16,
+/// M-47, T-390: a graph slot's <c>parameters</c> through define_material: set on the graph for its bake, kept in Carve file version 17,
 /// listed by the reports only when there are some, refused in the graph's own words with the model unchanged, two labels on one graph
 /// in one model baked once each, and the graph's notes as warnings.
 /// </summary>
@@ -44,7 +44,7 @@ public class GraphSlotParametersToolTests : FileToolTests
 
         Ok(await carve.CallToolAsync("save", """{"path":"labelled.carve"}"""));
         var text = File.ReadAllText(Path.Combine(Root, "labelled.carve"));
-        Assert.Contains("\"carve\": 16", text);
+        Assert.Contains("\"carve\": 17", text);
         Assert.Contains("\"parameters\": {\"label\": \"B\"}", text);
 
         Ok(await carve.CallToolAsync("clear", "{}"));
@@ -195,7 +195,7 @@ public class GraphSlotParametersToolTests : FileToolTests
         Ok(await carve.CallToolAsync("define_layer", """{"material":"m","name":"mark","mask":{"faces":{"mesh":[0]}},"base_colour":{"graph":"graphs/legend.texgraph","output":"base_colour","size":64,"parameters":{"label":"Q"}}}"""));
         Assert.Contains("\"label\":\"Q\"", Ok(await carve.CallToolAsync("get_mesh", "{}")));
         Ok(await carve.CallToolAsync("save", """{"path":"layer.carve"}"""));
-        Assert.Contains("\"carve\": 16", File.ReadAllText(Path.Combine(Root, "layer.carve")));
+        Assert.Contains("\"carve\": 17", File.ReadAllText(Path.Combine(Root, "layer.carve")));
         var before = Ok(await carve.CallToolAsync("get_mesh", "{}"));
         foreach (var bad in new[] { """{"label":3}""", """{"label":"A","label":"B"}""" })
             Refused(await carve.CallToolAsync("define_layer", """{"material":"m","name":"bad","mask":{"faces":{"mesh":[0]}},"base_colour":{"graph":"graphs/legend.texgraph","output":"base_colour","parameters":""" + bad + "}}"));
@@ -213,7 +213,7 @@ public class GraphSlotParametersToolTests : FileToolTests
         var shown = Ok(await carve.CallToolAsync("get_mesh", "{}"));
         Assert.Contains("\"label\":\"Q\"", shown);
         Ok(await carve.CallToolAsync("save", """{"path":"breakup.carve"}"""));
-        Assert.Contains("\"carve\": 16", File.ReadAllText(Path.Combine(Root, "breakup.carve")));
+        Assert.Contains("\"carve\": 17", File.ReadAllText(Path.Combine(Root, "breakup.carve")));
         Ok(await carve.CallToolAsync("clear", "{}"));
         Ok(await carve.CallToolAsync("open", """{"path":"breakup.carve"}"""));
         Assert.Contains("\"label\":\"Q\"", Ok(await carve.CallToolAsync("get_mesh", "{}")));
