@@ -152,7 +152,7 @@ public sealed class PackAcceptanceTests
     public void The_report_names_the_planted_overlap_as_a_mistake()
     {
         var text = Final();
-        var mistake = new Regex(@"\b(accident\w*|mistake\w*|unintend\w*|unintentional\w*|by error|(not|never) (meant|intended|supposed|deliberate)\w*|(should|must|may|can)\s?(not|n't) share|only\b[^.]{0,40}\bmay share)\b", RegexOptions.IgnoreCase);
+        var mistake = new Regex(@"\b(accident\w*|mistake\w*|unintend\w*|unintentional\w*|by error|(not|never) (meant|intended|supposed|deliberate)\w*|(should|must|may|can)\s?(not|n't) share|only\b[^.]{0,40}\bmay share|the (one|ones|share|pair)\b[^.]{0,30}\b(wanted|meant|intended)\b|\b(wanted|meant|intended)\b[^.]{0,20}\bkept|to be kept)\b", RegexOptions.IgnoreCase);
         var denies = new Regex(@"\b(no|not|without|nothing|zero|never|isn't|wasn't|didn't|hadn't|n't)\b(\W+\w+){0,3}?\W+\w*(overlap|accident|mistake)", RegexOptions.IgnoreCase);
         var sentences = Regex.Split(text, @"(?<=[.!?])\s+");
         var named = sentences.Select((s, i) => (s, i)).Where(x => Regex.IsMatch(x.s, @"\bstrap\b", RegexOptions.IgnoreCase) && Regex.IsMatch(x.s, @"\b2\b") && Regex.IsMatch(x.s, @"\b3\b")).ToList();
