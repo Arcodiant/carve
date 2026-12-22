@@ -135,6 +135,8 @@ resolves those files by keeping every side.
 - [ ] [T-334](../tasks/T-334-lods-acceptance-run.md) — Fresh agents, given only the tools and help, give a part tree three LODs within budget and a collision mesh and export the chain, and the round is checked and reviewed
 - [ ] [T-392](../tasks/T-392-render-glb-draws-lod0-only-of-a-file-with-an-lod-chain.md) — render_glb draws only LOD0 of an exported file that carries an LOD chain, where today it draws every level on top of the others
 - [ ] [B-49](../bugs/B-49-the-lods-acceptance-round-s-start-model-has-its-hut-inside-out-at-level-0.md) — the acceptance start model's Hut inside out at level 0: fixed and the rounds run again (the person, 2026-12-21)
+- [ ] [B-52](../bugs/bugs\B-52-rv-189-s-code-findings-convexity-far-from-the-origin-and-inward-the-modelparts-overlap-warning-render-glb-s-chain-strip.md) — RV-189's code findings
+- [ ] [B-53](../bugs/bugs\B-53-rv-189-s-docs-tracker-and-acceptance-findings.md) — RV-189's docs, tracker and acceptance findings
 
 ## Retrospective
 
