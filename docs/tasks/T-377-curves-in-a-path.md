@@ -4,7 +4,7 @@ description: >-
 ---
 # T-377 — Curves in a path
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
