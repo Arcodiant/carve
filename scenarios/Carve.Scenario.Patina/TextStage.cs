@@ -110,7 +110,7 @@ internal sealed class TextStage : IPatinaStage
         var bBytes = File.ReadAllBytes(Path.Combine(b, files[0]));
         var aBytes = File.ReadAllBytes(Path.Combine(Committed(samples, "legend/variants/b"), files[0]));
         Break(checks, "A's committed bytes for B", File.ReadAllBytes(Path.Combine(Committed(samples, "legend"), files[0])), bBytes);
-        var mirrored = Mirror(SwatchTiling.Decode(Path.Combine(b, files[0])), 256);
+        var mirrored = ExportMatch.Mirror(SwatchTiling.Decode(Path.Combine(b, files[0])), 256);
         Break(checks, "a u-mirrored export of B", SwatchTiling.Decode(Path.Combine(Committed(samples, "legend/variants/b"), files[0])), mirrored);
         checks.Check(bBytes.AsSpan().SequenceEqual(aBytes), "text: B's export is not its variant");
 
@@ -146,7 +146,7 @@ internal sealed class TextStage : IPatinaStage
         CheckDiffer(checks, "screen flat SATURN and TITAN", flatA, flatB);
         Break(checks, "SATURN's committed bytes for TITAN", File.ReadAllBytes(Path.Combine(Committed(samples, "screen"), "glow.png")), File.ReadAllBytes(Path.Combine(titan, "glow.png")));
         var titanTexels = SwatchTiling.Decode(Path.Combine(Committed(samples, "screen/variants/titan"), "glow.png"));
-        Break(checks, "a u-mirrored TITAN", titanTexels, Mirror(SwatchTiling.Decode(Path.Combine(titan, "glow.png")), 512));
+        Break(checks, "a u-mirrored TITAN", titanTexels, ExportMatch.Mirror(SwatchTiling.Decode(Path.Combine(titan, "glow.png")), 512));
 
         var edit = await checks.CallAsync("edit_graph", """{"operations":[{"op":"set_parameters","values":{"label":"TITAN"}}]}""");
         checks.Check(edit.Contains("label \"TITAN\" (was \"SATURN\")", StringComparison.Ordinal), "text: edit_graph's label TITAN said " + edit);
@@ -240,15 +240,6 @@ internal sealed class TextStage : IPatinaStage
         _breaks.AppendLine("== " + name);
         foreach (var failure in probe.Failures) _breaks.AppendLine("  " + failure);
         checks.Check(probe.Failures.Count > 0, $"text: the break '{name}' was accepted");
-    }
-
-    private static byte[] Mirror(byte[] rgba, int size)
-    {
-        var mirrored = new byte[rgba.Length];
-        for (var y = 0; y < size; y++)
-            for (var x = 0; x < size; x++)
-                Array.Copy(rgba, (y * size + x) * 4, mirrored, (y * size + size - 1 - x) * 4, 4);
-        return mirrored;
     }
 
     /// <summary>
