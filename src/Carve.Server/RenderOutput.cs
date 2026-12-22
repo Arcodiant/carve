@@ -32,7 +32,7 @@ internal static class RenderOutput
         }
 
         return size > InlineMax && !output
-            ? $"size: {RenderTool.Join([size])} is above {InlineMax}, the largest render answers inline; give output, a .png path, to write it to a file (the answer shows it scaled down to {InlineMax})"
+            ? $"size: {RenderTool.Join([size])} is above {InlineMax}, the largest render answers inline; give output, a .png path, to write it to a file (the answer shows each frame or tile scaled down to {InlineMax})"
             : null;
     }
 

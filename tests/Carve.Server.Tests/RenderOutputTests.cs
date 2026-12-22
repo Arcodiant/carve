@@ -38,7 +38,7 @@ public sealed class RenderOutputTests() : TempFolderTests("carve-render-output")
     [Theory]
     [InlineData("""{"size":300}""", "size: 300 is not a size; use 256, 512, 1024, 2048 or 4096")]
     [InlineData("""{"size":8192,"output":"big.png"}""", "size: 8192 is not a size; use 256, 512, 1024, 2048 or 4096")]
-    [InlineData("""{"size":2048}""", "size: 2048 is above 1024, the largest render answers inline; give output, a .png path, to write it to a file (the answer shows it scaled down to 1024)")]
+    [InlineData("""{"size":2048}""", "size: 2048 is above 1024, the largest render answers inline; give output, a .png path, to write it to a file (the answer shows each frame or tile scaled down to 1024)")]
     [InlineData("""{"size":4096,"mode":"uvs"}""", "size: 4096 is above 1024, the largest render answers inline")]
     [InlineData("""{"size":3000,"views":["front","back"],"output":"s.png"}""", "size: 3000 is not a size; use 256, 512, 1024, 2048 or 4096")]
     [InlineData("""{"size":8192,"compare":true,"lod":1,"output":"c.png"}""", "size: 8192 is not a size")]
