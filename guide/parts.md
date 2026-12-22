@@ -13,7 +13,7 @@ The meshes of a model are the parts of a part tree, which places them as the gam
 
 ## Relationships
 
-A model keeps named relationships between its parts, declared with `relate` and dropped with `unrelate`. They are kept through every edit and undo, written by `save_script` as statements and saved in the Carve file (version 14, 15 with a layered material, 16 with an LOD or a collision level). Declaring one moves nothing; it records what should stay true.
+A model keeps named relationships between its parts, declared with `relate` and dropped with `unrelate`. They are kept through every edit and undo, written by `save_script` as statements and saved in the Carve file (version 14, 15 with a layered material, 16 with an LOD or a collision level, 17 with a graph slot's parameters). Declaring one moves nothing; it records what should stay true.
 
 - `rests_on {a, on?, axis?}`: `a` sits on `on`, moving along `axis` (`-y` by default). With `on` left out, `a` rests on the ground, the plane y = 0.
 - `centred_on {a, on, axes}`: `a`'s centre is `on`'s along each of `axes` (`"z"`, `"xz"`).
