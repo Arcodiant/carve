@@ -72,6 +72,8 @@ public class GraphSlotParametersToolTests : FileToolTests
     [InlineData("""{"nope":1}""", "base_colour_texture.parameters['nope']: the graph has no such parameter; its parameters are label")]
     [InlineData("""{"label":true}""", "base_colour_texture.parameters['label']: expected a number, a text or two whole numbers [w, h]")]
     [InlineData("""{"label":[1,2.5]}""", "base_colour_texture.parameters['label']: expected a number, a text or two whole numbers [w, h]")]
+    [InlineData("""{"label":1e400}""", "base_colour_texture.parameters['label']: expected a number, a text or two whole numbers [w, h]")]
+    [InlineData("""{"label":"A","label":"B"}""", "base_colour_texture.parameters['label']: is given twice")]
     [InlineData("""[1]""", "base_colour_texture.parameters: expected an object of the graph's parameters by name")]
     [InlineData("""{"label":"WWWWWWWWWWWWWWWWWWWWWWWWWWWW"}""", "lines fall above the box, which cannot hold them")]
     public async Task Every_refusal_names_the_argument_and_changes_nothing(string parameters, string says)
@@ -194,6 +196,31 @@ public class GraphSlotParametersToolTests : FileToolTests
         Assert.Contains("\"label\":\"Q\"", Ok(await carve.CallToolAsync("get_mesh", "{}")));
         Ok(await carve.CallToolAsync("save", """{"path":"layer.carve"}"""));
         Assert.Contains("\"carve\": 16", File.ReadAllText(Path.Combine(Root, "layer.carve")));
-        Refused(await carve.CallToolAsync("define_layer", """{"material":"m","name":"bad","mask":{"faces":{"mesh":[0]}},"base_colour":{"graph":"graphs/legend.texgraph","output":"base_colour","parameters":{"label":3}}}"""));
+        var before = Ok(await carve.CallToolAsync("get_mesh", "{}"));
+        foreach (var bad in new[] { """{"label":3}""", """{"label":"A","label":"B"}""" })
+            Refused(await carve.CallToolAsync("define_layer", """{"material":"m","name":"bad","mask":{"faces":{"mesh":[0]}},"base_colour":{"graph":"graphs/legend.texgraph","output":"base_colour","parameters":""" + bad + "}}"));
+        Assert.Equal(before, Ok(await carve.CallToolAsync("get_mesh", "{}")));
+    }
+
+    [Fact]
+    public async Task A_breakup_takes_parameters_reported_saved_as_version_16_and_opened_and_a_repeat_is_refused()
+    {
+        var (carve, _) = await StartAsync();
+        await using var _carve = carve;
+        Ok(await carve.CallToolAsync("define_material", """{"name":"m"}"""));
+        string Layer(string parameters) => """{"material":"m","name":"mark","mask":{"breakup":{"graph":"graphs/legend.texgraph","output":"base_colour","size":64,"parameters":""" + parameters + """}},"base_colour":"#112233"}""";
+        var made = Ok(await carve.CallToolAsync("define_layer", Layer("""{"label":"Q"}""")));
+        Assert.Contains("\"label\":\"Q\"", made);
+        var shown = Ok(await carve.CallToolAsync("get_mesh", "{}"));
+        Assert.Contains("\"label\":\"Q\"", shown);
+        Ok(await carve.CallToolAsync("save", """{"path":"breakup.carve"}"""));
+        Assert.Contains("\"carve\": 16", File.ReadAllText(Path.Combine(Root, "breakup.carve")));
+        Ok(await carve.CallToolAsync("clear", "{}"));
+        Ok(await carve.CallToolAsync("open", """{"path":"breakup.carve"}"""));
+        Assert.Contains("\"label\":\"Q\"", Ok(await carve.CallToolAsync("get_mesh", "{}")));
+        var again = Ok(await carve.CallToolAsync("get_mesh", "{}"));
+        var error = Refused(await carve.CallToolAsync("define_layer", Layer("""{"label":"A","label":"B"}""")));
+        Assert.Contains("mask.breakup.parameters['label']: is given twice", error);
+        Assert.Equal(again, Ok(await carve.CallToolAsync("get_mesh", "{}")));
     }
 }
