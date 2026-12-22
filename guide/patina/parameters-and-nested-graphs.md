@@ -6,13 +6,13 @@ lists them, and `edit_graph`'s `set_parameters` changes them. `swatch`, `export`
 and `check` take `parameters` for that call only, so one graph gives variants
 without being changed.
 
-A parameter may also drive a node's string parameter, a label of 1 to N
-characters (`
-` allowed): its value is a JSON string and its range the shortest
-`maxLength` among the nodes it drives. All it drives must be strings, and `min`
-and `max` on it are a fault. `{"parameters":{"title":"SATURN"}}` sets it for a
-call; a number there is refused: `parameters['title']: is 3, but must be a text
-of 1 to 64 characters`.
+A parameter may also drive a node's string parameter, a label of 1 to N UTF-16
+code units (most characters are 1, an emoji 2; `\n` breaks a line): its value
+is a JSON string and its range the shortest `maxLength` among the nodes it
+drives. All it drives must be strings, and `min` and `max` on it are a fault.
+`{"parameters":{"title":"SATURN"}}` sets it for a call; a number there is
+refused, here for a `text` node's `text`, which takes 512:
+`parameters['title']: is 3, but must be a text of 1 to 512 UTF-16 code units`.
 
 A `graph` node uses another `.texgraph` by `path`, relative to the file of the
 graph that uses it (a graph never saved: patina's working directory). Its other

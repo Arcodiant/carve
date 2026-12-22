@@ -208,6 +208,23 @@ public sealed class TextNodeTests : IDisposable
     }
 
     [Fact]
+    public void A_nested_text_nodes_notes_come_up_all_levels_down()
+    {
+        // RV-194: a graph node wrapping a graph node wrapping a text node with a missing glyph.
+        File.Copy(PlexFont.Path_, Path.Combine(_dir, Font));
+        File.WriteAllText(Path.Combine(_dir, "inner.texgraph"), Json(""" "text": "A中" """, 64));
+        static string Wrapping(string id, string path) =>
+            $$"""{ "version": 2, "size": 64, "seed": 0, "nodes": { "{{id}}": { "type": "graph", "params": { "path": "{{path}}" } }, "o": { "type": "output", "inputs": { "in": "{{id}}" }, "params": { "role": "roughness" } } } }""";
+        File.WriteAllText(Path.Combine(_dir, "middle.texgraph"), Wrapping("m", "inner.texgraph"));
+        var outer = TexGraphFile.Read(Wrapping("g", "middle.texgraph"), folder: _dir);
+        Assert.Empty(outer.Faults);
+
+        var note = Assert.Single(GraphValidator.Notes(outer.Graph!));
+        Assert.Equal(("g/m/t", "text"), (note.Node, note.Parameter));
+        Assert.Equal("nodes['g/m/t'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (character 2); it is drawn as .notdef", note.Message);
+    }
+
+    [Fact]
     public void A_glyph_wider_than_the_box_is_noted()
     {
         var graph = Graph(""" "text": "W", "size": 0.5, "box": [0.4, 0.2, 0.2, 0.6] """, 128);
@@ -254,7 +271,7 @@ public sealed class TextNodeTests : IDisposable
     [InlineData("missing", "font", "nothere.ttf")]
     [InlineData("ttc", "font", "is not a font patina reads")]
     [InlineData("png", "font", "is not a font patina reads")]
-    [InlineData("empty", "text", "must be a text of 1 to 512 characters")]
+    [InlineData("empty", "text", "must be a text of 1 to 512 UTF-16 code units")]
     [InlineData("w0", "box", "its w is 0")]
     [InlineData("h0", "box", "its h is 0")]
     [InlineData("right", "box", "its x + w is 1.2, past the image's right edge")]
