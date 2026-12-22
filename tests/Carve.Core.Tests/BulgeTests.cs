@@ -524,7 +524,7 @@ public class BulgeTests(ITestOutputHelper output)
         Run(mesh, faces, new BulgeShape(BulgeProfile.Dome, Depth: 0.1));
     }
 
-    /// <summary>A 3 x 3 grid with the middle cell and the far corner cell left out: the hole and the corner meet at one vertex,
+    /// <summary>A 5 x 5 grid with cells (2,2) and (3,3) left out: the two holes meet at one vertex,
     /// so the one edge-connected patch's outline passes through it twice.</summary>
     [Fact]
     public void Rim_angle_is_refused_on_an_outline_that_touches_itself_at_a_vertex_and_depth_is_not()
@@ -575,6 +575,35 @@ public class BulgeTests(ITestOutputHelper output)
         var result = Bulge.Apply(Translated(grid, distance), faces, new BulgeShape(BulgeProfile.Dome, RimAngle: 10), null, out var report);
         Assert.Null(report);
         Assert.Contains("a re-entrant corner", Assert.Single(result.Errors).Message);
+    }
+
+    /// <summary>
+    /// The size of the float-grid allowance: a 4 x 4 grid of 0.5 mm cells at 100 m has an allowance 2 s over the edge well past
+    /// 1 degree, so the 1 degree floor alone would refuse its rounding noise (the disc below), and an inward corner of 6
+    /// degrees, a few times the allowance, is still refused. A spacing 1000 times too large or a factor of 200 for 2 would hold
+    /// the corner; a spacing or factor too small would refuse the disc.
+    /// </summary>
+    [Fact]
+    public void The_float_grid_allowance_is_2_s_over_the_shorter_edge()
+    {
+        const float far = 100, cell = 0.0005f, turn = 6;
+        var (disc, cap) = Disc();
+        var discFar = Translated(disc, far);
+        var shortest = cap.SelectMany(f => discFar.Faces[f].Loop.Zip(discFar.Faces[f].Loop.Skip(1).Append(discFar.Faces[f].Loop[0])))
+            .Min(e => Vector3.Distance(discFar.Vertices[e.First], discFar.Vertices[e.Second]));
+        var spacing = Bulge.GridSpacing(discFar.Vertices.Max(v => Math.Max(Math.Abs(v.X), Math.Max(Math.Abs(v.Y), Math.Abs(v.Z)))));
+        Assert.True(2 * spacing / shortest * 180 / Math.PI > 1.5, "the disc's allowance is not past the 1 degree floor");
+        Assert.True(Math.Abs(Run(discFar, cap, new BulgeShape(BulgeProfile.Dome, RimAngle: 10)).Report.Patches[0].RimAngle - 10) <= 0.01);
+
+        var grid = Grid(4, 4);
+        var small = grid.WithVertices([.. grid.Vertices.Select(v => v * (cell / 0.25f))]);
+        var allowance = 2 * Bulge.GridSpacing(far + 4 * cell) / cell * 180 / Math.PI;
+        Assert.InRange(allowance, 1.5, turn / 2);
+        var push = (float)(cell * Math.Tan(turn / 2 * Math.PI / 180));
+        var bent = small.WithVertices([.. small.Vertices.Select((v, i) => i == 2 ? v + new Vector3(0, push, 0) : v)]);
+        var result = Bulge.Apply(Translated(bent, far), [.. bent.LiveFaces], new BulgeShape(BulgeProfile.Dome, RimAngle: 10), null, out _);
+        Assert.False(result.Succeeded);
+        Assert.Contains("a re-entrant corner", result.Errors.Single().Message);
     }
 
     /// <summary>
