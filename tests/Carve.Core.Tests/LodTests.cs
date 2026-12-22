@@ -274,4 +274,20 @@ public class LodTests
         Assert.Empty(piece.Lods);
         Assert.Null(piece.CollisionLevel);
     }
+
+    /// <summary>B-52 (RV-189): a morphed model (a pose's targets) keeps its LODs, collision level and relationships, so a render with targets set draws the same model.</summary>
+    [Fact]
+    public void A_morphed_model_keeps_its_lods_collision_level_and_relationships()
+    {
+        var model = Model.Of("A", TestMeshes.Cube().WithTargets(MorphTargets.Of([MorphTarget.Of("Bulk", [])])))
+            .With("B", TestMeshes.Cube())
+            .WithRelationships([new Relationship("gap", RelationshipKind.ClearOf, "A", "B", null, null, null, 0.01, 0.001)])
+            .WithLod(new Lod(1) { Cuts = [new() { Part = "B", Drop = true }] })
+            .WithCollisionLevel(1, out _)!;
+        var morphed = Skinning.Morphed(model, new Dictionary<string, float> { ["Bulk"] = 1 });
+        Assert.NotSame(model, morphed);
+        Assert.Equal([1], morphed.Lods.Select(l => l.Number));
+        Assert.Equal(1, morphed.CollisionLevel);
+        Assert.Equal(["gap"], morphed.Relationships.Select(r => r.Name));
+    }
 }
