@@ -201,7 +201,7 @@ public sealed class TextNodeTests : IDisposable
     public void A_missing_glyph_is_drawn_as_notdef_and_noted()
     {
         var graph = Graph(""" "text": "A中B" """, 128);
-        Assert.Equal(["nodes['t'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (codepoint 2); it is drawn as .notdef"],
+        Assert.Equal(["nodes['t'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (at codepoint 2 of the text); it is drawn as .notdef"],
             GraphValidator.Notes(graph).Select(n => n.Message));
         Assert.Equal(("t", "text"), (GraphValidator.Notes(graph)[0].Node, GraphValidator.Notes(graph)[0].Parameter));
         Assert.True(Mask(""" "text": "中" """, 128).Sum() > 10, ".notdef has ink");
@@ -221,14 +221,14 @@ public sealed class TextNodeTests : IDisposable
 
         var note = Assert.Single(GraphValidator.Notes(outer.Graph!));
         Assert.Equal(("g/m/t", "text"), (note.Node, note.Parameter));
-        Assert.Equal("nodes['g/m/t'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (codepoint 2); it is drawn as .notdef", note.Message);
+        Assert.Equal("nodes['g/m/t'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (at codepoint 2 of the text); it is drawn as .notdef", note.Message);
     }
 
     [Fact]
     public void A_glyph_wider_than_the_box_is_noted()
     {
         var graph = Graph(""" "text": "W", "size": 0.5, "box": [0.4, 0.2, 0.2, 0.6] """, 128);
-        Assert.Equal(["nodes['t'].params['text']: the glyph for U+0057 'W' (codepoint 1) is wider than the box; it is clipped"],
+        Assert.Equal(["nodes['t'].params['text']: the glyph for U+0057 'W' (at codepoint 1 of the text) is wider than the box; it is clipped"],
             GraphValidator.Notes(graph).Select(n => n.Message));
     }
 

@@ -135,7 +135,7 @@ internal static class Look
     /// A frame at a label state, checked at every pixel the geometry says is clear of an edge on the key's top or the screen's front: the ink is dark where the
     /// texels put ink and plastic where they put plastic (each by the rule's prediction within the windows below, and the ink at least
     /// <see cref="InkMargin"/> darker than the plastic), the glow is <see cref="GlowMargin"/> brighter than the glass beside it and the glass is the lit glass,
-    /// and a flipped or mirrored texture would put another class under at least 3 sites. Each shaded frame holds a luma spread of at least 25 over the label faces' sites (RV-194).
+    /// and a flipped or mirrored texture would put another class under at least 3 sites. The ink and glow margins imply a spread over the label faces' sites, so none is checked on its own (RV-194).
     /// </summary>
     public static void Frame(LabelsRun run, string what, ScenarioFrame frame, Cam cam, LabelState state, World world)
     {
