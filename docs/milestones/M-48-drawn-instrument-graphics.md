@@ -4,7 +4,7 @@ description: >-
 ---
 # M-48 — Drawn instrument graphics
 
-**Status:** Planned
+**Status:** Active
 
 **Depends on:** M-28
 
