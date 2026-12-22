@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-184 — Re-review of M-45
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-45
 
@@ -30,14 +30,18 @@ The rule takes an absolute 1 degree as the line between float noise and a real c
 - `D` = 300 and 1000: refused at 8.13 and 14 degrees.
 
 The panel (0.01 edges) is held at 1000 m, so the limit depends on the edge length against the distance. A key-sized disc in a scene placed 100 m out is not unusual, and the error tells the agent its round outline has a re-entrant corner. The noise is in the stored float positions, so projecting relative to the patch's centre would not remove it. The threshold would have to allow for the float spacing at the outline's coordinates over its edge lengths, or a turn would have to be measured over a span of rim rather than at one vertex. No test places a patch away from the origin.
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: by the person's ruling (2026-12-21), a turn counts as inward only past the larger of 1 degree and 2 x the float grid spacing at the outline over the shorter edge (GridSpacing beside ReentrantTurn); the 9 mm disc at 100 m and 1000 m is accepted and an L there still refused; help says a small inward corner far from the origin may go unread (27f6561e)
 
 ### The self-touching outline refusal has no test
 **Where:** `src/Carve.Core/Bulge.cs:364-368`; `tests/Carve.Core.Tests/BulgeTests.cs` (`NonConvex()` is `["L", "hole"]`)
 **Rubric:** tests cover the Scope
 **Severity:** minor
 The person's ruling refuses `rim_angle` on a hole, a self-touching outline, or an inward turn past 1 degree. The L, the holed square and the 0.5 and 2 degree turns are tested. No test builds an outline that touches itself at a vertex (for example a ring of faces whose hole meets the outer edge at one vertex), so the three `touches itself` returns could be deleted, or return null, with every test still passing. `Help_names_every_error` checks only that help's text contains the words "touches itself".
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: a 5 x 5 grid with cells (2,2) and (3,3) left out gives one patch whose outline passes through a vertex twice; rim_angle refused naming it, depth still works (b5ae6fe8)
 
 ### The seventh frame `bulge-crt-wire-close` was added without the person's agreement, and the docs still say five frames
 **Where:** `scenarios/Carve.Scenario.Cuts/BulgeStage.cs:258` (the frame), `:18` ("Five frames"); `CLAUDE.md:95`; `docs/tasks/T-358-the-bulged-crt-face-in-the-cuts-scenario.md:78-148`
@@ -48,14 +52,18 @@ T-358's Notes say "Ask, don't land. A tolerance, a probe's target, or a frame th
 - `BulgeStage`'s summary still says "Five frames".
 - T-358's `### As built` does not mention the seventh frame, the glass colour check under interpolated normals, or the new controls. The file also holds two copies of `## Notes` and `### As built` (from f865e4eb). The second copy is stale: it still has "Sample compare (OPEN, goes to the person)", although the first copy and B-39 settle it.
 - T-357's As built (`:156`) says `patches` reports the axis "to 6 significant digits"; 466e5e76 changed it to 6 decimals.
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: the person approved bulge-crt-wire-close in a Waystone review (2026-12-21); CLAUDE.md's Cuts row and BulgeStage's summary name all seven CRT frames, T-358's duplicate stale sections removed and its As built records the frame, T-357's As built gives the reporting precision (b5ae6fe8, 27f6561e)
 
 ### `CutsChecks.Lit` per point no longer clamps, so it is not quite the code it replaced
 **Where:** `scenarios/Carve.Scenario.Cuts/CutsChecks.cs:72-77`
 **Rubric:** correctness
 **Severity:** nit
 The removed copy encoded each channel with `ColourRule.Encode`, which clamps linear light to 0..1. The new body calls `Shed.Checks.Srgb`, which does not clamp. Where a highlight saturates a channel, the prediction now reads above 255 while the frame holds 255. This is stricter, not looser, and the per-point overload is called only by the bulge and dish stages, which pass. But the commit describes it as removing a copy of the maths, and it also changed the output range. `ColourRule`'s new `toEye` overloads themselves are exact: each old signature passes `direction` as `toEye`, which gives the same `v` in `Specular` and the same argument to `SkySpecular` as before. So no other scenario's numbers move.
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: the per-point Lit clamps each linear channel to 0..1 before sRGB, as ColourRule.Encode does (b5ae6fe8)
 
 ## Summary
 
