@@ -1,0 +1,3 @@
+T-379: the bezel in the format's own byte order; rounded_rect in the unknown-type list
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
