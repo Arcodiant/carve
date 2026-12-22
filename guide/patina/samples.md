@@ -39,4 +39,7 @@ label.
 `phosphor-trace` is an oscilloscope screen drawn by two `path` nodes: a faint graticule and a waveform
 clipped at the screen's right edge, blurred and added back as a glow, then coloured black to `#40ff80`;
 it has the named output `glow` beside its base colour.
+`ringed-planet` is a planet (a filled `arc`) with a tilted ring passing behind it: the ring's back half (`start` 180,
+`sweep` 180) is blended under the planet and its front half (`start` 0, `sweep` 180) over it, then the grey is coloured
+by `gradient_map`.
 `samples/graphs/faults/` holds two graphs that `check` finds faults in.

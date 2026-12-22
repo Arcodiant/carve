@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "size": 512,
+  "seed": 0,
+  "nodes": {
+    "back": { "type": "arc", "params": { "centre": [0.5, 0.5], "radii": [0.42, 0.12], "start": 180, "sweep": 180, "tilt": -15, "width": 0.012 } },
+    "back_tone": { "type": "levels", "inputs": { "in": "back" }, "params": { "out_high": 0.7 } },
+    "base": { "type": "gradient_map", "inputs": { "in": "scene" }, "params": { "colours": ["#161a2e", "#8b5a3c", "#e0c890"], "positions": [0, 0.45, 0.9] } },
+    "base_out": { "type": "output", "inputs": { "in": "base" }, "params": { "role": "base_colour" } },
+    "front": { "type": "arc", "params": { "centre": [0.5, 0.5], "radii": [0.42, 0.12], "start": 0, "sweep": 180, "tilt": -15, "width": 0.012 } },
+    "front_tone": { "type": "levels", "inputs": { "in": "front" }, "params": { "out_high": 0.9 } },
+    "planet": { "type": "arc", "params": { "centre": [0.5, 0.5], "fill": "fill", "radii": [0.22, 0.22] } },
+    "planet_tone": { "type": "levels", "inputs": { "in": "planet" }, "params": { "out_high": 0.45 } },
+    "scene": { "type": "blend", "inputs": { "a": "under", "b": "front_tone", "mask": "front" }, "params": { "mode": "mix" } },
+    "under": { "type": "blend", "inputs": { "a": "back_tone", "b": "planet_tone", "mask": "planet" }, "params": { "mode": "mix" } }
+  }
+}

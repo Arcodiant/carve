@@ -85,3 +85,13 @@ larger and scaled down agrees with itself within 4 levels.
   relative, implicit repeats as SVG has them), at most 16,384 characters, for
   example `"M 0.1 0.6 L 0.3 0.4 0.5 0.6"`. Any other command is a fault naming
   its place.
+- `arc`: an elliptical arc, or a whole ellipse, from `centre` `[u, v]`,
+  `radii` `[rx, ry]` (each above 0, up to 1, along the ellipse's own axes),
+  `tilt` (degrees, the ellipse's own turn), `start` and `sweep` (degrees,
+  `sweep` -360 to 360, default 360 = the whole ellipse, closed). Angles run
+  from +u toward +v, and v is down, so they run clockwise as seen: `start` 0 is
+  3 o'clock, 90 is 6 o'clock, and a positive `sweep` goes on clockwise; `tilt`
+  and `rotation` turn the same way. `fill` on an open arc fills the segment its
+  chord cuts off, as SVG fills an open path. Faults: a radius of 0, and a
+  `sweep` of 0 with `fill` or `both`. A tilted ring passing behind a planet is
+  two `arc` nodes (see `ringed-planet`).

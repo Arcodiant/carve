@@ -62,3 +62,31 @@ drive a gauge's sweep or a ring's tilt. The node shows this with a tilted ring p
 - Runs beside T-377 and T-379 and only adds to their shared files (catalogue, guide pages), so settle a conflict by
   keeping both sides. Do not edit `CLAUDE.md`. List what it should gain in As built, for T-380.
 - A Sonnet member is enough.
+
+### As built
+
+Built by one agent on Claude Sonnet 5.5.
+
+- `ArcNode` (`src/Patina.Graphs/Nodes/ArcNode.cs`, beside `PathNode`, registered in `NodeRegistry`): the shared drawing
+  parameters, then `centre`, `radii`, `tilt`, `start`, `sweep` (default 360). One `Flattening.Arc` run; a sweep of 360 or
+  -360 drops the repeated last point and is a closed polyline. Faults: a radius of 0, and a sweep of 0 with `fill` or
+  `both`. Angles run from +u toward +v (clockwise as seen, v down); tilt turns the same way.
+- **One change to the drawing core, needing the person's eye.** `Flattening.Tolerance` was 0.25 texel, so an inscribed
+  circle at 512 lay up to a quarter texel inside the same circle at 2048: 67 levels at its edge in the size check (RV-68's
+  4 levels), for a plain filled circle. At 1/64 it was still 5.25 levels; at **1/256** it passes (steps go up 16 times,
+  about 750 for a full turn of radius 0.22 at 2048, well under `MostSteps`). Nothing was widened. `path`'s lines are
+  unaffected (no PNG changed); T-377's `A` and T-379's corners take the same bound through `Flattening.Arc`.
+- **The sample** `ringed-planet` (512): planet a filled `arc` r 0.22; ring rx 0.42, ry 0.12, tilt -15, width 0.012; back
+  half (start 180, sweep 180, tone 0.7) blended under the planet by the planet's mask, front half (start 0, sweep 180,
+  tone 0.9) over it by its own mask; `gradient_map` `#161a2e`, `#8b5a3c`, `#e0c890` at 0, 0.45, 0.9. The colours stay inside
+  check's 20..245.
+- **Tests** (`ArcNodeTests`): a circle against distance-worked texels, a half ellipse and tilt against hand-worked
+  points (the wrong tilt sense and v-up sweep each differ), tilt 90 as the radii swapped, a negative sweep, the clip,
+  fill of an open arc, tile/cap bytes, 2048 box-filtered 4 x 4 within 4 levels on three arcs, every fault, the sample's PNG
+  and the ring behind the planet at its back half and over it at its front half. The "half ellipse equal to `path`'s `A`"
+  test is against hand-worked polyline points, because `A` is T-377's and had not landed; with it landed, a test beside
+  it can compare the two.
+- Docs: `guide/patina/nodes.md` (`arc` in *Drawing*, with the angle direction), `guide/patina/samples.md`, the
+  catalogue's `arc` entry and a worked example (`WorkedArc`); the type list in `GraphFaultTests` gained `arc`.
+- **For T-380 / `CLAUDE.md`:** the `Nodes/Drawing/` row could say the drawing nodes (`path`, `arc`, T-379's) sit in
+  `Nodes/` and `Flattening.Tolerance` is 1/256 texel for the size check.
