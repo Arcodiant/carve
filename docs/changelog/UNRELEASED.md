@@ -10,3 +10,4 @@
 - T-332: The rover's LOD chain and collision file exported, each level drawn by the viewer through the engine's LOD group load, and Scry scenes that place the groups at three distances
 - T-334: Fresh agents, given only the tools and help, give a part tree three LODs within budget and a collision mesh and export the chain, and the round is checked and reviewed
 - B-49: The windmill's Hut blockout (level 0) in the LODs acceptance start model is wound inward, so agents saw it and never met the convexity plant; turn it outward and run the acceptance rounds again
+- B-53: Fix RV-189's docs, tracker and acceptance findings on M-12: the guide's stale render_glb paragraph, scripts and tools rows, CLAUDE.md's Layout, members' Verify lines, and an acceptance check for brief item 3 run again on the kept rounds
