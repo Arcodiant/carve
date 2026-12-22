@@ -51,6 +51,7 @@ public static class PathData
                 }
                 numbers.Add(n);
             }
+            if (i < d.Length && !char.IsLetter(d[i])) { fault = $"'{d[i]}' at character {i + 1} is not a number or a command"; return null; }
             var upper = char.ToUpperInvariant(c);
             var relative = c != upper;
             var take = upper switch { 'M' or 'L' => 2, 'H' or 'V' => 1, 'Z' => 0, _ => -1 };

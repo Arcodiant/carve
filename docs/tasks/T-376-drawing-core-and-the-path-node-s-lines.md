@@ -106,3 +106,43 @@ core it stands on is the one the arc, rounded_rect and path-curve tasks build on
   keeps its trace inside a rectangle clear of the edges, and `blur` is not changed here.
 - Expect a hand-off near 60 tool calls. Commit the core and its tests first, then the node and the sample, then the
   descriptions and docs.
+
+### Hand-off
+
+Written by the first agent (Claude Opus 5.5) at about 57 tool calls.
+
+**Done and committed:**
+- The drawing core in `src/Patina.Graphs/Nodes/Drawing/`: `DrawingParameters` (rect, width, fill, rotation, and the rect fault),
+  `DrawingFrame`, `Polyline`, `Flattening.Arc` (n = ceil(|sweep| * sqrt(R / 2)) steps, R the larger radius in texels: at most
+  0.25 texel off), `DrawingCore` (coverage, nonzero fill, clip, 32-texel cell binning, prepared once per node and size in a
+  `ConditionalWeakTable` keyed by the node's `NodeParameters`), `PathData` (M L H V Z either case, cap 16,384 characters,
+  commands counted from 1). The frame, formula, bound and cap are in the doc comments.
+- `PathNode` (`src/Patina.Graphs/Nodes/PathNode.cs`), registered in `NodeRegistry`. How T-377 to T-379 plug in: Parameters
+  `[.. DrawingParameters.Shared, own...]`, CheckParameters yields `DrawingParameters.Check(p)`, Evaluate is
+  `DrawingCore.Evaluate(e, size => mark in UV)`; curves call `Flattening.Arc`.
+- Tests: `DrawingCoreTests` (hand-worked lines, square, hole, sub-texel, clip at each edge, arc bound, four broken copies) and
+  `PathNodeTests` (parsing, rotation 90, tile/cap invariance, every fault, the cap, sample PNGs, clipping in the sample,
+  size agreement). All pass except the size agreement (below).
+- The sample `samples/graphs/phosphor-trace.texgraph` and its PNGs. A levels step (0..1 to 0.1..0.95) sits before the
+  gradient map so base colour passes check's 20..245 rule; `CheckSamplesTests` passes for it.
+
+**The person's review, round 1** (`G:\My Drive\artifacts\carve\M-48\T-376\round-1`, after a frame review on Sonnet that found no
+defects): the note was "Agree", to a review asking to agree the base colour PNG and recommending option A below. Read
+as: the PNG is agreed, and option A is chosen.
+- Measured: glow worst 5 levels (384 channel values, at the waveform's sharp peaks); base_colour worst 43 (7,501 over 4:
+  2,640 at the clip edges, which fall between texels, and 4,861 along the trace, from the sample's add-then-clamp).
+- Option A: hold the size check on the drawn masks themselves (the graticule and trace path outputs, before blend and
+  levels) and on glow; base_colour is held only to its PNG. If the masks or glow still exceed 4 levels (glow's peaks are at
+  5), the worst texels go back to the person. The figure is not widened.
+
+**Left:**
+1. Rework `At2048BoxFilteredItAgreesWith512WithinFourLevels` to option A (evaluate the `trace` and `graticule` nodes' masks,
+   e.g. with an extra named output in a test copy of the graph, or a test graph of the same two paths). Bring any failure to the person.
+2. Room in `define_graph` (at least 400 characters) and the catalogue entry for path with a worked example (`NodeToolTests`).
+3. The 8192 export in a `patina-regression` class beside `TransformDistanceBoundedMemoryTests`, its Release time recorded.
+4. Docs: `guide/patina/nodes.md` Drawing section, `guide/patina/samples.md` row, `CLAUDE.md`'s `src/Patina.Graphs` row.
+5. `### As built`, `cairn task T-376 verify`, `cairn lint`, `finish`.
+
+**Surprising:** `tools/Patina.SampleGraphs -- --canonical` rewrites every sample's line endings; run it without `--canonical`.
+Nothing written outside the worktree except the review images under `G:\My Drive\artifacts\carve\M-48\T-376\round-1`.
+
