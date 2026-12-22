@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-198 — Review of M-47, round 2
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-47
 
@@ -57,7 +57,9 @@ scenario was run.
   without `glyf`. Refusing breaks T-386's `.otf` promise, so it is the person's call. Either way, correct the comment.
 - **Severity:** blocker
 
-**Outcome:** —
+**Outcome:** skipped: the person accepted the CFF risk for M-47 (2026-12-22) and asked for font validation to be its own work, filed as T-397.
+
+*Answer:* The false comment at `FontTables.cs:79` now says CFF outlines are unchecked, stb reads them through an unbounded buffer, and T-397 tracks it (`7d6a5de3`). The retrospective lists it under Known and left.
 
 ### A composite glyph that names itself overflows the stack and kills the process
 
@@ -71,7 +73,9 @@ scenario was run.
   tables" is the person's call.
 - **Severity:** should fix
 
-**Outcome:** —
+**Outcome:** skipped: the person asked that font validation be recorded as its own work rather than widen M-47, filed as T-397 with this case.
+
+*Answer:* `FontFace.Load`'s summary notes composite recursion is unchecked (T-397) (`7d6a5de3`).
 
 ### A symbol font throws a bare `System.Exception` out of validation instead of a fault
 
@@ -86,7 +90,9 @@ scenario was run.
 - **Fix direction:** refuse a font with no Unicode cmap with a `FontException` before stb runs, and test it.
 - **Severity:** should fix
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `FontFace.Load` refuses a font with no platform 0 or platform 3 (encoding 1 or 10) cmap with a `FontException`, before stb, and wraps any other `stbtt_InitFont` exception as one. Tested with Plex's cmap rewritten to 3/0, and as a fault on `font` through `GraphValidator` (`7d6a5de3`).
 
 ### Milestone retrospective: models, a stale hash and an omitted gap
 
@@ -99,7 +105,9 @@ scenario was run.
   - "Known and left" omits glyph outlines and CFF.
 - **Severity:** nit
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* The cleanup is cited as `22d2071d`. Never verified now names only the `kern` fallback, and the hostile-font line says what is checked. Known and left names T-397 (CFF, composites, outlines).
 
 ### Missing-glyph notes say "character N" but do not say it counts codepoints
 
@@ -109,7 +117,9 @@ scenario was run.
   says character 2, where the UTF-16 index is 2.
 - **Severity:** nit
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* The notes read `(codepoint N)` in `TextNode`, the `GraphNote` doc, `TextStage`, `guide/patina/nodes.md` and the tests. The members' As built keep the old quote, and the retrospective says so.
 
 ### `check` and `open` word a graph note's material prefix differently
 
@@ -119,7 +129,9 @@ scenario was run.
 - **What is wrong:** the same note is worded two ways. `GraphSlotProblem.Of` uses the dot form.
 - **Severity:** nit
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `open`'s graph notes (slot and layer) now use `materials['x'].<slot>: …`, as `check` and `GraphSlotProblem.Of` do. Its other material warnings already did. Tests updated.
 
 ### Small doc slips in the fix
 
@@ -130,7 +142,9 @@ scenario was run.
 - **Rubric:** tracker hygiene; tests cover scope.
 - **Severity:** nit
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `SfntReader`'s cref names `FontTables.CheckTables`. The labels scenario's site-based spread check is dropped, with a comment that `InkMargin` and `GlowMargin` imply it. No threshold changed.
 
 Checked, no finding:
 

@@ -232,8 +232,8 @@ Written 2026-12-21, before the person's go. The rebase onto `main`, the refactor
   - `GeneratedFileTests.Samples()` skips `labels.carve`, as it skips `crate-layered.carve`.
 - **T-391's first agent committed 25 files of run output under `test-artifacts/`.** `cairn test artifacts` writes
   there by default, and `.gitignore` only had `artifacts/`. They were removed and `test-artifacts/` ignored
-  (Sonnet 5.5; after the rebase onto `main` that commit is `f2f0aa52`). After the go, the person ruled to drop them
-  from history too, which `git filter-branch` did over the milestone's commits only. T-82 made the same slip, and M-19 named it as a trap to put in every brief, but this
+  (Sonnet 5.5; after the rebase onto `main` and the history rewrite, that commit is `22d2071d`). After the go, the person
+  ruled to drop the files from history too, which `git filter-branch` did over the milestone's commits only. T-82 made the same slip, and M-19 named it as a trap to put in every brief, but this
   milestone's briefs left it out.
 - **The milestone verify hung on the Azure queue.** It held one HTTPS connection to the storage account for 33
   minutes, submitted nothing and wrote nothing. A first run was also stopped at a 30-minute limit with no output.
@@ -242,9 +242,12 @@ Written 2026-12-21, before the person's go. The rebase onto `main`, the refactor
 
 **Never verified.**
 
-- **Kerning paths Plex Sans Bold does not exercise:** the format 1 pass-on to the next subtable, the type 9
-  extension, and the legacy `kern` fallback. No test font covers them.
-- **Hostile fonts:** stb's `InitFont` was tried on one truncated file only.
+- **The legacy `kern` fallback** has no test font. The GPOS format 1 pass-on, type 9 and value-record sizes are now
+  held by hand-built tables (RV-194).
+- **Hostile fonts:** the TrueType tables are bounds-checked (RV-194, 17 refusals tested). The round-2 reviewer loaded
+  all 325 fonts in `C:\Windows\Fonts`: 315 load and none is falsely refused, and the 10 symbol fonts with no Unicode
+  `cmap` are refused as a fault (RV-198). CFF outlines, composite recursion and glyph outlines are not checked
+  (below).
 - **T-390's three required breaks** each have a named test, but the code was not broken to watch them fail.
 - **No frame of carve's slot parameters was looked at in T-390.** T-391's frames, which the person approved, are the
   first render.
@@ -256,6 +259,12 @@ Written 2026-12-21, before the person's go. The rebase onto `main`, the refactor
 
 **Known and left.**
 
+- **[T-397](../tasks/T-397-validate-untrusted-fonts-before-stb-reads-them.md)** (P2, off-milestone): fonts are still
+  not safe against a hostile file. A CFF `.otf` is read by stb through an unbounded buffer, a composite glyph that names
+  itself overflows the stack, and glyph outlines are unchecked. Each crashes the process with an exception .NET cannot
+  catch. The person accepted the CFF risk for M-47 (RV-198) and asked for font validation as its own work.
+- **The members' `### As built` quote the notes as they were built** (`(character N)`). Since RV-198 the notes read
+  `(codepoint N)`; the guide and tests say so.
 - Engine need 13 (stb's partial GPOS kerning) stands; Patina's reader is the interim. No new engine need was found.
 - `tools/Patina.SampleGraphs/Program.cs` is an input of no suite (`verify` warns `uncovered`).
 - **Layer graph channels' and breakups' notes were never warned** (T-390 disclosed it). RV-194 closed it: `define_layer`,
