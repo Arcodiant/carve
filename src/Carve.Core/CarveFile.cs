@@ -1398,13 +1398,7 @@ public static class CarveFile
             if (!seen.Add(p.Name)) { errors.Add(new MeshError(where, "is given twice")); continue; }
             if (p.Name.Length == 0) { errors.Add(new MeshError(at, "a parameter's name is not empty")); continue; }
             var v = p.Value;
-            if (v.ValueKind == JsonValueKind.String) items.Add(new(p.Name, GraphSlotValue.Of(v.GetString()!)));
-            else if (v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) && double.IsFinite(d)) items.Add(new(p.Name, GraphSlotValue.Of(d)));
-            else if (v.ValueKind == JsonValueKind.Array && v.GetArrayLength() == 2 && v.EnumerateArray().All(e => e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out _)))
-            {
-                var pair = v.EnumerateArray().Select(e => e.GetInt32()).ToArray();
-                items.Add(new(p.Name, GraphSlotValue.Pair(pair[0], pair[1])));
-            }
+            if (GraphSlotValue.TryRead(v, out var value)) items.Add(new(p.Name, value));
             else errors.Add(new MeshError(where, $"is {Describe(v)}, but must be a number, a string or a pair of whole numbers"));
         }
         if (errors.Count == before && items.Count == 0) errors.Add(new MeshError(at, "is empty; a slot without parameters leaves the key out"));

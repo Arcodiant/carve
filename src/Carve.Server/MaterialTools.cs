@@ -392,13 +392,7 @@ public sealed class DefineMaterialTool(ModelStore store, ToolFolder toolFolder)
         foreach (var p in given.EnumerateObject())
         {
             var v = p.Value;
-            if (v.ValueKind == JsonValueKind.String) items.Add(new(p.Name, GraphSlotValue.Of(v.GetString()!)));
-            else if (v.ValueKind == JsonValueKind.Number && double.IsFinite(v.GetDouble())) items.Add(new(p.Name, GraphSlotValue.Of(v.GetDouble())));
-            else if (v.ValueKind == JsonValueKind.Array && v.GetArrayLength() == 2 && v.EnumerateArray().All(e => e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out _)))
-            {
-                var pair = v.EnumerateArray().Select(e => e.GetInt32()).ToArray();
-                items.Add(new(p.Name, GraphSlotValue.Pair(pair[0], pair[1])));
-            }
+            if (GraphSlotValue.TryRead(v, out var value)) items.Add(new(p.Name, value));
             else errors.Add($"{field}.parameters['{p.Name}']: expected a number, a text or two whole numbers [w, h], got {Describe(v)}");
         }
         return errors.Count > before ? default : GraphSlotParameters.Of(items);
