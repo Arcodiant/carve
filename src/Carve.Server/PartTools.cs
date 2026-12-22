@@ -337,7 +337,7 @@ public sealed class GetPartsTool(ModelStore store)
                     ["lod"] = l.Number,
                     ["budget"] = l.Budget,
                     ["triangles"] = tris,
-                    ["over_budget"] = l.Budget is { } b ? tris > b : null,
+                    ["over_budget"] = LodReport.Over(l, tris),
                     ["cuts"] = l.Cuts.Select(LodReport.Cut).ToArray(),
                 };
             }).ToArray();

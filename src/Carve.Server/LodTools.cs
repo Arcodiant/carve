@@ -74,6 +74,9 @@ internal static class LodReport
             return (c.Part.Name, points.Length, Convex(c.Mesh), Flat(points));
         });
 
+    /// <summary>Whether <paramref name="triangles"/> is over the LOD's budget; null when it has none.</summary>
+    public static bool? Over(Lod lod, int triangles) => lod.Budget is { } budget ? triangles > budget : null;
+
     /// <summary>The warning for an LOD over its budget, or null; check and export give the same words.</summary>
     public static string? OverBudget(Model model, Lod lod) =>
         lod.Budget is { } budget && model.LodTriangles(lod.Number) is var tris && tris > budget
@@ -214,7 +217,7 @@ public sealed class DefineLodTool(ModelStore store)
             replaced,
             budget,
             triangles,
-            over_budget = budget is { } bd ? triangles > bd : (bool?)null,
+            over_budget = LodReport.Over(lod, triangles),
             lods = model.Lods.Select(x => x.Number).ToArray(),
         }), how);
     }
