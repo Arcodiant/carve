@@ -15,8 +15,25 @@ public sealed class OffscreenTarget
     {
         Size = size;
         Resolved = resources.CreateRenderTarget(size, size, TextureFormat.Rgba16Float, RenderTargetUsage.ColorAttachment | RenderTargetUsage.TransferSource);
-        Multisampled = resources.CreateRenderTarget(size, size, TextureFormat.Rgba16Float, RenderTargetUsage.ColorAttachment, sampleCount: 4);
-        Depth = resources.CreateRenderTarget(size, size, TextureFormat.Depth32Float, RenderTargetUsage.DepthStencilAttachment, sampleCount: 4);
+        try
+        {
+            Multisampled = resources.CreateRenderTarget(size, size, TextureFormat.Rgba16Float, RenderTargetUsage.ColorAttachment, sampleCount: 4);
+            try
+            {
+                Depth = resources.CreateRenderTarget(size, size, TextureFormat.Depth32Float, RenderTargetUsage.DepthStencilAttachment, sampleCount: 4);
+            }
+            catch
+            {
+                resources.Destroy(Multisampled);
+                throw;
+            }
+        }
+        catch
+        {
+            // T-398: a large target that fails to allocate leaves nothing made behind it.
+            resources.Destroy(Resolved);
+            throw;
+        }
     }
 
     internal int Size { get; }
@@ -27,6 +44,14 @@ public sealed class OffscreenTarget
     internal Texture Multisampled { get; }
 
     internal Texture Depth { get; }
+
+    /// <summary>Destroys the three targets (T-398: a large render's, let go after its frame). Nothing may draw into them after.</summary>
+    public void Destroy(IGraphicsResourceManager resources)
+    {
+        resources.Destroy(Resolved);
+        resources.Destroy(Multisampled);
+        resources.Destroy(Depth);
+    }
 
     /// <summary>
     /// Declares the three targets (named <c>&lt;prefix&gt;-resolved-&lt;size&gt;</c>, <c>-multisampled-</c>, <c>-depth-</c>),

@@ -379,9 +379,9 @@ public class RenderTests
     [InlineData("""{"view":"top"}""", "view: 'top' is not a view; use 'front', 'back', '+x', '-x', '+y', '-y', '+z' or '-z'.")]
     [InlineData("""{"view":"+w"}""", "view: '+w' is not a view")]
     [InlineData("""{"projection":"iso"}""", "projection: 'iso' is not a projection; use 'perspective' or 'orthographic'.")]
-    [InlineData("""{"size":300}""", "size: 300 is not a size; use 256, 512 or 1024")]
-    [InlineData("""{"size":2048}""", "size: 2048 is not a size; use 256, 512 or 1024")]
-    [InlineData("""{"size":512.5}""", "size: 512.5 is not a size; use 256, 512 or 1024")]
+    [InlineData("""{"size":300}""", "size: 300 is not a size; use 256, 512, 1024, 2048 or 4096")]
+    [InlineData("""{"size":2048}""", "size: 2048 is above 1024, the largest render answers inline; give output")]
+    [InlineData("""{"size":512.5}""", "size: 512.5 is not a size; use 256, 512, 1024, 2048 or 4096")]
     [InlineData("""{"mode":"xray"}""", "mode: 'xray' is not a mode; use 'shaded', 'wireframe', 'normals', 'checker' or 'uvs'.")]
     public async Task A_bad_camera_is_a_tool_error_and_the_mesh_still_renders(string arguments, string mentions)
     {

@@ -190,12 +190,12 @@ internal static class RenderTool
     private const string Text =
         "Renders the current mesh, as set by define_mesh or open and changed by the edits (move, extrude, subdivide, delete, merge_faces, bridge, plane_cut, loop_cut, knife) or undo (with several meshes, every mesh together; labels and highlight apply to the one mesh 'mesh' names, with its own ids), and returns one PNG image, 512x512 pixels unless 'size' says otherwise, followed by one caption line. "
         + "'view' is 'front' (the default, from the +X +Y +Z corner), 'back', or head-on '+x', '-x', '+y', '-y', '+z', '-z'; or give 'direction', [x, y, z] from the point looked at toward the eye, any length. "
-        + "'zoom' (1 to 8) narrows the view about 'target', a point [x, y, z] in model space inside the bounds of what is drawn (default: the centre); 'projection' is 'perspective' (the default, what a game shows) or 'orthographic' (true proportions, for reading dimensions); 'size' is 256, 512 (the default) or 1024. "
+        + "'zoom' (1 to 8) narrows the view about 'target', a point [x, y, z] in model space inside the bounds of what is drawn (default: the centre); 'projection' is 'perspective' (the default, what a game shows) or 'orthographic' (true proportions, for reading dimensions); 'size' is 256, 512 (the default), 1024, 2048 or 4096; 'output' (a .png path) also writes it there; needed above 1024, when each frame or tile is shown at 1024. "
         + "'mode' is the look: 'shaded' (the default), 'wireframe', 'normals', 'checker' or 'uvs'. "
         + "In 'shaded', a face with a material (define_material, set_material) is drawn as the game's PBR shading draws it, its textures sampled at the face's UVs, lit by Carve's light and a fixed sky; every other look ignores materials, as it ignores colours. "
         + "A slot that names a graph output (define_material) is evaluated for each mesh that wears it, on that mesh's UVs and bakes when the graph reads the mesh, on the first render that draws it and again after an edit to the mesh, its UVs or a graph file; otherwise it comes from memory. "
-        + "The text then gains baked: [{material, mesh, slot, size, ms}], one entry per slot baked in this call (mesh null for a graph that does not read the mesh), and a warning when one material took over 5 s (lower its size or the node's rays). A slot that cannot be baked fails the render. "
-        + "'wireframe' draws the edges over dark faces (hidden-line); 'normals' colours each face by its facing, with a spike along its normal, to find a face pointing the wrong way; 'checker' draws a checker at each face's UVs, to read stretch and mirroring; 'uvs' draws one mesh's UV layout flat, with 'image' drawn under it: a PNG path, or a graph output {graph, output, size} evaluated on this mesh with its real curvature, occlusion, masks and position; any role or named output may be named, each drawn as its own values; image.size defaults to the graph's own and is a power of two from 64 to 4096, not the frame's 256, 512 or 1024; e.g.\n"
+        + "The text then gains baked: [{material, mesh, slot, size, ms}] for each slot baked in this call, and a warning for a slow one. A slot that cannot be baked fails the render. "
+        + "'wireframe' draws the edges over dark faces (hidden-line); 'normals' colours each face by its facing, with a spike along its normal, to find a face pointing the wrong way; 'checker' draws a checker at each face's UVs, to read stretch and mirroring; 'uvs' draws one mesh's UV layout flat, with 'image' drawn under it: a PNG path, or a graph output {graph, output, size} evaluated on this mesh with its real curvature, occlusion, masks and position; any role or named output may be named, each drawn as its own values; image.size defaults to the graph's own and is a power of two from 64 to 4096, apart from the frame's size; e.g.\n"
         + ExampleMarker + "{\"mode\":\"uvs\",\"image\":{\"graph\":\"weathered-iron.texgraph\",\"output\":\"wear\",\"size\":256}}\n"
         + "'highlight' ({\"vertices\":[ids],\"edges\":[[a,b]],\"faces\":[ids]}) draws what a select picked in orange; 'labels' ('faces', 'vertices' or 'both') writes element ids. "
         + "'views' (2 to 6 view names or {view or direction, zoom, target}; 'columns' 1 to 3) draws a contact sheet in one image: the six axis views are {\"views\": [\"+x\", \"-x\", \"+y\", \"-y\", \"+z\", \"-z\"], \"projection\": \"orthographic\", \"size\": 256}. "
@@ -209,7 +209,7 @@ internal static class RenderTool
         "The detail that left render's description, in its own words: caption formats, the colour and hue lists, each look and argument in full, and every error.\n"
         + "Renders the current mesh, as set by define_mesh or open and changed by the edits (move, extrude, subdivide, delete, merge_faces, bridge, plane_cut, loop_cut, knife) or undo (with several meshes, every mesh together, framed on the bounds of them all; labels and highlight apply to the one mesh 'mesh' names, with its own ids), and returns one PNG image, 512x512 pixels unless 'size' says otherwise, followed by one caption line. Neither wireframe nor normals depends on the light. "
         + "The caption reads e.g. '512x512, view front, 8 vertices, 6 faces'. The image is shaded by Empyrean, the engine games built on this model use. "
-        + "No file is written. Nothing is drawn but the mesh, and the look's lines and spikes, the highlight's orange lines and stars, and the labels and tile captions you ask for: no grid or axes, a dark background, about 8% margin around the mesh. "
+        + "No file is written unless 'output' names one. Nothing is drawn but the mesh, and the look's lines and spikes, the highlight's orange lines and stars, and the labels and tile captions you ask for: no grid or axes, a dark background, about 8% margin around the mesh. "
         + "Views: 'front' (the default) looks from the +X +Y +Z corner, showing the mesh's top, its +Z side on the left and its +X side on the right; "
         + "'back' looks from the opposite corner, -X -Y -Z, upward from below, showing its underside, -Z side and -X side. "
         + "Six more view names look head-on along an axis, as that direction would: '+x' shows the +X side, +Z on the left; '-x' the -X side, +Z on the right; "
@@ -227,7 +227,11 @@ internal static class RenderTool
         + "'projection' is 'perspective' (the default, what a game shows) or 'orthographic', which keeps parallel edges parallel and shows true proportions: "
         + "the one for reading dimensions and for a sheet of axis views. It frames the mesh by the same margin; zoom and target work the same. "
         + "The caption says so after the view: '512x512, view +x, orthographic, 8 vertices, 6 faces'. "
-        + "'size' is the image's width and height: 256 for a quick look or a sheet tile, 512 (the default), 1024 for a dense mesh with labels. "
+        + "'size' is the image's width and height: 256 for a quick look or a sheet tile, 512 (the default), 1024 for a dense mesh with labels, 2048 or 4096 for a promo shot, a store image, documentation or a texture reference. "
+        + "'output' is a .png path the frame (or the sheet, or the comparison) is written to at full size, resolved as export's paths are: relative to carve's working directory, missing folders made, a file there replaced. "
+        + "At 1024 or less the file holds the very PNG the answer shows. Above 1024 output is needed: the answer shows the image scaled down by size / 1024, so each frame or tile is 1024 (a sheet of six 2048 tiles is shown 3073 x 2049, a comparison at 2048 3072 x 1024; each pixel the mean of a 2x2 or, at 4096, 4x4 block), and the full image is only in the file. "
+        + "The caption gains a last line saying where it went: 'written 4096x4096: shot.png to C:\\work\\shot.png (replaced); shown here scaled down to 1024x1024'. "
+        + "A sheet ('views') or a comparison ('compare') takes tiles of at most 2048, so six tiles at 2048 are 6146 x 4098. Labels, bone lines and tile captions keep their size in pixels, so they are smaller in a larger frame. "
         + "The caption opens with it: '256x256, view front, 8 vertices, 6 faces'. "
         + "In 'shaded', a face with a material (define_material, set_material) is drawn as the game's PBR shading draws it, its textures sampled at the face's UVs (a face with no UVs samples the texture's corner at (0, 0), as the game does), "
         + "lit by Carve's light and a fixed sky so that metal reads; a game's own lighting will differ. Only material faces take the sky's light, so a matte white material face is brighter and bluer on top than an uncoloured or coloured face. Every other look ignores materials, as it ignores colours. "
@@ -262,7 +266,7 @@ internal static class RenderTool
         + "The caption names the mode, and says when no face has UVs: '512x512, view front, checker, no face has UVs, 8 vertices, 6 faces'. "
         + "'uvs' draws one mesh's UV layout flat, as the texture is laid out: u right, v down, (0,0) top-left, the unit square outlined in white with its corners labelled (0,0), (1,0), (0,1) and (1,1), the window grown, square, to take in UVs outside it, with a margin of a sixteenth of the window each side. The checker is tiled dimmed (40%) across the window; each mapped face is the checker at full brightness where its UVs lie, so bright is texture in use and dim is empty. Every face edge is white and a seam (mark_edges seam) yellow, on both islands it divides. Faces sharing texture overlap exactly, so an overlap shows as edges crossing inside a bright area, not as a colour (check reports overlaps). A face with no UVs is not drawn, and the caption counts them. labels 'faces' writes each face's id at the centre of its UV outline; 'vertices' and 'both' are refused. A highlighted face is solid orange; highlight takes faces only. 'mesh' is required when the model has several meshes. Refused in this mode, each named: view, direction, zoom, target, projection, views, columns, pose, clip, time, bones, bone_labels and weights. " + ImageLookText + MeshesLookText + "A mesh with no UVs is a tool error naming set_uvs, project_uvs and unwrap. Example: a cube after project_uvs box shows six bright squares in a 3 x 2 grid with dim gaps; labels 'faces' names each; a square with the white cell at its top-right rather than its top-left is mirrored. The caption: '512x512, uvs crate, labels faces, highlight 1 face, 2 faces unmapped, 72 vertices, 70 faces', the counts the named mesh's. "
         + "Tool errors, with the mesh untouched: both 'view' and 'direction' given; a view that is not one of the eight names; a direction of zero or not three finite numbers; "
-        + "a zoom outside 1 to 8; a target that is not three finite numbers or lies outside the mesh's bounds; a projection other than 'perspective' or 'orthographic'; a size other than 256, 512 or 1024; a mode other than 'shaded', 'wireframe', 'normals', 'checker' or 'uvs'; a highlight that is not an object, or whose lists are not lists of ids and [a, b] pairs; "
+        + "a zoom outside 1 to 8; a target that is not three finite numbers or lies outside the mesh's bounds; a projection other than 'perspective' or 'orthographic'; a size other than 256, 512, 1024, 2048 or 4096; a size above 1024 without output; views or compare at a size above 2048; an output that is empty, names a folder or does not end in .png, or that cannot be written (the path and the system's message); a mode other than 'shaded', 'wireframe', 'normals', 'checker' or 'uvs'; a highlight that is not an object, or whose lists are not lists of ids and [a, b] pairs; "
         + "a highlight naming a vertex or face the mesh does not have, or a pair that is not an edge, each listed by element as move does; labels other than 'none', 'faces', 'vertices' or 'both'; "
         + "views together with view, direction, zoom or target; fewer than 2 views or more than 6; an entry of views that is neither a view name nor an object with 'view' or 'direction', or one with both; an entry's view, direction, zoom or target that would be an error on its own, named by its place, e.g. 'the 3rd listed entry'; columns other than 1, 2 or 3; an argument render does not take; a sheet whose tiles would show different meshes, because the mesh changed while it was drawn on each of 3 tries (\"The mesh changed while the sheet was drawn, on each of 3 tries, so its tiles would show different meshes; call render again once the edits have settled.\"); labels or highlight given with 'mesh' among several meshes, when an edit lands while the frame is drawn, since their ids may then name other elements (\"The model changed while the frame was drawn, so the ids given for mesh '<name>' may name other elements; call render again once the edits have settled.\"). "
         + "'pose' draws the model posed by its skeleton: an object of bone name to {rotation: [x, y, z, w], translation: [x, y, z]}, each part optional and absolute (local to the parent, replacing the rest value; a bone or part left out rests), skinned by the weights set_weights or weigh gave. A vertex with no weight stays where it is. The camera frames the REST pose, so the frame does not move between poses and a pose that swings far can leave it. Errors: a bone the skeleton lacks, a rotation that is not a unit quaternion, no skeleton. "
@@ -361,7 +365,7 @@ internal static class RenderTool
         [Description("1 to 8: how far to zoom in about the target. The default 1 frames the whole mesh.")] double zoom = 1,
         [Description("[x, y, z] in model space, inside the bounds of what is drawn: the point to look at. Default: the centre.")] double[]? target = null,
         [Description("'perspective' (the default), what a game shows, or 'orthographic': parallel edges stay parallel, true proportions."), AllowedValues("perspective", "orthographic")] string? projection = null,
-        [Description("The image's width and height: 256, 512 (the default) or 1024."), AllowedValues(256, 512, 1024)] double size = RenderSpec.DefaultSize,
+        [Description("The image's width and height: 256, 512 (the default), 1024, 2048 or 4096; above 1024 it needs output."), AllowedValues(256, 512, 1024, 2048, 4096)] double size = RenderSpec.DefaultSize,
         [Description("The look: 'shaded' (the default), 'wireframe' (every visible edge over a flat fill) , 'normals' (faces coloured by facing, with spikes), 'checker' (lit, a hued checker at each face's UVs, white cell at uv (0,0), magenta where a face has none) or 'uvs' (one mesh's UV layout flat: u right, v down, bright where faces use the texture, dim where empty, white edges, yellow seams)."), AllowedValues("shaded", "wireframe", "normals", "checker", "uvs")] string? mode = null,
         JsonElement? highlight = null,
         [Description("Element ids to write on the image: 'none' (the default), 'faces', 'vertices' or 'both'. Only what faces the camera."), AllowedValues("none", "faces", "vertices", "both")] string? labels = null,
@@ -383,17 +387,18 @@ internal static class RenderTool
         [Description(ImageArgumentText)] JsonElement? image = null,
         [Description(LayerArgumentText)] JsonElement? layer = null,
         [Description("With layer: 'layer' (the default) draws that layer alone over mid-grey, 'mask' draws its mask unlit, white 1, black 0."), AllowedValues("layer", "mask")] string? show = null,
+        [Description(RenderOutput.ArgumentText)] string? output = null,
         ToolFolder? toolFolder = null,
         CancellationToken cancellationToken = default)
     {
-        if (UnknownArguments("render", context, "view", "direction", "zoom", "target", "projection", "size", "mode", "highlight", "labels", "views", "columns", "mesh", "meshes", "pose", "clip", "time", "targets", "bones", "bone_labels", "weights", "part", "level", "lod", "compare", "image", "layer", "show") is { Count: > 0 } unknown)
+        if (UnknownArguments("render", context, "view", "direction", "zoom", "target", "projection", "size", "mode", "highlight", "labels", "views", "columns", "mesh", "meshes", "pose", "clip", "time", "targets", "bones", "bone_labels", "weights", "part", "level", "lod", "compare", "image", "layer", "show", "output") is { Count: > 0 } unknown)
         {
             return Failed("render", unknown);
         }
 
         if (mode == "uvs")
         {
-            return await RunUvs(context, status, store, queue, bakes, size, labels, highlight, mesh, meshes, image, toolFolder?.Directory, cancellationToken);
+            return await RunUvs(context, status, store, queue, bakes, size, labels, highlight, mesh, meshes, image, output, toolFolder?.Directory, cancellationToken);
         }
 
         // RV-74: the refusals of what only 'uvs' takes are listed with the call's other problems, in their own words, and one alone when it is the only one.
@@ -435,9 +440,15 @@ internal static class RenderTool
             return Refuse($"projection: '{projection}' is not a projection; use 'perspective' or 'orthographic'.");
         }
 
-        if (!RenderComposition.Sizes.Any(s => s == size))
+        // A sheet's or comparison's tile is held to 2048 before output is asked for, so a call too large is told so once (RV-205).
+        if ((sheet ? RenderOutput.TileProblem("views", size) : compare == true ? RenderOutput.TileProblem("compare", size) : null) is { } tileTooLarge)
         {
-            return Refuse($"size: {Join([size])} is not a size; use 256, 512 or 1024");
+            return Refuse(tileTooLarge);
+        }
+
+        if (RenderOutput.SizeProblem(size, output is not null) is { } sizeProblem)
+        {
+            return Refuse(sizeProblem);
         }
 
         if (mode is not (null or "shaded" or "wireframe" or "normals" or "checker"))
@@ -461,6 +472,7 @@ internal static class RenderTool
         }
 
         var problems = new List<string>();
+        var written = RenderOutput.Resolve("render", output, toolFolder?.Directory, problems);
         var layerView = ReadLayer(layer, show, mode, weights is not null, problems);
         var meshName = MeshName(mesh, problems);
         var posed = ReadPose(pose, problems);
@@ -682,14 +694,8 @@ internal static class RenderTool
             var panels = frames.Select(f => f.Pixels.ToDecodedImage().Pixels).ToArray();
             var silhouettes = Silhouettes.Of(panels[1], panels[3]);
             var triptych = SheetComposer.Compose([panels[0], panels[2], silhouettes.Map], 3, (int)size, SheetComposer.Srgb(RenderComposition.Background), gutter: 0);
-            return new CallToolResult
-            {
-                Content =
-                [
-                    ImageContentBlock.FromBytes(EncodePng(triptych.Pixels, triptych.Width, triptych.Height), "image/png"),
-                    new TextContentBlock { Text = CompareCaption(frames[2].Model!, (int)size, tiles[0], projected, skeleton, part, lod!.Value, silhouettes) + GraphBakes.Text(baked) },
-                ],
-            };
+            return RenderOutput.Answer("render", triptych.Pixels, triptych.Width, triptych.Height, (int)size, written,
+                CompareCaption(frames[2].Model!, (int)size, tiles[0], projected, skeleton, part, lod!.Value, silhouettes) + GraphBakes.Text(baked));
         }
 
         if (sheet)
@@ -697,26 +703,14 @@ internal static class RenderTool
             var across = (int)(columns ?? Math.Min(3, tiles.Count));
             var composed = SheetComposer.Compose(
                 [.. frames.Select(f => f.Pixels.ToDecodedImage().Pixels)], across, (int)size, SheetComposer.Srgb(RenderComposition.Background));
-            return new CallToolResult
-            {
-                Content =
-                [
-                    ImageContentBlock.FromBytes(EncodePng(composed.Pixels, composed.Width, composed.Height), "image/png"),
-                    new TextContentBlock { Text = SheetCaption(frames[^1], across, tiles, projected, look, labelled, picked, skeleton, weights, noUvs, part, level, lod) + LayerCaption(current.Model, layerView) + GraphBakes.Text(baked) },
-                ],
-            };
+            return RenderOutput.Answer("render", composed.Pixels, composed.Width, composed.Height, (int)size, written,
+                SheetCaption(frames[^1], across, tiles, projected, look, labelled, picked, skeleton, weights, noUvs, part, level, lod) + LayerCaption(current.Model, layerView) + GraphBakes.Text(baked));
         }
 
         var frame = frames[0];
         var pixels = frame.Pixels.ToDecodedImage();
-        return new CallToolResult
-        {
-            Content =
-            [
-                ImageContentBlock.FromBytes(EncodePng(pixels.Pixels, pixels.Width, pixels.Height), "image/png"),
-                new TextContentBlock { Text = Caption(frame, view, direction, projected, look, labelled, picked, zoom, target, skeleton, weights, noUvs, part, level, lod) + LayerCaption(current.Model, layerView) + GraphBakes.Text(baked) },
-            ],
-        };
+        return RenderOutput.Answer("render", pixels.Pixels, pixels.Width, pixels.Height, (int)size, written,
+            Caption(frame, view, direction, projected, look, labelled, picked, zoom, target, skeleton, weights, noUvs, part, level, lod) + LayerCaption(current.Model, layerView) + GraphBakes.Text(baked));
     }
 
     /// <summary>The description of render's <c>layer</c> (T-269).</summary>
@@ -800,17 +794,19 @@ internal static class RenderTool
     /// </summary>
     private static async Task<CallToolResult> RunUvs(
         RequestContext<CallToolRequestParams> context, EngineStatus status, ModelStore store, RenderQueue queue, GraphBakes bakes,
-        double size, string? labels, JsonElement? highlight, JsonElement? mesh, JsonElement? meshes, JsonElement? image, string? baseDirectory, CancellationToken cancellationToken)
+        double size, string? labels, JsonElement? highlight, JsonElement? mesh, JsonElement? meshes, JsonElement? image, string? output, string? baseDirectory, CancellationToken cancellationToken)
     {
         var given = context.Params?.Arguments;
         bool Given(string name) =>
             given is not null && given.TryGetValue(name, out var value) && !Absent(value)
             && !(name == "zoom" && value.ValueKind == JsonValueKind.Number && value.GetDouble() == 1);
         var problems = UvRefused.Where(r => Given(r.Name)).Select(r => $"{r.Name}: not with mode 'uvs'; {r.Why}").ToList();
-        if (!RenderComposition.Sizes.Any(s => s == size))
+        if (RenderOutput.SizeProblem(size, output is not null) is { } sizeProblem)
         {
-            problems.Add($"size: {Join([size])} is not a size; use 256, 512 or 1024");
+            problems.Add(sizeProblem);
         }
+
+        var written = RenderOutput.Resolve("render", output, baseDirectory, problems);
 
         if (labels is "vertices" or "both")
         {
@@ -969,14 +965,8 @@ internal static class RenderTool
             var reports = drawn.Select(MeshReport.Create).ToList();
             var unmapped = drawn.Sum(m => m.LiveFaces.Count(f => !m.Uvs!.IsMapped(f)));
             var pixels = frame.Pixels.ToDecodedImage();
-            return new CallToolResult
-            {
-                Content =
-                [
-                    ImageContentBlock.FromBytes(EncodePng(pixels.Pixels, pixels.Width, pixels.Height), "image/png"),
-                    new TextContentBlock { Text = UvCaption((int)size, string.Join(" + ", names), labelled, picked, unmapped, reports.Sum(r => r.VertexCount), reports.Sum(r => r.FaceCount), shown, graphImage?.Output) + LayerCaption(current.Model, layerImage) + GraphBakes.Text(baked) },
-                ],
-            };
+            return RenderOutput.Answer("render", pixels.Pixels, pixels.Width, pixels.Height, (int)size, written,
+                UvCaption((int)size, string.Join(" + ", names), labelled, picked, unmapped, reports.Sum(r => r.VertexCount), reports.Sum(r => r.FaceCount), shown, graphImage?.Output) + LayerCaption(current.Model, layerImage) + GraphBakes.Text(baked));
         }
     }
 

@@ -55,7 +55,8 @@ internal static class RenderGlbTool
         + "The model being edited is not changed. "
         + RenderGlbTexts.Sampling
         + "Given targets (name to weight, 0 to 1), the file's morph targets are drawn at those weights by the engine's MorphWeights, before skinning, as a game does. "
-        + "Errors: no file at the path; a target the file lacks (its targets are listed), or targets given for a file with no targets; a weight outside 0 to 1 or not a number, naming the target; a clip given for a file with no skin; a clip the file does not have (the clips it has are listed); a time outside the clip; time without clip. "
+        + "size is 256, 512 (the default), 1024, 2048 or 4096; output, a .png path, writes the frame there at full size, as render's does (needed above 1024, when the answer shows it scaled down to 1024). "
+        + "Errors: no file at the path; a size not in that list, or above 1024 without output; an output that does not end in .png or cannot be written; a target the file lacks (its targets are listed), or targets given for a file with no targets; a weight outside 0 to 1 or not a number, naming the target; a clip given for a file with no skin; a clip the file does not have (the clips it has are listed); a time outside the clip; time without clip. "
         + "The loader's own warnings (something it read differently from the file's intent) are repeated in the result.";
 
     [McpServerTool(Name = Name), Description(Text)]
@@ -74,10 +75,11 @@ internal static class RenderGlbTool
         [Description("1 to 8: how far to zoom in about the target. The default 1 frames the whole rest pose.")] double zoom = 1,
         [Description("[x, y, z] in the file's coordinates, inside its rest bounds: the point to look at. Default: the centre.")] double[]? target = null,
         [Description("'perspective' (the default), what a game shows, or 'orthographic'."), AllowedValues("perspective", "orthographic")] string? projection = null,
-        [Description("The image's width and height: 256, 512 (the default) or 1024."), AllowedValues(256, 512, 1024)] double size = RenderSpec.DefaultSize,
+        [Description("The image's width and height: 256, 512 (the default), 1024, 2048 or 4096; above 1024 it needs output."), AllowedValues(256, 512, 1024, 2048, 4096)] double size = RenderSpec.DefaultSize,
+        [Description(RenderOutput.ArgumentText)] string? output = null,
         CancellationToken cancellationToken = default)
     {
-        if (UnknownArguments(Name, context, "path", "clip", "time", "targets", "view", "direction", "zoom", "target", "projection", "size") is { Count: > 0 } unknown)
+        if (UnknownArguments(Name, context, "path", "clip", "time", "targets", "view", "direction", "zoom", "target", "projection", "size", "output") is { Count: > 0 } unknown)
         {
             return Failed(Name, unknown);
         }
@@ -85,10 +87,10 @@ internal static class RenderGlbTool
         if (RenderTool.CameraRefusal(view, direction, zoom, target) is { } refused) return Error(refused);
         if (projection is not (null or "perspective" or "orthographic"))
             return Error($"projection: '{projection}' is not a projection; use 'perspective' or 'orthographic'.");
-        if (!RenderComposition.Sizes.Any(s => s == size))
-            return Error($"size: {RenderTool.Join([size])} is not a size; use 256, 512 or 1024");
+        if (RenderOutput.SizeProblem(size, output is not null) is { } sizeProblem) return Error(sizeProblem);
 
         var problems = new List<string>();
+        var written = RenderOutput.Resolve(Name, output, toolFolder.Directory, problems);
         var (clipName, clipTime) = ReadClip(clip, time, problems);
         var weights = ReadTargets(targets, problems, out var weightRefusals);
 
@@ -131,14 +133,8 @@ internal static class RenderGlbTool
 
         var frame = rendering.Result;
         var image = frame.Pixels.ToDecodedImage();
-        return new CallToolResult
-        {
-            Content =
-            [
-                ImageContentBlock.FromBytes(RenderTool.EncodePng(image.Pixels, image.Width, image.Height), "image/png"),
-                new TextContentBlock { Text = Caption(file.FullPath, glb, clipName, clipTime, frame, view, direction, projected, zoom, target) },
-            ],
-        };
+        return RenderOutput.Answer(Name, image.Pixels, image.Width, image.Height, (int)size, written,
+            Caption(file.FullPath, glb, clipName, clipTime, frame, view, direction, projected, zoom, target));
     }
 
     /// <summary>The clip and time arguments, by render's rules: time only with a clip, and required by it.</summary>

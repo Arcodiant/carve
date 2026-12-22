@@ -144,6 +144,19 @@ internal sealed class RenderSystem(
         }
 
         _pump.Step();
+
+        // Nothing waiting: a large size composed for the frames just drawn is let go (T-398).
+        if (!queue.TryPeek(out _))
+        {
+            try
+            {
+                UseLarge(null);
+            }
+            catch (Exception e)
+            {
+                Report(e, "The large render's targets could not be let go.");
+            }
+        }
     }
 
     public void Report(Exception exception, string message) => log.LogError(exception, "{Message}", message);
@@ -155,8 +168,9 @@ internal sealed class RenderSystem(
         _light = RenderLights.Add(scenes, entities, Scene, ViewFraming.LightOrientation(RenderView.Front));
 
         // The near and far here are placeholders: each view sets the whole projection by hand,
-        // because the headless host does not apply a camera's projection.
-        foreach (var size in RenderComposition.Sizes)
+        // because the headless host does not apply a camera's projection. A large size's camera is drawn only while
+        // its stage is composed (T-398); a tagged camera no stage names draws nothing.
+        foreach (var size in RenderComposition.AllSizes)
         {
             var camera = scenes.CreateEntity(Scene);
             entities.AddCamera3D(camera, ViewFraming.FieldOfViewY, 0.1f, 100f);
@@ -558,6 +572,10 @@ internal sealed class RenderSystem(
             var faces = _glb?.Triangles ?? _report!.FaceCount;
             var version = request.ServedVersion;
 
+            // A large size (T-398) is composed while frames of it are waiting (a sheet's tiles share it), and let go before a
+            // standing size's frame or once the queue is empty (Update), so its targets are neither kept nor drawn after.
+            UseLarge(RenderComposition.Sizes.Contains(request.Spec.Size) ? null : request.Spec.Size);
+
             DrawOverlay(request.Spec);
 
             // Complete by the time RenderFrame returns; the continuation runs on the thread pool.
@@ -581,5 +599,30 @@ internal sealed class RenderSystem(
         {
             request.Fail(e);
         }
+    }
+
+    /// <summary>
+    /// Composes <paramref name="large"/> (null: no large size) if it is not composed now: the pipeline is rebuilt, and only
+    /// then are the targets no longer composed destroyed. A failed rebuild destroys nothing; the next call tries again.
+    /// Interim until engine need 16: a large size's label tag, once drawn on, stays live in the surface registry, so each
+    /// build without it logs that the tag has no claimant; nothing is queued on it after, so nothing leaks.
+    /// </summary>
+    private void UseLarge(int? large)
+    {
+        var before = composition.Large;
+        if (!composition.Compose(large)) return;
+        try
+        {
+            renderer.Rebuild();
+        }
+        catch
+        {
+            // What is composed is put back, so the next call with the same size rebuilds again (RV-206).
+            composition.Compose(before);
+            throw;
+        }
+
+        _composed = false;
+        composition.DestroyUnused();
     }
 }
