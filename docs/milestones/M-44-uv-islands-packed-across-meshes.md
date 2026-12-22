@@ -4,7 +4,7 @@ description: >-
 ---
 # M-44 — UV islands packed across meshes
 
-**Status:** Active
+**Status:** Done
 
 **Depends on:** M-6, M-9
 
