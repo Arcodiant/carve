@@ -76,7 +76,7 @@ internal static class FontTables
     private static void CheckLoca(SfntReader r, int head, int glyphs)
     {
         var glyf = r.Table("glyf");
-        if (glyf.Offset < 0) return; // CFF outlines: stb reads them through its own bounds-checked buffers
+        if (glyf.Offset < 0) return; // CFF outlines are not checked: stb reads the CFF table through an unbounded 512 MiB buffer. The person accepted that risk for M-47; T-397 tracks it (with composite glyph recursion, which is unchecked too).
         var format = r.I16(head + 50);
         if (format is not (0 or 1))
             throw new FontException($"The font's head table gives loca format {N(format)} (indexToLocFormat), but it is 0 (short) or 1 (long).");

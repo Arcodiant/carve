@@ -100,7 +100,7 @@ internal static class MaterialJson
 
     /// <summary>The notes of every graph slot of <paramref name="model"/>'s materials as warnings (M-47, T-390): <see cref="GraphSlotProblem.Notes"/>, each naming its material.</summary>
     public static IEnumerable<string> GraphNotes(Model model) =>
-        model.Materials.SelectMany(m => GraphSlotProblem.Notes(m).Select(n => $"materials['{m.Name}']: {n}"));
+        model.Materials.SelectMany(m => GraphSlotProblem.Notes(m).Select(n => $"materials['{m.Name}'].{n}"));
 
     /// <summary>The warning for a material with an occlusion strength and no occlusion map, or null: glTF scales only the map.</summary>
     public static string? OcclusionWarning(Material m) =>

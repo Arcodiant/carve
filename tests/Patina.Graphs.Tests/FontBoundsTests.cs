@@ -132,6 +132,20 @@ public class FontBoundsTests
     }
 
     [Fact]
+    public void A_font_with_no_unicode_cmap_is_refused_naming_why()
+    {
+        // RV-198: a symbol font. Plex's records rewritten to platform 3, encoding 0; stb threw a bare Exception for it.
+        var b = PlexFont.Bytes;
+        var cmap = Offset(b, "cmap");
+        for (var i = 0; i < U16(b, cmap + 2); i++)
+        {
+            Set16(b, cmap + 4 + (8 * i), 3);
+            Set16(b, cmap + 6 + (8 * i), 0);
+        }
+        Assert.Contains("no Unicode subtable", Refusal(b));
+    }
+
+    [Fact]
     public void A_long_loca_is_read_as_the_short_one_and_checked_the_same_way()
     {
         var b = PlexFont.Bytes;

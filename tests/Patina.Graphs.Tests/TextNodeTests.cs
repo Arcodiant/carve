@@ -201,7 +201,7 @@ public sealed class TextNodeTests : IDisposable
     public void A_missing_glyph_is_drawn_as_notdef_and_noted()
     {
         var graph = Graph(""" "text": "A中B" """, 128);
-        Assert.Equal(["nodes['t'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (character 2); it is drawn as .notdef"],
+        Assert.Equal(["nodes['t'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (codepoint 2); it is drawn as .notdef"],
             GraphValidator.Notes(graph).Select(n => n.Message));
         Assert.Equal(("t", "text"), (GraphValidator.Notes(graph)[0].Node, GraphValidator.Notes(graph)[0].Parameter));
         Assert.True(Mask(""" "text": "中" """, 128).Sum() > 10, ".notdef has ink");
@@ -221,14 +221,14 @@ public sealed class TextNodeTests : IDisposable
 
         var note = Assert.Single(GraphValidator.Notes(outer.Graph!));
         Assert.Equal(("g/m/t", "text"), (note.Node, note.Parameter));
-        Assert.Equal("nodes['g/m/t'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (character 2); it is drawn as .notdef", note.Message);
+        Assert.Equal("nodes['g/m/t'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (codepoint 2); it is drawn as .notdef", note.Message);
     }
 
     [Fact]
     public void A_glyph_wider_than_the_box_is_noted()
     {
         var graph = Graph(""" "text": "W", "size": 0.5, "box": [0.4, 0.2, 0.2, 0.6] """, 128);
-        Assert.Equal(["nodes['t'].params['text']: the glyph for U+0057 'W' (character 1) is wider than the box; it is clipped"],
+        Assert.Equal(["nodes['t'].params['text']: the glyph for U+0057 'W' (codepoint 1) is wider than the box; it is clipped"],
             GraphValidator.Notes(graph).Select(n => n.Message));
     }
 
@@ -259,6 +259,13 @@ public sealed class TextNodeTests : IDisposable
         Assert.False(v1.Loaded && v1.Faults.Count == 0);
     }
 
+    /// <summary>The byte at which the table record of <paramref name="tag"/> starts.</summary>
+    private static int RecordAt(byte[] b, string tag)
+    {
+        for (var i = 0; ; i++)
+            if (System.Text.Encoding.ASCII.GetString(b, 12 + (16 * i), 4) == tag) return 12 + (16 * i);
+    }
+
     private IReadOnlyList<GraphFault> Faults(string parameters, bool font = true)
     {
         var read = TexGraphFile.Read(Json(parameters, 64, font), folder: _dir);
@@ -271,6 +278,7 @@ public sealed class TextNodeTests : IDisposable
     [InlineData("missing", "font", "nothere.ttf")]
     [InlineData("ttc", "font", "is not a font patina reads")]
     [InlineData("png", "font", "is not a font patina reads")]
+    [InlineData("symbol", "font", "no Unicode subtable")]
     [InlineData("empty", "text", "must be a text of 1 to 512 UTF-16 code units")]
     [InlineData("w0", "box", "its w is 0")]
     [InlineData("h0", "box", "its h is 0")]
@@ -284,12 +292,18 @@ public sealed class TextNodeTests : IDisposable
         File.Copy(PlexFont.Path_, Path.Combine(_dir, Font));
         File.WriteAllBytes(Path.Combine(_dir, "coll.ttc"), [.. "ttcf"u8, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 16, 0, 0, 0, 0]);
         File.Copy(Path.Combine(PlexFont.RepoRoot, "samples", "graphs", "bricks", "normal.png"), Path.Combine(_dir, "png.ttf"));
+        var symbol = PlexFont.Bytes; // RV-198: every cmap record rewritten to platform 3, encoding 0
+        var cmap = (symbol[RecordAt(symbol, "cmap") + 8] << 24) | (symbol[RecordAt(symbol, "cmap") + 9] << 16) | (symbol[RecordAt(symbol, "cmap") + 10] << 8) | symbol[RecordAt(symbol, "cmap") + 11];
+        for (var i = 0; i < ((symbol[cmap + 2] << 8) | symbol[cmap + 3]); i++)
+            (symbol[cmap + 4 + (8 * i)], symbol[cmap + 5 + (8 * i)], symbol[cmap + 6 + (8 * i)], symbol[cmap + 7 + (8 * i)]) = (0, 3, 0, 0);
+        File.WriteAllBytes(Path.Combine(_dir, "symbol.ttf"), symbol);
         var faults = what switch
         {
             "none" => Faults(""" "text": "A" """, font: false),
             "missing" => Faults(""" "text": "A", "font": "nothere.ttf" """, font: false),
             "ttc" => Faults(""" "text": "A", "font": "coll.ttc" """, font: false),
             "png" => Faults(""" "text": "A", "font": "png.ttf" """, font: false),
+            "symbol" => Faults(""" "text": "A", "font": "symbol.ttf" """, font: false),
             "empty" => Faults(""" "text": "" """),
             "w0" => Faults(""" "box": [0, 0, 0, 1] """),
             "h0" => Faults(""" "box": [0, 0, 1, 0] """),

@@ -66,7 +66,7 @@ public sealed unsafe class FontFace
     /// Reads a font from a file's bytes. Refuses, naming the reason: an empty file, a collection (<c>.ttc</c>), a file that
     /// is not a font, a font with no <c>cmap</c>, and (RV-194) a font whose tables fail <see cref="FontTables"/>' bounds
     /// checks, made on the face's own copy before stb sees it, or whose GPOS <c>kern</c> lookups list more subtables than
-    /// <see cref="GposKerning.MaxSubtables"/>. A glyph's outline is not checked.
+    /// <see cref="GposKerning.MaxSubtables"/>. A glyph's outline is not checked, nor is a composite glyph's recursion (T-397).
     /// </summary>
     /// <exception cref="FontException">The bytes are not a font this reader can use.</exception>
     public static FontFace Load(byte[] fileBytes)
@@ -86,11 +86,19 @@ public sealed unsafe class FontFace
         FontTables.CheckDirectory(r);
         if (r.FindTable("cmap") < 0) throw new FontException("The font has no cmap table, so it cannot map a character to a glyph.");
         var glyphs = FontTables.CheckTables(r);
+        CheckUnicodeCmap(r);
 
         var info = new stbtt_fontinfo();
-        fixed (byte* p = bytes)
+        try
         {
-            if (stbtt_InitFont(info, p, 0) == 0) throw new FontException("stb_truetype could not initialise the font: its tables are damaged or of a kind it does not read.");
+            fixed (byte* p = bytes)
+            {
+                if (stbtt_InitFont(info, p, 0) == 0) throw new FontException("stb_truetype could not initialise the font: its tables are damaged or of a kind it does not read.");
+            }
+        }
+        catch (Exception e) when (e is not FontException)
+        {
+            throw new FontException($"stb_truetype could not initialise the font: {e.Message}");
         }
 
         var head = r.FindTable("head");
@@ -100,6 +108,23 @@ public sealed unsafe class FontFace
         int ascent, descent, lineGap;
         fixed (byte* p = bytes) stbtt_GetFontVMetrics(info, &ascent, &descent, &lineGap);
         return new FontFace(bytes, info, GposKerning.Read(bytes), glyphs, unitsPerEm, ascent, descent, lineGap);
+    }
+
+    /// <summary>
+    /// Refuses a font whose <c>cmap</c> has no Unicode subtable (platform 3 encoding 1 or 10, or platform 0), as stb needs one
+    /// and otherwise throws a bare exception (RV-198): a symbol font maps its glyphs by a code page, not by codepoint.
+    /// </summary>
+    private static void CheckUnicodeCmap(SfntReader r)
+    {
+        var cmap = r.Table("cmap");
+        var count = r.U16(cmap.Offset + 2);
+        for (var i = 0; i < count; i++)
+        {
+            var platform = r.U16(cmap.Offset + 4 + (8 * i));
+            var encoding = r.U16(cmap.Offset + 6 + (8 * i));
+            if (platform == 0 || (platform == 3 && encoding is 1 or 10)) return;
+        }
+        throw new FontException("The font's cmap table has no Unicode subtable (platform 3 encoding 1 or 10, or platform 0), so it cannot map a codepoint to a glyph; a symbol font maps by a code page instead.");
     }
 
     /// <summary>The glyph index for a codepoint. 0 means the font has no glyph for it (<c>.notdef</c>), as the engine's <c>HasGlyph</c> does; so does a <c>cmap</c> entry naming a glyph past the font's count.</summary>

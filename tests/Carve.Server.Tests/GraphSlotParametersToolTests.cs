@@ -124,7 +124,7 @@ public class GraphSlotParametersToolTests : FileToolTests
         Ok(await carve.CallToolAsync("clear", "{}"));
         var opened = Ok(await carve.CallToolAsync("open", """{"path":"zh.carve"}"""));
         var material = JsonDocument.Parse(opened).RootElement.GetProperty("material_warnings").EnumerateArray().Select(w => w.GetString()!).ToArray();
-        Assert.Contains(material, w => w.StartsWith("materials['zh']: base_colour_texture: legend.texgraph: nodes['label'].params['text']: "));
+        Assert.Contains(material, w => w.StartsWith("materials['zh'].base_colour_texture: legend.texgraph: nodes['label'].params['text']: "));
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public class GraphSlotParametersToolTests : FileToolTests
         Ok(await carve.CallToolAsync("clear", "{}"));
         var opened = Ok(await carve.CallToolAsync("open", """{"path":"zl.carve"}"""));
         Assert.Contains(JsonDocument.Parse(opened).RootElement.GetProperty("material_warnings").EnumerateArray(),
-            w => w.GetString()!.StartsWith("materials['m']: layers['mark'].base_colour: legend.texgraph: "));
+            w => w.GetString()!.StartsWith("materials['m'].layers['mark'].base_colour: legend.texgraph: "));
     }
 
     [Fact]
