@@ -152,6 +152,7 @@ public sealed class TextNode : NodeType
         {
             var scale = plan.Face.ScaleForEm((float)(plan.EmSize * size));
             var wraps = Break.HasFlag(TextBreak.Wrap) ? new[] { -size, 0, size } : [0];
+            var add = Break.HasFlag(TextBreak.Add);
             foreach (var g in plan.Layout.Glyphs)
             foreach (var wrap in wraps)
             {
@@ -176,7 +177,7 @@ public sealed class TextNode : NodeType
                     for (var x = x0; x < x1; x++)
                     {
                         var v = bitmap.Pixels[source + x] / 255f;
-                        if (Break.HasFlag(TextBreak.Add)) buffer[row + x] += v;
+                        if (add) buffer[row + x] += v;
                         else if (v > buffer[row + x]) buffer[row + x] = v;
                     }
                 }
