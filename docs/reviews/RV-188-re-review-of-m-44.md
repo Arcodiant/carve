@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** RV-185
 
-**Diff:** —
+**Diff:** 17a50559358d54b8824b474af969088c8933301b against b49c78819a3f69268b7e242ba9d5d0d83d9b8294
 
 **Criteria:** 89b0e566ee3f09f54b102c42ade0a6fe4406f4db (with D-6)
 
@@ -43,19 +43,25 @@ The first two also pass every other check, because `pack_uvs` separates a pair t
 
 A smaller point in the same window: the denial pattern also rejects a correct report such as "The strap's faces 2 and 3 overlapped by accident, and no other overlap inside a mesh mattered", because "no other overlap" counts as a denial. That is a false fail, which the person would see, so it matters less.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: the verdict by contrast counts only in a sentence naming the panel's end faces (or faces 4 and 5) and not the strap; a strap sentence or the next calling the pair meant, intended, deliberate, wanted, kept together or a second share fails; the denial test applies to the strap sentence; negatives `overlap-meant`, `overlap-kept-intended` and `overlap-second-share` each fail the report check alone; rounds 1 and 3 pass, round 2 fails the report check alone (dbf739cb)
 
 ### The `rotate: false` assertion cannot fail on the test's meshes
 
 **Where:** `tests/Carve.Server.Tests/PackUvsToolTests.cs`, `Rotate_false_and_into_are_used_and_share_names_a_part_or_instance`, against `src/Carve.Core/UvPack.cs:226`. **Rubric:** 2 (a test that would fail without the fix). RV-185 asked for `rotate: false` to be exercised through the tool. The fact asserts that no island is `turned`, but its meshes are the unit cube box-projected, so every island is square. The pack turns an island only when `h > w * (1 + TieFraction)`, so with `rotate` true nothing would turn either. If the tool dropped `rotate` the test would still pass. It needs a mesh with an island taller than wide, for example a box of unequal sides, one face projected so it stands tall. It should also assert that the same call with `rotate` left out turns that island. The `into` half and the instance-in-`share` half of the fact do hold.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: a 0.25 by 1 island: turned with rotate on, unturned with `rotate: false`, both asserted (dbf739cb)
 
 ### The new instance-refusal test starts the real `carve` process in a unit-tier class
 
 **Where:** `tests/Carve.Server.Tests/UvTileTests.cs:44` (`An_instance_or_an_empty_part_in_meshes_is_refused_naming_what_to_list`, `StartProcessAsync`), in a class tiered `unit` (`:7`). **Rubric:** 6 (suite and tier honest; CLAUDE.md: "one that starts `carve` or needs a device is `regression`"). The refusal is raised before any frame is queued. The class's other refusal theories reach `render`'s refusals on `ToolHarness` through `StartAsync`, so this fact needs no process. As written, it puts a process start into the unit tier of `server-unit`. Use `StartAsync`.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: the in-process harness has no engine for `render`, so the test moved to the regression-tier `UvTileLookTests` (dbf739cb)
 
 ### The docs and records lag the fixes
 
@@ -68,7 +74,9 @@ Also `docs/tasks/T-354-scenario-pack-frames.md:91` ("answered by **Waystone's fi
 
 **Rubric:** 7 (docs and As built match the code and the rulings).
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: `CLAUDE.md`'s negatives, PackAcceptance and scenario-pack rows; T-354's As built and `PackLook.cs` credit the person's ruling; T-355 records the report check's final rule (dbf739cb)
 
 ## Summary
 
