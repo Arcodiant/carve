@@ -31,7 +31,23 @@ public sealed class ExportLodToolTests() : FileToolTests("carve-export-lods")
         if (mode == "model") Assert.Contains("; 6 LOD group(s) 'm', 'Mast', 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'; no game limits", line);
         else Assert.Contains("; group 'Lamp' ends at LOD1, since it draws nothing at LOD2", line);
         Assert.Contains("; 2 warning(s): lods[1]: 192 triangles against a budget of 100, 92 over; cut more with define_lod or raise the budget", line);
-        Assert.Contains("they draw the moving part(s) 'Mast', 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR' at rest: a game that moves a part under ModelParts draws all its levels at once", line);
+        // B-52: in scene mode every part is split out, so every part is named.
+        var named = mode == "model" ? "moving part(s) 'Mast', 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'" : $"kept part(s) {NameList.Quoted(GlbLodTests.Rover().Parts.Select(p => p.Name))}";
+        Assert.Contains($"they draw the {named} at rest: a game that moves a part under ModelParts draws all its levels at once", line);
+    }
+
+    [Theory]
+    [InlineData("model", true)]
+    [InlineData("scene", false)]
+    public async Task A_kept_part_or_any_part_in_scene_mode_is_warned_of_overlapping_levels(string mode, bool keep)
+    {
+        // B-52: nothing moves; Lid is kept in one, nothing is kept in the other, and a split load overlaps the levels all the same.
+        var (model, errors) = Model.Create([new("Base", TestMeshes.Cube()), new("Lid", TestMeshes.Cube())], null, [], [],
+            [new Part("Base"), new Part("Lid") { Parent = "Base", Keep = keep, Translation = new Vector3(0, 2, 0) }]);
+        Assert.True(model is not null, string.Join("; ", errors));
+        var (line, _) = await Export(model!.WithLevel("Base", 0).WithLevel("Lid", 0).WithLod(new Lod(1) { Cuts = [new() { Depth = 0, Level = 0 }] }), mode);
+        var named = keep ? "'Lid'" : "'Base', 'Lid'";
+        Assert.Contains($"1 warning(s): the LOD groups are in the model's root space, so they draw the kept part(s) {named} at rest: a game that moves a part under ModelParts draws all its levels at once, overlapped", line);
     }
 
     [Fact]
@@ -118,6 +134,26 @@ public sealed class ExportLodToolTests() : FileToolTests("carve-export-lods")
         });
         (line, _) = await Export(Colliding(), mode);
         Assert.Contains($"; collision m_collision.glb to {Beside} (replaced): ", line);
+    }
+
+    /// <summary>B-52 (RV-189): when the limits file cannot be written after the .glb and the collision file were, the error names both written files.</summary>
+    [Fact]
+    public async Task A_failed_limits_write_names_the_collision_file_that_was_written()
+    {
+        var (carve, _) = await StartAsync(mesh: null);
+        using var _carve = carve;
+        carve.Store.OpenModel(Colliding(), "open");
+        // A read-only limits file with no numbers: write_limits must fill it, and the write fails after the .glb and collision file.
+        var limits = Path.Combine(Root, "shared", "carve-limits.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(limits)!);
+        File.WriteAllText(limits, "{}");
+        File.SetAttributes(limits, FileAttributes.ReadOnly);
+        string error;
+        try { error = Refused(await carve.CallToolAsync("export", JsonSerializer.Serialize(new { path = "m.glb", limits, write_limits = true }))); }
+        finally { File.SetAttributes(limits, FileAttributes.Normal); }
+        Assert.Contains("The .glb was written: ", error);
+        Assert.EndsWith($"; collision m_collision.glb to {Beside}: level 0, 8 part(s) 'Chassis', 'Cab', 'Mast', 'Lamp', 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'", error);
+        Assert.True(File.Exists(Beside));
     }
 
     [Theory]

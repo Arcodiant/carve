@@ -4,7 +4,7 @@ description: >-
 ---
 # B-52 — RV-189's code findings: convexity far from the origin and inward, the ModelParts overlap warning, render_glb's chain strip
 
-**Status:** Open
+**Status:** Fixed
 
 **Severity:** Major
 
@@ -57,3 +57,46 @@ See each finding.
 - No tolerance, golden, frame, sample or tool description other than `get_parts`' and the warnings' text changes.
 
 ## Verified by
+
+Both agents on this bug ran on Claude Opus 5.5 (claude-opus-5-5): the first to its 60-call checkpoint, the second from
+its hand-off to `finish`. `cairn bug B-52 verify`: VERIFY PASS (14 suites run, none carried), lods-unit among them:
+the windmill plant holds (the Hut at level 0 is the one part not convex and check names it; level 1 is silent).
+No golden, digest, frame, sample or tolerance was re-taken.
+
+Per RV-189 finding (each "shown failing" means run against the old code or a copy of it, then restored):
+- *Collision placement is tested only with translated parts*: LodTests
+  `A_turned_and_scaled_part_s_collision_and_lod_vertices_are_placed_as_worked_by_hand`. Shown failing on a copy of
+  `Part.LocalTransform` that ignored rotation and scale (`<1, 3, -2> against <1, 3, 1>`) and on one that ignored the
+  scale alone (`against <1, 3, -1>`).
+- *Skinning.Morphed rebuilds a model without its LODs and collision level*: `WithPartsFrom` carries the source's
+  relationships, LODs and collision level. Its only caller is `Skinning.Morphed`, so there is no exception to note.
+  LodTests `A_morphed_model_keeps_its_lods_collision_level_and_relationships`, shown failing on the old `WithPartsFrom`.
+- *A test of the LOD target refusal also passes when nothing is refused*: LodRenderTests asserts `IsError` and "is
+  outside the mesh's bounds". GPU job J-20261222-015904-5b65ad ran a snapshot with both target refusals disabled: the
+  new test fails there. The old assertion failed too (it did not pass): a render that is not refused puts the image in
+  content block 0, so the old `TextOf` threw KeyNotFoundException. The finding's premise was stronger than the facts,
+  but the new assertion names what it checks.
+- *LodChain.Strip lets a SharpGLTF failure escape render_glb*: refused in `GlbScene.Prepare` with the path and reason.
+  RenderGlbLodChainTests `A_chain_SharpGLTF_cannot_read_is_refused_naming_why`, shown failing on the old code
+  (an unhandled `SharpGLTF.Validation.LinkException`).
+- *The convexity test reports far-placed parts as not convex*: `Hull.Convex`'s face normals use `NewellVector`,
+  relative to the loop's first point. HullTests `A_convex_box_far_from_the_origin_is_convex` (1 m box 20 m out on every
+  axis, 0.2 m box at (5, 1.5, -3.5)), shown failing on the old rule.
+- *An inward-wound convex part is called not convex*: convex in either orientation, and check names it as wound inward.
+  HullTests `A_box_wound_inward_is_convex_and_said_to_be_inward`, and LodToolTests
+  `An_inward_wound_box_is_convex_and_named_as_wound_inward` (check's line and get_parts' `convex: true`). Both shown
+  failing on the outward-only rule. `A_dented_box_and_an_L_are_not_convex_either_way` holds the other side.
+  get_parts has no `inward` field (the orchestrator's ruling).
+- *get_parts' description repeats the LOD sentence*: one copy, under the description budget (server-unit's description
+  tests). No test was written for the repeat itself.
+- *A ModelParts load of a chained scene export overlaps every level, with no warning*: ExportLodToolTests
+  `A_kept_part_or_any_part_in_scene_mode_is_warned_of_overlapping_levels`, plus the existing theory's scene row. 3 cases
+  shown failing on the old code.
+- *The hull geometry tests sit in Server, not Core*: `Hull` is in Carve.Core, and HullTests is in Carve.Core.Tests (core-unit).
+- *A failed limits-file write does not say the collision file was written*: ExportLodToolTests
+  `A_failed_limits_write_names_the_collision_file_that_was_written`. A real condition, not a fault injection: a
+  read-only limits file that write_limits must fill. Shown failing on the old error text.
+- *The refactor's "one over_budget rule" leaves a second copy*: `LodReport.OverBudget` uses `Over`. This is a
+  refactor, so no test was shown failing; lods-unit and server-unit hold the behaviour.
+
+Not checked: guide/ pages (B-53's) are not updated for check's new inward line. No capture review, since no frame changed.

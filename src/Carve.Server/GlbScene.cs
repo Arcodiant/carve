@@ -66,7 +66,16 @@ internal sealed class GlbScene
     /// </summary>
     public static GlbScene? Prepare(IModelGeometryLoader loader, byte[] bytes, string? clip, float time, List<string> errors, IReadOnlyList<KeyValuePair<string, float>>? targets = null, IReadOnlyDictionary<string, string>? weightRefusals = null)
     {
-        var chains = LodChain.Strip(loader, ref bytes);
+        int chains;
+        try
+        {
+            chains = LodChain.Strip(loader, ref bytes);
+        }
+        catch (Exception e) // B-52: SharpGLTF's stricter read (or its write) of a file whose LOD groups the engine found
+        {
+            errors.Add($"path: the file has LOD groups, and SharpGLTF could not read or write it to draw LOD0 alone: {e.GetBaseException().Message}");
+            return null;
+        }
         ParsedModel parsed;
         try
         {
@@ -189,7 +198,10 @@ internal sealed class GlbScene
 /// </summary>
 internal static class LodChain
 {
-    /// <summary>The number of groups; <paramref name="bytes"/> is replaced only when there is one, so a file with no group is drawn from its own bytes.</summary>
+    /// <summary>
+    /// The number of groups; <paramref name="bytes"/> is replaced only when there is one, so a file with no group is drawn from its own bytes.
+    /// Throws when SharpGLTF cannot read or write a file the engine found groups in; <see cref="GlbScene.Prepare"/> refuses it.
+    /// </summary>
     public static int Strip(IModelGeometryLoader loader, ref byte[] bytes)
     {
         ParsedParts? tree;
