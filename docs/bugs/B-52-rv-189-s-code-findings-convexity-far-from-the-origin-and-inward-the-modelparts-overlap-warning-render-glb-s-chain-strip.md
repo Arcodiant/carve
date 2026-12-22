@@ -4,7 +4,7 @@ description: >-
 ---
 # B-52 — RV-189's code findings: convexity far from the origin and inward, the ModelParts overlap warning, render_glb's chain strip
 
-**Status:** In Progress
+**Status:** Fixed
 
 **Severity:** Major
 
