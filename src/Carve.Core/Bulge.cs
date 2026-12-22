@@ -208,7 +208,7 @@ public static class Bulge
         }
         if (cw > 0) p = [.. p.Select(q => (q.Y, q.X))];
 
-        if (shape.RimAngle is not null && Reentrant(p, triangles, vertices) is { } why)
+        if (shape.RimAngle is not null && Reentrant(p, triangles, vertices, mesh.Vertices) is { } why)
         {
             errors.Add(new MeshError("rim_angle", $"cannot be held on {name}: {why}, where the rim's slope has no finite value and the angle would grow as the patch is tessellated finer; give depth"));
             return null;
@@ -341,12 +341,22 @@ public static class Bulge
     internal const double ReentrantTurn = 1;
 
     /// <summary>
+    /// The float-grid rule (the person's ruling of 2026-12-21, RV-184): vertices are floats, so a vertex far from the origin
+    /// sits on a grid of spacing s (the step from the largest absolute coordinate on the outline to the next float) and its
+    /// position is only known to s. A turn at a vertex is therefore counted as inward only past the larger of
+    /// <see cref="ReentrantTurn"/> and 2 s over the shorter of the two edges at the vertex, in radians. Near the origin that
+    /// is far under 1 degree and the rule is unchanged; far out on a fine outline a small inward corner may go unread.
+    /// </summary>
+    internal static double GridSpacing(double largestCoordinate) =>
+        MathF.BitIncrement((float)largestCoordinate) - (float)largestCoordinate;
+
+    /// <summary>
     /// Why <c>rim_angle</c> cannot be held on a patch, or null when its projected outline is convex: one loop (no hole, no
     /// inner rim), each vertex on it with one edge in and one out, and no turn inward (clockwise, with the patch on the left of
     /// its counter-clockwise outline) past <see cref="ReentrantTurn"/>. At a re-entrant corner the membrane's slope is
     /// unbounded, so the steepest rim slope grows as the mesh refines; at a hole's rim it is set by the hole.
     /// </summary>
-    private static string? Reentrant((double X, double Y)[] p, List<(int I, int J, int K)> triangles, int[] vertices)
+    private static string? Reentrant((double X, double Y)[] p, List<(int I, int J, int K)> triangles, int[] vertices, IReadOnlyList<Vector3> positions)
     {
         var uses = new Dictionary<(int, int), int>();
         foreach (var (i, j, k) in triangles)
@@ -375,12 +385,15 @@ public static class Bulge
             for (var a = next[start]; a != start; a = next[a]) seen.Add(a);
         }
         if (loops > 1) return "its outline has a hole (an inner rim)";
-        var limit = ReentrantTurn * Math.PI / 180;
+        var floor = ReentrantTurn * Math.PI / 180;
+        var spacing = GridSpacing(next.Keys.Select(a => positions[vertices[a]]).Select(v => Math.Max(Math.Max(Math.Abs(v.X), Math.Abs(v.Y)), Math.Abs(v.Z))).DefaultIfEmpty(0).Max());
         foreach (var (a, b) in next.OrderBy(e => e.Key))
         {
             var z = into[a];
             double inX = p[a].X - p[z].X, inY = p[a].Y - p[z].Y, outX = p[b].X - p[a].X, outY = p[b].Y - p[a].Y;
             var turn = Math.Atan2(inX * outY - inY * outX, inX * outX + inY * outY);
+            var shorter = Math.Min(Math.Sqrt(inX * inX + inY * inY), Math.Sqrt(outX * outX + outY * outY));
+            var limit = Math.Max(floor, shorter > 0 ? 2 * spacing / shorter : 0);
             if (turn < -limit)
                 return Invariant($"its outline turns inward by {-turn * 180 / Math.PI:G3} degrees at vertices[{vertices[a]}] (a re-entrant corner)");
         }

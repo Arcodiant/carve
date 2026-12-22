@@ -557,6 +557,26 @@ public class BulgeTests(ITestOutputHelper output)
         }
     }
 
+    private static PolygonMesh Translated(PolygonMesh mesh, float distance) =>
+        mesh.WithVertices([.. mesh.Vertices.Select(v => v + new Vector3(distance, 0, distance))]);
+
+    /// <summary>The float-grid rule (RV-184): far from the origin the vertices' own rounding turns a fine round outline by
+    /// more than 1 degree, so a turn counts only past 2 s over the shorter edge; a real corner still does.</summary>
+    [Theory]
+    [InlineData(100f)]
+    [InlineData(1000f)]
+    public void The_disc_is_held_far_from_the_origin_and_an_L_is_still_refused(float distance)
+    {
+        var (disc, cap) = Disc();
+        var far = Run(Translated(disc, distance), cap, new BulgeShape(BulgeProfile.Dome, RimAngle: 10));
+        Assert.True(Math.Abs(far.Report.Patches[0].RimAngle - 10) <= 0.01);
+
+        var (grid, faces) = GridWithout(8, (i, j) => i >= 4 && j >= 4);
+        var result = Bulge.Apply(Translated(grid, distance), faces, new BulgeShape(BulgeProfile.Dome, RimAngle: 10), null, out var report);
+        Assert.Null(report);
+        Assert.Contains("a re-entrant corner", Assert.Single(result.Errors).Message);
+    }
+
     /// <summary>
     /// The threshold, 1 degree: a 4 x 4 grid whose bottom middle vertex is pushed in so the outline turns inward there by
     /// 0.5 degrees is held, and by 2 degrees is refused.

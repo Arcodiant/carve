@@ -229,6 +229,11 @@ patch folded across its axis, a patch with no area across it, a solve that fails
   edge turns only by float noise (the panel at 0.05, 0.01 and 0.0025 is held) and a rounded convex outline never turns
   inward, so neither trips it; the singularity it guards (u ~ r^(pi/alpha) at an interior angle alpha) is at
   r^0.995 for a 1 degree turn, too weak to move the reading. Checked before the solve.
+  RV-184, the person's ruling of 2026-12-21: vertices are floats, so far from the origin the outline's own rounding turns a fine
+  round rim by more than 1 degree (the 9 mm, 256-sided disc was refused at 100 m, 1.62 degrees). A turn now counts as inward only past
+  the larger of 1 degree and 2 s over the shorter of its two edges, s the float spacing at the largest absolute coordinate on the
+  outline (`Bulge.GridSpacing`). The disc is held at 100 m and 1000 m and an L at 1000 m is still refused; the cost is that far
+  from the origin a small inward corner on a fine outline may go unread, which `bulge`'s help Reference says.
 - `Window` is `const`. The tests added: the fold refusal, an axis against the faces, two opposite patches under one
   axis, the L and the holed square refused, a convex square, the disc and the panel (0.05, 0.01, 0.0025) held, the
   threshold (0.5 degrees held, 2 refused), `rim_angle: cannot be read` (a doubled fan whose rim is one corner), the
