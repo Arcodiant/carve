@@ -223,6 +223,8 @@ public sealed class ReferenceRound
         }
 
         await Call("open", """{"path":"start.carve"}""");
+        // other-warning: a face deleted from the Tower leaves a warning that is neither a collision one nor a budget one (brief item 3).
+        if (variant == "other-warning") await Call("delete", """{"mesh":"Tower","faces":[3]}""");
         // chain-missing: the file is exported before any LOD is defined, so the .glb holds no chain though the saved model does.
         if (variant == "chain-missing")
         {

@@ -30,7 +30,9 @@ description: >-
 
 
 
-**Verify:** server-unit
+**Verify:** server-unit, lods-unit
+
+(B-53, 2026-12-21: lods-unit added, the suite that runs this task's tests; the milestone's verify ran all suites.)
 
 
 

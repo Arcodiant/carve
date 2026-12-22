@@ -14,7 +14,9 @@ description: >-
 
 **Depends on:** T-330, T-331
 
-**Verify:** viewer-cube, server-unit, scenario-lods
+**Verify:** viewer-cube, server-unit, scenario-lods, scenario-export, scenario-materials, scenario-parts
+
+(B-53, 2026-12-21: scenario-export, scenario-materials and scenario-parts added, as they run the viewer this task rewrote; the milestone's verify ran all suites.)
 
 ## Goal
 
