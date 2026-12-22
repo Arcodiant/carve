@@ -393,13 +393,16 @@ public class MaterialLayerTests
     }
 
     [Fact]
-    public void Every_committed_sample_but_the_layered_crate_is_below_version_15()
+    public void Every_committed_sample_but_the_layered_crate_and_the_labels_is_below_version_15()
     {
         foreach (var path in Directory.GetFiles(Folder, "*.carve"))
         {
             var read = CarveFile.Read(File.ReadAllText(path), Folder);
             Assert.True(read.Succeeded, path);
-            Assert.Equal(Path.GetFileName(path) == "crate-layered.carve", read.Version == CarveFile.LayersVersion);
+            var name = Path.GetFileName(path);
+            if (name == "crate-layered.carve") Assert.Equal(CarveFile.LayersVersion, read.Version);
+            else if (name == "labels.carve") Assert.Equal(CarveFile.SlotParametersVersion, read.Version);
+            else Assert.True(read.Version < CarveFile.LayersVersion, $"{name} is version {read.Version}");
         }
     }
 

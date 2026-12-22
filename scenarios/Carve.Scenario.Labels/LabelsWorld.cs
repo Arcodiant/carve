@@ -135,7 +135,7 @@ internal static class Look
     /// A frame at a label state, checked at every pixel the geometry says is clear of an edge on the key's top or the screen's front: the ink is dark where the
     /// texels put ink and plastic where they put plastic (each by the rule's prediction within the windows below, and the ink at least
     /// <see cref="InkMargin"/> darker than the plastic), the glow is <see cref="GlowMargin"/> brighter than the glass beside it and the glass is the lit glass,
-    /// and a flipped or mirrored texture would put another class under at least 3 sites. Each shaded frame holds a luma spread of at least 25.
+    /// and a flipped or mirrored texture would put another class under at least 3 sites. Each shaded frame holds a luma spread of at least 25 over the label faces' sites (RV-194).
     /// </summary>
     public static void Frame(LabelsRun run, string what, ScenarioFrame frame, Cam cam, LabelState state, World world)
     {
@@ -206,14 +206,10 @@ internal static class Look
             if (flipScreen < 3 || mirrorScreen < 3) run.Note($"{what} [{state.Name}]: only {flipScreen} screen sites change class under a v-flip and {mirrorScreen} under a u-mirror, at least 3 of each needed");
         }
 
-        double lo = 255, hi = 0;
-        for (var i = 0; i < frame.Pixels.Length; i += 4)
-        {
-            var l = (0.2126 * frame.Pixels[i]) + (0.7152 * frame.Pixels[i + 1]) + (0.0722 * frame.Pixels[i + 2]);
-            (lo, hi) = (Math.Min(lo, l), Math.Max(hi, l));
-        }
-
-        if (hi - lo < 25) run.Note($"{what}: the luma spread is {hi - lo:F1}, under 25");
+        // RV-194: the spread over the label faces' own sites (ink, plastic, glow and glass), not the whole frame, where the bezel against the sky would pass it.
+        var faces = inks.Concat(plastics).Concat(glows).Concat(glasses).ToList();
+        if (faces.Count == 0) run.Note($"{what}: no site on a label face to take a luma spread of");
+        else if (faces.Max() - faces.Min() < 25) run.Note($"{what}: the luma spread over the label faces is {faces.Max() - faces.Min():F1}, under 25");
     }
 
     /// <summary>The windows, in luma, a site may lie from the colour rule's lit prediction (measured on this scenario's first run: plastic and glass within 3, the ink 0 to 37 above, its highlight).</summary>
