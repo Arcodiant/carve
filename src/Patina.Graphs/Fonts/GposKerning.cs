@@ -8,24 +8,35 @@ namespace Patina.Graphs.Fonts;
 /// glyph decides, except that a format 1 subtable which does not list the pair passes on to the next, as the OpenType
 /// spec says. Lookup type 2 (pair adjustment) formats 1 and 2 are read, and type 9 (extension) wrapping a type 2.
 /// Only Value1's XAdvance is used, whatever other value-format bits are set. Values are in font units.
+/// <para>RV-194: the lookup indices and subtables read are capped at <see cref="MaxSubtables"/> in all, and a font past
+/// it is refused, so a small crafted table cannot cost gigabytes and minutes a pair.</para>
 /// </summary>
 public sealed class GposKerning
 {
+    /// <summary>The most (lookup index, subtable) entries the <c>kern</c> feature may list, counted together; the sample font, IBM Plex Sans Bold, lists under 30.</summary>
+    public const int MaxSubtables = 4096;
+
     private readonly SfntReader _r;
     // Per kern lookup, its pair-adjustment subtables as absolute offsets, in order.
     private readonly int[][] _lookups;
+    private readonly GposBreak _break;
 
-    private GposKerning(SfntReader r, int[][] lookups)
+    private GposKerning(SfntReader r, int[][] lookups, GposBreak brk)
     {
         _r = r;
         _lookups = lookups;
+        _break = brk;
     }
 
     /// <summary>How many lookups the font's <c>kern</c> feature lists.</summary>
     public int LookupCount => _lookups.Length;
 
     /// <summary>The kerning of a font's GPOS table, or null when the font has none.</summary>
-    public static GposKerning? Read(byte[] font)
+    /// <exception cref="FontException">The <c>kern</c> feature lists more than <see cref="MaxSubtables"/> lookups and subtables.</exception>
+    public static GposKerning? Read(byte[] font) => Read(font, GposBreak.None);
+
+    /// <summary><see cref="Read(byte[])"/> with a break put in, for the tests' table of broken copies (RV-194).</summary>
+    internal static GposKerning? Read(byte[] font, GposBreak brk)
     {
         var r = new SfntReader(font);
         var gpos = r.FindTable("GPOS");
@@ -36,6 +47,13 @@ public sealed class GposKerning
         var lookupList = gpos + r.U16(gpos + 8);
 
         var langSys = FindDefaultLangSys(r, scriptList, "DFLT") ?? FindDefaultLangSys(r, scriptList, "latn");
+        var entries = 0;
+        void Count()
+        {
+            if (++entries > MaxSubtables)
+                throw new FontException($"The font's GPOS kern feature lists more than {MaxSubtables:N0} lookups and subtables in all, past what patina reads.");
+        }
+
         var lookupIndices = new SortedSet<int>();
         if (langSys is { } ls)
         {
@@ -53,7 +71,11 @@ public sealed class GposKerning
                 if (r.Tag(record) != "kern") continue;
                 var feature = featureList + r.U16(record + 4);
                 var lookupCount = r.U16(feature + 2);
-                for (var i = 0; i < lookupCount; i++) lookupIndices.Add(r.U16(feature + 4 + (2 * i)));
+                for (var i = 0; i < lookupCount; i++)
+                {
+                    Count();
+                    lookupIndices.Add(r.U16(feature + 4 + (2 * i)));
+                }
             }
         }
 
@@ -68,9 +90,10 @@ public sealed class GposKerning
             var subtables = new List<int>();
             for (var i = 0; i < subCount; i++)
             {
+                Count();
                 var sub = lookup + r.U16(lookup + 6 + (2 * i));
                 var subType = type;
-                if (type == 9)
+                if (type == 9 && brk != GposBreak.NoExtension)
                 {
                     if (r.U16(sub) != 1) continue;
                     subType = r.U16(sub + 2);
@@ -83,7 +106,7 @@ public sealed class GposKerning
             if (subtables.Count > 0) lookups.Add([.. subtables]);
         }
 
-        return new GposKerning(r, [.. lookups]);
+        return new GposKerning(r, [.. lookups], brk);
     }
 
     private static int? FindDefaultLangSys(SfntReader r, int scriptList, string script)
@@ -138,7 +161,7 @@ public sealed class GposKerning
         var format1 = _r.U16(sub + 4);
         var format2 = _r.U16(sub + 6);
         var size1 = ValueSize(format1);
-        var recordSize = 2 + size1 + ValueSize(format2); // format 1's pair record; format 2's has no glyph id
+        var recordSize = _break == GposBreak.FixedRecordSize ? 2 + 2 : 2 + size1 + ValueSize(format2); // format 1's pair record; format 2's has no glyph id
 
         if (format == 1)
         {
@@ -152,7 +175,7 @@ public sealed class GposKerning
                 return true;
             }
 
-            return false;
+            return _break == GposBreak.NoPassOn; // covered but not listed: the next subtable decides
         }
 
         if (format == 2)
@@ -228,4 +251,16 @@ public sealed class GposKerning
 
         return 0;
     }
+}
+
+/// <summary>The broken copies of <see cref="GposKerning"/> the tests must catch (RV-194).</summary>
+internal enum GposBreak
+{
+    None,
+    /// <summary>A format 1 subtable that covers the left glyph but does not list the pair decides it as 0, passing nothing on.</summary>
+    NoPassOn,
+    /// <summary>A type 9 extension lookup is read as if it were not one, so its type 2 subtables are lost.</summary>
+    NoExtension,
+    /// <summary>Pair records sized 2 + 2 whatever their value formats.</summary>
+    FixedRecordSize,
 }

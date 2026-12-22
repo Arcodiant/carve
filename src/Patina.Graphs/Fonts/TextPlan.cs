@@ -3,7 +3,7 @@ namespace Patina.Graphs.Fonts;
 /// <summary>
 /// A <c>text</c> node's string laid out for drawing (T-388), made once per graph at validation and never shared between
 /// graphs: the font, the layout in UV units, the box and em, and which lines are drawn. A line is drawn when the middle of
-/// its ascent-to-descent band lies inside the box's height; the others are named in a note and not drawn.
+/// its ascent-to-descent band lies inside the box's height; the others are faults (<see cref="Nodes.TextNode.LineFaults"/>, the ruling of 2026-12-21), so a graph that evaluates has every line drawn.
 /// </summary>
 internal sealed class TextPlan
 {
