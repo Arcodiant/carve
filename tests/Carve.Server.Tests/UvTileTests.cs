@@ -20,6 +20,9 @@ public sealed class UvTileTests() : FileToolTests("carve-uv-tile")
     [InlineData("""{"mode":"uvs","meshes":"a"}""", "meshes: expected a list of mesh names")]
     [InlineData("""{"mode":"uvs","meshes":["a"],"mesh":"a"}""", "meshes: not with mesh")]
     [InlineData("""{"mode":"uvs","meshes":["a","b"],"highlight":{"faces":[0]}}""", "highlight: not with meshes")]
+    [InlineData("""{"mode":"uvs","meshes":[],"mesh":"a","highlight":{"faces":[0]}}""", "meshes: 1 to 16 mesh names, got 0")]
+    [InlineData("""{"mode":"uvs","meshes":[],"mesh":"a","highlight":{"faces":[0]}}""", "meshes: not with mesh")]
+    [InlineData("""{"mode":"uvs","meshes":[],"mesh":"a","highlight":{"faces":[0]}}""", "highlight: not with meshes")]
     [InlineData("""{"meshes":["a"]}""", "meshes: not with mode 'shaded'")]
     [InlineData("""{"mode":"wireframe","meshes":["a"]}""", "meshes: not with mode 'wireframe'")]
     [InlineData("""{"mode":"normals","meshes":["a"]}""", "meshes: not with mode 'normals'")]
@@ -33,6 +36,21 @@ public sealed class UvTileTests() : FileToolTests("carve-uv-tile")
         var result = await carve.CallToolAsync("render", arguments);
         Assert.True(IsError(result));
         Assert.Contains(expected, TextOf(result));
+    }
+
+    [Fact]
+    public async Task An_instance_or_an_empty_part_in_meshes_is_refused_naming_what_to_list()
+    {
+        var (carve, _) = await StartProcessAsync(mesh: null);
+        using var _ = carve;
+        Ok(await carve.CallToolAsync("define_mesh", Quad("a")));
+        Ok(await carve.CallToolAsync("set_uvs", Uvs("a")));
+        Ok(await carve.CallToolAsync("define_part", """{"part":"door_b","instance_of":"a"}"""));
+        Ok(await carve.CallToolAsync("define_part", """{"part":"hollow"}"""));
+        var text = TextOf(await carve.CallToolAsync("render", """{"mode":"uvs","meshes":["door_b","hollow"]}"""));
+        Assert.Contains("meshes['door_b']: 'door_b' is an instance of 'a'; list 'a', whose layout it draws", text);
+        Assert.Contains("meshes['hollow']: 'hollow' is an empty part with no geometry", text);
+        Assert.DoesNotContain("edit", text);
     }
 
     [Fact]

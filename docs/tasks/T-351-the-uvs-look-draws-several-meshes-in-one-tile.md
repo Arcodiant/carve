@@ -66,6 +66,8 @@ Built by an agent on Opus 5.5 (2026-12-20); the frames were checked by a second 
 
 - **`meshes`** on `render`, mode `uvs`: 1 to 16 names, each once, not with `mesh`. Refused by name: an unknown, repeated or
   empty name, a mesh with no UVs, a list of 0 or over 16, `highlight` with `meshes`, and `meshes` in every other mode.
+  An instance or an empty part is refused in `render`'s own words, naming its source to list (`meshes['door_b']: 'door_b' is an
+  instance of 'door_a'; list 'door_a', whose layout it draws`); `mesh` and `highlight` are refused with a malformed `meshes` too.
 - **The person's review** (2026-12-20, through Waystone, frames in `G:\My Drive\artifacts\carve\M-44\T-351\round-1`):
   the **tile shrinks** for the legend and the image stays size x size; with `image`, the islands show the **picture plain**,
   not tinted. The review also stated two rules the spec left open, and no note came back on them: `highlight` is refused

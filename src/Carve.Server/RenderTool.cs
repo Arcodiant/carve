@@ -823,8 +823,8 @@ internal static class RenderTool
 
         var meshName = MeshName(mesh, problems);
         var several = MeshList(meshes, problems);
-        if (several is not null && !Absent(mesh)) problems.Add("meshes: not with mesh; meshes lists every mesh drawn");
-        if (several is not null && !Absent(highlight)) problems.Add("highlight: not with meshes; its ids are one mesh's, so name that mesh with mesh");
+        if (!Absent(meshes) && !Absent(mesh)) problems.Add("meshes: not with mesh; meshes lists every mesh drawn");
+        if (!Absent(meshes) && !Absent(highlight)) problems.Add("highlight: not with meshes; its ids are one mesh's, so name that mesh with mesh");
         var listed = HighlightLists(highlight, problems);
         if (listed.Vertices.Count > 0 || listed.Edges.Count > 0)
         {
@@ -915,7 +915,11 @@ internal static class RenderTool
             var wrong = new List<string>();
             foreach (var name in several!)
             {
-                if (current.Model.Target(name, out var unknown) is not { } one) wrong.Add($"meshes{unknown!["mesh".Length..]}");
+                if (current.Model.Find(name) is null && current.Model.FindPart(name) is { } part)
+                    wrong.Add(part.InstanceOf is { } source
+                        ? $"meshes['{name}']: '{name}' is an instance of '{source}'; list '{source}', whose layout it draws"
+                        : $"meshes['{name}']: '{name}' is an empty part with no geometry, so it has no layout to draw; list a mesh");
+                else if (current.Model.Target(name, out var unknown) is not { } one) wrong.Add($"meshes{unknown!["mesh".Length..]}");
                 else if (one.Mesh.Uvs is not { MappedFaces.Count: > 0 }) wrong.Add($"meshes: mesh '{name}' has no UVs; give it some with set_uvs, project_uvs or unwrap");
             }
 

@@ -82,6 +82,10 @@ tool count 69 in `ToolHarnessTests`; `EveryToolStage.ModelChanging` and a call o
 `pack_uvs` section in `guide/uvs.md`, a row in `guide/tools.md`. One Core addition: `UvPackIsland.Group` (index of the island's share
 group, -1 none; trailing, defaulted), so the tool can list `shared`. The description is under the cap (held by `HelpToolTests`).
 
+Review fixes (RV-185): the refusal header counts the real problems (not the `and N more` line or the `not_fitted` data line); the
+description says `size` is texels across the whole unit square and `into` the part of it used; `largest` is ranked by bounding-rectangle
+area; the tool's own argument refusals, `rotate: false`, `into` and a share entry named by a part or instance are tested.
+
 **Arguments** `{meshes (required), size?, gutter?, into?, density? ("even"|"keep"|number), rotate?, share?, verbosity?}`; `size` and `gutter`
 must be whole numbers; Core's ranges and refusals are passed through word for word as `Element: Message`.
 

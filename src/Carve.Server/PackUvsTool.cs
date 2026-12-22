@@ -14,7 +14,7 @@ public sealed class PackUvsTool(ModelStore store)
     public const string Text =
         "Packs the UV islands of several meshes into one shared texture tile: pack_uvs(meshes, size, gutter, into, density, rotate, share). Use it after the meshes have UVs (unwrap, project_uvs or set_uvs); it never flattens again, it only moves, scales and turns each island by a quarter, never mirrors, so seams and shapes stay and every island lands at one texel density. "
         + "meshes: mesh or part names, required. A part packs the mesh it shows and an instance its source's mesh; each mesh is packed once, so instances share its islands by construction. Islands are cut by the UVs alone: faces whose corners share UVs stay one island. Every live face needs UVs (one error per unmapped face). "
-        + "size is the tile's side in texels, 16 to 8192, default 1024. gutter is the whole texels kept between islands and to into's edge, default 4, at least 0 and under a quarter of size. into is [u0, v0, u1, v1], the UV rectangle the tile fills, default [0, 0, 1, 1]. "
+        + "size is texels across the whole unit square, 16 to 8192, default 1024. gutter is the whole texels kept between islands and to into's edge, default 4, at least 0 and under a quarter of size. into is [u0, v0, u1, v1], the part of the unit square the islands use, default [0, 0, 1, 1]; into [0, 0, 0.5, 0.5] at size 1024 is 512 texels across. "
         + "density is \"even\" (default: real 3D size, the largest common scale that fits), \"keep\" (each island's scale relative to the others as it is now, the largest common factor that fits) or a number of texels per metre, used exactly: if islands do not fit the call fails and names them, with the largest density that does. "
         + "rotate (default true) lets islands turn a quarter to lie wider than tall; give false for a tall, narrow into, which may pack better unturned. "
         + "share is a list of groups, each [{\"mesh\":\"a\",\"face\":0}, {\"mesh\":\"b\",\"face\":0}, ...]: the island each face is in. A group keeps its islands as they lie relative to each other, so deliberately stacked islands (mirrored halves, copies) stay stacked, and moves as one. An island is in one group, and a group names at least 2 islands. Islands that overlap in the input and are not in a group are separated and reported. "
@@ -31,7 +31,7 @@ public sealed class PackUvsTool(ModelStore store)
         + "density is the common texels per metre (under keep, the mean over the whole surface); each island's own is in all, since keep and the smaller islands of a share group differ from it. "
         + "occupancy is the share of into the islands cover (a share group's overlapping texels once). shared lists each share group, in the order given, as its islands {mesh, lowest_face}. "
         + "input_overlaps lists the pairs of islands, not in one group, that overlapped before the pack and are separated now, each {a, b} as {mesh, lowest_face}; a tiling mesh's are left out. "
-        + "largest is the five largest islands by UV area, ties by mesh order and lowest face, each {mesh, lowest_face, faces, rect: [u0, v0, u1, v1], turned (a quarter turn), density}; verbosity full adds all, every island in the form of largest. "
+        + "largest is the five largest islands by bounding-rectangle area, ties by mesh order and lowest face, each {mesh, lowest_face, faces, rect: [u0, v0, u1, v1], turned (a quarter turn), density}; verbosity full adds all, every island in the form of largest. "
         + "A tall, narrow into can pack at a higher density with rotate: false, since a turned island lies wider than tall whatever into's shape. "
         + "Errors: meshes empty; a name that is no mesh or part ('meshes['x']: ...', empty parts have no geometry); meshes['deck'].faces[7]: no UVs (one per unmapped face; the first 20 are listed, then a count); an island whose UVs lie on one point or line; size outside 16 to 8192; gutter not 0 up to under a quarter of size; into not four finite numbers or with no area; density other than even, keep or a number above 0; a share group naming a mesh not in meshes, a face that is not a face or is deleted, an island already in another group or fewer than 2 islands; parts['door_b'].uv_offset: [0.5, 0] would sample other islands of the shared tile; use whole units or none. "
         + "A fixed density that does not fit gives the density error (with the largest that fits, when one does) and not_fitted: the islands that did not fit, as {mesh, lowest_face}, the first 20; nothing is changed. "
@@ -45,9 +45,9 @@ public sealed class PackUvsTool(ModelStore store)
         ["properties"] = new JsonObject
         {
             ["meshes"] = new JsonObject { ["description"] = "Mesh or part names to pack, each once; an instance packs its source's mesh.", ["type"] = "array", ["items"] = new JsonObject { ["type"] = "string" } },
-            ["size"] = new JsonObject { ["description"] = "The tile's side in texels, 16 to 8192; default 1024.", ["type"] = "integer" },
+            ["size"] = new JsonObject { ["description"] = "Texels across the whole unit square, 16 to 8192; default 1024.", ["type"] = "integer" },
             ["gutter"] = new JsonObject { ["description"] = "Whole texels between islands and to into's edge; default 4.", ["type"] = "integer" },
-            ["into"] = new JsonObject { ["description"] = "[u0, v0, u1, v1], the UV rectangle the tile fills; default [0, 0, 1, 1].", ["type"] = "array", ["items"] = new JsonObject { ["type"] = "number" }, ["minItems"] = 4, ["maxItems"] = 4 },
+            ["into"] = new JsonObject { ["description"] = "[u0, v0, u1, v1], the part of the unit square the islands use; default [0, 0, 1, 1].", ["type"] = "array", ["items"] = new JsonObject { ["type"] = "number" }, ["minItems"] = 4, ["maxItems"] = 4 },
             ["density"] = new JsonObject { ["description"] = "\"even\" (default), \"keep\", or texels per metre as a number.", ["anyOf"] = new JsonArray(new JsonObject { ["type"] = "string", ["enum"] = new JsonArray("even", "keep") }, new JsonObject { ["type"] = "number" }) },
             ["rotate"] = new JsonObject { ["description"] = "Allow quarter turns; default true.", ["type"] = "boolean" },
             ["share"] = new JsonObject
@@ -133,6 +133,7 @@ public sealed class PackUvsTool(ModelStore store)
 
         UvPackResult? made = null;
         List<string> refused = [];
+        string? notFitted = null;
         var snapshot = store.Change("pack_uvs", model =>
         {
             // A name is a mesh, a part that shows one, or an instance of one: the mesh it shows.
@@ -158,7 +159,7 @@ public sealed class PackUvsTool(ModelStore store)
             if (result is null || problems.Count > 0)
             {
                 if (result is { NotFitted.Count: > 0 })
-                    refused.Add("not_fitted: " + JsonSerializer.Serialize(result.NotFitted.Take(Listed).Select(i => Id(i.Mesh, i.LowestFace)))
+                    notFitted = ("not_fitted: " + JsonSerializer.Serialize(result.NotFitted.Take(Listed).Select(i => Id(i.Mesh, i.LowestFace)))
                         + (result.NotFitted.Count > Listed ? $" and {result.NotFitted.Count - Listed} more" : ""));
                 return (null, null);
             }
@@ -169,12 +170,10 @@ public sealed class PackUvsTool(ModelStore store)
         }, out _);
         if (refused.Count > 0)
         {
-            if (refused.Count > Listed + 1)
-            {
-                var more = refused.Count - Listed;
-                refused = [.. refused.Take(Listed), $"and {more} more problem(s) not listed"];
-            }
-            return Failed("pack_uvs", refused);
+            var total = refused.Count;
+            if (total > Listed + 1) refused = [.. refused.Take(Listed), $"and {total - Listed} more problem(s) not listed"];
+            if (notFitted is not null) refused.Add(notFitted);
+            return Failed("pack_uvs", refused, total);
         }
         if (snapshot is null || made is null) return Error("pack_uvs: " + NoMesh);
 

@@ -81,10 +81,10 @@ internal static class MeshToolSupport
     public static CallToolResult Error(string text) =>
         new() { IsError = true, Content = [new TextContentBlock { Text = text }] };
 
-    public static CallToolResult Failed(string tool, IEnumerable<string> problems)
+    public static CallToolResult Failed(string tool, IEnumerable<string> problems, int? count = null)
     {
         var list = problems.ToList();
-        return Error($"{tool} failed with {list.Count} problem(s); the current mesh is unchanged:\n" + string.Join("\n", list));
+        return Error($"{tool} failed with {count ?? list.Count} problem(s); the current mesh is unchanged:\n" + string.Join("\n", list));
     }
 
     /// <summary>The input schema of a file tool: <c>path</c>, required, and nothing else.</summary>

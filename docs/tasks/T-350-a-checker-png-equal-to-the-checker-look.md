@@ -44,4 +44,4 @@ colour. A model then shows the same cells in the exported `.glb`, through `rende
 
 ### As built
 
-Ran on Sonnet 5.5. `tools/Carve.SampleTextures/TextureSet.cs` gains `checker.png` (the rule carried as `CheckerHues` and `Checker()`, using `StaveWidth` = 32 as the cell size); `SampleTexturesTests` therefore holds it equal to the tool's output with no change. `tests/Carve.Server.Tests/CheckerPngTests.cs` decodes it with `PngReader` and holds every pixel equal to `CheckerTexture.Pixels`. `guide/uvs.md` names the PNG in the checker look's bullet. `CheckerTexture.cs` and `define_material`'s description are unchanged.
+Ran on Sonnet 5.5. `tools/Carve.SampleTextures/TextureSet.cs` gains `checker.png` (the rule carried as `CheckerHues` and `Checker()`, with its own `CheckerCell` = `Size / 8` as the cell size); `SampleTexturesTests` therefore holds it equal to the tool's output with no change. `tests/Carve.Server.Tests/CheckerPngTests.cs` decodes it with `PngReader` and holds every pixel equal to `CheckerTexture.Pixels`. `guide/uvs.md` names the PNG in the checker look's bullet. `CheckerTexture.cs` and `define_material`'s description are unchanged.

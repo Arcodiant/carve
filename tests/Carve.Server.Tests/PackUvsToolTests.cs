@@ -106,10 +106,51 @@ public sealed class PackUvsToolTests
     public async Task A_fixed_density_that_does_not_fit_carries_the_density_error_and_not_fitted()
     {
         using var carve = await Start();
+        var (a, b) = (await Mesh(carve, "a"), await Mesh(carve, "b"));
         var text = Refusal(await carve.CallToolAsync("pack_uvs", """{"meshes":["a","b"],"density":100000}"""));
+        Assert.Contains("failed with 1 problem(s)", text);
+        Assert.Equal(a, await Mesh(carve, "a"));
+        Assert.Equal(b, await Mesh(carve, "b"));
         Assert.Contains("density: ", text);
         Assert.Contains("cannot be placed at 100000 texels per metre", text);
         Assert.Contains("not_fitted: [{\"mesh\":\"a\",\"lowest_face\":0}", text);
+    }
+
+    [Theory]
+    [InlineData("""{"meshes":["a"],"size":"big"}""", "size: expected a whole number")]
+    [InlineData("""{"meshes":["a"],"gutter":1.5}""", "gutter: expected a whole number")]
+    [InlineData("""{"meshes":["a"],"rotate":"yes"}""", "rotate: expected true or false")]
+    [InlineData("""{"meshes":["a"],"share":"x"}""", "share: expected an array of groups")]
+    [InlineData("""{"meshes":["a"],"share":["x"]}""", "share[0]: expected an array")]
+    [InlineData("""{"meshes":["a"],"share":[[{"mesh":"a"}]]}""", "share[0][0]: expected")]
+    [InlineData("""{"meshes":["a",3]}""", "meshes: expected a name")]
+    [InlineData("""{"meshes":"a"}""", "meshes: expected an array")]
+    [InlineData("""{"size":64}""", "meshes: required but missing")]
+    [InlineData("""{"meshes":["a"],"into":[0,0,1]}""", "into")]
+    [InlineData("""{"meshes":["a"],"into":[0,0,0,1]}""", "into")]
+    [InlineData("""{"meshes":["a"],"bogus":1}""", "bogus")]
+    public async Task Arguments_only_the_tool_reads_are_refused_by_name(string arguments, string expected)
+    {
+        using var carve = await Start();
+        var before = await Mesh(carve, "a");
+        Assert.Contains(expected, Refusal(await carve.CallToolAsync("pack_uvs", arguments)));
+        Assert.Equal(before, await Mesh(carve, "a"));
+    }
+
+    [Fact]
+    public async Task Rotate_false_and_into_are_used_and_share_names_a_part_or_instance()
+    {
+        using var carve = await Start("""define_part {"part":"twin","instance_of":"a","translation":[0,0,3]}""");
+        var r = Ok(await carve.CallToolAsync("pack_uvs", """{"meshes":["a","b"],"rotate":false,"into":[0,0,0.5,0.5],"size":512,"gutter":2,"verbosity":"full"}"""));
+        foreach (var i in r.GetProperty("all").EnumerateArray())
+        {
+            Assert.False(i.GetProperty("turned").GetBoolean());
+            var rect = i.GetProperty("rect").EnumerateArray().Select(x => x.GetDouble()).ToArray();
+            Assert.All(rect, x => Assert.InRange(x, 0, 0.5 + 1e-6));
+        }
+        var shared = Ok(await carve.CallToolAsync("pack_uvs", """{"meshes":["a","b"],"share":[[{"mesh":"twin","face":0},{"mesh":"b","face":0}]]}"""));
+        Assert.Equal(2, shared.GetProperty("shared")[0].GetArrayLength());
+        Assert.Equal("a", shared.GetProperty("shared")[0][0].GetProperty("mesh").GetString());
     }
 
     [Fact]
@@ -120,7 +161,8 @@ public sealed class PackUvsToolTests
         Ok(await carve.CallToolAsync("define_mesh", Cube));
         Ok(await carve.CallToolAsync("subdivide", """{"levels":2}"""));
         var text = Refusal(await carve.CallToolAsync("pack_uvs", """{"meshes":["mesh"]}"""));
-        Assert.Contains("more problem(s) not listed", text);
+        Assert.Contains("pack_uvs failed with 96 problem(s)", text);
+        Assert.Contains("and 76 more problem(s) not listed", text);
         Assert.True(text.Split('\n').Length < 30);
     }
 
