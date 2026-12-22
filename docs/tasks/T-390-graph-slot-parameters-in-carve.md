@@ -105,6 +105,8 @@ export follow them. Changing a label is one `define_material` call through MCP (
 
 ### As built
 
+Since RV-198, `open` prefixes notes `materials['<name>'].` as `check` does
+
 Ran on Sonnet 5.5 (claude-sonnet-5-5), one agent.
 
 - **File version 16 taken.** Re-read on `main` and on `milestone/M-47` before starting: `LayersVersion` = 15 the highest, 16 free. `CarveFile.SlotParametersVersion`. A slot's (or a layer's graph channel's or breakup's) `parameters` object follows `size`: `{"graph": ..., "output": ..., "size": 256, "parameters": {"label": "B"}}`, names in ordinal order, written only when some graph has parameters, in which case the file is 16 (version 15's shape: layers and relationships as 15 writes them). An empty `parameters` is refused on read (it is never written). A version 15 or earlier file with the key is refused as an unknown key. Every file without parameters is written byte for byte as before (core-unit holds the samples).

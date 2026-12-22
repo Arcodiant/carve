@@ -27,7 +27,7 @@ internal sealed class TextStage : IPatinaStage
     private const double FaceWrongShare = 0.03;
     private const double InkWrongShare = 0.1;
     private const int FaceJudged = 150;
-    private const string MissingNote = "nodes['label'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (codepoint 8); it is drawn as .notdef";
+    private const string MissingNote = "nodes['label'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (at codepoint 8 of the text); it is drawn as .notdef";
 
     private readonly StringBuilder _measured = new();
     private readonly StringBuilder _breaks = new();
