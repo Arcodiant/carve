@@ -4,7 +4,7 @@ description: >-
 ---
 # B-53 — RV-189's docs, tracker and acceptance findings
 
-**Status:** In Progress
+**Status:** Fixed
 
 **Severity:** Major
 
