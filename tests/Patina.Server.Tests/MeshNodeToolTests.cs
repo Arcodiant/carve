@@ -68,7 +68,8 @@ public class MeshNodeToolTests
         var text = DefineGraphTool.Text(Program.Registry);
         foreach (var name in Carve.Graphs.MeshNodes.TypeNames)
         {
-            Assert.Contains(name + " (", text, StringComparison.Ordinal);
+            Assert.Contains(name, NodeCatalogue.Index(Program.Registry).Split(", "));
+            Assert.Contains(NodeCatalogue.Index(Program.Registry), text, StringComparison.Ordinal);
             Assert.Contains("In patina a stand-in", NodeCatalogue.Entry(Program.Registry, name), StringComparison.Ordinal);
         }
     }
