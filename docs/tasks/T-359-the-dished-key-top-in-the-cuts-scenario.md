@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-358
 
-**Verify:** scenario-cuts
+**Verify:** scenario-cuts-dish
 
 ## Goal
 

@@ -843,7 +843,7 @@
       "id": "scenario-cuts",
       "tier": "regression",
       "build": "solution",
-      "run": "pwsh -NoProfile -File scripts/run-scenario.ps1 cuts -NoBuild",
+      "run": "pwsh -NoProfile -File scripts/run-scenario.ps1 cuts -NoBuild -CarveArguments:--Cuts:Stages=base",
       "inputs": [
         {
           "dotnet-closure": "scenarios/Carve.Scenario.Cuts/Carve.Scenario.Cuts.csproj"
@@ -866,7 +866,61 @@
       "requires": [
         "vulkan"
       ],
-      "est-seconds": 160
+      "est-seconds": 50
+    },
+    {
+      "id": "scenario-cuts-bulge",
+      "tier": "regression",
+      "build": "solution",
+      "run": "pwsh -NoProfile -File scripts/run-scenario.ps1 cuts -NoBuild -CarveArguments:--Cuts:Stages=bulge",
+      "inputs": [
+        {
+          "dotnet-closure": "scenarios/Carve.Scenario.Cuts/Carve.Scenario.Cuts.csproj"
+        },
+        {
+          "dotnet-closure": "src/Carve.Server/Carve.Server.csproj"
+        },
+        "scenarios/Carve.Scenario.Shed/ShedChecks.cs",
+        "scenarios/Carve.Scenario.Shed/ShedGeometry.cs",
+        "scenarios/Carve.Scenario.Crate/ColourRule.cs",
+        "scenarios/Carve.Scenario.Crate/CheckerColours.cs",
+        "samples/crt-face.carve",
+        "samples/key-top.carve",
+        "scripts/run-scenario.ps1",
+        "scripts/bounded-run.ps1"
+      ],
+      "resources": "gpu",
+      "requires": [
+        "vulkan"
+      ],
+      "est-seconds": 115
+    },
+    {
+      "id": "scenario-cuts-dish",
+      "tier": "regression",
+      "build": "solution",
+      "run": "pwsh -NoProfile -File scripts/run-scenario.ps1 cuts -NoBuild -CarveArguments:--Cuts:Stages=dish",
+      "inputs": [
+        {
+          "dotnet-closure": "scenarios/Carve.Scenario.Cuts/Carve.Scenario.Cuts.csproj"
+        },
+        {
+          "dotnet-closure": "src/Carve.Server/Carve.Server.csproj"
+        },
+        "scenarios/Carve.Scenario.Shed/ShedChecks.cs",
+        "scenarios/Carve.Scenario.Shed/ShedGeometry.cs",
+        "scenarios/Carve.Scenario.Crate/ColourRule.cs",
+        "scenarios/Carve.Scenario.Crate/CheckerColours.cs",
+        "samples/crt-face.carve",
+        "samples/key-top.carve",
+        "scripts/run-scenario.ps1",
+        "scripts/bounded-run.ps1"
+      ],
+      "resources": "gpu",
+      "requires": [
+        "vulkan"
+      ],
+      "est-seconds": 75
     },
     {
       "id": "scenario-shapes",
