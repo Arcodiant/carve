@@ -33,7 +33,7 @@ public sealed class ExportLodToolTests() : FileToolTests("carve-export-lods")
         Assert.Contains("; 2 warning(s): lods[1]: 192 triangles against a budget of 100, 92 over; cut more with define_lod or raise the budget", line);
         // B-52: in scene mode every part is split out, so every part is named.
         var named = mode == "model" ? "moving part(s) 'Mast', 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'" : $"kept part(s) {NameList.Quoted(GlbLodTests.Rover().Parts.Select(p => p.Name))}";
-        Assert.Contains($"they draw the {named} at rest: a game that moves a part under ModelParts draws all its levels at once", line);
+        Assert.Contains($"they draw the {named} at rest: a ModelParts load draws all their levels at once, overlapped, whether or not a game moves the part (the root's own levels too)", line);
     }
 
     [Theory]
@@ -47,7 +47,7 @@ public sealed class ExportLodToolTests() : FileToolTests("carve-export-lods")
         Assert.True(model is not null, string.Join("; ", errors));
         var (line, _) = await Export(model!.WithLevel("Base", 0).WithLevel("Lid", 0).WithLod(new Lod(1) { Cuts = [new() { Depth = 0, Level = 0 }] }), mode);
         var named = keep ? "'Lid'" : "'Base', 'Lid'";
-        Assert.Contains($"1 warning(s): the LOD groups are in the model's root space, so they draw the kept part(s) {named} at rest: a game that moves a part under ModelParts draws all its levels at once, overlapped", line);
+        Assert.Contains($"1 warning(s): the LOD groups are in the model's root space, so they draw the kept part(s) {named} at rest: a ModelParts load draws all their levels at once, overlapped, whether or not a game moves the part (the root's own levels too)", line);
     }
 
     [Fact]

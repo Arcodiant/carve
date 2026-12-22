@@ -35,3 +35,6 @@ docs/reviews/RV-191-review-of-m-12-round-2-checking-rv-189-s-answers.md.
 - Tests that pin the old text move with it; description budgets hold.
 
 ## Verified by
+
+- Overlap warning (RV-191 finding 1), on claude-sonnet-5-5: the warning, export's description and guide/parts.md now say a ModelParts load draws the levels at once whether or not a game moves the part (engine need 14), and name the root's own levels. Held by ExportLodToolTests (both warning assertions moved with the text). The root's levels: read in the engine source (Empyrean.Geometry GltfModelParser.Parts.cs PlanParts keeps every node with a mesh, so the root's `_LODn` children are split as parts too). The warning's scope is unchanged (it still fires only when a part has a node of its own); not checked: a real ModelParts load of a root-only chain, and whether a root that holds no geometry has levels.
+- check's description (RV-191 finding 2 and the docs Nit), on claude-sonnet-5-5: names the inward warning, and defines "not convex" as not convex in either winding. No test pins the description text beyond its budget (server-unit passes); not checked: the served `help` output by eye.
