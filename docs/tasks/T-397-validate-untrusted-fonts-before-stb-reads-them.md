@@ -25,7 +25,7 @@ names why, so that it surfaces as a fault on `font`.
 
 - **CFF outlines** (`.otf` with a `CFF ` table and no `glyf`). stb opens the CFF table as a 512 MiB buffer
   (`stbtt__new_buf(data+cff, 512*1024*1024)`), not the table's length. `FontTables.cs:79` skips every check for such a
-  font, (its comment says so, since RV-198). Bounds-check, against the `CFF ` table's length, the
+  font (its comment says so, since RV-198). Bounds-check, against the `CFF ` table's length, the
   structures stb walks: the header, the Name, Top DICT, String and Global Subr INDEXes, CharStrings, the Private DICT
   and Subrs, FDArray and FDSelect. Or refuse CFF fonts; that is the person's call, since T-386 promised `.ttf` or
   `.otf`. RV-198's case: set the Name INDEX count of a CFF `.otf` to 0xFFFF and its offSize to 4, and `FontFace.Load`
