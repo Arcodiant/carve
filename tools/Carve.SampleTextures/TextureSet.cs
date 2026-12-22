@@ -37,6 +37,28 @@ public static class TextureSet
         yield return ("end-grain-base.png", EndGrainBase());
         yield return ("end-grain-normal.png", EndGrainNormal());
         yield return ("rune-emissive.png", RuneEmissive());
+        yield return ("checker.png", Checker());
+    }
+
+    // The checker look's texture (T-350): the tool is engine-free, so the rule of Carve.Server's CheckerTexture is carried here
+    // and a Carve.Server test holds the two equal. 8 x 8 cells of 32 px; column hues red to violet; odd cells at 0.55; (0, 0) white.
+    const int CheckerCell = Size / 8;   // 32 texels, the checker look's CellPixels; not the barrel's StaveWidth
+    static readonly uint[] CheckerHues = [0xE04040, 0xE08A30, 0xD8C830, 0x50B050, 0x40B0C0, 0x4070E0, 0x6A50D0, 0xB050C0];
+
+    static byte[] Checker()
+    {
+        var rgba = new byte[Size * Size * 4];
+        for (var y = 0; y < Size; y++)
+            for (var x = 0; x < Size; x++)
+            {
+                int c = x / CheckerCell, r = y / CheckerCell;
+                var hue = CheckerHues[c];
+                uint Channel(int shift) => hue >> shift & 0xFF;
+                uint Shade(int shift) => c == 0 && r == 0 ? 255 : (c + r) % 2 == 0 ? Channel(shift) : (Channel(shift) * 55 + 50) / 100;
+                var at = (y * Size + x) * 4;
+                rgba[at] = (byte)Shade(16); rgba[at + 1] = (byte)Shade(8); rgba[at + 2] = (byte)Shade(0); rgba[at + 3] = 255;
+            }
+        return rgba;
     }
 
     // ---- hash noise -------------------------------------------------------------------------------------------

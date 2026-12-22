@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The terminal (M-44): three meshes unwrapped, packed into one tile by pack_uvs, and every claim of the pack held by numbers; saved and exported. Stages in the order of PackStages.cs. -->
+  <PropertyGroup>
+    <RootNamespace>Carve.Scenario.Pack</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Carve.Extensibility/Carve.Extensibility.csproj" />
+    <ProjectReference Include="../../extensions/Carve.Debug/Carve.Debug.csproj" />
+  </ItemGroup>
+
+  <!-- The shed's checks, linked and not copied; the checker PNG is copied beside the scenario. -->
+  <ItemGroup>
+    <Compile Include="../Carve.Scenario.Shed/ShedChecks.cs" Link="ShedChecks.cs" />
+    <Compile Include="../Carve.Scenario.Shed/ShedGeometry.cs" Link="ShedGeometry.cs" />
+    <Compile Include="../Carve.Scenario.Cuts/CutsGeometry.cs" Link="CutsGeometry.cs" />
+    <Compile Include="../Carve.Scenario.Crate/ColourRule.cs" Link="ColourRule.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CheckerColours.cs" Link="CheckerColours.cs" />
+    <Compile Include="../Carve.Scenario.Crate/UvLayoutPixels.cs" Link="UvLayoutPixels.cs" />
+    <Compile Include="../Carve.Scenario.Crate/CrateBuild.cs" Link="CrateBuild.cs" />
+    <Compile Include="../Carve.Scenario.Orcward/ComparisonPng.cs" Link="ComparisonPng.cs" />
+    <Content Include="../../samples/textures/checker.png" Link="textures/checker.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -69,7 +69,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | `section` | Cuts with a plane and measures the cut's loops, area and length, changing nothing | **`point`**, **`normal`** | [Asking the mesh](asking-the-mesh.md) |
 | `measure` | Measures distance, gap along an axis, overlap or clearance between parts, in metres, with the surface points, changing nothing | **`kind`**, **`a`**, `b`, `axis` | [Asking the mesh](asking-the-mesh.md#measuring), `help {"tool":"measure"}` |
 | `cast_ray` | Lists what a ray through the model hits, nearest first, changing nothing | **`origin`**, **`direction`**, `reach`, `ignore` | [Asking the mesh](asking-the-mesh.md#measuring), `help {"tool":"cast_ray"}` |
-| `render` | Draws the model offscreen in a look (`mode`), view or sheet | `view`, `views`, `mode`, `labels`, `highlight`, `size`, `pose`, `clip`, `time`, `targets`, `bones`, `weights`, `part`, `level`, `lod`, `compare`, `image`, `layer`, `show` | [Asking the mesh](asking-the-mesh.md), [LODs and collision](parts.md#lods-and-collision) for `lod`/`compare`, [Materials: Layers](materials.md#layers) for `layer`/`show` and the layer `image`, `help {"tool":"render"}` |
+| `render` | Draws the model offscreen in a look (`mode`), view or sheet | `view`, `views`, `mode`, `labels`, `highlight`, `size`, `meshes`, `pose`, `clip`, `time`, `targets`, `bones`, `weights`, `part`, `level`, `lod`, `compare`, `image`, `layer`, `show` | [Asking the mesh](asking-the-mesh.md), [LODs and collision](parts.md#lods-and-collision) for `lod`/`compare`, [Materials: Layers](materials.md#layers) for `layer`/`show` and the layer `image`, `help {"tool":"render"}` |
 | `render_glb` | Draws an exported `.glb` as the game loads it | **`path`**, `clip`, `time`, `targets`, `view`, `size` | [Characters](characters.md), [LODs and collision](parts.md#lods-and-collision) |
 | `help` | Serves the reference cut from a description, and topics | `tool`, `topic` | `help {}` |
 
@@ -89,6 +89,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | `set_uvs` | Gives faces UVs by coordinates, or clears them | `faces`, `clear` | [UVs](uvs.md) |
 | `project_uvs` | Projects faces planar, box or cylindrical | **`method`**, `faces`, `into`, `view`, `axis` | [UVs](uvs.md) |
 | `unwrap` | Cuts at seams, flattens and packs islands | `faces`, `into`, `margin` | [UVs](uvs.md), `help {"tool":"unwrap"}` |
+| `pack_uvs` | Packs the UV islands of several meshes into one shared tile | **`meshes`**, `size`, `gutter`, `into`, `density`, `rotate`, `share` | [UVs](uvs.md), `help {"tool":"pack_uvs"}` |
 
 ### Materials and bakes
 

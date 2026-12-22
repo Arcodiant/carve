@@ -106,22 +106,4 @@ public sealed class UnwrapTool(ModelStore store)
         if (level == Verbosity.Full) body["all"] = all.Select(Entry).ToList();
         return Quiet(Ok(body), level);
     }
-
-    private static (double, double, double, double)? Into(JsonElement? value, List<string> errors)
-    {
-        if (Absent(value)) return null;
-        if (value!.Value.ValueKind != JsonValueKind.Array || value.Value.GetArrayLength() != 4)
-        {
-            errors.Add("into: " + UvArguments.IntoShape(value.Value.ValueKind == JsonValueKind.Array ? value.Value.GetArrayLength().ToString(System.Globalization.CultureInfo.InvariantCulture) : Describe(value.Value)));
-            return null;
-        }
-        var xs = new double[4];
-        var ok = true;
-        for (var j = 0; j < 4; j++)
-        {
-            if (IntoNumber($"into[{j}]", value.Value[j], errors) is { } x) xs[j] = x;
-            else ok = false;
-        }
-        return ok ? (xs[0], xs[1], xs[2], xs[3]) : null;
-    }
 }

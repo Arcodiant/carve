@@ -233,6 +233,20 @@
           "dotnet-closure": "tests/Carve.LodsAcceptance.Tests/Carve.LodsAcceptance.Tests.csproj"
         },
         "scripts/lods-round/*"
+        ],
+        "resources": "cpu",
+        "est-seconds": 10
+      },
+      {
+      "id": "pack-unit",
+      "tier": "unit",
+      "build": "solution",
+      "run": "dotnet test tests/Carve.PackAcceptance.Tests/Carve.PackAcceptance.Tests.csproj -c Debug --no-build --filter Tier!=regression",
+      "inputs": [
+        {
+          "dotnet-closure": "tests/Carve.PackAcceptance.Tests/Carve.PackAcceptance.Tests.csproj"
+        },
+        "scripts/pack-round/*"
       ],
       "resources": "cpu",
       "est-seconds": 10
@@ -297,6 +311,9 @@
         },
         {
           "dotnet-closure": "tests/Carve.LodsAcceptance.Tests/Carve.LodsAcceptance.Tests.csproj"
+        },
+        {
+          "dotnet-closure": "tests/Carve.PackAcceptance.Tests/Carve.PackAcceptance.Tests.csproj"
         },
         "tests/Carve.Server.Tests/Fixtures/*.png",
         "samples/gatehouse.*",
@@ -1030,6 +1047,42 @@
         "vulkan"
       ],
       "est-seconds": 180
+    },
+    {
+      "id": "scenario-pack",
+      "tier": "regression",
+      "build": "solution",
+      "run": "pwsh -NoProfile -File scripts/run-pack-scenario.ps1 -NoBuild",
+      "inputs": [
+        {
+          "dotnet-closure": "scenarios/Carve.Scenario.Pack/Carve.Scenario.Pack.csproj"
+        },
+        {
+          "dotnet-closure": "src/Carve.Server/Carve.Server.csproj"
+        },
+        {
+          "dotnet-closure": "tests/Carve.PackLoad.Tests/Carve.PackLoad.Tests.csproj"
+        },
+        "scenarios/Carve.Scenario.Shed/ShedChecks.cs",
+        "scenarios/Carve.Scenario.Shed/ShedGeometry.cs",
+        "scenarios/Carve.Scenario.Cuts/CutsGeometry.cs",
+        "scenarios/Carve.Scenario.Crate/ColourRule.cs",
+        "scenarios/Carve.Scenario.Crate/CheckerColours.cs",
+        "scenarios/Carve.Scenario.Crate/UvLayoutPixels.cs",
+        "scenarios/Carve.Scenario.Crate/CrateBuild.cs",
+        "scenarios/Carve.Scenario.Orcward/ComparisonPng.cs",
+        "tests/Carve.CharacterLoad.Tests/RunContent.cs",
+        "samples/terminal-parts.carve",
+        "samples/textures/checker.png",
+        "scripts/run-pack-scenario.ps1",
+        "scripts/run-scenario.ps1",
+        "scripts/bounded-run.ps1"
+      ],
+      "resources": "gpu",
+      "requires": [
+        "vulkan"
+      ],
+      "est-seconds": 60
     },
     {
       "id": "scenario-replay",

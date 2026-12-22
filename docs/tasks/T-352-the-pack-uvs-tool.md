@@ -4,7 +4,7 @@ description: >-
 ---
 # T-352 — The pack_uvs tool
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -73,3 +73,46 @@ texel density, with a report. A failed call leaves every UV as it was, and a suc
   T-351). Only add, and keep both sides in a conflict.
 - The milestone's own `unwrap`, `project_uvs` and `get_mesh` descriptions are at their caps (3,674, 3,682 and 3,684).
   Do not add to them. Point from `guide/uvs.md` instead.
+
+### As built
+
+Built by one agent on Sonnet 5.5. `src/Carve.Server/PackUvsTool.cs` (registered after `project_uvs`; `HelpTool.Entries` row; `Reference`),
+tests `tests/Carve.Server.Tests/PackUvsToolTests.cs` plus a `pack_uvs` row in `VerbosityToolTests` (which now skips `all`) and the
+tool count 69 in `ToolHarnessTests`; `EveryToolStage.ModelChanging` and a call on `plate` and `flat` (size 256, gutter 2); docs: a
+`pack_uvs` section in `guide/uvs.md`, a row in `guide/tools.md`. One Core addition: `UvPackIsland.Group` (index of the island's share
+group, -1 none; trailing, defaulted), so the tool can list `shared`. The description is under the cap (held by `HelpToolTests`).
+
+Review fixes (RV-185): the refusal header counts the real problems (not the `and N more` line or the `not_fitted` data line); the
+description says `size` is texels across the whole unit square and `into` the part of it used; `largest` is ranked by bounding-rectangle
+area; the tool's own argument refusals, `rotate: false`, `into` and a share entry named by a part or instance are tested.
+
+**Arguments** `{meshes (required), size?, gutter?, into?, density? ("even"|"keep"|number), rotate?, share?, verbosity?}`; `size` and `gutter`
+must be whole numbers; Core's ranges and refusals are passed through word for word as `Element: Message`.
+
+**Result JSON** (success; no `not_fitted`, `mesh` names are the meshes packed, an instance or part resolved to its mesh, each once):
+
+```
+{"meshes":["a","b"],"islands":12,"occupancy":0.41,"density":512.3,"size":512,"gutter":2,
+ "shared":[[{"mesh":"a","lowest_face":0},{"mesh":"b","lowest_face":0}]],
+ "input_overlaps":[{"a":{"mesh":"a","lowest_face":1},"b":{"mesh":"b","lowest_face":1}}],
+ "largest":[{"mesh":"a","lowest_face":4,"faces":1,"rect":[u0,v0,u1,v1],"turned":false,"density":512.3}, ...5],
+ "all":[...every island in the form of largest, verbosity full only]}
+```
+`largest` is by UV rect area, ties by island order. `silent` answers `{"ok":true}`. `shared` is one array per group in share order (`[]` when none).
+
+**Refusals** are a tool error `pack_uvs failed with N problem(s); the current mesh is unchanged:` then one line each:
+- `meshes['zz']: no mesh or part with geometry named 'zz'; the model's meshes are a, b` (an empty part is the same)
+- `parts['door_b'].uv_offset: [0.5, 0] would sample other islands of the shared tile; use whole units or none` (any part showing a packed mesh, instance or own)
+- every Core refusal as in T-349's As built (`meshes['deck'].faces[7]: no UVs; unwrap or project_uvs first`, `size: ...`, `density: ...`, `share[...]...`)
+- argument shape: `meshes: required but missing`, `size: expected a whole number, got ...`, `rotate: expected true or false, got ...`,
+  `density: ... is not a density; it must be 'even', 'keep' or a finite number of texels per metre greater than 0`,
+  `share[0][1]: expected {"mesh": a name, "face": a face id}, got ...`
+- a fixed density that does not fit: Core's `density: 1 of 3 islands cannot be placed at 600 texels per metre, size 1024 and a gutter of 4; the largest density that fits is 506`
+  and a second line `not_fitted: [{"mesh":"a","lowest_face":0},...]` (first 20, then ` and N more`)
+- more than 20 problems (a wholly unmapped mesh): the first 20, then `and N more problem(s) not listed`.
+Share mesh names may be part names (resolved as `meshes` are). Unmapped meshes, unknown meshes and offsets are all reported in the one call
+only as far as each check goes: an unknown mesh or fractional offset stops before Core runs (so Core's face errors come in a later call).
+
+**Checked**: the unit suites above and `cairn task T-352 verify` (core-unit, server-unit, scenario-replay, replays byte for byte). Not
+checked: a scratch run on the samples (T-349 did one for Core), `render`'s uvs look of a packed result (T-351), a fresh agent's use (T-355).
+Two cubes box-projected into one square overlap each other, so the worked example's result lists 5 `input_overlaps`, as the test shows.

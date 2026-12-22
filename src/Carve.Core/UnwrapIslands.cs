@@ -160,7 +160,7 @@ internal static class UnwrapIslands
 
     internal static string Plural(int n, string what) => n == 1 ? $"1 {what}" : MeshEdits.Invariant($"{n} {what}s");
 
-    private static int Find(int[] root, int x)
+    internal static int Find(int[] root, int x)
     {
         while (root[x] != x)
         {
@@ -171,7 +171,7 @@ internal static class UnwrapIslands
     }
 
     /// <summary>Joins two sets; the lower root wins, so a face island's root is its lowest face.</summary>
-    private static void Union(int[] root, int a, int b)
+    internal static void Union(int[] root, int a, int b)
     {
         int ra = Find(root, a), rb = Find(root, b);
         if (ra == rb) return;
