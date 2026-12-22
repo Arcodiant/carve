@@ -1,3 +1,4 @@
 # Unreleased
 
 - T-376: Patina draws antialiased lines and filled shapes into a mask clipped to a UV rectangle: the path node's line commands, with the phosphor-trace sample
+- T-378: An arc node draws a tilted elliptical arc or filled ellipse by centre, radii, tilt and sweep, with the ringed-planet sample

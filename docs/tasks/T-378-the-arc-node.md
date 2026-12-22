@@ -4,7 +4,7 @@ description: >-
 ---
 # T-378 — The arc node
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
