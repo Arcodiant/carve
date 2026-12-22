@@ -311,7 +311,6 @@ public sealed class GetPartsTool(ModelStore store)
         + "world_bounds are placed in single precision, so 0.3 may read 0.29999998. "
         + "A model with relationships (relate) also gets relationships:[{name, kind, a, on|b, axis, axes, at, min, tolerance (as relate stores them), holds, measured, message, note?}] beside parts, in declaration order, measured on the live geometry; note says what was not tested (clear_of against an open part). "
         + "A model with LODs (define_lod) also gets lods:[{lod, budget, triangles, over_budget, cuts:[{part or depth, level or drop}]}], by number, triangles the LOD draws with instances counted and budget and over_budget null when it has none; one with a collision level (set_collision) gets collision:{level, parts:[{part, points, convex}]}, the parts the collision mesh takes with their distinct points. check warns of the same. "
-        + "A model with LODs (define_lod) also gets lods:[{lod, budget, triangles, over_budget, cuts:[{part or depth, level or drop}]}], by number, triangles the LOD draws with instances counted and budget and over_budget null when it has none; one with a collision level (set_collision) gets collision:{level, parts:[{part, points, convex}]}, the parts the collision mesh takes with their distinct points. check warns of the same. "
         + "Worked example on the rover after keep_level 0, the entry of the front right wheel, an instance of Wheel_FL turned half a turn about +Y:\n"
         + "Output entry: " + ExampleEntry;
 

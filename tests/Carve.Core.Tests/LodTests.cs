@@ -222,6 +222,29 @@ public class LodTests
     // ---- The collision mesh -----------------------------------------------------------------------------------------
 
     [Fact]
+    public void A_turned_and_scaled_part_s_collision_and_lod_vertices_are_placed_as_worked_by_hand()
+    {
+        // B-52: Arm scaled (2, 1, 1), turned a quarter about +Y and moved (0, 2, 0); the cube's corner (1, 1, 1) by hand:
+        // scaled (2, 1, 1), turned (x, y, z) -> (z, y, -x) = (1, 1, -2), moved (1, 3, -2). Tip, at (0, 2, 0) in Arm's space:
+        // (1, 3, 1) in Arm's space, scaled (2, 3, 1), turned (1, 3, -2), moved (1, 5, -2). Arm_R, unturned at (5, 0, 0): (6, 1, 1).
+        var turned = Tree.WithPart(Tree.FindPart("Arm")! with { Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2), Scale = new(2, 1, 1) });
+        static void Near(Vector3 expected, Vector3 actual) => Assert.True(Vector3.Distance(expected, actual) < 1e-5f, $"{expected} against {actual}");
+        Assert.Equal(new Vector3(1, 1, 1), TestMeshes.Cube().Vertices[6]);
+
+        var zero = turned.WithCollisionLevel(0, out _)!.CollisionParts();
+        Near(new(1, 3, -2), zero.Single(p => p.Part.Name == "Arm").Mesh.Vertices[6]);
+        Near(new(6, 1, 1), zero.Single(p => p.Part.Name == "Arm_R").Mesh.Vertices[6]);
+        Near(new(1, 5, -2), turned.WithCollisionLevel(1, out _)!.CollisionParts().Single(p => p.Part.Name == "Tip").Mesh.Vertices[6]);
+
+        // CombinedAtLod: every part at level 0 (Tip has none), in the order the occurrences are drawn.
+        var lod = turned.WithLod(One(At(0, 0)));
+        Assert.Equal(["Body", "Arm", "Arm_R", "Post", "Arm_X"], lod.LodOccurrences(1).Select(o => o.Part.Name));
+        var all = lod.CombinedAtLod(1)!;
+        Near(new(1, 3, -2), all.Vertices[8 + 6]);
+        Near(new(6, 1, 1), all.Vertices[16 + 6]);
+    }
+
+    [Fact]
     public void CollisionParts_are_each_part_s_level_placed_in_the_model()
     {
         Assert.Null(Tree.CollisionLevel);

@@ -48,7 +48,44 @@ See each finding.
   file and the reason, as `loader.Parse`'s failures are; never an internal error, never a silent overlapped draw. Test
   with a file SharpGLTF refuses that carries `_LOD` siblings.
 - `Skinning.Morphed`: keep the source's LODs, collision level and relationships, unless `WithPartsFrom`'s other callers
-  must not; then say the exception in the comments. Name which in `## Verified by`.
+  must not; then say the exception in the comments. Name which in `## Verified by
+
+### Hand-off
+
+Written by claude-opus-5-5 at the 60-call checkpoint. Code is committed, not yet verified (`cairn bug B-52 verify` not run).
+
+Done, each shown failing on the old code first:
+- `Hull` (src/Carve.Core/Hull.cs): `Points`, `MaxPoints`, the tolerance, `Convex(mesh, out inward)` and `Flat` moved from
+  `LodReport`; face normals by `PolygonMesh.NewellVector` (relative to the loop's first point); convex in either
+  orientation, `inward` when only the inward one holds. tests/Carve.Core.Tests/HullTests.cs: on the old rule the 1 m box
+  at (20, 20, 20), the 0.2 m box at (5, 1.5, -3.5) and the inward box failed; all 5 pass now. (A 1 m box at (20, 6, -14)
+  passed the old rule, so the test places it 20 m out on every axis.) `check` gives a new line for an inward part
+  ("every face is wound inward (inside out); ...") in place of "not convex" (LodTools.cs `Warnings`).
+- `LodReport.OverBudget` uses `Over`; get_parts' repeated sentence removed; B-42's Fix notes that part is fixed.
+- `LodChain.Strip`'s failures refused in `GlbScene.Prepare` as "path: the file has LOD groups, and SharpGLTF could not read
+  or write it to draw LOD0 alone: <reason>"; RenderGlbLodChainTests `A_chain_SharpGLTF_cannot_read_is_refused_naming_why`
+  (rover chain with `extensionsRequired: EXT_carve_unknown`) threw `SharpGLTF.Validation.LinkException` on the old code.
+- Overlap warning (ExportTool `LodWarnings(model, scene)`): moves, keep, every part in scene mode, word "moving"/"kept"
+  as `GlbParts.Plan`. ExportLodToolTests: the scene row of the existing theory now names every part; new theory
+  `A_kept_part_or_any_part_in_scene_mode_is_warned_of_overlapping_levels`; 3 failed on the old code, 18/18 pass.
+- Limits-file error appends the collision text; comment rewritten. No test (none existed for a failed limits write).
+- `WithPartsFrom` (only caller `Skinning.Morphed`) carries relationships, LODs and collision level. No test yet.
+- LodTests `A_turned_and_scaled_part_s_collision_and_lod_vertices_are_placed_as_worked_by_hand`: passes (not shown failing).
+- LodRenderTests:104 asserts `IsError` and "is outside the mesh's bounds". Demo job J-20261222-015904-5b65ad (queued,
+  gpu) runs, on a snapshot with both target refusals disabled (RenderTool.cs:613, RenderPump.cs:130), a probe with the old
+  assertion (should pass) and the new test (should fail). Read it with `cairn test artifacts` / its log.
+
+Left:
+- Read the demo job's result.
+- A Morphed test (a morphed model keeps `Lods`, `CollisionLevel`, `Relationships`).
+- Server test of check's inward line (LodToolTests beside `A_box_is_convex_and_a_dented_one_is_caught`), and get_parts
+  `convex: true` for it.
+- Run lods-unit (B-49's windmill plant: Hut level 0 warned "not convex", level 1 silent) and the full verify; write
+  `## Verified by` per RV-189 finding; `cairn lint`; finish.
+
+Unsettled, for the orchestrator: guide/ (B-53's) may quote check's "not convex" line; the new inward line is not in the
+guide. get_parts gives no `inward` field (not asked; would change its description).
+`.
 - `get_parts`' description: one copy of the LOD sentence (re-measured under 3,686); note on B-42 that this part is
   fixed.
 - `LodReport.OverBudget` uses `Over`.

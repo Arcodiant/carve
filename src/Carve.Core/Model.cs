@@ -293,8 +293,11 @@ public sealed class Model
         return new Model(next, Skeleton, _clips, _materials, parts, _generated, _relationships, _lods, CollisionLevel);
     }
 
-    /// <summary>This model with <paramref name="source"/>'s part records, for a copy rebuilt mesh by mesh under the same names (<see cref="Skinning.Morphed"/>), so it is placed as its source is.</summary>
-    internal Model WithPartsFrom(Model source) => new(_meshes, Skeleton, _clips, _materials, source._parts, _generated, _relationships, _lods, CollisionLevel);
+    /// <summary>
+    /// This model with <paramref name="source"/>'s part records, relationships, LODs and collision level, for a copy rebuilt mesh by
+    /// mesh under the same names (<see cref="Skinning.Morphed"/>, its only caller), so it is placed and kept as its source is (B-52).
+    /// </summary>
+    internal Model WithPartsFrom(Model source) => new(_meshes, Skeleton, _clips, _materials, source._parts, _generated, source._relationships, source._lods, source.CollisionLevel);
 
     /// <summary>The empty model's meshes with these materials, for a model rebuilt mesh by mesh (<see cref="Skinning.Morphed"/>).</summary>
     internal Model WithMaterials(IReadOnlyList<Material> materials) => new(_meshes, Skeleton, _clips, [.. materials], _parts, _generated, _relationships, _lods, CollisionLevel);

@@ -101,7 +101,9 @@ public sealed class LodRenderTests() : FileToolTests("carve-lod-render")
         Assert.Contains("lod: nothing is drawn at lod 1 under 'Side'", TextOf(await carve.CallToolAsync("render", """{"lod":1,"part":"Side","compare":true}""")));
         Assert.Contains("mesh: 'Side' is not drawn at lod 1", TextOf(await carve.CallToolAsync("render", """{"lod":1,"mesh":"Side","labels":"faces"}""")));
         // Side's own x range is inside LOD 0's bounds, which a comparison is framed on, and outside LOD 1's.
-        Assert.Contains("target", TextOf(await carve.CallToolAsync("render", """{"lod":1,"target":[2,0,0]}""")));
+        var outside = await carve.CallToolAsync("render", """{"lod":1,"target":[2,0,0]}""");
+        Assert.True(CarveProcess.IsError(outside), TextOf(outside));
+        Assert.Contains("is outside the mesh's bounds", TextOf(outside));
         Assert.Contains(", target (2, 0, 0), lod 1 against lod 0,", (await RenderAsync(carve, """{"lod":1,"compare":true,"target":[2,0,0],"zoom":2,"size":256}""", "boxes-target")).Caption);
     }
 

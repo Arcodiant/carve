@@ -210,18 +210,21 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
             : Static(model, mesh!, target, replace, source, copies, level);
         if (written.IsError == true) return written;
         var bakedText = GraphBakes.Text(baked);
+        var collisionText = "";
         if (collision.Count > 0)
         {
             if (!ToolPaths.Write("export", beside, GlbCollision.Write(collision, stem), out var replacedBeside, out var besideError, replace))
                 return Error($"{besideError} The .glb was written: {TextOf(written)}");
-            bakedText += $"; collision {beside.Written(replacedBeside)}: level {model.CollisionLevel!.Value.ToString(CultureInfo.InvariantCulture)}, "
+            collisionText = $"; collision {beside.Written(replacedBeside)}: level {model.CollisionLevel!.Value.ToString(CultureInfo.InvariantCulture)}, "
                 + $"{collision.Count.ToString(CultureInfo.InvariantCulture)} part(s) {NameList.Quoted(collision.Select(p => p.Name))}";
         }
+        bakedText += collisionText;
         if (!source.NeedsWrite) return Quiet(Line(TextOf(written) + bakedText), level);
 
-        // The .glb is written; the limits file follows it, so a refused export writes neither.
+        // The .glb, and the collision file when there is one, are written; the limits file follows them, so a failed write of it
+        // says what was written (B-52). Refusals come before any write, so a refused export writes nothing.
         if (!source.Write("export", out var writeLimitsError))
-            return Error($"{writeLimitsError} The .glb was written: {TextOf(written)}");
+            return Error($"{writeLimitsError} The .glb was written: {TextOf(written)}{collisionText}");
         return Quiet(Line(TextOf(written).Replace(source.Describe(written: false), source.Describe(written: true), StringComparison.Ordinal) + bakedText), level);
     }
 
@@ -251,7 +254,7 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
         var names = GlbExport.MaterialNames(mesh, model.Materials);
         var warnings = source.Limits.Warnings(model, triangles, names.Length); // the limits are on what is drawn at once: LOD 0 at most
         if (layout.Groups is not null) names = [.. names.Concat(layout.Meshes.SelectMany(m => GlbExport.MaterialNames(m.Mesh, model.Materials))).Distinct()];
-        List<string> more = [.. GlbExport.UvWarnings(model), .. GlbExport.MaterialUvWarnings(model), .. Copy(copies), .. LodWarnings(model)];
+        List<string> more = [.. GlbExport.UvWarnings(model), .. GlbExport.MaterialUvWarnings(model), .. Copy(copies), .. LodWarnings(model, scene)];
         if (layout.Groups?.Where(g => g.Levels > LodGroup.MaxLevels).ToList() is { Count: > 0 } deep)
             more.Add($"the LOD group(s) {NameList.Quoted(deep.Select(g => g.Name))} have more than {LodGroup.MaxLevels.ToString(CultureInfo.InvariantCulture)} levels, the most Empyrean takes, so it will not load them as LOD groups; delete_lod the highest until LOD{(LodGroup.MaxLevels - 1).ToString(CultureInfo.InvariantCulture)} is the last");
         if (model.TargetNames.Count > 0)
@@ -340,16 +343,18 @@ internal sealed class ExportTool(ModelStore store, ToolFolder toolFolder, GraphB
     }
 
     /// <summary>T-330: the LODs written that are over budget, then what a game cannot do with the file's chain yet, or why there is none; and a collision level with no mesh.</summary>
-    private static string[] LodWarnings(Model model)
+    private static string[] LodWarnings(Model model, bool scene = false)
     {
         var chained = GlbParts.Chained(model);
         var warnings = model.Lods.Where(l => chained || l.Number == 0).Select(l => LodReport.OverBudget(model, l)).OfType<string>().ToList();
         // Interim until engine need 15: LOD groups from a skinned or morphed file; until then only LOD 0 is written.
         if (GlbParts.HasLods(model) && !chained)
             warnings.Add($"the model has LODs, and only LOD0 is written: the engine cannot load LOD groups from a file with {(model.Skeleton is not null ? "a skeleton" : "morph targets")}");
-        // Interim until engine need 14: LOD groups that move with their part under a split load.
-        if (chained && model.Parts.Where(p => p.Moves).Select(p => p.Name).ToList() is { Count: > 0 } moving)
-            warnings.Add($"the LOD groups are in the model's root space, so they draw the moving part(s) {NameList.Quoted(moving)} at rest: a game that moves a part under ModelParts draws all its levels at once, overlapped");
+        // Interim until engine need 14: under a split load every part with its own node (moves, keep, or any in scene mode) is split
+        // out with its <stem>_LODn nodes as parts, not levels, so every level draws at once (B-52), as GlbParts.Plan picks and words them.
+        var split = model.Parts.Where(p => scene || p.Moves || p.Keep).ToList();
+        if (chained && split.Count > 0)
+            warnings.Add($"the LOD groups are in the model's root space, so they draw the {(split.All(p => p.Moves) ? "moving" : "kept")} part(s) {NameList.Quoted(split.Select(p => p.Name))} at rest: a game that moves a part under ModelParts draws all its levels at once, overlapped");
         if (model.CollisionLevel is { } level && GlbCollision.Parts(model).Count == 0) warnings.Add(LodReport.NoCollision(level));
         return [.. warnings];
     }
