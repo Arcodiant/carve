@@ -4,7 +4,7 @@ description: >-
 ---
 # T-395 — Split scenario-cuts so it stays under two thirds of its timeout
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
