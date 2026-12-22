@@ -92,7 +92,7 @@ public class PathNodeTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("\"d\": \"M 0 0 L 1 1 C 0 0 1 1 0 0\"", "command 3 'C' is not a path command here (M L H V Z, either case)")]
+    [InlineData("\"d\": \"M 0 0 L 1 1 X 0 0\"", "command 3 'X' is not a path command here (M L H V Z C S Q T A, either case)")]
     [InlineData("\"d\": \"M 0 0 L 1 1 x\"", "command 3 'x' is not a path command here")]
     [InlineData("\"d\": \"M 0 0 L 1\"", "command 2 'L' has 1 number, but takes one or more pairs of numbers")]
     [InlineData("\"d\": \"M 0 0 H\"", "command 2 'H' has 0 numbers, but takes one or more numbers")]

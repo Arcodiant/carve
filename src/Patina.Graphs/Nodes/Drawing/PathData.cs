@@ -7,14 +7,20 @@ namespace Patina.Graphs.Nodes.Drawing;
 /// SVG's implicit repeats (numbers after <c>M</c> are further <c>L</c>s, after <c>m</c> further <c>l</c>s), numbers
 /// parted by commas, spaces or their own signs and points (<c>0.1-0.2.5</c> is 0.1, -0.2, 0.5). A first <c>m</c> is
 /// absolute, and after <c>Z</c> the pen is back at the run's start. Commands are counted from 1 as written, for faults.
-/// At most <see cref="MostCharacters"/> characters. T-377 adds the curve commands here, flattened at <c>size</c>.
+/// At most <see cref="MostCharacters"/> characters. T-377 adds the curves <c>C c S s Q q T t A a</c> as SVG defines them
+/// (<c>S</c>/<c>T</c> reflect the previous curve's last control point, else start at the pen), flattened at <c>size</c>:
+/// a Bézier into <c>n = ceil(sqrt(K * size / (8 * 0.25)))</c> equal steps of t, K the largest second derivative's bound
+/// (<c>6 * max |P0 - 2 P1 + P2|, |P1 - 2 P2 + P3|</c> for a cubic, <c>2 |P0 - 2 P1 + P2|</c> for a quadratic), which
+/// keeps every chord within a quarter texel (<c>dt^2 * max|B''| / 8</c>); an arc is turned from endpoint to centre form
+/// (SVG F.6.5, radii scaled up by F.6.6) and drawn by <see cref="Flattening.Arc"/>. Arc flags must be written apart
+/// from the number after them (<c>1 0 1 x y</c>), not run together. Points depend on the parameters and size only.
 /// </summary>
 public static class PathData
 {
     /// <summary>The longest <c>d</c> taken, in characters: room for about 800 line commands of four-decimal points.</summary>
     public const int MostCharacters = 16384;
 
-    public const string Known = "M L H V Z, either case";
+    public const string Known = "M L H V Z C S Q T A, either case";
 
     /// <summary>The mark <paramref name="d"/> draws at <paramref name="size"/> texels, or null and what is wrong with it.</summary>
     public static IReadOnlyList<Polyline>? Parse(string d, int size, out string? fault)
@@ -28,6 +34,8 @@ public static class PathData
         var i = 0;
         var index = 0;
         var numbers = new List<double>();
+        var prev = ' ';
+        (double U, double V) ctrl = (0, 0);
         while (true)
         {
             SkipSeparators(d, ref i);
@@ -54,12 +62,12 @@ public static class PathData
             if (i < d.Length && !char.IsLetter(d[i])) { fault = $"'{d[i]}' at character {i + 1} is not a number or a command"; return null; }
             var upper = char.ToUpperInvariant(c);
             var relative = c != upper;
-            var take = upper switch { 'M' or 'L' => 2, 'H' or 'V' => 1, 'Z' => 0, _ => -1 };
+            var take = upper switch { 'M' or 'L' or 'T' => 2, 'H' or 'V' => 1, 'Z' => 0, 'S' or 'Q' => 4, 'C' => 6, 'A' => 7, _ => -1 };
             if (take < 0) { fault = $"command {index} '{c}' is not a path command here ({Known})"; return null; }
             if (index == 1 && upper != 'M') { fault = $"command 1 '{c}' must be M or m: a path starts by moving the pen"; return null; }
             if (take == 0 ? numbers.Count != 0 : numbers.Count == 0 || numbers.Count % take != 0)
             {
-                var wants = take switch { 0 => "no numbers", 1 => "one or more numbers", _ => "one or more pairs of numbers" };
+                var wants = take switch { 0 => "no numbers", 1 => "one or more numbers", 2 => "one or more pairs of numbers", _ => $"one or more groups of {take} numbers" };
                 fault = $"command {index} '{c}' has {numbers.Count} number{(numbers.Count == 1 ? "" : "s")}, but takes {wants}";
                 return null;
             }
@@ -68,10 +76,38 @@ public static class PathData
                 if (run is { Count: > 0 }) marks.Add(new Polyline(run, true));
                 run = null;
                 pen = start;
+                prev = 'Z';
                 continue;
             }
             for (var k = 0; k < numbers.Count; k += take)
             {
+                if (take > 2 || upper == 'T')
+                {
+                    run ??= [pen];
+                    var ox = relative ? pen.U : 0;
+                    var oy = relative ? pen.V : 0;
+                    (double U, double V) At(int j) => (numbers[k + j] + ox, numbers[k + j + 1] + oy);
+                    (double U, double V) Reflected(char a, char b) => prev == a || prev == b ? (2 * pen.U - ctrl.U, 2 * pen.V - ctrl.V) : pen;
+                    switch (upper)
+                    {
+                        case 'C': ctrl = At(2); Cubic(run, pen, At(0), ctrl, At(4), size); pen = At(4); break;
+                        case 'S': { var c1 = Reflected('C', 'S'); ctrl = At(0); Cubic(run, pen, c1, ctrl, At(2), size); pen = At(2); break; }
+                        case 'Q': ctrl = At(0); Quadratic(run, pen, ctrl, At(2), size); pen = At(2); break;
+                        case 'T': ctrl = Reflected('Q', 'T'); Quadratic(run, pen, ctrl, At(0), size); pen = At(0); break;
+                        default:
+                            if (numbers[k + 3] is not (0 or 1) || numbers[k + 4] is not (0 or 1))
+                            {
+                                fault = $"command {index} '{c}' has an arc flag that is not 0 or 1 (large-arc and sweep)";
+                                return null;
+                            }
+                            var end = (numbers[k + 5] + ox, numbers[k + 6] + oy);
+                            EllipticalArc(run, pen, numbers[k], numbers[k + 1], numbers[k + 2], numbers[k + 3] == 1, numbers[k + 4] == 1, end, size);
+                            pen = end;
+                            break;
+                    }
+                    prev = upper;
+                    continue;
+                }
                 var rel = relative && !(upper == 'M' && k == 0 && index == 1);
                 double u = upper == 'V' ? pen.U : numbers[k] + (rel ? pen.U : 0);
                 double v = upper switch
@@ -88,10 +124,68 @@ public static class PathData
                     start = pen;
                 }
                 else (run ??= [start]).Add(pen);
+                prev = upper;
             }
         }
         if (run is { Count: > 0 }) marks.Add(new Polyline(run, false));
         return marks;
+    }
+
+    private static int Steps(double bound, int size) =>
+        (int)Math.Min(Flattening.MostSteps, Math.Max(1, Math.Ceiling(Math.Sqrt(bound * size / (8 * Flattening.Tolerance)))));
+
+    private static void Cubic(List<(double U, double V)> into, (double U, double V) a, (double U, double V) b,
+        (double U, double V) c, (double U, double V) d, int size)
+    {
+        double Second((double U, double V) p, (double U, double V) q, (double U, double V) r) =>
+            Math.Sqrt(Math.Pow(p.U - 2 * q.U + r.U, 2) + Math.Pow(p.V - 2 * q.V + r.V, 2));
+        var n = Steps(6 * Math.Max(Second(a, b, c), Second(b, c, d)), size);
+        for (var k = 1; k <= n; k++)
+        {
+            double t = (double)k / n, m = 1 - t;
+            double w0 = m * m * m, w1 = 3 * m * m * t, w2 = 3 * m * t * t, w3 = t * t * t;
+            into.Add(k == n ? d : (w0 * a.U + w1 * b.U + w2 * c.U + w3 * d.U, w0 * a.V + w1 * b.V + w2 * c.V + w3 * d.V));
+        }
+    }
+
+    private static void Quadratic(List<(double U, double V)> into, (double U, double V) a, (double U, double V) b,
+        (double U, double V) c, int size)
+    {
+        var n = Steps(2 * Math.Sqrt(Math.Pow(a.U - 2 * b.U + c.U, 2) + Math.Pow(a.V - 2 * b.V + c.V, 2)), size);
+        for (var k = 1; k <= n; k++)
+        {
+            double t = (double)k / n, m = 1 - t;
+            double w0 = m * m, w1 = 2 * m * t, w2 = t * t;
+            into.Add(k == n ? c : (w0 * a.U + w1 * b.U + w2 * c.U, w0 * a.V + w1 * b.V + w2 * c.V));
+        }
+    }
+
+    /// <summary>SVG's arc from the pen to <paramref name="to"/> (F.6.5 endpoint to centre, F.6.6 radii scaled up), as points.</summary>
+    private static void EllipticalArc(List<(double U, double V)> into, (double U, double V) from, double rx, double ry,
+        double rotation, bool large, bool sweep, (double U, double V) to, int size)
+    {
+        if (from == to) return;
+        rx = Math.Abs(rx);
+        ry = Math.Abs(ry);
+        if (rx == 0 || ry == 0) { into.Add(to); return; }
+        var (sin, cos) = ShapeNode.SinCos(rotation * Math.PI / 180);
+        double hu = (from.U - to.U) / 2, hv = (from.V - to.V) / 2;
+        double x1 = cos * hu + sin * hv, y1 = -sin * hu + cos * hv;
+        var lambda = x1 * x1 / (rx * rx) + y1 * y1 / (ry * ry);
+        if (lambda > 1) { var s = Math.Sqrt(lambda); rx *= s; ry *= s; }
+        var num = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1;
+        var den = rx * rx * y1 * y1 + ry * ry * x1 * x1;
+        var coef = (large == sweep ? -1 : 1) * Math.Sqrt(Math.Max(0, num / den));
+        double cx1 = coef * rx * y1 / ry, cy1 = -coef * ry * x1 / rx;
+        double cu = cos * cx1 - sin * cy1 + (from.U + to.U) / 2, cv = sin * cx1 + cos * cy1 + (from.V + to.V) / 2;
+        double ux = (x1 - cx1) / rx, uy = (y1 - cy1) / ry, vx = (-x1 - cx1) / rx, vy = (-y1 - cy1) / ry;
+        var start = Math.Atan2(uy, ux);
+        var delta = Math.Atan2(vy, vx) - start;
+        if (!sweep && delta > 0) delta -= 2 * Math.PI;
+        else if (sweep && delta < 0) delta += 2 * Math.PI;
+        const double Degrees = 180 / Math.PI;
+        Flattening.Arc(into, cu, cv, rx, ry, rotation, start * Degrees, delta * Degrees, size, withStart: false);
+        into[^1] = to;
     }
 
     private static void SkipSeparators(string d, ref int i)

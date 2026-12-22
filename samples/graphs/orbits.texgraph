@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "size": 512,
+  "seed": 0,
+  "nodes": {
+    "base": { "type": "gradient_map", "inputs": { "in": "screen" }, "params": { "colours": ["#000000", "#ffb040"], "positions": [0, 1] } },
+    "base_out": { "type": "output", "inputs": { "in": "base" }, "params": { "role": "base_colour" } },
+    "inner": { "type": "path", "params": { "d": "M 0.7 0.5 A 0.2 0.2 0 1 1 0.3 0.5 A 0.2 0.2 0 1 1 0.7 0.5", "rect": [0.06, 0.1, 0.94, 0.9], "width": 0.005 } },
+    "orbits": { "type": "blend", "inputs": { "a": "inner", "b": "outer" }, "params": { "mode": "max" } },
+    "outer": { "type": "path", "params": { "d": "M 0.82 0.5 A 0.32 0.32 0 1 1 0.18 0.5 A 0.32 0.32 0 1 1 0.82 0.5", "rect": [0.06, 0.1, 0.94, 0.9], "width": 0.005 } },
+    "planet": { "type": "path", "params": { "d": "M 0.55 0.5 A 0.05 0.05 0 1 1 0.45 0.5 A 0.05 0.05 0 1 1 0.55 0.5 Z", "fill": "fill", "rect": [0.06, 0.1, 0.94, 0.9] } },
+    "scene": { "type": "blend", "inputs": { "a": "with_transfer", "b": "planet" }, "params": { "mode": "max" } },
+    "screen": { "type": "levels", "inputs": { "in": "scene" }, "params": { "out_high": 0.95, "out_low": 0.1 } },
+    "transfer": { "type": "path", "params": { "d": "M 0.5 0.3 C 0.72 0.3 0.88 0.26 0.99 0.14", "rect": [0.06, 0.1, 0.94, 0.9], "width": 0.008 } },
+    "with_transfer": { "type": "blend", "inputs": { "a": "orbits", "b": "transfer" }, "params": { "mode": "max" } }
+  }
+}
