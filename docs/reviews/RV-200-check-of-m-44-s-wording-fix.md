@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-200 — Check of M-44's wording fix
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-44
 
