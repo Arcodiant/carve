@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-387, T-388
 
-**Verify:** core-unit, graphs-unit, server-unit, scenario-replay, scenario-weathered, scenario-layered, scenario-planks
+**Verify:** core-unit, graphs-unit, graphs-regression, server-unit, scenario-replay, scenario-weathered, scenario-layered, scenario-planks
 
 ## Goal
 
