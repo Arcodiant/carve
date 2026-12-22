@@ -381,7 +381,9 @@ Reviewed `git diff origin/main...HEAD` at `0bfe192a`. `dotnet build Carve.slnx` 
   `\n` breaks a line.
 - **Severity:** should fix
 
-**Outcome:** fixed in `guide/patina/nodes.md` and `guide/patina/parameters-and-nested-graphs.md`.
+**Outcome:** fixed
+
+*Answer:* Fixed in `guide/patina/nodes.md` and `guide/patina/parameters-and-nested-graphs.md`.
 
 ### `samples/fonts/**` is missing from five suites whose tests read the font
 
@@ -433,7 +435,9 @@ Reviewed `git diff origin/main...HEAD` at `0bfe192a`. `dotnet build Carve.slnx` 
   - `guide/patina/parameters-and-nested-graphs.md:16`: the example says "1 to 64 characters", where `text` allows 512.
 - **Severity:** should fix for `EditGraphTool.cs:60`; nit for the rest.
 
-**Outcome:** fixed at every place listed: `GraphValidator`, `TextPlan`, `EditGraphTool` ("... a colour or a text", 3,659 of 3,686), the `GraphParameters` doc, `PatinaStages.For` and the guide example (512, UTF-16 code units).
+**Outcome:** fixed
+
+*Answer:* Fixed at every place listed: `GraphValidator`, `TextPlan`, `EditGraphTool` ("... a colour or a text", 3,659 of 3,686), the `GraphParameters` doc, `PatinaStages.For` and the guide example (512, UTF-16 code units).
 
 ### Milestone retrospective: models, a stale hash and an omitted gap
 
