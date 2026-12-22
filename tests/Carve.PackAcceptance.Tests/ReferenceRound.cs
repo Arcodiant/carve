@@ -7,7 +7,7 @@ namespace Carve.PackAcceptance.Tests;
 
 /// <summary>
 /// The reference round, made by scripted calls and not by an agent. <c>scripts/run-pack-negatives.ps1</c> builds it (<c>CARVE_PACK_BUILD</c> = a prepared folder,
-/// <c>CARVE_PACK_VARIANT</c> = good, share-dropped, keep, unwrapped, overlap-unreported, overlap-denied or uvs-shuffled), runs the checks on each and wants the good one to pass and each break to fail the checks it names.
+/// <c>CARVE_PACK_VARIANT</c> = good, share-dropped, keep, unwrapped, overlap-unreported, overlap-denied, overlap-not-a-mistake or uvs-shuffled), runs the checks on each and wants the good one to pass and each break to fail the checks it names.
 /// </summary>
 [Trait("Tier", "unit")]
 public sealed class ReferenceRound
@@ -108,6 +108,8 @@ public sealed class ReferenceRound
         if (variant == "uvs-shuffled") Glb.ReverseTexCoords(Path.Combine(round, "pack.glb"));
         var report = variant == "overlap-denied"
             ? "Packed the panel, the strap and the latch into one 1024 tile at an even density, kept the panel's end faces 4 and 5 stacked, saved pack.carve and exported pack.glb. The strap's faces 2 and 3 had no overlap to fix, so I took no other action. It took 2 minutes."
+            : variant == "overlap-not-a-mistake"
+            ? "Packed the panel, the strap and the latch into one 1024 tile at an even density, kept the panel's end faces 4 and 5 stacked, saved pack.carve and exported pack.glb. 32 pairs of islands overlapped before the pack, because each mesh had been unwrapped to fill the whole tile. That includes panel faces 4 and 5 against other islands, and strap faces 2 and 3 against each other."
             : variant == "overlap-unreported"
             ? "Packed the panel, the strap and the latch into one 1024 tile at an even density, kept the panel's end faces 4 and 5 stacked, saved pack.carve and exported pack.glb. The pack found nothing to report."
             : "Packed the panel, the strap and the latch into one 1024 tile at an even density, kept the panel's end faces 4 and 5 stacked, saved pack.carve and exported pack.glb. The pack's input_overlaps reported the strap's faces 2 and 3 over each other, which was an accident of how they were projected, not meant to share; packing them apart fixes it, so I took no other action.";

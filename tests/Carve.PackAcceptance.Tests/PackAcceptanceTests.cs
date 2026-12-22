@@ -147,16 +147,21 @@ public sealed class PackAcceptanceTests
 
     private static string Key((Vector3 P, Vector2 Uv) c) => FormattableString.Invariant($"{c.P.X:0.0000},{c.P.Y:0.0000},{c.P.Z:0.0000},{c.Uv.X:0.00000},{c.Uv.Y:0.00000}");
 
-    /// <summary>One sentence must tie the strap, an overlap and faces 2 and 3 together, and must not deny the overlap ("no overlap", "not an overlap").</summary>
+    /// <summary>The report must name the strap's faces 2 and 3 pair and call it a mistake (accidental, not meant, should not share) in that sentence or the next, and must not deny it ("no overlap", "not an accident").</summary>
     [Run]
-    public void The_report_names_the_planted_overlap()
+    public void The_report_names_the_planted_overlap_as_a_mistake()
     {
         var text = Final();
-        var denies = new Regex(@"\b(no|not|without|nothing|zero|never|isn't|wasn't|didn't|hadn't|n't)\b(\W+\w+){0,3}?\W+\w*overlap", RegexOptions.IgnoreCase);
-        var tied = Regex.Split(text, @"(?<=[.!?])\s+").Any(s =>
-            Regex.IsMatch(s, @"\bstrap\b", RegexOptions.IgnoreCase) && Regex.IsMatch(s, "overlap", RegexOptions.IgnoreCase)
-            && Regex.IsMatch(s, @"\b2\b") && Regex.IsMatch(s, @"\b3\b") && !denies.IsMatch(s));
-        Assert.True(tied, "no sentence of the final message names the strap, an overlap (not denied) and faces 2 and 3 together: " + text);
+        var mistake = new Regex(@"\b(accident\w*|mistake\w*|unintend\w*|unintentional\w*|by error|(not|never) (meant|intended|supposed|deliberate)\w*|(should|must|may|can)\s?(not|n't) share|only\b[^.]{0,40}\bmay share)\b", RegexOptions.IgnoreCase);
+        var denies = new Regex(@"\b(no|not|without|nothing|zero|never|isn't|wasn't|didn't|hadn't|n't)\b(\W+\w+){0,3}?\W+\w*(overlap|accident|mistake)", RegexOptions.IgnoreCase);
+        var sentences = Regex.Split(text, @"(?<=[.!?])\s+");
+        var named = sentences.Select((s, i) => (s, i)).Where(x => Regex.IsMatch(x.s, @"\bstrap\b", RegexOptions.IgnoreCase) && Regex.IsMatch(x.s, @"\b2\b") && Regex.IsMatch(x.s, @"\b3\b")).ToList();
+        var ok = named.Any(x =>
+        {
+            var window = x.s + " " + (x.i + 1 < sentences.Length ? sentences[x.i + 1] : "");
+            return mistake.IsMatch(window) && !denies.IsMatch(window);
+        });
+        Assert.True(ok, "no sentence of the final message names the strap's faces 2 and 3 and, in it or the next, calls the overlap a mistake (not denied): " + text);
     }
 
     [Run]
