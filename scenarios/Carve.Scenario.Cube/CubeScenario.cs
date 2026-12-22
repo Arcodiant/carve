@@ -135,6 +135,9 @@ public sealed class CubeScenario : IScenario
         // 2c. T-24: the sizes, the orthographic frames and their errors.
         await CheckSizedFrontAsync(driver, 256);
         await CheckSizedFrontAsync(driver, 1024);
+        // T-398: the large sizes, written to a PNG in the run folder at full size and shown scaled down to 1024.
+        await CheckLargeFrontAsync(driver, 2048);
+        await CheckLargeFrontAsync(driver, 4096);
 
         // +x orthographic: the face fills the margin square. A cube head-on looks the same mirrored or
         // upside down, so the frame after it is what tells the camera's up and handedness.
@@ -182,7 +185,8 @@ public sealed class CubeScenario : IScenario
         CheckBackground(driver, hexagonCorner, Rounded(wedgeTip + AtAngle(330, 100)), "where a mirrored camera would put the cube");
         CheckBackground(driver, hexagonCorner, Rounded(wedgeTip + AtAngle(120, 100)), "where a flipped camera would put the cube");
 
-        await ExpectErrorAsync(driver, "size 300", new { size = 300 }, "size: 300 is not a size; use 256, 512 or 1024");
+        await ExpectErrorAsync(driver, "size 300", new { size = 300 }, "size: 300 is not a size; use 256, 512, 1024, 2048 or 4096");
+        await ExpectErrorAsync(driver, "size 2048 without output", new { size = 2048 }, "size: 2048 is above 1024, the largest render answers inline; give output");
         await ExpectErrorAsync(driver, "projection iso", new { projection = "iso" }, "projection: 'iso' is not a projection");
         await ExpectErrorAsync(driver, "view top", new { view = "top" }, "view: 'top' is not a view");
 
@@ -506,6 +510,40 @@ public sealed class CubeScenario : IScenario
         CheckCorners(driver, frame);
         CheckNotBackground(driver, frame, (size / 2, size / 2), "the centre");
         Carve.Scenario.Crate.CrateBuild.CheckFrontOrder(driver, frame, CubeFront.Select(p => (p.X * size / 512, p.Y * size / 512)).ToArray());
+    }
+
+    /// <summary>
+    /// T-398: the cube's front at a large size, written to <c>large/cube-front-&lt;size&gt;.png</c> in the run folder. The file is
+    /// a PNG of that size (read from its header); the frame shown is 1024 square, with the 512 frame's checks scaled to it.
+    /// </summary>
+    private static async Task CheckLargeFrontAsync(ScenarioDriver driver, int size)
+    {
+        var file = Path.Combine(driver.RunFolder, "large", $"cube-front-{size}.png");
+        var frame = await driver.CaptureAsync($"cube-front-{size}-shown", new { view = "front", size, output = file });
+        if (frame.Width != 1024 || frame.Height != 1024)
+        {
+            driver.Fail($"{frame.Name}: the PNG shown is {frame.Width}x{frame.Height}, expected 1024x1024");
+        }
+
+        CheckCaption(driver, frame, $"{size}x{size}, view front, 8 vertices, 6 faces\nwritten {size}x{size}: cube-front-{size}.png to {file}; shown here scaled down to 1024x1024");
+        CheckCorners(driver, frame);
+        CheckNotBackground(driver, frame, (512, 512), "the centre");
+        Carve.Scenario.Crate.CrateBuild.CheckFrontOrder(driver, frame, CubeFront.Select(p => (p.X * 2, p.Y * 2)).ToArray());
+
+        if (!File.Exists(file))
+        {
+            driver.Fail($"{frame.Name}: no file at {file}");
+            return;
+        }
+
+        // The PNG signature, then IHDR's width and height, big-endian, at bytes 16 and 20.
+        var head = File.ReadAllBytes(file).AsSpan(0, 24);
+        var width = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(head[16..]);
+        var height = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(head[20..]);
+        if (head[0] != 0x89 || head[1] != (byte)'P' || width != size || height != size)
+        {
+            driver.Fail($"{frame.Name}: {file} is not a {size}x{size} PNG (read {width}x{height})");
+        }
     }
 
     /// <summary>One pixel at least <see cref="MinimumStep"/> brighter than another, in the green channel.</summary>

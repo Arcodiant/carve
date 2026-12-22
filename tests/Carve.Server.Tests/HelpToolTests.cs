@@ -85,7 +85,7 @@ public class HelpToolTests : FileToolTests
         var (carve, tools) = await StartAsync(mesh: null);
         using var _ = carve;
         var render = Description(tools, "render");
-        foreach (var said in new[] { "{graph, output, size} evaluated on this mesh", "real curvature, occlusion, masks and position", "any role or named output may be named", "a power of two from 64 to 4096, not the frame's 256, 512 or 1024" })
+        foreach (var said in new[] { "{graph, output, size} evaluated on this mesh", "real curvature, occlusion, masks and position", "any role or named output may be named", "a power of two from 64 to 4096, apart from the frame's size" })
             Assert.Contains(said, render);
         Assert.Contains("reads_mesh (whether the graph reads the mesh; null if its file cannot be read now)", Description(tools, "define_material"));
         Assert.Contains("reads_mesh (as define_material reports it)", Description(tools, "get_mesh"));

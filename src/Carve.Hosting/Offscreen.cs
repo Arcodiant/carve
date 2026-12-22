@@ -28,6 +28,14 @@ public sealed class OffscreenTarget
 
     internal Texture Depth { get; }
 
+    /// <summary>Destroys the three targets (T-398: a large render's, let go after its frame). Nothing may draw into them after.</summary>
+    public void Destroy(IGraphicsResourceManager resources)
+    {
+        resources.Destroy(Resolved);
+        resources.Destroy(Multisampled);
+        resources.Destroy(Depth);
+    }
+
     /// <summary>
     /// Declares the three targets (named <c>&lt;prefix&gt;-resolved-&lt;size&gt;</c>, <c>-multisampled-</c>, <c>-depth-</c>),
     /// clears colour to <paramref name="background"/> and depth, draws the scene seen by the cameras tagged

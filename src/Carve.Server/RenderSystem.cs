@@ -155,8 +155,9 @@ internal sealed class RenderSystem(
         _light = RenderLights.Add(scenes, entities, Scene, ViewFraming.LightOrientation(RenderView.Front));
 
         // The near and far here are placeholders: each view sets the whole projection by hand,
-        // because the headless host does not apply a camera's projection.
-        foreach (var size in RenderComposition.Sizes)
+        // because the headless host does not apply a camera's projection. A large size's camera is drawn only while
+        // its stage is composed (T-398); a tagged camera no stage names draws nothing.
+        foreach (var size in RenderComposition.AllSizes)
         {
             var camera = scenes.CreateEntity(Scene);
             entities.AddCamera3D(camera, ViewFraming.FieldOfViewY, 0.1f, 100f);
@@ -558,11 +559,23 @@ internal sealed class RenderSystem(
             var faces = _glb?.Triangles ?? _report!.FaceCount;
             var version = request.ServedVersion;
 
+            // A large size (T-398) is composed for this frame alone: the pipeline is built again with its targets, and
+            // again without them once the frame is read, so they are neither kept nor drawn on every later frame.
+            if (composition.Hold(request.Spec.Size))
+            {
+                renderer.Rebuild();
+                _composed = false;
+            }
+
             DrawOverlay(request.Spec);
 
             // Complete by the time RenderFrame returns; the continuation runs on the thread pool.
             var read = OffscreenFrame.ReadAsync(renderer, readback, composition.Target(request.Spec.Size));
             _composed = true;
+            if (!RenderComposition.Sizes.Contains(request.Spec.Size))
+            {
+                LetLargeGo();
+            }
             _ = read.ContinueWith(
                 task =>
                 {
@@ -580,6 +593,26 @@ internal sealed class RenderSystem(
         catch (Exception e)
         {
             request.Fail(e);
+            LetLargeGo();
+        }
+    }
+
+    /// <summary>Rebuilds the pipeline without the large size, if one is held, and destroys its targets (T-398).</summary>
+    private void LetLargeGo()
+    {
+        try
+        {
+            // The targets are destroyed before the rebuild; no frame is drawn between them, and the engine frees them once
+            // no frame in flight uses them.
+            if (composition.Release())
+            {
+                renderer.Rebuild();
+                _composed = false;
+            }
+        }
+        catch (Exception e)
+        {
+            Report(e, "The large render's targets could not be let go.");
         }
     }
 }

@@ -14,6 +14,8 @@ description: >-
 
 **Depends on:** — (none)
 
+**Verify:** server-unit, server-regression, scenario-cube
+
 ## Goal
 
 Consumers can ask for a bigger screenshot than 1024 x 1024 and get it as a
