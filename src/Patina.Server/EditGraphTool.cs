@@ -57,7 +57,7 @@ public sealed class EditGraphTool(GraphStore store, NodeRegistry registry)
         + "- disconnect {node, port}: leaves the input unconnected (a fault unless the port is optional).\n"
         + "- set_params {node, params}: merges params into the node's, replacing those it names and keeping the rest.\n"
         + "- set {size, seed}: the graph's size or seed or both.\n"
-        + "- set_parameter {name, value, drives, min, max}: adds the exposed parameter name, or changes the keys given. drives is a list of node parameters, each \"node.param\", all of one kind (a number, a whole number, a choice, two whole numbers or a colour; not a list); "
+        + "- set_parameter {name, value, drives, min, max}: adds the exposed parameter name, or changes the keys given. drives is a list of node parameters, each \"node.param\", all of one kind (a number, a whole number, a choice, two whole numbers, a colour or a text; not a list); "
         + "the parameter takes the narrowest range of them (the intersection, or an enum's common choices), narrowed again by min and max (numbers; null clears one), and every driven parameter takes its value, its own value in its node left out. "
         + "A new parameter needs value and drives. A node parameter a parameter stops driving keeps the parameter's value as its own.\n"
         + "- remove_parameter {name}: removes it; the parameters it drove keep its value as their own.\n"

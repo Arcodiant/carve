@@ -67,7 +67,7 @@ public class GraphSlotParametersToolTests : FileToolTests
     }
 
     [Theory]
-    [InlineData("""{"label":3}""", "base_colour_texture.parameters['label']: is 3, but must be a text of 1 to 512 characters")]
+    [InlineData("""{"label":3}""", "base_colour_texture.parameters['label']: is 3, but must be a text of 1 to 512 UTF-16 code units")]
     [InlineData("""{"label":""}""", "base_colour_texture.parameters['label']: is \"\", but must be a text")]
     [InlineData("""{"nope":1}""", "base_colour_texture.parameters['nope']: the graph has no such parameter; its parameters are label")]
     [InlineData("""{"label":true}""", "base_colour_texture.parameters['label']: expected a number, a text or two whole numbers [w, h]")]

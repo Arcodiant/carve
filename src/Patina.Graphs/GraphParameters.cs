@@ -41,9 +41,10 @@ public sealed record OverrideResult(TextureGraph? Graph, string? Error)
 /// <summary>
 /// A graph's exposed parameters (T-139): reading them against the nodes they drive, and setting them by name. A
 /// parameter drives node parameters of one kind (<see cref="ParamKind.Int"/>, <see cref="ParamKind.Float"/>,
-/// <see cref="ParamKind.Enum"/>, <see cref="ParamKind.IntPair"/> or <see cref="ParamKind.Colour"/>; a list or a name
-/// cannot be driven) and takes the narrowest range of them: the intersection of the numbers' ranges, narrowed again by its
-/// own <c>min</c> and <c>max</c>, or an enum's common choices in the first's order.
+/// <see cref="ParamKind.Enum"/>, <see cref="ParamKind.IntPair"/>, <see cref="ParamKind.Colour"/> or <see cref="ParamKind.String"/>;
+/// a list or a name cannot be driven) and takes the narrowest range of them: the intersection of the numbers' ranges,
+/// narrowed again by its own <c>min</c> and <c>max</c>, an enum's common choices in the first's order, or a string's
+/// shortest <c>maxLength</c> (T-387; no <c>min</c> or <c>max</c>).
 /// <para><see cref="WithOverrides"/> is the one function swatch, export and check (T-141) set values through; T-140's
 /// <c>graph</c> node checks a value set on it against <see cref="Of"/>'s <see cref="ExposedParameter.Range"/>.</para>
 /// </summary>

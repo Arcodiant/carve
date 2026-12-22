@@ -73,7 +73,7 @@ public sealed class GraphSlotParametersTests : IDisposable
         var registry = GraphSlotBake.Unbound;
         var graph = TexGraphFile.ReadFile(Path.Combine(Graphs, "legend.texgraph"), registry).Graph!;
         Assert.Null(GraphSlotBake.WithParameters(graph, GraphSlotParameters.Of([new("label", GraphSlotValue.Of(3))]), registry, out var error));
-        Assert.Equal("parameters['label']: is 3, but must be a text of 1 to 512 characters", error);
+        Assert.Equal("parameters['label']: is 3, but must be a text of 1 to 512 UTF-16 code units", error);
         var slot = new MaterialGraph(Path.Combine(Graphs, "legend.texgraph"), "base_colour", 256, GraphSlotParameters.Of([new("label", GraphSlotValue.Of(3))]));
         Assert.Contains("is 3, but must be a text", Assert.Throws<GraphSlotException>(() => GraphSlotBake.Validate(slot, GraphSlotBake.BaseColour)).Message);
     }

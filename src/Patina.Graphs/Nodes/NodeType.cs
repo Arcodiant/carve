@@ -210,7 +210,7 @@ public sealed class ParamSpec
         ParamKind.GreyOrColour => $"a number from {N(Min)} to {N(Max)} for a grey input, or a colour \"#rrggbb\" for a colour one",
         ParamKind.FilePath => $"a path to {_file}, relative to this graph's file",
         ParamKind.Text => "text, not empty",
-        ParamKind.String => $"a text of 1 to {N(Max)} characters",
+        ParamKind.String => $"a text of 1 to {N(Max)} UTF-16 code units",
         _ => "a colour \"#rrggbb\"",
     };
 

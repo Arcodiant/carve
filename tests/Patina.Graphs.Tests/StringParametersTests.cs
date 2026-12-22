@@ -69,12 +69,12 @@ public sealed class StringParametersTests : IDisposable
     public void The_spec_describes_and_checks_in_validations_words()
     {
         var spec = ParamSpec.String("string", 64, "A");
-        Assert.Equal("a text of 1 to 64 characters", spec.Describe());
+        Assert.Equal("a text of 1 to 64 UTF-16 code units", spec.Describe());
         Assert.Null(spec.Check(ParamValue.Of("x")));
         Assert.Null(spec.Check(ParamValue.Of(new string('x', 64))));
-        Assert.Equal("is \"\", but must be a text of 1 to 64 characters", spec.Check(ParamValue.Of("")));
+        Assert.Equal("is \"\", but must be a text of 1 to 64 UTF-16 code units", spec.Check(ParamValue.Of("")));
         Assert.StartsWith("is \"xxx", spec.Check(ParamValue.Of(new string('x', 65))));
-        Assert.Equal("is 3, but must be a text of 1 to 64 characters", spec.Check(ParamValue.Of(3)));
+        Assert.Equal("is 3, but must be a text of 1 to 64 UTF-16 code units", spec.Check(ParamValue.Of(3)));
         Assert.Equal("a text", GraphParameters.KindText(ParamKind.String));
         Assert.Throws<ArgumentException>(() => ParamSpec.String("s", 0, "A"));
         Assert.Throws<ArgumentException>(() => ParamSpec.String("s", 4, ""));
@@ -87,7 +87,7 @@ public sealed class StringParametersTests : IDisposable
         foreach (var json in new[] { "\"\"", Json(new string('x', 65)), "3" })
         {
             var read = TexGraphFile.Read($$"""{ "version": 1, "size": 64, "seed": 0, "nodes": { "l": { "type": "label", "params": { "string": {{json}} } } } }""", Registry);
-            Assert.Contains(read.Faults, f => f.Message.Contains("a text of 1 to 64 characters", StringComparison.Ordinal));
+            Assert.Contains(read.Faults, f => f.Message.Contains("a text of 1 to 64 UTF-16 code units", StringComparison.Ordinal));
         }
     }
 
@@ -99,7 +99,7 @@ public sealed class StringParametersTests : IDisposable
         var exposed = GraphParameters.Of(g, Registry)["name"];
         Assert.Equal(ParamKind.String, exposed.Kind);
         Assert.Equal("a text", exposed.KindText);
-        Assert.Equal("a text of 1 to 64 characters", exposed.Range.Describe());
+        Assert.Equal("a text of 1 to 64 UTF-16 code units", exposed.Range.Describe());
         var set = GraphParameters.WithOverrides(g, Set("BYE"), Registry);
         Assert.True(set.Ok, set.Error);
         Assert.Equal("BYE", set.Graph!.Parameters["name"].Value.Text);
@@ -128,7 +128,7 @@ public sealed class StringParametersTests : IDisposable
             """);
         Assert.Contains("must be a number from 0 to 2", Faults(g));
         var n = Read(Two("3"));
-        Assert.Contains("must be a text of 1 to 64 characters", Faults(n));
+        Assert.Contains("must be a text of 1 to 64 UTF-16 code units", Faults(n));
     }
 
     [Fact]
@@ -156,8 +156,8 @@ public sealed class StringParametersTests : IDisposable
     public void An_override_of_the_wrong_kind_is_an_error_in_todays_form()
     {
         var g = Read(Two("\"A\""));
-        Assert.Equal("parameters['name']: is 3, but must be a text of 1 to 64 characters", GraphParameters.WithOverrides(g, Set(3), Registry).Error);
-        Assert.Equal("parameters['name']: is \"\", but must be a text of 1 to 64 characters", GraphParameters.WithOverrides(g, Set(""), Registry).Error);
+        Assert.Equal("parameters['name']: is 3, but must be a text of 1 to 64 UTF-16 code units", GraphParameters.WithOverrides(g, Set(3), Registry).Error);
+        Assert.Equal("parameters['name']: is \"\", but must be a text of 1 to 64 UTF-16 code units", GraphParameters.WithOverrides(g, Set(""), Registry).Error);
         Assert.StartsWith("parameters['name']: is \"xxx", GraphParameters.WithOverrides(g, Set(new string('x', 65)), Registry).Error);
         var number = Read("""
             { "version": 2, "size": 64, "seed": 0,
@@ -184,11 +184,11 @@ public sealed class StringParametersTests : IDisposable
         var g = read.Graph!;
         Assert.Equal("", Faults(g));
         var exposed = GraphParameters.Of(g, Registry)["title"];
-        Assert.Equal("a text of 1 to 64 characters", exposed.Range.Describe());
+        Assert.Equal("a text of 1 to 64 UTF-16 code units", exposed.Range.Describe());
         var shorter = GraphParameters.WithOverrides(g, new Dictionary<string, ParamValue> { ["title"] = ParamValue.Of("Z") }, Registry);
         Assert.True(shorter.Ok, shorter.Error);
         Assert.NotEqual(Image(g), Image(shorter.Graph!));
-        Assert.Equal("parameters['title']: is 3, but must be a text of 1 to 64 characters",
+        Assert.Equal("parameters['title']: is 3, but must be a text of 1 to 64 UTF-16 code units",
             GraphParameters.WithOverrides(g, new Dictionary<string, ParamValue> { ["title"] = ParamValue.Of(3) }, Registry).Error);
     }
 

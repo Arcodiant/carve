@@ -85,7 +85,7 @@ public sealed class GetGraphTool(GraphStore store, NodeRegistry registry)
         ParamKind.Float or ParamKind.Int => $"from {TexGraphFile.FormatNumber(e.Range.Min)} to {TexGraphFile.FormatNumber(e.Range.Max)}",
         ParamKind.IntPair => $"each from {TexGraphFile.FormatNumber(e.Range.Min)} to {TexGraphFile.FormatNumber(e.Range.Max)}",
         ParamKind.Enum => "one of " + string.Join(", ", e.Range.Choices),
-        ParamKind.String => $"a text of 1 to {TexGraphFile.FormatNumber(e.Range.Max)} characters",
+        ParamKind.String => $"a text of 1 to {TexGraphFile.FormatNumber(e.Range.Max)} UTF-16 code units",
         _ => "any colour \"#rrggbb\"",
     };
 

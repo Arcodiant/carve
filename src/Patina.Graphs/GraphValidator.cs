@@ -57,8 +57,9 @@ public static class GraphValidator
     /// <summary>
     /// The graph's notes (T-388): what validation found that does not refuse the graph, all levels down, in node id order,
     /// each naming its node and parameter in the form <c>nodes['label'].params['text']: ...</c>. A <c>text</c> node gives
-    /// them: a glyph its font lacks (drawn as .notdef), lines outside its box's height (not drawn), and a glyph wider than
-    /// its box (clipped). A node at fault gives none.
+    /// them: a glyph its font lacks (drawn as .notdef) and a glyph wider than its box (clipped); lines outside its box's
+    /// height are faults (the ruling of 2026-12-21). A node with a fault in its parameters or its font gives none; a node
+    /// whose only faults are lines outside its box still gives its notes, beside those faults.
     /// </summary>
     public static IReadOnlyList<GraphNote> Notes(TextureGraph graph, NodeRegistry? registry = null) =>
         Analyse(graph, registry ?? NodeRegistry.BuiltIn).Notes;
