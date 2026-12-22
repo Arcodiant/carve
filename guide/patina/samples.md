@@ -36,4 +36,7 @@ to phosphor green `#40ff70`. `export {"folder": "out", "parameters": {"label": "
 committed variants are `legend/variants/b/` (the legend with `label` `B`) and `screen/variants/titan/` (the screen with
 `label` `TITAN`), the same PNGs `export` writes with those parameters, or after `edit_graph` `set_parameters` has set the
 label.
+`phosphor-trace` is an oscilloscope screen drawn by two `path` nodes: a faint graticule and a waveform
+clipped at the screen's right edge, blurred and added back as a glow, then coloured black to `#40ff80`;
+it has the named output `glow` beside its base colour.
 `samples/graphs/faults/` holds two graphs that `check` finds faults in.

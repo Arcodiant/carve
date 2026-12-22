@@ -63,3 +63,25 @@ Expose `text` as a string parameter (`"label": {"value": "SATURN", "drives":
 ["label.text"]}`, see
 [parameters](parameters-and-nested-graphs.md)) to set it per call with
 `swatch`'s, `export`'s or `check`'s `parameters`.
+
+## Drawing
+
+A drawing node draws one mark where it is placed, as an antialiased greyscale
+mask. Coordinates are the image's own UV: u right, v down, 0 to 1. Every
+drawing node shares these parameters:
+
+- `rect` `[u0, v0, u1, v1]` (default `[0, 0, 1, 1]`): the mark is clipped to it,
+  by area, and never wraps across the image's edge. It does not move or scale
+  the mark.
+- `width`: the stroke's full width as a part of the image's side, 0 to 0.25
+  (default 0.004). A stroke thinner than a texel is not widened; it fades.
+- `fill`: `stroke`, `fill` (nonzero winding, as SVG) or `both`.
+- `rotation`: degrees, -360 to 360, about the centre of `rect`.
+
+Texels at an outline or at `rect`'s edge are sampled 8 x 8, so a mark exported
+larger and scaled down agrees with itself within 4 levels.
+
+- `path`: SVG path data `d` with the line commands `M L H V Z` (lower case
+  relative, implicit repeats as SVG has them), at most 16,384 characters, for
+  example `"M 0.1 0.6 L 0.3 0.4 0.5 0.6"`. Any other command is a fault naming
+  its place.
