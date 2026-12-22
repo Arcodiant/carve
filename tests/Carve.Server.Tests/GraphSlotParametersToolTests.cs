@@ -126,6 +126,47 @@ public class GraphSlotParametersToolTests : FileToolTests
     }
 
     [Fact]
+    public async Task Check_lists_a_glyph_note_with_its_material_among_its_notes_and_ok_stays_true()
+    {
+        var (carve, _) = await StartAsync();
+        await using var _carve = carve;
+        Ok(await carve.CallToolAsync("define_material", Define("zh", "{\"label\":\"中\"}")));
+        Ok(await carve.CallToolAsync("define_material", Define("fine", """{"label":"B"}""")));
+        Ok(await carve.CallToolAsync("project_uvs", """{"method":"box"}"""));
+        Ok(await carve.CallToolAsync("set_material", """{"material":"zh","faces":[0]}"""));
+        Ok(await carve.CallToolAsync("set_material", """{"material":"fine","faces":[1]}"""));
+        var report = JsonDocument.Parse(Ok(await carve.CallToolAsync("check", "{}"))).RootElement;
+        var notes = report.GetProperty("notes").EnumerateArray().Select(n => n.GetString()!).ToArray();
+        Assert.Contains(notes, n => n.StartsWith("materials['zh'].base_colour_texture: legend.texgraph: nodes['label'].params['text']: ") && n.Contains("drawn as .notdef"));
+        Assert.DoesNotContain(notes, n => n.Contains("materials['fine']"));
+        Assert.DoesNotContain(report.GetProperty("warnings").EnumerateArray(), w => w.GetString()!.Contains("notdef"));
+        Assert.True(report.GetProperty("ok").GetBoolean(), report.ToString());
+    }
+
+    [Fact]
+    public async Task A_layer_s_graph_channel_with_a_missing_glyph_is_noted_by_define_layer_check_and_open()
+    {
+        var (carve, _) = await StartAsync();
+        await using var _carve = carve;
+        Ok(await carve.CallToolAsync("define_material", """{"name":"m"}"""));
+        Ok(await carve.CallToolAsync("project_uvs", """{"method":"box"}"""));
+        Ok(await carve.CallToolAsync("set_material", """{"material":"m","faces":[0]}"""));
+        var made = Ok(await carve.CallToolAsync("define_layer", """{"material":"m","name":"mark","mask":{"faces":{"mesh":[0]}},"base_colour":{"graph":"graphs/legend.texgraph","output":"base_colour","size":64,"parameters":{"label":"中"}}}"""));
+        var warnings = JsonDocument.Parse(made).RootElement.GetProperty("warnings").EnumerateArray().Select(w => w.GetString()!).ToArray();
+        Assert.Contains(warnings, w => w.StartsWith("layers['mark'].base_colour: legend.texgraph: nodes['label'].params['text']: ") && w.Contains("drawn as .notdef"));
+
+        var report = JsonDocument.Parse(Ok(await carve.CallToolAsync("check", "{}"))).RootElement;
+        Assert.Contains(report.GetProperty("notes").EnumerateArray(), n => n.GetString()!.StartsWith("materials['m'].layers['mark'].base_colour: legend.texgraph: "));
+        Assert.True(report.GetProperty("ok").GetBoolean(), report.ToString());
+
+        Ok(await carve.CallToolAsync("save", """{"path":"zl.carve"}"""));
+        Ok(await carve.CallToolAsync("clear", "{}"));
+        var opened = Ok(await carve.CallToolAsync("open", """{"path":"zl.carve"}"""));
+        Assert.Contains(JsonDocument.Parse(opened).RootElement.GetProperty("material_warnings").EnumerateArray(),
+            w => w.GetString()!.StartsWith("materials['m']: layers['mark'].base_colour: legend.texgraph: "));
+    }
+
+    [Fact]
     public async Task Render_s_image_does_not_take_parameters_and_the_help_entry_does()
     {
         var (carve, tools) = await StartAsync();

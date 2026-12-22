@@ -60,6 +60,7 @@ public sealed class CheckTool(ModelStore store)
         + "LOD and collision warnings, after the relationship ones: \"lods[1]: 412 triangles against a budget of 300, 112 over\" (LOD triangles count instances); \"lods[1].cuts[0].part: no part named 'Cab', so the cut covers nothing\" (a part deleted after the cut was defined); and for each part of the collision mesh \"collision['Cab']: not convex\" (a point lies in front of one of its faces' planes by more than 1e-4 of the part's bounding-box diagonal, PolygonMesh.PlanarityTolerance, and the same holds with the faces reversed; a part wound wholly inward is not that, it gets \"collision['Cab']: every face is wound inward (inside out); its hull is the part all the same, but the level draws inside out wherever it is shown\"), \"N points, over the hull limit of 256\", and \"N points that span no volume\" (under 4 distinct points, or all within that tolerance of one plane), which Empyrean cannot make a hull of; also \"collision: no part has a kept level at or below L\". "
         + "To remove a vertex or a face, call delete, which keeps every id and leaves the slot empty; define_mesh with the lists you want also removes, but the ids after it close up. "
         + "Notes. 1 unit = 1 m, so size is the model's size in metres. A prop stands on y = 0, so the base note says where this one stands. The origin is where a game places the model, so it belongs inside the bounds (on them counts). More than one shell is noted because a model is usually one, though a detached part may be meant. "
+        + "A graph slot's text node that has no glyph for a character, or whose glyph is wider than its box, is a note too, never a warning, so ok stays true: \"materials['keys'].base_colour_texture: legend.texgraph: nodes['label'].params['text']: ...\"; a layer's graph channel or breakup is worded materials['keys'].layers['paint'].base_colour: .... "
         + "Stats. bounds and size are of the vertices faces use, closed is true when every edge has exactly two faces, triangles are what a game draws, area is the sum of the face areas in square metres, and volume is in cubic metres: the sum of the shells' signed volumes, null unless every shell is closed and consistently wound, and an inside-out shell's counts as negative. ";
 
     public static McpServerTool Create() => MeshToolSupport.Create<CheckTool>("check", Text, WithVerbosity(WithMesh(new JsonObject
@@ -73,9 +74,14 @@ public sealed class CheckTool(ModelStore store)
     {
         var name = model.Meshes.FirstOrDefault(n => ReferenceEquals(n.Mesh, target))?.Name;
         foreach (var m in Model.MaterialsUsedBy(target).Select(model.FindMaterial).OfType<Material>().Where(GraphBakes.Bakes))
-            foreach (var w in GraphSlotProblem.Slots(m).Concat(GraphSlotProblem.Notes(m)).Concat(name is null ? [] : GraphSlotProblem.OnMesh(model, m, name)).Concat(LayerWarnings(model, m, name)))
+            foreach (var w in GraphSlotProblem.Slots(m).Concat(name is null ? [] : GraphSlotProblem.OnMesh(model, m, name)).Concat(LayerWarnings(model, m, name)))
                 yield return w;
     }
+
+    /// <summary>The graph notes (T-388) of the graph materials <paramref name="target"/> uses, each naming its material (RV-194): they are check's notes, and never make <c>ok</c> false.</summary>
+    private static IEnumerable<string> GraphMaterialNotes(Model model, PolygonMesh target) =>
+        Model.MaterialsUsedBy(target).Select(model.FindMaterial).OfType<Material>().Where(GraphBakes.Bakes)
+            .SelectMany(m => GraphSlotProblem.Notes(m).Select(n => $"materials['{m.Name}'].{n}"));
 
     /// <summary>
     /// What stops <paramref name="m"/>'s layer stack flattening (T-268), as a graph slot's are warned of: each layer's graph that
@@ -153,7 +159,7 @@ public sealed class CheckTool(ModelStore store)
             problems = health.Problems.Select(p => new { check = p.Check, element = p.Element, message = p.Message }).ToArray(),
             // The model's envelope warnings (T-91) come after the mesh's own; a model with no envelopes has none, so its output is as before.
             warnings = WarningLines(health.Warnings, level).Concat(envelope).ToArray(),
-            notes = health.Notes,
+            notes = health.Notes.Concat(GraphMaterialNotes(model, target)).ToArray(),
             stats = shown,
         });
     }

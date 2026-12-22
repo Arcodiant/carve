@@ -64,7 +64,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 | Tool | What it does | Key arguments | More |
 |---|---|---|---|
 | `get_mesh` | Reads a mesh back, whole or in parts | `include`, `faces`, `target`, `level` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"get_mesh"}` |
-| `check` | Lists what is wrong, by element id; warns of an LOD over its budget, a cut naming a part that is gone, and a collision part that is not convex, is wound inward, has over 256 points or spans no volume | `targets` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"check"}`, `help {"topic":"warnings"}` |
+| `check` | Lists what is wrong, by element id (a graph's glyph notes among its `notes`); warns of an LOD over its budget, a cut naming a part that is gone, and a collision part that is not convex, is wound inward, has over 256 points or spans no volume | `targets` | [Asking the mesh](asking-the-mesh.md), `help {"tool":"check"}`, `help {"topic":"warnings"}` |
 | `select` | Returns the ids that match an expression | **`kind`**, **`where`** | [Asking the mesh](asking-the-mesh.md), `help {"tool":"select"}` |
 | `section` | Cuts with a plane and measures the cut's loops, area and length, changing nothing | **`point`**, **`normal`** | [Asking the mesh](asking-the-mesh.md) |
 | `measure` | Measures distance, gap along an axis, overlap or clearance between parts, in metres, with the surface points, changing nothing | **`kind`**, **`a`**, `b`, `axis` | [Asking the mesh](asking-the-mesh.md#measuring), `help {"tool":"measure"}` |

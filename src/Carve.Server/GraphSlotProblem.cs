@@ -132,13 +132,26 @@ internal static class GraphSlotProblem
     public static IEnumerable<string> Notes(Material m)
     {
         foreach (var (field, slot) in m.Textures)
-        {
-            if (slot is not MaterialGraph graph) continue;
-            IReadOnlyList<Patina.Graphs.GraphNote> notes;
-            try { notes = Patina.Graphs.GraphValidator.Notes(GraphSlotBake.Load(graph, GraphSlotBake.Unbound), GraphSlotBake.Unbound); }
-            catch (Exception e) when (IsCause(e)) { continue; }
-            foreach (var note in notes) yield return $"{field}: {Path.GetFileName(graph.Path)}: {note.Message}";
-        }
+            if (slot is MaterialGraph graph)
+                foreach (var note in NotesOf(graph)) yield return $"{field}: {note}";
+        foreach (var layer in m.Layers)
+            foreach (var note in LayerNotes(layer)) yield return note;
+    }
+
+    /// <summary>The notes of <paramref name="layer"/>'s graph channels and breakup (RV-194), worded <c>layers['paint'].base_colour: legend.texgraph: ...</c>, as a slot's are.</summary>
+    public static IEnumerable<string> LayerNotes(MaterialLayer layer)
+    {
+        foreach (var (field, graph) in layer.Channels.Where(c => c.Channel?.Graph is not null).Select(c => (c.Field, c.Channel!.Graph!))
+                     .Concat(layer.Mask.Breakup is { } b ? [("mask.breakup", b)] : []))
+            foreach (var note in NotesOf(graph)) yield return $"layers['{layer.Name}'].{field}: {note}";
+    }
+
+    private static IEnumerable<string> NotesOf(MaterialGraph graph)
+    {
+        IReadOnlyList<Patina.Graphs.GraphNote> notes;
+        try { notes = Patina.Graphs.GraphValidator.Notes(GraphSlotBake.Load(graph, GraphSlotBake.Unbound), GraphSlotBake.Unbound); }
+        catch (Exception e) when (IsCause(e)) { yield break; }
+        foreach (var note in notes) yield return $"{Path.GetFileName(graph.Path)}: {note.Message}";
     }
 
     /// <summary>

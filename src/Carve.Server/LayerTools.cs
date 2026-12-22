@@ -46,6 +46,7 @@ internal static class LayerReply
             try { source.Layout(size); }
             catch (MeshMapsException e) { warnings.Add($"layers['{layer.Name}']: {GraphSlotProblem.Cause(e)}; the layer is kept, and a render of '{material}' on it fails until the UVs are right"); }
         }
+        warnings.AddRange(GraphSlotProblem.LayerNotes(layer)); // RV-194: a glyph note on a layer's graph, never a refusal
         return warnings;
     }
 }
