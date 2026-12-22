@@ -105,13 +105,13 @@ public sealed class TextNode : NodeType
         var seen = new HashSet<int>();
         foreach (var m in plan.Layout.Missing)
             if (seen.Add(m.Codepoint))
-                yield return $"{plan.FontName} has no glyph for {Code(m.Codepoint)} (character {characterOf[m.Index]}); it is drawn as .notdef";
+                yield return $"{plan.FontName} has no glyph for {Code(m.Codepoint)} (codepoint {characterOf[m.Index]}); it is drawn as .notdef";
 
         var unitU = plan.EmSize / plan.Face.UnitsPerEm;
         seen.Clear();
         foreach (var g in plan.Layout.Glyphs)
             if (plan.LineDrawn[g.Line] && plan.Face.Advance(g.Glyph) * unitU > plan.Box[2] && seen.Add(g.Codepoint))
-                yield return $"the glyph for {Code(g.Codepoint)} (character {characterOf[g.Index]}) is wider than the box; it is clipped";
+                yield return $"the glyph for {Code(g.Codepoint)} (codepoint {characterOf[g.Index]}) is wider than the box; it is clipped";
 
     }
 

@@ -56,7 +56,7 @@ or a glow through the other nodes. It has no inputs and one output, `out`.
   `check` among its `notes`:
 
   ```
-  note: nodes['label'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (character 3); it is drawn as .notdef
+  note: nodes['label'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (codepoint 3); it is drawn as .notdef
   ```
 
 Expose `text` as a string parameter (`"label": {"value": "SATURN", "drives":

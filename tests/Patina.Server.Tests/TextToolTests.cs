@@ -51,7 +51,7 @@ public class TextToolTests
     [Fact]
     public async Task The_notes_are_in_get_graph_open_export_swatch_and_check()
     {
-        const string note = "nodes['t'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (character 2); it is drawn as .notdef";
+        const string note = "nodes['t'].params['text']: IBMPlexSans-Bold.ttf has no glyph for U+4E2D (codepoint 2); it is drawn as .notdef";
         using var temp = new TempFolder();
         File.Copy(Path.Combine(Paths.RepoRoot, "samples", "fonts", "IBMPlexSans-Bold.ttf"), Path.Combine(temp.Path, "IBMPlexSans-Bold.ttf"));
         await using var patina = await PatinaHarness.StartAsync(temp.Path);

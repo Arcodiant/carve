@@ -22,7 +22,7 @@ internal readonly struct SfntReader(byte[] data)
     /// <summary>The offset of the table named <paramref name="tag"/>, or -1 when the font has none.</summary>
     public int FindTable(string tag) => Table(tag).Offset;
 
-    /// <summary>The offset and length of the table named <paramref name="tag"/> as its record gives them, or (-1, 0) when the font has none or the offset is past the end (<see cref="FontTables.Check"/> refuses a table that runs past it).</summary>
+    /// <summary>The offset and length of the table named <paramref name="tag"/> as its record gives them, or (-1, 0) when the font has none or the offset is past the end (<see cref="FontTables.CheckTables"/> refuses a table that runs past it).</summary>
     public (int Offset, long Length) Table(string tag)
     {
         var count = U16(4);
