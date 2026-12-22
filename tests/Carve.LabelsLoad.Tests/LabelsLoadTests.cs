@@ -79,7 +79,7 @@ public class LabelsLoadTests
     }
 
     [SkippableOrRun]
-    public void The_saved_file_is_the_sample_by_content_in_version_16()
+    public void The_saved_file_is_the_sample_by_content_in_version_17()
     {
         var saved = Read(Path.Combine(RunFolder, "labels.carve"));
         var path = RunContent.SamplePath("labels.carve");

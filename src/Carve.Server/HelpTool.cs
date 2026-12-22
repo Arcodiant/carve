@@ -40,7 +40,7 @@ public sealed class HelpTool(Carve.Hosting.UpdateCheck? update = null)
         ("wall", "the vertex and face order of the wall and its UV layout in metres", WallTool.Reference),
         ("prism", "the vertex and face order of the prism and its UV layout in metres", PrismTool.Reference),
         ("sweep", "the vertex and face order of the sweep and its UV layout in metres", SweepTool.Reference),
-        ("relate", "the fields stored, the version 14, 15 or 16 file and a worked example on the rover", RelateTool.Reference),
+        ("relate", "the fields stored, the version 14, 15, 16 or 17 file and a worked example on the rover", RelateTool.Reference),
         ("unrelate", "a worked example on the rover", UnrelateTool.Reference),
         ("measure", "what each point means and a worked example on the rover", MeasureTool.Reference),
         ("cast_ray", "the ordering rules and a worked example on the rover", CastRayTool.Reference),
