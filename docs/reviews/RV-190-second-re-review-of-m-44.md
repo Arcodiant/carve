@@ -12,7 +12,7 @@ description: >-
 
 **Previous:** RV-188
 
-**Diff:** —
+**Diff:** e44dd109b5f5e0f2fb22bbe719f5eb1480f4d6d4 against b49c78819a3f69268b7e242ba9d5d0d83d9b8294
 
 **Criteria:** 89b0e566ee3f09f54b102c42ade0a6fe4406f4db (with D-6)
 
@@ -43,7 +43,7 @@ description: >-
 
 The first is the confusion T-355's Scope ("decide that it is accidental") is there to catch. It is also how a fresh agent would plausibly write it, because the brief's one share is the obvious thing to compare with. The ruling's contrast only works when the share sentence keeps to the share. Read a sentence as `Share` only when it does not also refer back to the strap pair (no "they", "them", "both pairs", "like", "as with" or "same as" pointing at it). Alternatively, apply `meant` to the share sentence too, with the share's own clause taken out. Also add "intentional", "on purpose" and "by design" to `meant`. Give a negative in the first form above.
 
-**Outcome:** —
+**Outcome:** deferred to T-396 (owner: carve): the person ruled (2026-12-22, through Waystone) to stop grading the verdict by regex; the check now holds only that the report names the strap's faces 2 and 3 without denying the overlap, and the verdict is judged by reading and recorded in T-355 (f803cf1e); a structured report that can be checked mechanically is T-396
 
 ### The three new negatives would fail with the "meant" rule removed
 
@@ -51,7 +51,9 @@ The first is the confusion T-355's Scope ("decide that it is accidental") is the
 
 Each of `overlap-meant`, `overlap-kept-intended` and `overlap-second-share` puts the strap sentence ("The pack's input_overlaps reported the strap's faces 2 and 3 over each other.") before a sentence with no mistake word that does not name the share. So `called` is false and the report fails before `calledMeant` is read. I ran the check's logic with `calledMeant` forced to false. All three negatives still fail. "The strap's faces 2 and 3 were stacked deliberately. The panel's end faces 4 and 5 were kept too." then passes, so the rule does work, but nothing holds it. The negatives do catch a return to RV-188's widened alternatives, but not the new rule that RV-188's answer rests on ("a strap sentence or the next calling the pair meant ... fails"). At least one negative needs a verdict that `called` accepts (a mistake word, or a share sentence after it) next to a "meant" or "deliberate" word for the strap pair, so that it fails only through `calledMeant`.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: the verdict rule and the four negatives that only tested it are removed by the same ruling; `overlap-unreported` and `overlap-denied` each fail the reduced check alone (f803cf1e)
 
 ### Honest reports fail, RV-188's own example among them, while the docs say they pass
 
@@ -66,7 +68,9 @@ The `meant` test reads every non-share sentence in the window with no idea what 
 
 A false fail is seen by the person, so this costs a rerun or a ruling rather than a wrong pass. But `CLAUDE.md` and T-355's final rule both state the `no other overlap` case as fixed, and it is not for the strap sentence. Either apply the `other`/`else` exemption, and the share-clause removal, inside the strap sentence too, or say in both places that it applies only to the next sentence.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: the verdict and next-sentence rules that failed honest reports are removed; rounds 1 to 3 pass every automated check, and `CLAUDE.md` and T-355 state the check as it now is (f803cf1e)
 
 ## Summary
 
