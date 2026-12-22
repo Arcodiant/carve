@@ -50,13 +50,15 @@ public sealed class DrawingCore
     private readonly record struct Segment(double Ax, double Ay, double Bx, double By);
 
     /// <summary>Fills <paramref name="e"/>'s tile with the mark <paramref name="mark"/> makes at the image's size, under its shared parameters.</summary>
-    public static void Evaluate(NodeEvaluation e, Func<int, IReadOnlyList<Polyline>> mark)
+    /// <param name="turnsAboutRect">False when the node turns its own mark (T-379's rounded_rect, about its centre): <c>rotation</c> is then not applied here.</param>
+    public static void Evaluate(NodeEvaluation e, Func<int, IReadOnlyList<Polyline>> mark, bool turnsAboutRect = true)
     {
         DrawingCore? core;
         lock (Prepared)
             if (!Prepared.TryGetValue(e.Parameters, out core) || core._size != e.Size)
             {
-                core = new DrawingCore(mark(e.Size), DrawingParameters.Frame(e.Parameters), e.Size);
+                var frame = DrawingParameters.Frame(e.Parameters);
+                core = new DrawingCore(mark(e.Size), turnsAboutRect ? frame : frame with { Rotation = 0 }, e.Size);
                 Prepared.AddOrUpdate(e.Parameters, core);
             }
         core.Fill(e);

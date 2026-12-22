@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "size": 512,
+  "seed": 0,
+  "nodes": {
+    "base_out": {"type": "output", "inputs": {"in": "panel"}, "params": {"role": "base_colour"}},
+    "bezel": {"type": "rounded_rect", "params": {"size": [0.88, 0.88], "radius": 0.06, "width": 0.01}},
+    "key1": {"type": "rounded_rect", "params": {"centre": [0.2, 0.78], "size": [0.17, 0.15], "radius": 0.025, "fill": "fill", "rotation": 0, "rect": [0, 0, 1, 1]}},
+    "key2": {"type": "rounded_rect", "params": {"centre": [0.4, 0.78], "size": [0.17, 0.15], "radius": 0.025, "fill": "fill", "rotation": 0, "rect": [0, 0, 1, 1]}},
+    "key3": {"type": "rounded_rect", "params": {"centre": [0.6, 0.78], "size": [0.17, 0.15], "radius": 0.025, "fill": "fill", "rotation": 8, "rect": [0, 0, 1, 0.84]}},
+    "key4": {"type": "rounded_rect", "params": {"centre": [0.8, 0.78], "size": [0.17, 0.15], "radius": 0.025, "fill": "fill", "rotation": 0, "rect": [0, 0, 1, 1]}},
+    "keys": {"type": "blend", "inputs": {"a": "keys_a", "b": "keys_b"}, "params": {"mode": "max"}},
+    "keys_a": {"type": "blend", "inputs": {"a": "key1", "b": "key2"}, "params": {"mode": "max"}},
+    "keys_b": {"type": "blend", "inputs": {"a": "key3", "b": "key4"}, "params": {"mode": "max"}},
+    "keys_dim": {"type": "levels", "inputs": {"in": "keys"}, "params": {"out_high": 0.55}},
+    "lit": {"type": "blend", "inputs": {"a": "marks", "b": "keys_dim"}, "params": {"mode": "max"}},
+    "marks": {"type": "blend", "inputs": {"a": "bezel", "b": "ticks"}, "params": {"mode": "max"}},
+    "panel": {"type": "gradient_map", "inputs": {"in": "lit"}, "params": {"colours": ["#20242c", "#d8dde6"], "positions": [0, 1]}},
+    "ticks": {"type": "path", "params": {"d": "M 0.120 0.2 V 0.27 M 0.176 0.2 V 0.24 M 0.232 0.2 V 0.24 M 0.288 0.2 V 0.24 M 0.344 0.2 V 0.24 M 0.400 0.2 V 0.27 M 0.456 0.2 V 0.24 M 0.512 0.2 V 0.24 M 0.568 0.2 V 0.24 M 0.624 0.2 V 0.24 M 0.680 0.2 V 0.27 M 0.736 0.2 V 0.24 M 0.792 0.2 V 0.24 M 0.848 0.2 V 0.24", "width": 0.004, "rect": [0.1, 0.15, 0.9, 0.3]}}
+  }
+}

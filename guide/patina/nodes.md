@@ -100,3 +100,8 @@ larger and scaled down agrees with itself within 4 levels.
   chord cuts off, as SVG fills an open path. Faults: a radius of 0, and a
   `sweep` of 0 with `fill` or `both`. A tilted ring passing behind a planet is
   two `arc` nodes (see `ringed-planet`).
+- `rounded_rect`: `centre` `[u, v]` and `size` `[width, height]` (each 0 to 1, the
+  full width and height) and `radius` (0 to 0.5, held to half the shorter side;
+  0 is sharp). Unlike `path`, its `rotation` turns it about its own `centre`, not
+  `rect`'s. `rect` only clips. Corners are quarter arcs flattened to 0.004 texel
+  (finer than `path`'s curves need), so a stroked bezel agrees with itself across sizes.

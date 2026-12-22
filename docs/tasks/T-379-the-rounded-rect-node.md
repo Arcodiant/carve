@@ -57,3 +57,14 @@ filled and turned. The bezel sample shows it.
 - Runs beside T-377 and T-378 and only adds to their shared files, so settle a conflict by keeping both sides. Do not
   edit `CLAUDE.md`. List what it should gain in As built, for T-380.
 - A Sonnet member is enough.
+
+### As built
+
+Built by one agent on Claude Sonnet 5.5; the frame review was on Sonnet (no defects found).
+
+- `RoundedRectNode` (`src/Patina.Graphs/Nodes/`): shared parameters plus `centre`, `size`, `radius` (held to half the shorter side), `rotation` about its own centre. The outline is one closed polyline, corners by `Flattening.Arc`; radius 0 emits the four corners alone, so it equals `path`'s `M L L L Z` byte for byte. Registered in `NodeRegistry`.
+- **Core edits (two, additive).** `DrawingCore.Evaluate` has `turnsAboutRect = true`; the node passes false and turns its own mark. `Flattening.Arc` has an optional `tolerance` (default 0.25). Reason: with 0.25-texel chords the stroked corners were 48 levels off between 512 and 2048 (a chord lies inside the arc, so edges are biased), against RV-68's 4. The node uses `CornerTolerance = 0.004`, which gives under 4 levels. T-377's `A` and T-378's arc will meet the same bias at the 0.25 default wherever they must agree across sizes; they should pass a finer tolerance too (engine need for T-380/CLAUDE.md: Flattening's default is too coarse for RV-68).
+- Sample `bezel.texgraph` (512): base colour only. The person approved its PNG (round 1, 2026-12-22).
+- Catalogue description, worked example (`WorkedRoundedRect`), `guide/patina/nodes.md`, `guide/patina/samples.md`. Index is generated from the registry.
+- Tests `RoundedRectNodeTests`: rounded-box distance texels, radius 0 vs path (3 fill modes), rotation 90 vs swapped size, radius held, clip, tile/cap invariance, 2048 vs 512 within 4 levels (stroke, fill, turned, clipped, and the sample), broken copies (about image centre, radius doubled), every fault, sample PNG and clipped key.
+- For T-380's `CLAUDE.md`: `rounded_rect` in the drawing nodes list; rotation about own centre; corner tolerance note above.
