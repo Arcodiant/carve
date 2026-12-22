@@ -14,7 +14,7 @@ description: >-
 
 **Depends on:** T-393
 
-**Verify:** scenario-cuts
+**Verify:** scenario-cuts, scenario-cuts-bulge, scenario-cuts-dish
 
 ## Goal
 
@@ -37,3 +37,12 @@ scenario-cuts runs well inside its 300 s timeout again, even under load, so a bu
 - **Brought into M-45** (the person, 2026-12-22): the final milestone verify failed only on scenario-cuts, stopped at
   its 300 s timeout on a shared runner after the RV-180 fixes added a seventh frame and new controls. Every check it
   reached had passed.
+
+### As built
+
+Written by Sonnet 5.5.
+
+- `--Cuts:Stages=` (`CutsStages.SelectionKey`, `CutsStages.For`, read by `CutsScenario` through `IConfiguration`, as patina's): `base` is every stage but the bulge and the dish, `bulge` is `BulgeStage`, `dish` is `DishStage`, unset, empty or `all` is every stage, anything else is refused. No check, stage or frame changed.
+- `tests.json`: `scenario-cuts` (base, est 50 s), `scenario-cuts-bulge` (est 115 s), `scenario-cuts-dish` (est 75 s), each with the old inputs and the 300 s timeout (not raised). Measured on a quiet machine, each share alone: base 48 s, bulge 110 s, dish 70 s. The bulge and dish were split from each other because together they would be about 180 s, past two thirds (200 s) once the runner is loaded.
+- The `Verify:` lines of T-358 (bulge), T-359 (dish) and T-393 (both) now name the suite that runs their stages; the `Carve.Scenario.Cuts` row in `CLAUDE.md` says how the stages are picked.
+- Not checked: the bulge suite at 110 s is about 55 % of its timeout on a quiet machine, so a runner more than 1.8 times slower would still pass 200 s only narrowly; a further split of `BulgeStage` is not possible without changing the stage.
