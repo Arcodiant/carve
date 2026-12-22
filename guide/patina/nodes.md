@@ -39,8 +39,7 @@ or a glow through the other nodes. It has no inputs and one output, `out`.
 - **UV units.** `size` is the em height as a part of the image height (0.005 to
   1); `box` is `[x, y, w, h]` in 0..1 with y down, as texels are; `spacing` is
   added after each letter as a part of the em (-0.5 to 1). Lines break at spaces
-  past the box's width, `
-` breaks one, and pairs are kerned by the font's GPOS
+  past the box's width, `\n` breaks one, and pairs are kerned by the font's GPOS
   table. All of it is in UV units, so the mask is the same at every export size
   and tile size.
 - **Clipping.** A texel whose centre lies outside `box` is 0. Text is clipped,
