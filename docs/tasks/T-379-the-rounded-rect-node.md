@@ -69,3 +69,4 @@ Built by one agent on Claude Sonnet 5.5; the frame review was on Sonnet (no defe
 - Tests `RoundedRectNodeTests`: rounded-box distance texels, radius 0 vs path (3 fill modes), rotation 90 vs swapped size, radius held, clip, tile/cap invariance, 2048 vs 512 within 4 levels (stroke, fill, turned, clipped, and the sample), broken copies (about image centre, radius doubled), every fault, sample PNG and clipped key.
 - For T-380's `CLAUDE.md`: `rounded_rect` in the drawing nodes list; rotation about own centre; `Flattening.Tolerance` 1/256 and why.
 - The bezel is committed in the format's own byte order (`--canonical` on that file only); `GraphFaultTests`' type list gained `rounded_rect`.
+- Rebased again onto T-377: one conflict (`NodeCatalogue.cs`, kept T-377's `path` description and example plus `rounded_rect`'s); `verify` passed with no fix-up, the bezel PNG untouched. Done by Claude Sonnet 5.5.
