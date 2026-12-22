@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-193 — Fourth re-review of M-45
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-45
 
@@ -29,7 +29,9 @@ Before T-395 both lines said `scenario-cuts`, which ran every stage. Both tasks 
 - T-393's 2711733f edits `CutsGeometry.cs`, the Cuts ray test that every base stage uses.
 
 So each line now leaves code it changed unverified. T-395's own Verify names all three suites, so the milestone's verify still runs the base stages. Each member's line should still cover its own diff: T-358 `scenario-cuts, scenario-cuts-bulge`, and T-393 all three. T-359 (`scenario-cuts-dish`) needs `scenario-cuts` too if its `CutsChecks.cs` change (dacc27a7) reaches a base stage.
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: scenario-cuts added to the Verify lines of T-358, T-359 (whose commits d2d809ef and 4990b041 touched CutsChecks.cs and BulgeProbes.cs) and T-393 (01485ed0)
 
 ### `origin/main` has moved on: the new suites miss main's Cuts inputs, and base's estimate leaves out main's stages
 **Where:** `tests.json` (`scenario-cuts`, `scenario-cuts-bulge`, `scenario-cuts-dish`); `scenarios/Carve.Scenario.Cuts/CutsStages.cs`
@@ -41,21 +43,27 @@ The branch's merge base is b49c7881 (release 0.30.1). `origin/main` (c4bee99d, r
 - `scenario-cuts`' `est-seconds` of 50 was measured without main's three stages. They run under `base`, since the filter excludes only `BulgeStage` and `DishStage`, which is the right design for new stages. The estimate and the two-thirds claim need measuring again on the rebased branch.
 
 Resolving the conflict should give every Cuts suite main's added inputs, and should measure `scenario-cuts` again after the rebase.
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: M-45 rebased onto origin/main 0c392215; main's RoundsStage, AnyVertexStage and SolidifyStage land in base, the bulge and dish suites gain main's FinishWorld.cs and FinishJudge.cs inputs (8cd77548), and base re-measured at 78 s, est-seconds 80 (01485ed0)
 
 ### The bulge suite is not shown to stay under two thirds of its timeout on a loaded runner, but CLAUDE.md says it is held there
 **Where:** T-395 `## Scope` bullet 2 and `### As built` (the "Not checked" line); `CLAUDE.md`'s `Carve.Scenario.Cuts` row ("each held under two thirds of its 300 s timeout")
 **Rubric:** tests cover the Scope; tracker hygiene
 **Severity:** minor
 The Scope asks that each suite "runs under two thirds of its timeout on a loaded runner". `scenario-cuts-bulge` measured 110 s quiet (`cairn test report`: 111.3 s wall), and its estimate of 115 s is honest. But T-395's Notes record load stretching the old run by up to 236 / 130, about 1.8 times. At that factor the bulge suite reaches about 199 s against a 200 s limit. The As built says so plainly ("Not checked ... only narrowly"). CLAUDE.md's row, though, states the two-thirds hold as a fact. Either the bulge suite is measured on a loaded runner, or the person accepts the margin and CLAUDE.md says it was measured quiet. The base suite (50 s) and the dish suite (75 s) have ample room.
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: by the person's ruling (2026-12-22) one bulge suite stays; CLAUDE.md's Cuts row and T-395's As built give its quiet time (about 110 s), the projection at 1.8x load (about 199 s) and the person's acceptance of that margin against the 300 s timeout, and no longer claim two thirds under load (01485ed0)
 
 ### The changelog and milestone line say the bulge and dish stages share "one" suite of their own, and that there are section "stages"
 **Where:** `docs/changelog/UNRELEASED.md:8`; `docs/milestones/M-45-bent-and-dished-surfaces.md:112`
 **Rubric:** tracker hygiene
 **Severity:** nit
 Both say "the bulge, dish and section stages in one of their own". As built, the bulge and the dish each have their own suite, two in all, and the section frames belong to `BulgeStage` and `DishStage` rather than being stages of their own. The As built and the CLAUDE.md row are correct.
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: the changelog and the milestone's T-395 line say the bulge stage and the dish stage each have a suite of their own, the section frames inside them (01485ed0)
 
 ## Summary
 
