@@ -554,7 +554,6 @@ public static class CarveFile
 
     private static string Uv(Vector2 uv) => $"[{Number(uv.X)}, {Number(uv.Y)}]";
 
-    /// <summary>A material on one line: its name, then each field that is not its default (hex by its text, floats by their bits), in record order.</summary>
     /// <summary>A graph slot's object (T-160); version 17 (M-47, T-390) adds <c>parameters</c> after <c>size</c>, only when the slot has some, by name.</summary>
     private static string GraphSlotText(string folder, MaterialGraph g)
     {
@@ -567,6 +566,7 @@ public static class CarveFile
     private static string SlotValueText(GraphSlotValue v) =>
         v.IsText ? Text(v.Text!) : v.IsPair ? Invariant($"[{v.A}, {v.B}]") : v.Number.ToString("R", CultureInfo.InvariantCulture);
 
+    /// <summary>A material on one line: its name, then each field that is not its default (hex by its text, floats by their bits), in record order.</summary>
     private static string MaterialText(Material m, string? folder)
     {
         var parts = new List<string> { $"\"name\": {Text(m.Name)}" };

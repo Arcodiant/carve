@@ -65,6 +65,7 @@ public sealed class SlotParametersFileTests
     [InlineData("\"parameters\": {\"x\": true}", "must be a number, a string or a pair of whole numbers")]
     [InlineData("\"parameters\": {\"x\": [1, 2.5]}", "must be a number, a string or a pair of whole numbers")]
     [InlineData("\"parameters\": {\"x\": [1, 2, 3]}", "must be a number, a string or a pair of whole numbers")]
+    [InlineData("\"parameters\": {\"label\": 1e400}", "must be a number, a string or a pair of whole numbers")]
     public void Malformed_parameters_are_refused_naming_where(string given, string why)
     {
         var text = CarveFile.Write(With(Mixed()), Folder);
