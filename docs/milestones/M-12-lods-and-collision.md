@@ -4,7 +4,7 @@ description: >-
 ---
 # M-12 — LODs and collision
 
-**Status:** Active
+**Status:** Done
 
 **One-liner:** *LODs as cuts through the part tree with per-LOD budgets and a silhouette comparison render, a collision mesh, and an LOD chain in the .glb*
 
