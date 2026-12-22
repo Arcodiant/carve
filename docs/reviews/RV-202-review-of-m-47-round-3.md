@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-202 — Review of M-47, round 3
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-47
 
@@ -42,7 +42,9 @@ program in `%TEMP%`, then deleted. No scenario was run.
 - **Failing case:** `"A中B"` gives `(codepoint 2)`. Wording such as `(at codepoint 2 of the text)` would not be misread.
 - **Severity:** nit
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* Both notes read `(at codepoint N of the text)`, also in the `GraphNote` doc, `guide/patina/nodes.md`, `TextStage` and the tests. No description changed (`d241da42`).
 
 ### `open`'s new prefix is not reflected in the guide or recorded against T-390
 
@@ -52,7 +54,9 @@ program in `%TEMP%`, then deleted. No scenario was run.
   shows `base_colour_texture: …` for `open`, and T-390's As built still says the prefix is `materials['<name>']: `.
 - **Severity:** nit
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* `guide/materials.md` shows `open`'s `materials['<name>'].base_colour_texture: …`. T-390's As built gains a line saying so since RV-198 (`d241da42`).
 
 ### Two lines left stale by the fix
 
@@ -64,7 +68,9 @@ program in `%TEMP%`, then deleted. No scenario was run.
   - `LabelsWorld.Frame`'s `<summary>` still credits the luma-spread check that the same commit dropped.
 - **Severity:** nit
 
-**Outcome:** —
+**Outcome:** fixed
+
+*Answer:* T-397's CFF bullet says the comment is correct since RV-198. `LabelsWorld.Frame`'s summary says the ink and glow margins imply the spread (`d241da42`).
 
 Checked, no finding:
 
