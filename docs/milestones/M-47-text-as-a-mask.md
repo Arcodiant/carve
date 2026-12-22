@@ -161,7 +161,7 @@ CONTENT  (carve scenario `labels`, from a plain launch, through the tools)
 - [ ] [T-387](../tasks/T-387-graph-parameters-drive-text.md) — A graph's exposed parameter may drive a text parameter, so swatch, export and check set a label's string through parameters as they set a number
 - [ ] [T-388](../tasks/T-388-the-text-node.md) — text draws a string in a named font into an antialiased greyscale mask, laid out and clipped in a UV box; a missing glyph is drawn as .notdef and named in validation's new notes; the legend and screen samples
 - [ ] [T-389](../tasks/T-389-labels-in-patina-s-scenario.md) — scenario-patina opens the legend and screen samples, relabels them through edit_graph and parameters, shows a missing glyph's note, and compares exports byte for byte with the samples
-- [ ] [T-390](../tasks/T-390-graph-slot-parameters-in-carve.md) — A material's graph slot takes parameters, {graph, output, size, parameters}, set on the graph for its bake, kept in Carve file version 16, shown by get_mesh and check with the graph's notes
+- [ ] [T-390](../tasks/T-390-graph-slot-parameters-in-carve.md) — A material's graph slot takes parameters, {graph, output, size, parameters}, set on the graph for its bake, kept in Carve file version 17, shown by get_mesh and check with the graph's notes
 - [ ] [T-391](../tasks/T-391-the-labelled-key-and-screen-in-carve.md) — scenario-labels builds a key labelled A and a screen reading SATURN through the tools, relabels them B and TITAN, saves, reopens and exports; the .glb has no PNG beside it and no extra triangle
 
 ## Retrospective
@@ -174,7 +174,7 @@ Written 2026-12-21, before the person's go. The rebase onto `main`, the refactor
   guards (T-386). It has its own GPOS kerning reader, and a layout held against the engine's `IFont.BreakLines` by a
   cross-check (13 strings and widths). The engine breaks lines by the same rules, so there was no divergence to rule on.
   String graph parameters (T-387), the `text` node with validation `notes` and the legend and screen samples (T-388),
-  patina's text stage (T-389), slot parameters in Carve file version 16 (T-390), and `scenario-labels` (T-391) all
+  patina's text stage (T-389), slot parameters in Carve file version 17 (T-390; 16 at planning, see below), and `scenario-labels` (T-391) all
   landed. The key reads A then B, the screen SATURN then TITAN, through MCP. They are saved and reopened with
   byte-identical frames and exported. `render_glb` equals `render` on both frames (0 pixels differ).
 - **The two-sided canary** is in: `SATURN`'s mask hash `35ac644b…` (T-388), and carve's bakes of the samples equal
@@ -183,7 +183,7 @@ Written 2026-12-21, before the person's go. The rebase onto `main`, the refactor
   A/SATURN and B/TITAN frames, with T-391's chosen thresholds, were approved in T-391 round 1. No colour changed.
 - **The order held.** T-386 beside T-387, then T-388, then T-389 beside T-390, then T-391. Both pairs touched
   `CLAUDE.md` only, and kept both sides.
-- **No existing graph, sample PNG or committed sample changed.** Version 16 is written only when a slot has
+- **No existing graph, sample PNG or committed sample changed.** Version 17 is written only when a slot has
   parameters.
 - **`cairn milestone M-47 verify`** (2026-12-21, on the `local` queue, see below): every check passes but `review`,
   which comes after the go. 6 of 6 members are done and merged; 45 suites ran, 0 carried, 0 failed.

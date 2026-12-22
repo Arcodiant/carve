@@ -1,6 +1,6 @@
 ---
 description: >-
-  A material's graph slot takes parameters, {graph, output, size, parameters}, set on the graph for its bake, kept in Carve file version 16, shown by get_mesh and check with the graph's notes
+  A material's graph slot takes parameters, {graph, output, size, parameters}, set on the graph for its bake, kept in Carve file version 17, shown by get_mesh and check with the graph's notes
 ---
 # T-390 — Graph slot parameters in carve
 
