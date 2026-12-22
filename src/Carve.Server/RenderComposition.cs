@@ -8,8 +8,8 @@ namespace Carve.Server;
 /// single-sampled target that can be read back, then an immediate surface drawn over that target. Every
 /// stage draws every frame, and a render reads back the target of its size. Linear values;
 /// <c>ToDecodedImage</c> does the sRGB encoding. The standing sizes (<see cref="Sizes"/>) are always composed; a large
-/// size (<see cref="LargeSizes"/>, T-398) is composed only while a frame of it is drawn (<see cref="Hold"/>, then
-/// <see cref="Release"/>), so its targets (about 900 MB at 4096) are neither kept nor drawn on every other frame.
+/// size (<see cref="LargeSizes"/>, T-398) is composed only while frames of it are waiting (<see cref="Compose"/>, then
+/// <see cref="DestroyUnused"/>), so its targets (about 900 MB at 4096) are neither kept nor drawn on every other frame.
 /// </summary>
 internal sealed class RenderComposition(IGraphicsResourceManager resources) : IRenderPipelineConfigurator
 {
@@ -52,27 +52,28 @@ internal sealed class RenderComposition(IGraphicsResourceManager resources) : IR
     }
 
     /// <summary>
-    /// Makes <paramref name="size"/> one the pipeline composes. True when that changes what is composed (a large size not
-    /// held yet), so the caller rebuilds the pipeline before the next frame; a large size held before is let go first.
+    /// Sets the large size composed, or none (null). True when that changes what is composed: the caller then rebuilds the
+    /// pipeline and, once it has, calls <see cref="DestroyUnused"/>, so no built pipeline holds a target when it is destroyed.
     /// </summary>
-    public bool Hold(int size)
+    public bool Compose(int? large)
     {
-        if (Sizes.Contains(size) || _large == size) return false;
-        Release();
-        _large = size;
+        if (large is { } size && !LargeSizes.Contains(size)) throw new ArgumentOutOfRangeException(nameof(large), size, "not a large size");
+        if (_large == large) return false;
+        _large = large;
         return true;
     }
 
     /// <summary>
-    /// Lets the large size go, if one is held, destroying its targets. True when one was: the caller rebuilds the pipeline
-    /// before the next frame (the engine frees the targets once no frame in flight uses them).
+    /// Destroys the targets of every large size not composed now. Call it only after the pipeline that drew them has been
+    /// discarded (<c>Rebuild</c>); the engine frees them once no frame in flight uses them.
     /// </summary>
-    public bool Release()
+    public void DestroyUnused()
     {
-        if (_large is not { } large) return false;
-        _large = null;
-        if (_targets.Remove(large, out var targets)) targets.Destroy(resources);
-        return true;
+        foreach (var size in _targets.Keys.Where(s => !Sizes.Contains(s) && s != _large).ToList())
+        {
+            _targets.Remove(size, out var targets);
+            targets!.Destroy(resources);
+        }
     }
 
     private OffscreenTarget Targets(int size)

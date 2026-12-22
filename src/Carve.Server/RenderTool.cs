@@ -190,7 +190,7 @@ internal static class RenderTool
     private const string Text =
         "Renders the current mesh, as set by define_mesh or open and changed by the edits (move, extrude, subdivide, delete, merge_faces, bridge, plane_cut, loop_cut, knife) or undo (with several meshes, every mesh together; labels and highlight apply to the one mesh 'mesh' names, with its own ids), and returns one PNG image, 512x512 pixels unless 'size' says otherwise, followed by one caption line. "
         + "'view' is 'front' (the default, from the +X +Y +Z corner), 'back', or head-on '+x', '-x', '+y', '-y', '+z', '-z'; or give 'direction', [x, y, z] from the point looked at toward the eye, any length. "
-        + "'zoom' (1 to 8) narrows the view about 'target', a point [x, y, z] in model space inside the bounds of what is drawn (default: the centre); 'projection' is 'perspective' (the default, what a game shows) or 'orthographic' (true proportions, for reading dimensions); 'size' is 256, 512 (the default), 1024, 2048 or 4096; 'output' (a .png path) also writes it there, and is needed above 1024, when the answer shows it at 1024. "
+        + "'zoom' (1 to 8) narrows the view about 'target', a point [x, y, z] in model space inside the bounds of what is drawn (default: the centre); 'projection' is 'perspective' (the default, what a game shows) or 'orthographic' (true proportions, for reading dimensions); 'size' is 256, 512 (the default), 1024, 2048 or 4096; 'output' (a .png path) also writes it there; needed above 1024, when each frame or tile is shown at 1024. "
         + "'mode' is the look: 'shaded' (the default), 'wireframe', 'normals', 'checker' or 'uvs'. "
         + "In 'shaded', a face with a material (define_material, set_material) is drawn as the game's PBR shading draws it, its textures sampled at the face's UVs, lit by Carve's light and a fixed sky; every other look ignores materials, as it ignores colours. "
         + "A slot that names a graph output (define_material) is evaluated for each mesh that wears it, on that mesh's UVs and bakes when the graph reads the mesh, on the first render that draws it and again after an edit to the mesh, its UVs or a graph file; otherwise it comes from memory. "
@@ -229,7 +229,7 @@ internal static class RenderTool
         + "The caption says so after the view: '512x512, view +x, orthographic, 8 vertices, 6 faces'. "
         + "'size' is the image's width and height: 256 for a quick look or a sheet tile, 512 (the default), 1024 for a dense mesh with labels, 2048 or 4096 for a promo shot, a store image, documentation or a texture reference. "
         + "'output' is a .png path the frame (or the sheet, or the comparison) is written to at full size, resolved as export's paths are: relative to carve's working directory, missing folders made, a file there replaced. "
-        + "At 1024 or less the file holds the very PNG the answer shows. Above 1024 output is needed: the answer shows the frame scaled down to 1024 (each pixel the mean of a 2x2 or, at 4096, 4x4 block), and the full frame is only in the file. "
+        + "At 1024 or less the file holds the very PNG the answer shows. Above 1024 output is needed: the answer shows the image scaled down by size / 1024, so each frame or tile is 1024 (a sheet of six 2048 tiles is shown 3073 x 2049, a comparison at 2048 3072 x 1024; each pixel the mean of a 2x2 or, at 4096, 4x4 block), and the full image is only in the file. "
         + "The caption gains a last line saying where it went: 'written 4096x4096: shot.png to C:\\work\\shot.png (replaced); shown here scaled down to 1024x1024'. "
         + "A sheet ('views') or a comparison ('compare') takes tiles of at most 2048, so six tiles at 2048 are 6146 x 4098. Labels, bone lines and tile captions keep their size in pixels, so they are smaller in a larger frame. "
         + "The caption opens with it: '256x256, view front, 8 vertices, 6 faces'. "
@@ -440,6 +440,12 @@ internal static class RenderTool
             return Refuse($"projection: '{projection}' is not a projection; use 'perspective' or 'orthographic'.");
         }
 
+        // A sheet's or comparison's tile is held to 2048 before output is asked for, so a call too large is told so once (RV-205).
+        if ((sheet ? RenderOutput.TileProblem("views", size) : compare == true ? RenderOutput.TileProblem("compare", size) : null) is { } tileTooLarge)
+        {
+            return Refuse(tileTooLarge);
+        }
+
         if (RenderOutput.SizeProblem(size, output is not null) is { } sizeProblem)
         {
             return Refuse(sizeProblem);
@@ -467,8 +473,6 @@ internal static class RenderTool
 
         var problems = new List<string>();
         var written = RenderOutput.Resolve("render", output, toolFolder?.Directory, problems);
-        if (sheet && RenderOutput.TileProblem("views", size) is { } bigTile) problems.Add(bigTile);
-        if (compare == true && RenderOutput.TileProblem("compare", size) is { } bigPanel) problems.Add(bigPanel);
         var layerView = ReadLayer(layer, show, mode, weights is not null, problems);
         var meshName = MeshName(mesh, problems);
         var posed = ReadPose(pose, problems);

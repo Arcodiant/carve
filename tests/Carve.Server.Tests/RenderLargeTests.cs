@@ -133,6 +133,7 @@ public sealed class RenderLargeTests() : TempFolderTests("carve-render-large")
     {
         using var carve = await StartAsync();
         Assert.False(IsError(await carve.CallToolAsync("export", """{"path":"cube.glb"}""")));
+        var standing = Png(await carve.CallToolAsync("render_glb", """{"path":"cube.glb"}"""));
 
         var glb = await carve.CallToolAsync("render_glb", """{"path":"cube.glb","size":2048,"output":"glb-2048.png"}""");
         Assert.Contains("\nwritten 2048x2048: glb-2048.png to ", TextOf(glb, 1));
@@ -144,5 +145,8 @@ public sealed class RenderLargeTests() : TempFolderTests("carve-render-large")
         var drawn = Decode(File.ReadAllBytes(Path.Combine(Root, "render-2048.png")));
         var differing = Differing(file, drawn);
         Assert.True(differing < 0.01, $"{differing:P2} of the pixels differ between render_glb and render at 2048");
+
+        // Once the large size is let go, render_glb at the standing size draws as before.
+        Assert.Equal(standing, Png(await carve.CallToolAsync("render_glb", """{"path":"cube.glb"}""")));
     }
 }

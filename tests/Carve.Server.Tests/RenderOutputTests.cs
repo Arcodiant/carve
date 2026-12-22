@@ -40,11 +40,13 @@ public sealed class RenderOutputTests() : TempFolderTests("carve-render-output")
     [InlineData("""{"size":8192,"output":"big.png"}""", "size: 8192 is not a size; use 256, 512, 1024, 2048 or 4096")]
     [InlineData("""{"size":2048}""", "size: 2048 is above 1024, the largest render answers inline; give output, a .png path, to write it to a file (the answer shows it scaled down to 1024)")]
     [InlineData("""{"size":4096,"mode":"uvs"}""", "size: 4096 is above 1024, the largest render answers inline")]
+    [InlineData("""{"size":4096,"views":["front","back"]}""", "views: size 4096 is above 2048, the largest tile of a sheet or a comparison")]
+    [InlineData("""{"size":4096,"compare":true,"lod":1}""", "compare: size 4096 is above 2048")]
     [InlineData("""{"size":4096,"output":"sheet.png","views":["front","back"]}""", "views: size 4096 is above 2048, the largest tile of a sheet or a comparison; use a size of 2048 or less")]
     [InlineData("""{"size":4096,"output":"lod.png","compare":true,"lod":1}""", "compare: size 4096 is above 2048, the largest tile of a sheet or a comparison")]
     [InlineData("""{"output":"shot.jpg"}""", "output: \"shot.jpg\" ends in \".jpg\"; render writes .png files, so the path must end in .png")]
     [InlineData("""{"output":"shot"}""", "output: \"shot\" has no extension; render writes .png files")]
-    [InlineData("""{"output":""}""", "output: is empty; give a file path ending in .png")]
+    [InlineData("""{"output":""}""", "output: the path is empty; give a file path ending in .png, or leave output out")]
     [InlineData("""{"output":"frames/"}""", "output: \"frames/\" names a folder; give a file path ending in .png")]
     [InlineData("""{"mode":"uvs","output":"layout.tga"}""", "output: \"layout.tga\" ends in \".tga\"")]
     public async Task Render_refuses_a_size_or_an_output_it_cannot_take_before_the_engine(string arguments, string expected)
@@ -67,6 +69,7 @@ public sealed class RenderOutputTests() : TempFolderTests("carve-render-output")
         Assert.True(IsError(result), TextOf(result));
         Assert.Contains(expected, TextOf(result));
         Assert.DoesNotContain("no file at", TextOf(result));
+        Assert.Empty(Directory.GetFiles(Root, "*", SearchOption.AllDirectories));
     }
 
     [Fact]

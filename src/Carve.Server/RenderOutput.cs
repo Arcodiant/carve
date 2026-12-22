@@ -6,7 +6,7 @@ namespace Carve.Server;
 /// <summary>
 /// T-398: what <c>render</c> and <c>render_glb</c> share about a frame's size and where it goes. A frame of 256, 512 or 1024
 /// is answered inline as before; 2048 and 4096 need <c>output</c>, a <c>.png</c> path the frame is written to at full size,
-/// and the answer then shows it scaled down to 1024 (each inline pixel the mean of a 2x2 or 4x4 block). With <c>output</c>
+/// and the answer then shows it scaled down by size / 1024, each frame or tile at 1024 (each inline pixel the mean of a 2x2 or 4x4 block). With <c>output</c>
 /// at 1024 or less the file holds the very PNG the answer shows. A sheet or a comparison takes tiles of at most 2048.
 /// </summary>
 internal static class RenderOutput
@@ -21,7 +21,7 @@ internal static class RenderOutput
     public const string SizeList = "256, 512, 1024, 2048 or 4096";
 
     public const string ArgumentText =
-        "A .png path to write the frame to, at full size, resolved as export's paths are (relative to the working directory; missing folders are made, a file there is replaced). Needed above size 1024; the answer then shows the frame scaled down to 1024.";
+        "A .png path to write the frame to, at full size, resolved as export's paths are (relative to the working directory; missing folders are made, a file there is replaced). Needed above size 1024; the answer then shows the image scaled down by size / 1024, each frame or tile at 1024.";
 
     /// <summary>The problem with <paramref name="size"/>, given whether an output was given, or null.</summary>
     public static string? SizeProblem(double size, bool output)
@@ -48,7 +48,11 @@ internal static class RenderOutput
     {
         if (output is null) return null;
         var path = ToolPaths.Resolve(tool, output, ".png", out var error, baseDirectory);
-        if (path is null)
+        if (path is null && string.IsNullOrWhiteSpace(output))
+        {
+            problems.Add("output: the path is empty; give a file path ending in .png, or leave output out");
+        }
+        else if (path is null)
         {
             var head = $"{tool}: path ";
             problems.Add("output: " + (error!.StartsWith(head, StringComparison.Ordinal) ? error[head.Length..] : error[(tool.Length + 2)..]));

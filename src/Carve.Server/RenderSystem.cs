@@ -144,6 +144,19 @@ internal sealed class RenderSystem(
         }
 
         _pump.Step();
+
+        // Nothing waiting: a large size composed for the frames just drawn is let go (T-398).
+        if (!queue.TryPeek(out _))
+        {
+            try
+            {
+                UseLarge(null);
+            }
+            catch (Exception e)
+            {
+                Report(e, "The large render's targets could not be let go.");
+            }
+        }
     }
 
     public void Report(Exception exception, string message) => log.LogError(exception, "{Message}", message);
@@ -559,20 +572,15 @@ internal sealed class RenderSystem(
             var faces = _glb?.Triangles ?? _report!.FaceCount;
             var version = request.ServedVersion;
 
-            // A large size (T-398) is composed for this frame alone: the pipeline is built again with its targets, and
-            // again without them once the frame is read, so they are neither kept nor drawn on every later frame.
-            if (composition.Hold(request.Spec.Size))
-            {
-                renderer.Rebuild();
-                _composed = false;
-            }
+            // A large size (T-398) is composed while frames of it are waiting (a sheet's tiles share it), and let go before a
+            // standing size's frame or once the queue is empty (Update), so its targets are neither kept nor drawn after.
+            UseLarge(RenderComposition.Sizes.Contains(request.Spec.Size) ? null : request.Spec.Size);
 
             DrawOverlay(request.Spec);
 
             // Complete by the time RenderFrame returns; the continuation runs on the thread pool.
             var read = OffscreenFrame.ReadAsync(renderer, readback, composition.Target(request.Spec.Size));
             _composed = true;
-            LetLargeGo();
             _ = read.ContinueWith(
                 task =>
                 {
@@ -590,26 +598,20 @@ internal sealed class RenderSystem(
         catch (Exception e)
         {
             request.Fail(e);
-            LetLargeGo();
         }
     }
 
-    /// <summary>Rebuilds the pipeline without the large size and destroys its targets (T-398); nothing when none is held.</summary>
-    private void LetLargeGo()
+    /// <summary>
+    /// Composes <paramref name="large"/> (null: no large size) if it is not composed now: the pipeline is rebuilt, and only
+    /// then are the targets no longer composed destroyed. A failed rebuild destroys nothing; the next call tries again.
+    /// Interim until engine need 16: a large size's label tag, once drawn on, stays live in the surface registry, so each
+    /// build without it logs that the tag has no claimant; nothing is queued on it after, so nothing leaks.
+    /// </summary>
+    private void UseLarge(int? large)
     {
-        try
-        {
-            // The targets are destroyed before the rebuild; no frame is drawn between them, and the engine frees them once
-            // no frame in flight uses them.
-            if (composition.Release())
-            {
-                renderer.Rebuild();
-                _composed = false;
-            }
-        }
-        catch (Exception e)
-        {
-            Report(e, "The large render's targets could not be let go.");
-        }
+        if (!composition.Compose(large)) return;
+        renderer.Rebuild();
+        _composed = false;
+        composition.DestroyUnused();
     }
 }

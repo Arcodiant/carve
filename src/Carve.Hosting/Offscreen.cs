@@ -15,8 +15,25 @@ public sealed class OffscreenTarget
     {
         Size = size;
         Resolved = resources.CreateRenderTarget(size, size, TextureFormat.Rgba16Float, RenderTargetUsage.ColorAttachment | RenderTargetUsage.TransferSource);
-        Multisampled = resources.CreateRenderTarget(size, size, TextureFormat.Rgba16Float, RenderTargetUsage.ColorAttachment, sampleCount: 4);
-        Depth = resources.CreateRenderTarget(size, size, TextureFormat.Depth32Float, RenderTargetUsage.DepthStencilAttachment, sampleCount: 4);
+        try
+        {
+            Multisampled = resources.CreateRenderTarget(size, size, TextureFormat.Rgba16Float, RenderTargetUsage.ColorAttachment, sampleCount: 4);
+            try
+            {
+                Depth = resources.CreateRenderTarget(size, size, TextureFormat.Depth32Float, RenderTargetUsage.DepthStencilAttachment, sampleCount: 4);
+            }
+            catch
+            {
+                resources.Destroy(Multisampled);
+                throw;
+            }
+        }
+        catch
+        {
+            // T-398: a large target that fails to allocate leaves nothing made behind it.
+            resources.Destroy(Resolved);
+            throw;
+        }
     }
 
     internal int Size { get; }

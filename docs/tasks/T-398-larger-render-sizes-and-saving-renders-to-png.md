@@ -61,17 +61,20 @@ reference, which an inline 1024 image does not cover.
 - **How a large frame is drawn.** Each size has its own 4x MSAA targets and
   every composed stage draws on every frame, so the large sizes are not
   composed for the process's life (4096 alone is about 900 MB of targets).
-  `RenderSystem.Render` calls `RenderComposition.Hold(size)`, which adds the
-  large size to what `Compose` declares, and rebuilds the pipeline
-  (`IOffscreenRenderer.Rebuild`); after the frame is read, `LetLargeGo`
-  calls `Release` (the three targets destroyed through the new
-  `OffscreenTarget.Destroy`) and rebuilds again. So a large render costs two
-  rebuilds and nothing for later renders; a standing-size render never
-  rebuilds. The cameras of all five sizes are made once; a tagged camera no
-  stage names draws nothing (engine `RenderTag` docs). `_composed` is reset
-  after each rebuild so an overlay (labels, bones, tile captions) draws a
-  composing frame first, as on the first render. Graph and layer bakes are
-  sized by their own `size`, not the frame's, so nothing there changed.
+  `RenderSystem.UseLarge(size)` sets `RenderComposition.Compose(size)`,
+  rebuilds the pipeline (`IOffscreenRenderer.Rebuild`) and only then calls
+  `DestroyUnused`, which destroys the targets of any large size no longer
+  composed (through the new `OffscreenTarget.Destroy`; a target that fails to
+  allocate destroys those made before it). A large size stays composed while
+  frames are waiting, so a sheet's tiles share one composition; it is let go
+  before a standing-size frame and, in `Update`, once the queue is empty. A
+  run of large frames costs two rebuilds; standing-size renders cost none.
+  The cameras of all five sizes are made once; a tagged camera no stage
+  names draws nothing (engine `RenderTag` docs). `_composed` is reset after
+  each rebuild so an overlay draws a composing frame first. Once labels have
+  been drawn on a large size, each later build logs that its label tag has
+  no claimant: engine need 16 in D-1 (no way to let a tag go), harmless.
+  Graph and layer bakes are sized by their own `size`, not the frame's.
 - **`output`** (named `output`, since `render_glb` already has `path` for
   its input): a `.png` path resolved by `ToolPaths.Resolve` as `export`'s and
   `bake`'s are (relative to the tool folder, missing folders made, a file
@@ -88,13 +91,16 @@ reference, which an inline 1024 image does not cover.
   <absolute path>[ (replaced)][; shown here scaled down to WxH]`.
 - **Sheets and comparisons** take tiles of at most 2048
   (`RenderOutput.MaxTile`): six tiles at 2048 are 6146 x 4098; `views` or
-  `compare` at 4096 is refused naming the argument. A sheet at 2048 is shown
-  halved (two tiles: 4098 x 2048 shown 2049 x 1024).
+  `compare` at 4096 is refused naming the argument, before the check that
+  asks for `output` (RV-205). The inline copy is the whole image scaled down
+  by size / 1024, so each frame or tile is 1024: two tiles at 2048 (4098 x
+  2048) are shown 2049 x 1024, six 3073 x 2049, a comparison 3072 x 1024.
 - **What later tasks call.** `RenderOutput.SizeProblem`, `TileProblem`,
   `Resolve` and `Answer(tool, rgba, width, height, size, output, caption)`
   are the one path for a tool answering a frame; a new render-like tool
-  should use them. `RenderComposition.Hold`/`Release` with a rebuild is how
-  any other on-demand target size would be composed.
+  should use them. `RenderComposition.Compose` and `DestroyUnused` around a rebuild
+  (`RenderSystem.UseLarge`) is how any other on-demand target size would be
+  composed.
 - **Docs.** render's description (held under the 3,686-character cap: the bake
   sentence was shortened, its full form stays in `help`), `Reference`
   (sizes, output, the caption line, errors; "No file is written" became
@@ -114,6 +120,11 @@ reference, which an inline 1024 image does not cover.
   scenario-cube: the front at 2048 and 4096 written into the run folder's
   `large/`, the file's PNG header read for its size, the 1024 copy checked
   as the 512 frame is, and the refusal of 2048 without output.
+- **Not verified.** No test runs `compare` with `output` through to a
+  written file (the comparison answers through the same
+  `RenderOutput.Answer` as the sheet, which is tested); a write failing for
+  a reason other than a folder in the way (permissions, a full disk) is not
+  tested.
 - **Not done.** No anti-aliasing or supersample option (the Notes' idea):
   the large frames keep the standing sizes' 4x MSAA. Labels, bone lines and
   tile captions keep their pixel size, so they are small on a 4096 frame.
