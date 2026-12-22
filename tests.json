@@ -50,7 +50,8 @@
         "tests/Carve.Core.Tests/TestMeshes.cs",
         "samples/wrench.carve",
         "samples/crate-layered.carve",
-        "samples/graphs/**"
+        "samples/graphs/**",
+        "samples/fonts/**"
       ],
       "resources": "cpu",
       "est-seconds": 10
@@ -178,7 +179,8 @@
         },
         "tests/Carve.Server.Tests/ProductReferenceGuard.cs",
         "scenarios/Carve.Scenario.Patina/ExportMatch.cs",
-        "samples/graphs/**"
+        "samples/graphs/**",
+        "samples/fonts/**"
       ],
       "resources": "cpu",
       "est-seconds": 1240
@@ -340,7 +342,8 @@
         "samples/*.carve",
         "samples/graphs/**",
         "samples/textures/*.png",
-        "tests/Carve.CharacterLoad.Tests/RunContent.cs"
+        "tests/Carve.CharacterLoad.Tests/RunContent.cs",
+        "samples/fonts/**"
       ],
       "resources": "cpu",
       "est-seconds": 24
@@ -1135,7 +1138,8 @@
         "samples/textures/iron-base.png",
         "samples/graphs/floor-tiles.texgraph",
         "scripts/run-scenario.ps1",
-        "scripts/bounded-run.ps1"
+        "scripts/bounded-run.ps1",
+        "samples/fonts/**"
       ],
       "resources": "gpu",
       "requires": [
@@ -1354,7 +1358,8 @@
         },
         "samples/graphs/**",
         "scripts/run-scenario.ps1",
-        "scripts/bounded-run.ps1"
+        "scripts/bounded-run.ps1",
+        "samples/fonts/**"
       ],
       "resources": "gpu",
       "requires": [
