@@ -113,6 +113,33 @@ public readonly record struct GraphSlotValue
 
     public static GraphSlotValue Pair(int a, int b) => new(0, null, a, b, 2);
 
+    /// <summary>
+    /// Reads a JSON value as a slot value: a string, a finite number or an array of two whole numbers. False for anything else,
+    /// and the caller words the refusal.
+    /// </summary>
+    public static bool TryRead(System.Text.Json.JsonElement v, out GraphSlotValue value)
+    {
+        value = default;
+        switch (v.ValueKind)
+        {
+            case System.Text.Json.JsonValueKind.String:
+                value = Of(v.GetString()!);
+                return true;
+            case System.Text.Json.JsonValueKind.Number when v.TryGetDouble(out var d) && double.IsFinite(d):
+                value = Of(d);
+                return true;
+            case System.Text.Json.JsonValueKind.Array when v.GetArrayLength() == 2:
+                var pair = new int[2];
+                var at = 0;
+                foreach (var e in v.EnumerateArray())
+                    if (e.ValueKind != System.Text.Json.JsonValueKind.Number || !e.TryGetInt32(out pair[at++])) return false;
+                value = Pair(pair[0], pair[1]);
+                return true;
+            default:
+                return false;
+        }
+    }
+
     /// <summary>The value as the file and the tools write it: <c>3.5</c>, <c>"B"</c> or <c>[2, 3]</c>.</summary>
     public override string ToString() => IsText ? System.Text.Json.JsonSerializer.Serialize(Text)
         : IsPair ? string.Create(CultureInfo.InvariantCulture, $"[{A}, {B}]")
