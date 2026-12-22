@@ -262,6 +262,16 @@ pass and the review come after it.
   engine need 13 (M-47) and no file version 16, so M-12's numbers stand. Published with a lease on the old tip.
 - **Review, round 1:** RV-189, four Opus 5.5 reviewers (the Core and file format; render; the tools and export; the
   whole diff). 19 findings, 3 Major. The code findings are fixed in B-52, the docs, tracker and acceptance ones in B-53.
+  B-52 (Opus 5.5, one hand-off) showed each new test failing on the old code; its GPU job found one finding's premise
+  overstated (the old refusal test failed, by a lookup throwing, rather than passing). B-53 (Sonnet 5.5) added the
+  acceptance check for brief item 3 and an eighth negative; the kept rounds still pass.
+- **Review, round 2:** RV-191, Opus 5.5 on the code fixes, Sonnet 5.5 on the docs. Every round-1 answer held; two Minor
+  findings, both wording B-52 left behind (export's overlap warning still blamed a moving part; check's description
+  lacked the inward warning). Fixed in B-54 (Sonnet 5.5), which also read in the engine's `PlanParts` that a split load
+  splits the root's own levels too.
+- **Review, round 3:** RV-192, Sonnet 5.5: no findings.
+- Left: the overlap warning fires only when a part has its own node, so a chain on the root alone is not warned of
+  (round 3's note; not checked with a real load).
 
 ### Refactor pass
 
