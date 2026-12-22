@@ -270,6 +270,9 @@ pass and the review come after it.
   lacked the inward warning). Fixed in B-54 (Sonnet 5.5), which also read in the engine's `PlanParts` that a split load
   splits the root's own levels too.
 - **Review, round 3:** RV-192, Sonnet 5.5: no findings.
+- **Second rebase** (Opus 5.5): the first `finish` stopped on conflicts with M-14, merged meanwhile. Rebased from
+  6a7d5e4d onto c4bee99d keeping both sides (tool list and its pin, now 72; CLAUDE.md rows; Carve.slnx); no
+  renumbering. All 48 suites ran and passed. **Review, round 4:** RV-195, Sonnet 5.5, on the rebase alone: no findings.
 - Left: the overlap warning fires only when a part has its own node, so a chain on the root alone is not warned of
   (round 3's note; not checked with a real load).
 
