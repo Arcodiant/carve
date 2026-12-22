@@ -36,9 +36,9 @@ internal static class RenderOutput
             : null;
     }
 
-    /// <summary>The problem with a sheet's or comparison's tile size, or null.</summary>
+    /// <summary>The problem with a sheet's or comparison's tile size, or null; a size that is no size at all is <see cref="SizeProblem"/>'s.</summary>
     public static string? TileProblem(string what, double size) =>
-        size > MaxTile ? $"{what}: size {RenderTool.Join([size])} is above {MaxTile}, the largest tile of a sheet or a comparison; use a size of {MaxTile} or less" : null;
+        RenderComposition.AllSizes.Any(s => s == size) && size > MaxTile ? $"{what}: size {RenderTool.Join([size])} is above {MaxTile}, the largest tile of a sheet or a comparison; use a size of {MaxTile} or less" : null;
 
     /// <summary>
     /// <paramref name="output"/> resolved, or null with the problem added (in the words export's path errors use, under

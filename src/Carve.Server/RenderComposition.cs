@@ -51,6 +51,9 @@ internal sealed class RenderComposition(IGraphicsResourceManager resources) : IR
         }
     }
 
+    /// <summary>The large size composed now, or null.</summary>
+    public int? Large => _large;
+
     /// <summary>
     /// Sets the large size composed, or none (null). True when that changes what is composed: the caller then rebuilds the
     /// pipeline and, once it has, calls <see cref="DestroyUnused"/>, so no built pipeline holds a target when it is destroyed.

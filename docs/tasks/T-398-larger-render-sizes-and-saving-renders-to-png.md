@@ -124,7 +124,12 @@ reference, which an inline 1024 image does not cover.
   written file (the comparison answers through the same
   `RenderOutput.Answer` as the sheet, which is tested); a write failing for
   a reason other than a folder in the way (permissions, a full disk) is not
-  tested.
+  tested. Nothing tests that a sheet's large tiles share one composition
+  (the sheet test checks sizes only, and would pass with a rebuild per
+  tile), that `OffscreenTarget` destroys what it made when a later target
+  fails to allocate, or the exception paths through `UseLarge` (a rebuild
+  that throws puts the previous composition back): none can be provoked
+  through the tools, and the engine's resource manager has no fake here.
 - **Not done.** No anti-aliasing or supersample option (the Notes' idea):
   the large frames keep the standing sizes' 4x MSAA. Labels, bone lines and
   tile captions keep their pixel size, so they are small on a 4096 frame.

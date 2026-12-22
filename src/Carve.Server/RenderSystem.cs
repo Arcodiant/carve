@@ -609,8 +609,19 @@ internal sealed class RenderSystem(
     /// </summary>
     private void UseLarge(int? large)
     {
+        var before = composition.Large;
         if (!composition.Compose(large)) return;
-        renderer.Rebuild();
+        try
+        {
+            renderer.Rebuild();
+        }
+        catch
+        {
+            // What is composed is put back, so the next call with the same size rebuilds again (RV-206).
+            composition.Compose(before);
+            throw;
+        }
+
         _composed = false;
         composition.DestroyUnused();
     }
