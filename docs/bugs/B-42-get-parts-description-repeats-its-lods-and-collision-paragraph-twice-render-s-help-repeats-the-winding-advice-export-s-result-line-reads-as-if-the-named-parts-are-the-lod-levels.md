@@ -16,4 +16,7 @@ description: >-
 
 ## Fix
 
+The first part, get_parts' repeated sentence, is fixed by B-52 (M-12): one copy is served. render's help and export's
+result line are left.
+
 ## Verified by

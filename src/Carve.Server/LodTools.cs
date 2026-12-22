@@ -11,9 +11,6 @@ namespace Carve.Server;
 /// <summary>What the LOD tools, get_parts and check say of the LODs and the collision mesh (T-328), worked once here.</summary>
 internal static class LodReport
 {
-    /// <summary>Empyrean's hull limit (ConvexHullCollider.MaxHullPoints, Physics 0.129.0).</summary>
-    public const int MaxHullPoints = 256;
-
     /// <summary>A cut as define_lod takes it and the file holds it.</summary>
     public static Dictionary<string, object> Cut(LodCut c)
     {
@@ -23,55 +20,13 @@ internal static class LodReport
         return d;
     }
 
-    /// <summary>The mesh's distinct points: the vertices its faces use, compared exactly.</summary>
-    public static Vector3[] Points(PolygonMesh mesh) =>
-        [.. mesh.LiveFaces.SelectMany(f => mesh.Faces[f].Corners).Distinct().Select(i => mesh.Vertices[i]).Distinct()];
-
-    /// <summary>
-    /// The hull rules' tolerance: <see cref="PolygonMesh.PlanarityTolerance"/> of the points' bounding-box diagonal, as the
-    /// planarity warning measures a face (the Core's existing tolerance, so no new number).
-    /// </summary>
-    private static float Limit(Vector3[] points) =>
-        points.Length == 0 ? 0 : PolygonMesh.PlanarityTolerance * (points.Aggregate(points[0], Vector3.Max) - points.Aggregate(points[0], Vector3.Min)).Length();
-
-    /// <summary>Whether no point lies in front of any face's plane by more than the limit: the mesh is its own hull.</summary>
-    public static bool Convex(PolygonMesh mesh)
-    {
-        var points = Points(mesh);
-        var limit = Limit(points);
-        foreach (var f in mesh.LiveFaces)
-        {
-            var loop = mesh.Faces[f].Loop;
-            var normal = Vector3.Zero;
-            for (var i = 0; i < loop.Count; i++) normal += Vector3.Cross(mesh.Vertices[loop[i]], mesh.Vertices[loop[(i + 1) % loop.Count]]);
-            if (normal.Length() < 1e-12f) continue;
-            normal = Vector3.Normalize(normal);
-            var origin = mesh.Vertices[loop[0]];
-            if (points.Any(p => Vector3.Dot(normal, p - origin) > limit)) return false;
-        }
-        return true;
-    }
-
-    /// <summary>Whether the points span no volume: fewer than 4, or all within the limit of one plane.</summary>
-    public static bool Flat(Vector3[] points)
-    {
-        if (points.Length < 4) return true;
-        var limit = Limit(points);
-        var a = points[0];
-        var b = points.MaxBy(p => (p - a).LengthSquared());
-        var c = points.MaxBy(p => Vector3.Cross(b - a, p - a).LengthSquared());
-        var n = Vector3.Cross(b - a, c - a);
-        if (n.Length() < 1e-12f) return true;
-        n = Vector3.Normalize(n);
-        return points.All(p => Math.Abs(Vector3.Dot(n, p - a)) <= limit);
-    }
-
-    /// <summary>The collision parts, each with its distinct points and whether its mesh is convex.</summary>
-    public static IEnumerable<(string Part, int Points, bool Convex, bool Flat)> Collision(Model model) =>
+    /// <summary>The collision parts, each with its distinct points, whether its mesh is convex, and whether that is with every face wound inward (<see cref="Hull"/>).</summary>
+    public static IEnumerable<(string Part, int Points, bool Convex, bool Inward, bool Flat)> Collision(Model model) =>
         model.CollisionParts().Select(c =>
         {
-            var points = Points(c.Mesh);
-            return (c.Part.Name, points.Length, Convex(c.Mesh), Flat(points));
+            var points = Hull.Points(c.Mesh);
+            var convex = Hull.Convex(c.Mesh, out var inward);
+            return (c.Part.Name, points.Length, convex, inward, Hull.Flat(points));
         });
 
     /// <summary>Whether <paramref name="triangles"/> is over the LOD's budget; null when it has none.</summary>
@@ -79,7 +34,7 @@ internal static class LodReport
 
     /// <summary>The warning for an LOD over its budget, or null; check and export give the same words.</summary>
     public static string? OverBudget(Model model, Lod lod) =>
-        lod.Budget is { } budget && model.LodTriangles(lod.Number) is var tris && tris > budget
+        lod.Budget is { } budget && model.LodTriangles(lod.Number) is var tris && Over(lod, tris) == true
             ? $"lods[{lod.Number}]: {tris} triangles against a budget of {budget}, {tris - budget} over; cut more with define_lod or raise the budget" : null;
 
     /// <summary>The warning for a collision level that gives no part a mesh; check and export give the same words.</summary>
@@ -99,10 +54,11 @@ internal static class LodReport
         if (model.CollisionLevel is not { } level) yield break;
         var parts = Collision(model).ToArray();
         if (parts.Length == 0) yield return NoCollision(level);
-        foreach (var (part, points, convex, flat) in parts)
+        foreach (var (part, points, convex, inward, flat) in parts)
         {
             if (flat) yield return $"collision['{part}']: {points} points that span no volume (a hull needs 4 or more, not all in one plane), so Empyrean makes no hull; give the part depth or leave it out of the collision level";
-            else if (points > MaxHullPoints) yield return $"collision['{part}']: {points} points, over the hull limit of {MaxHullPoints}, so Empyrean makes no hull; keep a simpler level for it";
+            else if (points > Hull.MaxPoints) yield return $"collision['{part}']: {points} points, over the hull limit of {Hull.MaxPoints}, so Empyrean makes no hull; keep a simpler level for it";
+            if (inward) yield return $"collision['{part}']: every face is wound inward (inside out); its hull is the part all the same, but the level draws inside out wherever it is shown; wind it outward or keep another level";
             if (!convex) yield return $"collision['{part}']: not convex, so its hull is bigger than the part; split it into convex parts or keep a simpler level";
         }
     }
