@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-210 — Review of M-47, round 7
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-47
 
@@ -27,4 +27,27 @@ description: >-
 
 ## Findings
 
+A read-only check of RV-209's answers (`7d74ce77`, `aa04d798`). `HelpToolTests`, `QuickReferenceTests`,
+`GraphSlotParametersToolTests` and the relate tests pass (45).
+
+### The guide's relate paragraph still lists the versions without 17
+
+- **Where:** `guide/parts.md:16`, which says relationships are "saved in the Carve file (version 14, 15 with a layered
+  material, 16 with an LOD or a collision level)".
+- **What is wrong:** this is the guide's copy of `relate`'s list, which now ends with 17.
+- **Severity:** nit
+
+**Outcome:** fixed
+
+*Answer:* the guide's list now ends ", 17 with a graph slot's parameters)", as the tool texts do.
+
+Checked, no finding:
+
+- the four test renames, with no use of the old names left;
+- the relate, help and save lists, with M-44's text unchanged and `relate`'s description well under its cap;
+- `aa04d798`, which changes only the version lines;
+- what `7d74ce77` touched.
+
 ## Summary
+
+Round 7: one Opus 5.5 reviewer checked RV-209's answers, and all hold. One stale line in the guide was found and fixed.
