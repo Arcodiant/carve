@@ -572,10 +572,7 @@ internal sealed class RenderSystem(
             // Complete by the time RenderFrame returns; the continuation runs on the thread pool.
             var read = OffscreenFrame.ReadAsync(renderer, readback, composition.Target(request.Spec.Size));
             _composed = true;
-            if (!RenderComposition.Sizes.Contains(request.Spec.Size))
-            {
-                LetLargeGo();
-            }
+            LetLargeGo();
             _ = read.ContinueWith(
                 task =>
                 {
@@ -597,7 +594,7 @@ internal sealed class RenderSystem(
         }
     }
 
-    /// <summary>Rebuilds the pipeline without the large size, if one is held, and destroys its targets (T-398).</summary>
+    /// <summary>Rebuilds the pipeline without the large size and destroys its targets (T-398); nothing when none is held.</summary>
     private void LetLargeGo()
     {
         try
