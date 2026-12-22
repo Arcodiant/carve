@@ -251,3 +251,25 @@ pass and the review come after it.
   rested on an untested guess; a 20-call diagnosis would have come before the question.
 - **Copy review frames out of a worktree before `finish`**, in every brief from the start.
 - **Plan the LOD distances per group** in any future scene work: the engine selects each group on its own size.
+
+**After the go** (2026-12-21).
+
+- **Rebase onto `main`** (Sonnet 5.5): from 1a114cab to 8d85631c, with `--rebase-merges` to keep the members' merges;
+  five conflicts, all in `guide/parts.md` and D-1's engine needs, each resolved by keeping both sides. `main` held
+  engine need 13 (M-47) and no file version 16, so M-12's numbers stand. Published with a lease on the old tip.
+- **Review, round 1:** RV-189, four Opus 5.5 reviewers (the Core and file format; render; the tools and export; the
+  whole diff). 19 findings, 3 Major. The code findings are fixed in B-52, the docs, tracker and acceptance ones in B-53.
+
+### Refactor pass
+
+Sonnet 5.5, 2026-12-21, after the rebase. Two commits, each claimed to change no output:
+
+- 68c330e0: `CombinedAtLod` and `OffsetAtLod` share one subtree filter (`LodOccurrencesUnder`), and
+  `Model.LodTriangles(lod, part)` takes a part, so render's caption no longer counts triangles itself.
+- 7442725d: `LodReport.Over` holds the over-budget comparison for `define_lod` and `get_parts` (RV-189 found that
+  `OverBudget` keeps its own copy; B-52 makes it call `Over`).
+
+Assessed and left: the hull queries in Server (RV-189 has since asked them moved to Core, B-52); two budget strings that
+are different output; `GlbCollision` and `LodChain`, single-use; points computed twice in `LodReport` and
+`GlbCollision.Parts` called twice in export, costs only. Backed by `cairn milestone M-12 verify` on 7442725d: every
+suite passed (4 ran, 42 carried), failing only on `review`; and a clean `dotnet build -warnaserror`.
