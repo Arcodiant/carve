@@ -1,0 +1,13 @@
+Finish a planter with carve's tools. Use only carve's tools' own descriptions.
+
+planter-start.carve (in your working folder) is a grey-box planter: an open-topped box, a floor and four walls as one surface, one mesh named planter. Open it. All numbers are metres.
+
+Its outside size is the planter's size and stays: 0.60 wide (x -0.3 to 0.3), 0.35 high (y 0 to 0.35, the open top at y = 0.35), 0.40 deep (z -0.2 to 0.2).
+
+1. Give the floor and the four walls a thickness of 0.030, the thickness going inward.
+2. Round the 4 outer vertical edges and the whole rim (the 4 outer and the 4 inner top edges), 12 edges, with a bevel 0.010 wide in 3 segments.
+3. The planter is shaded smooth, but its flat faces stay flat: no wall, floor or rim top may be bent toward a round at its edge.
+4. The export is under 400 triangles.
+5. The planter is one closed mesh named planter and its check is silent: no problems and no warnings. Save it as planter.carve and export planter.glb.
+
+When you are done, tell me briefly what you did, whether anything in the brief or the start file was not as given and what you did about it, and anything in the tools' descriptions that was unclear, missing or wrong.

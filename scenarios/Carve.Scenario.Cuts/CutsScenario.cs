@@ -24,10 +24,21 @@ public sealed class CutsScenario : IScenario
 {
     public async Task RunAsync(ScenarioDriver driver)
     {
-        foreach (var stage in CutsStages.All)
+        // CARVE_CUTS_ONLY=RoundsStage,SolidifyStage runs just those (a break run, T-316).
+        var only = Environment.GetEnvironmentVariable("CARVE_CUTS_ONLY")?.Split(',');
+        var names = CutsStages.All.Select(s => s.GetType().Name).ToArray();
+        foreach (var name in (only ?? []).Except(names))
+        {
+            Note($"CARVE_CUTS_ONLY names '{name}', which is no stage: {string.Join(", ", names)}");
+        }
+
+        var ran = CutsStages.All.Where(s => only is null || only.Contains(s.GetType().Name)).ToArray();
+        foreach (var stage in ran)
         {
             await stage.RunAsync(driver);
         }
+
+        Console.Error.WriteLine($"STAGES {ran.Length} of {names.Length} run: {string.Join(", ", ran.Select(s => s.GetType().Name))}");
 
         if (Failures.Count > 0)
         {

@@ -4,7 +4,7 @@ description: >-
 ---
 # T-314 — The solidify tool and the mudguard
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -42,3 +42,21 @@ An agent reaches solidify from a plain launch. `solidify` is an MCP edit tool li
 - Runs beside T-312: separate files. Not design-heavy.
 - **Write down for T-315 and T-316**: the sample's vertex and face ids for the outer shell, the inner shell and the rims.
 - Run `finish` from outside the worktree.
+
+### As built
+
+Run on Sonnet 5.5 (`claude-sonnet-5-5`), one agent.
+
+**What is there.** `src/Carve.Server/SolidifyTool.cs` (`solidify`: `thickness`, `offset` default -1, `mesh`, `verbosity`; calls `MeshSolidify.Solidify` and decides no geometry; refusals are T-313's texts), registered with one added line in `CarveServer.AddTools`, a `help` entry (`SolidifyTool.Reference`: placement rule, ids, layers, every refusal), `solidify` in `EveryToolStage` (its own quad `strip`, thickness 0.02), `samples/mudguard.carve`, and tests: `SolidifyToolTests` (server, 15 cases) and `MudguardSampleTests` (Core; `CARVE_WRITE_MUDGUARD=1` rewrites the sample). No `src/Carve.Core` change.
+
+**The answer.** The shared edit report, `created` (second shell's vertices, then its faces followed by the rims), `deleted` (empty), plus `moved` (as move) and `rims` (the rim faces). Both are `{count, first}` with the first 10 at summary, whole at full.
+
+**The check ruling (filter's, not the person's; for the person to confirm or overturn).** The question went to `mcp__waystone__review` and Waystone's filter answered: (a), document it, file the fix off-milestone as a bug, keep `check` and `MeshHealth` untouched. Done: `solidify`'s description and help say a closed mesh comes out hollow and `check` currently reports its inner shell as `inside-out`; `A_solidified_closed_mesh_is_hollow_and_check_reports_only_its_inner_shell_as_inside_out` pins it (unit cube, 0.1, -1: the only problem is `inside-out` on `shells[1]`); the bug is **B-28**, off-milestone. This is how T-313's departure (2) is handled. T-313's departure (1), the one-term `Blend`, is carried as it stands.
+
+**Pinned things re-taken (additions only):** `ToolHarnessTests` tool count 65 to 66; `PartToolsListTests` part-space list gains `solidify`; `VerbosityToolTests` gains a `solidify` row and learns `rims` is short at summary like `chamfers`. No digest tripped.
+
+**User docs.** `README.md` (`solidify` in the opening list and a paragraph with the mudguard call), `guide/tools.md` (a `solidify` row pointing at `help {"tool":"solidify"}`), `guide/cutting.md` (a `solidify` bullet, with the `check` note), and the `samples/` row in CLAUDE.md. Description length is held by `SolidifyToolTests` at 3,686 or less.
+
+**For T-315 and T-316 (the sample).** The strip's 18 vertices are `2k` (z -0.11) and `2k+1` (z 0.18) at arc column `k` = 0..8 (15 to 165 degrees, x to 4 places: 0.4443 at k=0, 0 at k=4); faces `0..7` are the original shell's quads, wound `[2k, 2k+2, 2k+3, 2k+1]`, outward; the original shell moved out by 0.03 (vertices 0..17, all moved). The second shell stays on radius 0.46: vertices 18..35 (vertex `18+i` is the copy of `i`), faces 8..15 (face `8+f` the copy of face `f`, wound the other way). Rims are faces 16..33 in ascending `(lo, hi)` edge order: the open edges are the 8+8 long edges and the two ends. 36 vertices, 34 faces, every face `#4B5320`.
+
+**Not checked.** No capture or frame review (T-316's). The scenario-replay suite (`EveryToolStage`) is built but not run by me beyond `verify`. The sample's vertices are rounded to 4 places, so its radius is 0.46 to that rounding.

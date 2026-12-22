@@ -297,7 +297,7 @@ public static class StandardLayers
     public static EdgeLayer<bool> Hard { get; } = new("hard", false,
         m => m.HardEdges.ToDictionary(e => e, _ => true),
         (source, edited, values) => edited.WithShade(MeshShade.Of(source.ShadingMode, values.Where(p => p.Value).Select(p => p.Key))),
-        LayerRules.InheritFromSplitEdge, create: LayerRules.AgreeAcrossEdges);
+        LayerRules.InheritFromSplitEdge, create: LayerRules.AgreeAcrossEdges, marked: () => true, honoursSoftEdges: true);
 
     /// <summary>A face's corner UVs (T-53): a piece lerps its source face's UVs, a merged face keeps them where its faces agree, a wall starts unmapped.</summary>
     public static CornerLayer<Vector2> Uvs { get; } = new("uvs", default,

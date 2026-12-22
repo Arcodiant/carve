@@ -38,13 +38,25 @@ A bevel changes the mesh in place, like `extrude`, and is undone with `undo`; no
 Two facts from M-39 for M-14's bevel work:
 
 - `Split` marks both pieces of a split edge hard or seam, even the piece next to a vertex the edit then removes, so M-39's bevel makes its split points as `Blend`s and each remnant side's mark with `EdgeFrom` (T-255). `Split` followed by `RemoveVertex` leaves a stale edge mark.
-- A hard rim does not crease in smooth shading. `Shading.Corners` in `src/Carve.Core/Shading.cs` splits a vertex's fan only where two hard edges meet there, so a rim end with one hard edge stays joined round the other side (T-257). The rule is Carve's own, not the engine's; M-14 owns hard and smooth edges on bevels and can change it.
+- `Shading.Corners` in `src/Carve.Core/Shading.cs` splits a vertex's fan only where two hard edges meet there, so a hard rim creases where it runs on into another hard edge at both ends, and a rim end with one hard edge stays joined round the other side (T-257; B-36 corrects the earlier "never creases"). The rule is Carve's own, not the engine's; M-14 owns hard and smooth edges on bevels and can change it.
 
 **Alternatives:** a modifier kept in the file and applied on render and export, which stays editable and keeps the base mesh low-poly for LODs ([D-2](D-2-part-tree-and-hierarchical-modelling.md)).
 **Would change if:** none recorded at the ruling.
 
+### M-14's finishing rulings
+
+**Certainty:** Leaning (the person, M-14's planning, 2026-12-15) · **Strictness:** Guideline
+
+- **Segments, no profile:** `bevel` takes `segments` 1 to 8, a circular round with no profile argument (T-312, T-315).
+- **Any vertex:** a bevel closes a corner at a vertex with any number of edges; a non-planar corner stays one n-gon (the person, 2026-12-20).
+- **Inherit always:** the rims take the edge's hard or soft mark and seam at every segment count. At 2 or more segments the lines between a round's strips and its corner faces are inside one round surface, so they are never hard, whatever the marks (the person, 2026-12-20, RV-175; B-38); their seams are as before.
+- **Solidify by thickness and offset, with *copy + hard lip*:** the second shell is a copy and its rim a hard lip (T-313, T-314).
+- **Array not built:** instances and scripts cover it.
+- **Smoothing by angle is a recipe, no argument:** `select` edges where `angle > 30`, then `mark_edges` hard with the list, in the guide and `help` (T-315). A hard rim creases where it meets another hard edge at a vertex, and stays joined at a rim end with no other hard edge (M-39's limit above). After a bevel the threshold must sit above the angle between a round's segments, the edge's turn / segments (90 / segments on a square edge, B-36), and below the sharpest edge left unbevelled: `angle > 60` holds after 3 or more segments on any edge, and after 2 only where every rounded edge is more than 60 degrees between its faces (an edge of 45 degrees turns 135, so 2 segments leave 67.5; B-45). The finished samples (`crate-bevelled`, `rover-finished`) mark every `angle > 60` edge hard after their bevels and solidify, so flat faces shade flat (the person, 2026-12-20, B-38).
+
+**Alternatives:** a profile argument; an `angle` argument on `set_shading`; an `array` tool.
+**Would change if:** agents need a non-circular profile, or a recipe proves too long to type.
+
 ## Open questions
 
-- Which of subdivide, solidify and array follow, and when.
-- Smoothing control: *moved to [D-6](D-6-characters-rigging-animation-and-character-export.md).* Edges are marked with a tool (M-18); by angle may follow.
 - Subdivide: *D-6 makes it a destructive edit in M-18,* because Orcward's soft characters met this doc's *Would change if*. Bevel still comes first among the hard-surface edits.

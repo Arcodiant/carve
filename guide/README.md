@@ -14,7 +14,7 @@ carve's `help` tool serves what did not fit in one.
 - [Scripts](scripts.md): `save_script`, `run_script`, the `.carvescript` language, reruns, `detach`, `delete_mesh` and part functions.
 - [Asking the mesh](asking-the-mesh.md): `get_mesh`, `check`, `select`, `section`, `render`'s labels, sheets and layer views, and measuring between parts with `measure` and `cast_ray`.
 - [Dense meshes](dense-meshes.md): warning grouping, `verbosity` and the result budget.
-- [Cutting](cutting.md): plane cut, loop cut, bevel, knife, merge, delete, bridge, move, rotate, scale (with `symmetric`), align, mirror, and two worked shapes from a cylinder.
+- [Cutting](cutting.md): plane cut, loop cut, bevel, solidify, knife, merge, delete, bridge, move, rotate, scale (with `symmetric`), align, mirror, and two worked shapes from a cylinder.
 - [Several meshes, colours and smooth surfaces](meshes-colours-and-surfaces.md): named and interior meshes, `primitive`, `wall`, `prism`, `sweep`, groups, colours, shading, subdivide, tessellate, decimate, displace.
 - [Parts and levels](parts.md): the part tree, instances, `uv_offset`, kept levels, scene export, and relationships between parts (`relate`, `unrelate`).
 - [UVs](uvs.md): `set_uvs`, `project_uvs`, seams and `unwrap`, the checker and layout looks.
