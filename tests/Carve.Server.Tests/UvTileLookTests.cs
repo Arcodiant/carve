@@ -148,6 +148,20 @@ public sealed class UvTileLookTests() : TempFolderTests("carve-uv-tile-look")
         Assert.True(before.Data.AsSpan().SequenceEqual(after.Data), "the one-mesh frame changed");
     }
 
+    [Fact]
+    public async Task An_instance_or_an_empty_part_in_meshes_is_refused_naming_what_to_list()
+    {
+        using var carve = await StartAsync();
+        Ok(await carve.CallToolAsync("define_mesh", Quad("a")));
+        Ok(await carve.CallToolAsync("set_uvs", Uvs("a", A)));
+        Ok(await carve.CallToolAsync("define_part", """{"part":"door_b","instance_of":"a"}"""));
+        Ok(await carve.CallToolAsync("define_part", """{"part":"hollow"}"""));
+        var text = TextOf(await carve.CallToolAsync("render", """{"mode":"uvs","meshes":["door_b","hollow"]}"""));
+        Assert.Contains("meshes['door_b']: 'door_b' is an instance of 'a'; list 'a', whose layout it draws", text);
+        Assert.Contains("meshes['hollow']: 'hollow' is an empty part with no geometry", text);
+        Assert.DoesNotContain("edit", text);
+    }
+
     private const string MeshGraph = """{ "version": 2, "size": 64, "seed": 1, "nodes": { "m": { "type": "mesh_curvature" }, "o": { "type": "output", "inputs": { "in": "m" }, "params": { "name": "wear" } } } }""";
 
     /// <summary>The refusals that need the model, which <c>render</c> reads once the engine has settled.</summary>

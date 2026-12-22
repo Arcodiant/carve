@@ -88,7 +88,7 @@ Built by one agent on Opus 5.5 (2026-12-20 to 21); the frames were checked by a 
 - **Cells** (`CellSizes`): the colour steps along three lines of a face, read from the frame alone, measured in pixels with the foreshortening
   at the model's centre taken out. Before: housing 77.8, deck 57.6, door 11.5 (under a third, as required). After, from the front: 81.5 and 81.5;
   from the back left (housing left side and deck strip along z): 81.1 and 80.0; worked from the pack's density: 81.5.
-- **Tolerances** (one question, answered by **Waystone's filter**, not the person: approved as stated). Dark checker cells are within 3 under
+- **Tolerances** (one question, approved by **Waystone's filter** as stated and **kept by the person** on 2026-12-21). Dark checker cells are within 3 under
   `ColourRule` (B-8; measured at most 3, light cells at most 2 and held at 2). B-8's Fix now names it. Mean cells are equal within 2 px, and each is
   within 2 px of the packed size.
 - **Out of sight** (one question; **the person** rejected keeping the cameras as they were: "Just add the extra views you need"). The doors and the

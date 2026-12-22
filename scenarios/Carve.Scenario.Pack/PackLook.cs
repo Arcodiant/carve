@@ -69,7 +69,7 @@ internal static class PackLook
     /// <summary>The lattice's step in pixels.</summary>
     private const int Step = 6;
 
-    /// <summary>Tolerance 3 until B-8: a dark checker cell under <see cref="ColourRule"/> is drawn up to 3 levels lighter than predicted (filter's ruling, T-354). A light cell is held to <see cref="Exact"/>.</summary>
+    /// <summary>Tolerance 3 until B-8: a dark checker cell under <see cref="ColourRule"/> is drawn up to 3 levels lighter than predicted (kept by the person, 2026-12-21, after Waystone's filter approved it, T-354). A light cell is held to <see cref="Exact"/>.</summary>
     private const int DarkCell = 3;
 
     /// <summary>What one probing saw: the probes on a face, those in a cell's middle, the pixel columns of each part, the probes in the white cell, and the misses.</summary>

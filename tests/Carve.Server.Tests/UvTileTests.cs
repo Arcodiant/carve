@@ -39,21 +39,6 @@ public sealed class UvTileTests() : FileToolTests("carve-uv-tile")
     }
 
     [Fact]
-    public async Task An_instance_or_an_empty_part_in_meshes_is_refused_naming_what_to_list()
-    {
-        var (carve, _) = await StartProcessAsync(mesh: null);
-        using var _ = carve;
-        Ok(await carve.CallToolAsync("define_mesh", Quad("a")));
-        Ok(await carve.CallToolAsync("set_uvs", Uvs("a")));
-        Ok(await carve.CallToolAsync("define_part", """{"part":"door_b","instance_of":"a"}"""));
-        Ok(await carve.CallToolAsync("define_part", """{"part":"hollow"}"""));
-        var text = TextOf(await carve.CallToolAsync("render", """{"mode":"uvs","meshes":["door_b","hollow"]}"""));
-        Assert.Contains("meshes['door_b']: 'door_b' is an instance of 'a'; list 'a', whose layout it draws", text);
-        Assert.Contains("meshes['hollow']: 'hollow' is an empty part with no geometry", text);
-        Assert.DoesNotContain("edit", text);
-    }
-
-    [Fact]
     public async Task Image_and_meshes_outside_uvs_are_both_listed()
     {
         var (carve, _) = await StartAsync(mesh: null);

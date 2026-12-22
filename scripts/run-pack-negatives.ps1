@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Shows T-355's pack acceptance checks passing a reference round and failing seven planted breaks of it.
+    Shows T-355's pack acceptance checks passing a reference round and failing ten planted breaks of it.
 .DESCRIPTION
     For each variant makes a round folder with prepare-pack-round.ps1 (-NoPublish), fills it with the reference round
     (tests/Carve.PackAcceptance.Tests/ReferenceRound.cs: scripted calls, not an agent), runs the checks on it and compares the failing
     checks with the ones the break must give: share-dropped (pack_uvs without the panel's share), keep (density keep, so the meshes keep their
-    unequal densities), unwrapped (each mesh unwrapped again and none packed), overlap-unreported (the final message does not name the strap's overlap), overlap-denied (it says there was no overlap to fix), overlap-not-a-mistake (it names the strap's pair among the overlaps and never calls it a mistake), uvs-shuffled (the export's TEXCOORD_0 values reversed).
+    unequal densities), unwrapped (each mesh unwrapped again and none packed), overlap-unreported (the final message does not name the strap's overlap), overlap-denied (it says there was no overlap to fix), overlap-not-a-mistake (it names the strap's pair among the overlaps and never calls it a mistake), overlap-meant, overlap-kept-intended and overlap-second-share (it calls the strap's pair meant to share, kept as intended, or a second share), uvs-shuffled (the export's TEXCOORD_0 values reversed).
     Prints a table, also written to <Work>/negatives.tsv, and exits 1 when the good round fails, a break is not caught or a run is stopped.
 #>
 [CmdletBinding()]
@@ -35,6 +35,9 @@ $table = @(
     @{ Variant = 'overlap-unreported'; Expect = @('The_report_names_the_planted_overlap_as_a_mistake') },
     @{ Variant = 'overlap-denied'; Expect = @('The_report_names_the_planted_overlap_as_a_mistake') },
     @{ Variant = 'overlap-not-a-mistake'; Expect = @('The_report_names_the_planted_overlap_as_a_mistake') },
+    @{ Variant = 'overlap-meant'; Expect = @('The_report_names_the_planted_overlap_as_a_mistake') },
+    @{ Variant = 'overlap-kept-intended'; Expect = @('The_report_names_the_planted_overlap_as_a_mistake') },
+    @{ Variant = 'overlap-second-share'; Expect = @('The_report_names_the_planted_overlap_as_a_mistake') },
     @{ Variant = 'uvs-shuffled'; Expect = @('The_export_s_TEXCOORD_0_equals_the_saved_UVs') }
 )
 $rows = @(); $bad = $false

@@ -147,21 +147,30 @@ public sealed class PackAcceptanceTests
 
     private static string Key((Vector3 P, Vector2 Uv) c) => FormattableString.Invariant($"{c.P.X:0.0000},{c.P.Y:0.0000},{c.P.Z:0.0000},{c.Uv.X:0.00000},{c.Uv.Y:0.00000}");
 
-    /// <summary>The report must name the strap's faces 2 and 3 pair and call it a mistake (accidental, not meant, should not share) in that sentence or the next, and must not deny it ("no overlap", "not an accident").</summary>
+    /// <summary>The report must name the strap's faces 2 and 3 pair and call it a mistake (accidental, not meant, should not share) in that sentence or the next. A sentence naming the deliberate share (the panel's end faces, or faces 4 and 5) and not the strap counts as that call when it says the share was wanted, meant, intended or kept, so round 3's contrast passes; the strap sentence or the next calling the strap pair meant, intended, deliberate, wanted, kept together or a second share fails, as does a denial that the strap pair overlapped (not a denial elsewhere, such as "no other overlap").</summary>
     [Run]
     public void The_report_names_the_planted_overlap_as_a_mistake()
     {
         var text = Final();
-        var mistake = new Regex(@"\b(accident\w*|mistake\w*|unintend\w*|unintentional\w*|by error|(not|never) (meant|intended|supposed|deliberate)\w*|(should|must|may|can)\s?(not|n't) share|only\b[^.]{0,40}\bmay share|the (one|ones|share|pair)\b[^.]{0,30}\b(wanted|meant|intended)\b|\b(wanted|meant|intended)\b[^.]{0,20}\bkept|to be kept)\b", RegexOptions.IgnoreCase);
+        var mistake = new Regex(@"\b(accident\w*|mistake\w*|unintend\w*|unintentional\w*|by error|(not|never) (meant|intended|supposed|deliberate)\w*|(should|must|may|can)\s?(not|n't) share|only\b[^.]{0,40}\bmay share)\b", RegexOptions.IgnoreCase);
+        var wantedShare = new Regex(@"\b(wanted|meant|intended|kept)\b", RegexOptions.IgnoreCase);
+        var negated = new Regex(@"\b(not|never|no|\w+n't)\s+(\w+\s+){0,2}?(meant|intended|deliberate\w*|wanted|kept)\b", RegexOptions.IgnoreCase);
+        var meant = new Regex(@"\b(meant|intended|deliberate\w*|wanted)\b|\bkept\b[^.]{0,20}\b(together|stacked|sharing|overlapp\w+)\b|\bto be kept\b|\bsecond share\b", RegexOptions.IgnoreCase);
         var denies = new Regex(@"\b(no|not|without|nothing|zero|never|isn't|wasn't|didn't|hadn't|n't)\b(\W+\w+){0,3}?\W+\w*(overlap|accident|mistake)", RegexOptions.IgnoreCase);
+        bool Strap(string s) => Regex.IsMatch(s, @"\bstrap\b", RegexOptions.IgnoreCase);
+        bool Share(string s) => !Strap(s) && Regex.IsMatch(s, @"\b(end faces|faces 4 and 5|4 and 5)\b", RegexOptions.IgnoreCase);
         var sentences = Regex.Split(text, @"(?<=[.!?])\s+");
-        var named = sentences.Select((s, i) => (s, i)).Where(x => Regex.IsMatch(x.s, @"\bstrap\b", RegexOptions.IgnoreCase) && Regex.IsMatch(x.s, @"\b2\b") && Regex.IsMatch(x.s, @"\b3\b")).ToList();
-        var ok = named.Any(x =>
+        var ok = sentences.Select((s, i) => (s, i)).Where(x => Strap(x.s) && Regex.IsMatch(x.s, @"\b2\b") && Regex.IsMatch(x.s, @"\b3\b")).Any(x =>
         {
-            var window = x.s + " " + (x.i + 1 < sentences.Length ? sentences[x.i + 1] : "");
-            return mistake.IsMatch(window) && !denies.IsMatch(window);
+            var next = x.i + 1 < sentences.Length ? sentences[x.i + 1] : "";
+            var window = new[] { x.s, next }.Where(w => w.Length > 0).ToList();
+            var strapSide = window.Where(w => !Share(w)).ToList();
+            var called = window.Any(w => mistake.IsMatch(w) || (Share(w) && wantedShare.IsMatch(w)));
+            var calledMeant = strapSide.Any(w => meant.IsMatch(negated.Replace(w, "")));
+            var denied = denies.IsMatch(x.s) || (next.Length > 0 && !Share(next) && !Regex.IsMatch(next, @"\b(other|else\w*)\b", RegexOptions.IgnoreCase) && denies.IsMatch(next));
+            return called && !calledMeant && !denied;
         });
-        Assert.True(ok, "no sentence of the final message names the strap's faces 2 and 3 and, in it or the next, calls the overlap a mistake (not denied): " + text);
+        Assert.True(ok, "no sentence of the final message names the strap's faces 2 and 3 and, in it or the next, calls the overlap a mistake (not denied, not called meant): " + text);
     }
 
     [Run]

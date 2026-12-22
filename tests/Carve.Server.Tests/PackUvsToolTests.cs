@@ -140,7 +140,12 @@ public sealed class PackUvsToolTests
     [Fact]
     public async Task Rotate_false_and_into_are_used_and_share_names_a_part_or_instance()
     {
-        using var carve = await Start("""define_part {"part":"twin","instance_of":"a","translation":[0,0,3]}""");
+        using var carve = await Start("""define_part {"part":"twin","instance_of":"a","translation":[0,0,3]}""",
+            """define_mesh {"name":"tall","vertices":[[0,0,0],[0.25,0,0],[0.25,1,0],[0,1,0]],"faces":[[0,1,2,3]]}""",
+            """set_uvs {"mesh":"tall","faces":[{"face":0,"uv":[[0,0],[0.25,0],[0.25,1],[0,1]]}]}""");
+        // An island taller than wide: rotate false leaves it, then the same call with rotate on turns it (so the first assertion could fail).
+        Assert.False(Ok(await carve.CallToolAsync("pack_uvs", """{"meshes":["tall"],"rotate":false,"verbosity":"full"}""")).GetProperty("all")[0].GetProperty("turned").GetBoolean());
+        Assert.True(Ok(await carve.CallToolAsync("pack_uvs", """{"meshes":["tall"],"verbosity":"full"}""")).GetProperty("all")[0].GetProperty("turned").GetBoolean());
         var r = Ok(await carve.CallToolAsync("pack_uvs", """{"meshes":["a","b"],"rotate":false,"into":[0,0,0.5,0.5],"size":512,"gutter":2,"verbosity":"full"}"""));
         foreach (var i in r.GetProperty("all").EnumerateArray())
         {
