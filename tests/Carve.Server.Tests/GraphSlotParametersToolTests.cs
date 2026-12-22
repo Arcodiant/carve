@@ -31,7 +31,7 @@ public class GraphSlotParametersToolTests : FileToolTests
         JsonDocument.Parse(json).RootElement.GetProperty("material").GetProperty(field);
 
     [Fact]
-    public async Task A_slot_with_parameters_is_taken_reported_saved_as_version_16_and_opened()
+    public async Task A_slot_with_parameters_is_taken_reported_saved_as_version_17_and_opened()
     {
         var (carve, _) = await StartAsync();
         await using var _carve = carve;
@@ -187,7 +187,7 @@ public class GraphSlotParametersToolTests : FileToolTests
     }
 
     [Fact]
-    public async Task A_layer_s_graph_channel_takes_parameters_and_the_file_is_version_16()
+    public async Task A_layer_s_graph_channel_takes_parameters_and_the_file_is_version_17()
     {
         var (carve, _) = await StartAsync();
         await using var _carve = carve;
@@ -203,7 +203,7 @@ public class GraphSlotParametersToolTests : FileToolTests
     }
 
     [Fact]
-    public async Task A_breakup_takes_parameters_reported_saved_as_version_16_and_opened_and_a_repeat_is_refused()
+    public async Task A_breakup_takes_parameters_reported_saved_as_version_17_and_opened_and_a_repeat_is_refused()
     {
         var (carve, _) = await StartAsync();
         await using var _carve = carve;
