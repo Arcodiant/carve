@@ -46,7 +46,7 @@ internal sealed class DrawingStage : IPatinaStage
         new("phosphor-trace", new Clip("trace", true, 1885, 0, Big, Big - 1885, 2047, 0)),
         // The transfer runs to u 0.99 and its rect ends at 0.94 (1925.12).
         new("orbits", new Clip("base_colour", true, 1926, 0, Big, Big - 1926, 0, 0)),
-        // No rect: its close view is where the ring's back half passes behind the planet (RingBehind).
+        // No rect: its close view is where the ring's back half passes behind the planet (RingBehind), at its 300 degree crossing, 512 texels (346, 177).
         new("ringed-planet", null),
         // key3, turned 8 degrees, is clipped at its rect's v 0.84 (1720.32); the span is its column, clear of keys 2 and 4.
         new("bezel", new Clip("base_colour", false, 1721, 1014, 1443, 160, 0, 0)),
@@ -235,15 +235,18 @@ internal sealed class DrawingStage : IPatinaStage
         Measured(name, "mark's peak luma just inside the clip, background", $"{peak:0.0}, {floor:0.0}");
         checks.Check(peak >= floor + 64, $"drawing: {name}: the mark does not reach its rect's edge at {Big} (peak luma {peak:0.0} just inside, the background {floor:0.0})");
         var (cx, cy) = c.Vertical ? (c.Edge, peakAt) : (peakAt, c.Edge);
-        WriteCrop(Path.Combine(driver.RunFolder, $"drawing-{name}-clip-crop.png"), texels, Big, cx - 48, cy - 48, 96, 4);
+        WriteCrop(Path.Combine(driver.RunFolder, $"drawing-{name}-clip-crop.png"), texels, Big, cx - 48, cy - 48, 96, 4, (c.Vertical, c.Edge));
     }
 
     /// <summary>phosphor-trace's drawn masks as named outputs, added through edit_graph (the sample's file is not changed).</summary>
     private static async Task AddMasksAsync(PatinaChecks checks) =>
         await checks.CallAsync("edit_graph", """{"operations":[{"op":"set_node","node":"trace_out","type":"output","inputs":{"in":"trace"},"params":{"name":"trace"}},{"op":"set_node","node":"graticule_out","type":"output","inputs":{"in":"graticule"},"params":{"name":"graticule"}}]}""");
 
-    /// <summary>A square of texels, scaled up by whole pixels, as a PNG (clamped to the image).</summary>
-    private static void WriteCrop(string path, byte[] texels, int side, int left, int top, int width, int scale)
+    /// <summary>
+    /// A square of texels, scaled up by whole pixels, as a PNG (clamped to the image). With an edge, the first pixel row or column of
+    /// the edge's texel (the first past the rect, held to the background) is drawn red, so a person sees where the rect ends.
+    /// </summary>
+    private static void WriteCrop(string path, byte[] texels, int side, int left, int top, int width, int scale, (bool Vertical, int At)? edge = null)
     {
         left = Math.Clamp(left, 0, side - width);
         top = Math.Clamp(top, 0, side - width);
@@ -252,6 +255,12 @@ internal sealed class DrawingStage : IPatinaStage
         for (var y = 0; y < to; y++)
             for (var x = 0; x < to; x++)
                 Buffer.BlockCopy(texels, ((top + y / scale) * side + left + x / scale) * 4, pixels, (y * to + x) * 4, 4);
+        if (edge is var (vertical, at))
+            for (var i = 0; i < to; i++)
+            {
+                var (x, y) = vertical ? ((at - left) * scale, i) : (i, (at - top) * scale);
+                if (x >= 0 && x < to && y >= 0 && y < to) new byte[] { 255, 0, 0, 255 }.CopyTo(pixels, (y * to + x) * 4);
+            }
         WritePng(path, pixels, to, to);
     }
 
@@ -358,7 +367,7 @@ internal sealed class DrawingStage : IPatinaStage
         var (hidden, shown) = RingBehind(d.Files["base_colour.png"]);
         Measured(d.Name, "back half over the disc not the planet's colour, outside the disc the planet's colour", $"{hidden}, {shown}");
         checks.Check(hidden == 0 && shown == 0, $"drawing: ringed-planet: {hidden} texel(s) of the ring's back half over the planet are not the planet's colour, {shown} outside the disc are");
-        WriteCrop(Path.Combine(driver.RunFolder, "drawing-ringed-planet-behind-crop.png"), d.Files["base_colour.png"], Size, 256 - 64, 256 - 128, 128, 4);
+        WriteCrop(Path.Combine(driver.RunFolder, "drawing-ringed-planet-behind-crop.png"), d.Files["base_colour.png"], Size, 346 - 64, 177 - 64, 128, 4);
 
         await checks.CallAsync("edit_graph", """{"operations":[{"op":"set_node","node":"under","type":"blend","inputs":{"a":"planet_tone","b":"back_tone","mask":"back"},"params":{"mode":"mix"}}]}""");
         var folder = Path.Combine(driver.RunFolder, "drawing-ringed-planet-back-over");
