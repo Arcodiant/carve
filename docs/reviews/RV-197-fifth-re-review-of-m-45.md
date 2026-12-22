@@ -4,7 +4,7 @@ description: >-
 ---
 # RV-197 — Fifth re-review of M-45
 
-**Status:** Open
+**Status:** Answered
 
 **Reviews:** M-45
 
@@ -25,7 +25,7 @@ description: >-
 **Rubric:** correctness
 **Severity:** nit
 Since the merge, `names` holds only the selected suite's stages. So `CARVE_CUTS_ONLY=BulgeStage` under `--Cuts:Stages=base` notes "CARVE_CUTS_ONLY names 'BulgeStage', which is no stage: HolesStage, ...". `Note` adds a failure, and the run then fails with nothing run. Failing loudly is right: a break run aimed at the wrong suite should not pass empty. But the message says a real stage does not exist. It could say the stage is not in this suite's share, and name the share.
-**Outcome:** —
+**Outcome:** skipped: CARVE_CUTS_ONLY is a scenario-side debug variable, never set by a suite, and a stage from another suite's share already fails the run as it should; only the message's wording would change, which is not worth a further review round before the merge
 
 ## Summary
 
