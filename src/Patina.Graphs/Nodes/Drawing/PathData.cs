@@ -131,6 +131,23 @@ public static class PathData
         return marks;
     }
 
+    private static double Length(double x, double y) => Math.Sqrt(x * x + y * y);
+
+    /// <summary>atan2 in basic operations and sqrt only (the platform's is not promised bit-identical): the ratio is halved twice, then a Taylor series.</summary>
+    private static double Angle(double y, double x)
+    {
+        if (x == 0 && y == 0) return 0;
+        double ax = Math.Abs(x), ay = Math.Abs(y);
+        var t = Math.Min(ax, ay) / Math.Max(ax, ay);
+        for (var k = 0; k < 2; k++) t /= 1 + Math.Sqrt(1 + t * t);
+        double t2 = t * t, term = t, sum = 0;
+        for (var k = 0; k < 14; k++) { sum += term / (2 * k + 1) * (k % 2 == 0 ? 1 : -1); term *= t2; }
+        var a = 4 * sum;
+        if (ay > ax) a = Math.PI / 2 - a;
+        if (x < 0) a = Math.PI - a;
+        return y < 0 ? -a : a;
+    }
+
     private static int Steps(double bound, int size) =>
         (int)Math.Min(Flattening.MostSteps, Math.Max(1, Math.Ceiling(Math.Sqrt(bound * size / (8 * Flattening.Tolerance)))));
 
@@ -138,7 +155,7 @@ public static class PathData
         (double U, double V) c, (double U, double V) d, int size)
     {
         double Second((double U, double V) p, (double U, double V) q, (double U, double V) r) =>
-            Math.Sqrt(Math.Pow(p.U - 2 * q.U + r.U, 2) + Math.Pow(p.V - 2 * q.V + r.V, 2));
+            Length(p.U - 2 * q.U + r.U, p.V - 2 * q.V + r.V);
         var n = Steps(6 * Math.Max(Second(a, b, c), Second(b, c, d)), size);
         for (var k = 1; k <= n; k++)
         {
@@ -151,7 +168,7 @@ public static class PathData
     private static void Quadratic(List<(double U, double V)> into, (double U, double V) a, (double U, double V) b,
         (double U, double V) c, int size)
     {
-        var n = Steps(2 * Math.Sqrt(Math.Pow(a.U - 2 * b.U + c.U, 2) + Math.Pow(a.V - 2 * b.V + c.V, 2)), size);
+        var n = Steps(2 * Length(a.U - 2 * b.U + c.U, a.V - 2 * b.V + c.V), size);
         for (var k = 1; k <= n; k++)
         {
             double t = (double)k / n, m = 1 - t;
@@ -179,8 +196,8 @@ public static class PathData
         double cx1 = coef * rx * y1 / ry, cy1 = -coef * ry * x1 / rx;
         double cu = cos * cx1 - sin * cy1 + (from.U + to.U) / 2, cv = sin * cx1 + cos * cy1 + (from.V + to.V) / 2;
         double ux = (x1 - cx1) / rx, uy = (y1 - cy1) / ry, vx = (-x1 - cx1) / rx, vy = (-y1 - cy1) / ry;
-        var start = Math.Atan2(uy, ux);
-        var delta = Math.Atan2(vy, vx) - start;
+        var start = Angle(uy, ux);
+        var delta = Angle(vy, vx) - start;
         if (!sweep && delta > 0) delta -= 2 * Math.PI;
         else if (sweep && delta < 0) delta += 2 * Math.PI;
         const double Degrees = 180 / Math.PI;
