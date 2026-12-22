@@ -81,10 +81,15 @@ drawing node shares these parameters:
 Texels at an outline or at `rect`'s edge are sampled 8 x 8, so a mark exported
 larger and scaled down agrees with itself within 4 levels.
 
-- `path`: SVG path data `d` with the line commands `M L H V Z` (lower case
+- `path`: SVG path data `d` with the commands `M L H V Z C S Q T A` (lower case
   relative, implicit repeats as SVG has them), at most 16,384 characters, for
-  example `"M 0.1 0.6 L 0.3 0.4 0.5 0.6"`. Any other command is a fault naming
-  its place.
+  example `"M 0.1 0.6 L 0.3 0.4 0.5 0.6"` or `"M 0.1 0.7 C 0.2 0.2 0.5 0.2 0.6
+  0.6 S 0.9 0.9 0.95 0.5"`. `S` and `T` reflect the last control point of the
+  curve before them (else start at the pen). `A` is `rx ry x-axis-rotation
+  large-arc sweep x y` as SVG has it, rotation in degrees, sweep 1 clockwise as
+  seen, radii too small scaled up to fit; write its two flags apart from the
+  numbers (`1 0 1 x y`, not `101 x y`). Curves are cut into chords within the
+  flattening bound. Any other command is a fault naming its place.
 - `arc`: an elliptical arc, or a whole ellipse, from `centre` `[u, v]`,
   `radii` `[rx, ry]` (each above 0, up to 1, along the ellipse's own axes),
   `tilt` (degrees, the ellipse's own turn), `start` and `sweep` (degrees,
