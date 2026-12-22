@@ -239,6 +239,8 @@ Written 2026-12-21, before the person's go. The rebase onto `main`, the refactor
   minutes, submitted nothing and wrote nothing. A first run was also stopped at a 30-minute limit with no output.
   With the person's go, `~/.cairn/config.json` was switched to the `local` backend for the run and put back after.
   The local runner (Mantorok) was draining for another session's M-45 work, then restarted and ran every suite.
+- **Slot parameters are Carve file version 17, not 16.** At the rebase onto `main`, after M-44 took version 16 for
+  LODs, slot parameters became version 17 (version 16 + parameters), by the person's ruling.
 
 **Never verified.**
 
