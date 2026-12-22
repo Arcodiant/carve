@@ -199,8 +199,10 @@ Written 2026-12-21, before the person's go. The rebase onto `main`, the refactor
   | T-390 | Sonnet 5.5 | 1 (75): past the checkpoint, with `verify` the step under way |
   | T-391 | Sonnet 5.5 | 2 (51, 20): hand-off before the look review, as planned |
 
-  Sonnet held on every member it ran, with no rework of its code. The orchestrator's table had T-388 on Sonnet; the
-  member's own note (Opus, two agents) was followed instead.
+  Sonnet held on every member it ran, with no rework of its code; the review then found gaps in what it tested (see
+  *After the go*). The orchestrator's table had T-388 on Sonnet; the member's own note (Opus, two agents) was followed
+  instead. **T-390's note also asked for Opus and two agents** ("design-heavy"). It ran on Sonnet in one agent: the
+  orchestrator missed that note, and followed its own table.
 
 **Not as planned.**
 
@@ -230,7 +232,8 @@ Written 2026-12-21, before the person's go. The rebase onto `main`, the refactor
   - `GeneratedFileTests.Samples()` skips `labels.carve`, as it skips `crate-layered.carve`.
 - **T-391's first agent committed 25 files of run output under `test-artifacts/`.** `cairn test artifacts` writes
   there by default, and `.gitignore` only had `artifacts/`. They were removed and `test-artifacts/` ignored
-  (`b8b4bf20`, Sonnet 5.5). T-82 made the same slip, and M-19 named it as a trap to put in every brief, but this
+  (Sonnet 5.5; after the rebase onto `main` that commit is `f2f0aa52`). After the go, the person ruled to drop them
+  from history too, which `git filter-branch` did over the milestone's commits only. T-82 made the same slip, and M-19 named it as a trap to put in every brief, but this
   milestone's briefs left it out.
 - **The milestone verify hung on the Azure queue.** It held one HTTPS connection to the storage account for 33
   minutes, submitted nothing and wrote nothing. A first run was also stopped at a 30-minute limit with no output.
@@ -255,6 +258,8 @@ Written 2026-12-21, before the person's go. The rebase onto `main`, the refactor
 
 - Engine need 13 (stb's partial GPOS kerning) stands; Patina's reader is the interim. No new engine need was found.
 - `tools/Patina.SampleGraphs/Program.cs` is an input of no suite (`verify` warns `uncovered`).
+- **Layer graph channels' and breakups' notes were never warned** (T-390 disclosed it). RV-194 closed it: `define_layer`,
+  `check` and `open` now name them.
 - Worktree folders `branches/task/T-386` to `T-391` were left on disk where `finish` could not delete its own cwd.
   All are unregistered from git.
 - The Azure queue's client call has no timeout, so a hung connection holds `verify` silently. For cairn, not this
