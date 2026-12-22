@@ -1164,7 +1164,7 @@ internal static class RenderTool
     internal static string LodTriangles(Model model, int lod, string? part)
     {
         var whole = model.LodTriangles(lod);
-        var drawn = part is null ? "" : FormattableString.Invariant($"{model.CombinedAtLod(lod, part)?.Faces.Sum(f => f.TriangleCount) ?? 0:N0} of ");
+        var drawn = part is null ? "" : FormattableString.Invariant($"{model.LodTriangles(lod, part):N0} of ");
         return drawn + FormattableString.Invariant($"{whole:N0} triangles") + (model.FindLod(lod)?.Budget is { } budget ? FormattableString.Invariant($" (budget {budget:N0})") : "");
     }
 

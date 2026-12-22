@@ -1115,21 +1115,24 @@ public sealed class Model
     {
         if (lod == 0) return CombinedOf(part, null);
         PolygonMesh? none = null;
+        return Joined([.. LodOccurrencesUnder(lod, part)], ref none);
+    }
+
+    /// <summary>What LOD <paramref name="lod"/> draws, only the subtree of <paramref name="part"/> when given.</summary>
+    private IEnumerable<Occurrence> LodOccurrencesUnder(int lod, string? part)
+    {
         var under = part is null ? null : SubtreeOf(part);
-        return Joined([.. LodOccurrences(lod).Where(o => under is null || under.Contains(o.Part.Name))], ref none);
+        return LodOccurrences(lod).Where(o => under is null || under.Contains(o.Part.Name));
     }
 
     /// <summary>As <see cref="OffsetOf(string, string?, int?)"/> within <see cref="CombinedAtLod"/>: where the named part's own occurrence starts in what the LOD draws, or null when it is not drawn there.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The model has no such LOD.</exception>
     public (int Vertices, int Faces)? OffsetAtLod(string name, int lod, string? part = null)
-    {
-        var under = part is null ? null : SubtreeOf(part);
-        return OffsetIn(LodOccurrences(lod).Where(o => under is null || under.Contains(o.Part.Name)), name);
-    }
+        => OffsetIn(LodOccurrencesUnder(lod, part), name);
 
-    /// <summary>The triangles LOD <paramref name="lod"/> draws, every instance counted, as export's limits count what is drawn.</summary>
+    /// <summary>The triangles LOD <paramref name="lod"/> draws, every instance counted, as export's limits count what is drawn; only the subtree of <paramref name="part"/> when given.</summary>
     /// <exception cref="ArgumentOutOfRangeException">The model has no such LOD.</exception>
-    public int LodTriangles(int lod) => LodOccurrences(lod).Sum(o => o.Mesh.Faces.Sum(f => f.TriangleCount));
+    public int LodTriangles(int lod, string? part = null) => LodOccurrencesUnder(lod, part).Sum(o => o.Mesh.Faces.Sum(f => f.TriangleCount));
 
     /// <summary>
     /// The collision mesh, one entry per part (each instance its own), in pre-order: the part's newest kept level ≤
