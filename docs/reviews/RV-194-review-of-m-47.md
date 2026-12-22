@@ -59,7 +59,9 @@ deleted.
   the person's call.
 - **Severity:** blocker
 
-**Outcome:** fixed: the person ruled "bounds-check tables". `FontFace.Load` copies the bytes and checks the copy stb reads first, refusing with a `FontException` that names why. It checks the table directory and records, `head`/`hhea`/`maxp` lengths, `loca` (monotonic, inside `glyf`), `hmtx` against `numberOfHMetrics`, and every `cmap` subtable. Four checks go beyond the ruling: the glyph header size, format 4 search fields and `idRangeOffset`, `kern` length, and an out-of-range glyph index clamped to `.notdef`. `FontBoundsTests` holds the reviewer's `glyf` case and 17 refusals (`9399abbc`). Still open: validation of each glyph outline, and CFF.
+**Outcome:** fixed
+
+*Answer:* The person ruled "bounds-check tables". `FontFace.Load` copies the bytes and checks the copy stb reads first, refusing with a `FontException` that names why. It checks the table directory and records, `head`/`hhea`/`maxp` lengths, `loca` (monotonic, inside `glyf`), `hmtx` against `numberOfHMetrics`, and every `cmap` subtable. Four checks go beyond the ruling: the glyph header size, format 4 search fields and `idRangeOffset`, `kern` length, and an out-of-range glyph index clamped to `.notdef`. `FontBoundsTests` holds the reviewer's `glyf` case and 17 refusals (`9399abbc`). Still open: validation of each glyph outline, and CFF.
 
 ### GPOS: a small font can force gigabytes of allocation and minutes per kerning pair
 
@@ -80,7 +82,9 @@ deleted.
   past the cap.
 - **Severity:** should fix
 
-**Outcome:** fixed: a total cap, `GposKerning.MaxSubtables` = 4096, counts the kern feature's lookup indices and subtables together. A font past it is refused; Plex lists under 30. Tested directly and through `FontFace.Load` (`9399abbc`). The linear scan in format 2 coverage is not capped (minor).
+**Outcome:** fixed
+
+*Answer:* A total cap, `GposKerning.MaxSubtables` = 4096, counts the kern feature's lookup indices and subtables together. A font past it is refused; Plex lists under 30. Tested directly and through `FontFace.Load` (`9399abbc`). The linear scan in format 2 coverage is not capped (minor).
 
 ### `SfntReader.U16(-1)` reads `Data[-1]`; a type 9 extension can reach it
 
@@ -95,7 +99,9 @@ deleted.
 - **Fix direction:** check `at >= 0` first, and bound `U32` and `U8` the same way.
 - **Severity:** should fix
 
-**Outcome:** fixed: `U8`, `U16` and `U32` require `at >= 0`, and `U32` reads four bytes or returns 0. Tested (`9399abbc`).
+**Outcome:** fixed
+
+*Answer:* `U8`, `U16` and `U32` require `at >= 0`, and `U32` reads four bytes or returns 0. Tested (`9399abbc`).
 
 ### The GPOS rules in T-386's scope have no test that would fail without them
 
@@ -118,7 +124,9 @@ deleted.
   Add each wrong copy above to the broken-copies table.
 - **Severity:** should fix
 
-**Outcome:** fixed: hand-built GPOS tables cover the format 1 pass-on, a type 9 wrapper, and ValueFormat1 0x0005 with ValueFormat2 0x0001 in formats 1 and 2. A broken-copies theory over `GposBreak` (`NoPassOn`, `NoExtension`, `FixedRecordSize`) shows each wrong copy is caught.
+**Outcome:** fixed
+
+*Answer:* Hand-built GPOS tables cover the format 1 pass-on, a type 9 wrapper, and ValueFormat1 0x0005 with ValueFormat2 0x0001 in formats 1 and 2. A broken-copies theory over `GposBreak` (`NoPassOn`, `NoExtension`, `FixedRecordSize`) shows each wrong copy is caught.
 
 ### Stale docs: lines outside the box are faults now, not notes
 
@@ -132,7 +140,9 @@ deleted.
     `"A中\nB\nC"` in a short box gives both the line fault and the `.notdef` note.
 - **Severity:** nit
 
-**Outcome:** fixed: `GraphValidator.Notes` and `TextPlan` now describe line faults. Patina's behaviour is kept and documented: a node with a fault in its parameters or font gives no notes, while a node whose only faults are lines outside its box gives its notes beside them (`08b076b7`).
+**Outcome:** fixed
+
+*Answer:* `GraphValidator.Notes` and `TextPlan` now describe line faults. Patina's behaviour is kept and documented: a node with a fault in its parameters or font gives no notes, while a node whose only faults are lines outside its box gives its notes beside them (`08b076b7`).
 
 ### The 512 limit counts UTF-16 code units, but every message says "characters"
 
@@ -144,7 +154,9 @@ deleted.
   characters".
 - **Severity:** nit
 
-**Outcome:** fixed: the limit is unchanged, and the wording is now "1 to N UTF-16 code units" in `ParamSpec.Describe`, `FileTools.Range` and `NodeCatalogue` ("an emoji is 2"), in carve's `define_material` text, `GraphSlotBake`'s comment and `guide/materials.md`. Missing-glyph notes count codepoints and say so.
+**Outcome:** fixed
+
+*Answer:* The limit is unchanged, and the wording is now "1 to N UTF-16 code units" in `ParamSpec.Describe`, `FileTools.Range` and `NodeCatalogue` ("an emoji is 2"), in carve's `define_material` text, `GraphSlotBake`'s comment and `guide/materials.md`. Missing-glyph notes count codepoints and say so.
 
 ### Dead field and a second copy of the font
 
@@ -154,7 +166,9 @@ deleted.
 - **What is wrong:** each face keeps two full copies of the font.
 - **Severity:** nit
 
-**Outcome:** fixed: `_data` is removed, and `GposKerning.Read` takes the face's one pinned copy.
+**Outcome:** fixed
+
+*Answer:* `_data` is removed, and `GposKerning.Read` takes the face's one pinned copy.
 
 Checked, no finding:
 
@@ -192,7 +206,9 @@ No scenario was run.
   - No test sends a repeated key.
 - **Severity:** should fix
 
-**Outcome:** fixed: `ReadParameters` refuses `<field>.parameters['label']: is given twice` for slots, layer channels and `mask.breakup`, leaving the model unchanged. Tested in each case.
+**Outcome:** fixed
+
+*Answer:* `ReadParameters` refuses `<field>.parameters['label']: is given twice` for slots, layer channels and `mask.breakup`, leaving the model unchanged. Tested in each case.
 
 ### Parameters on layer channels and breakups have no test on their bake keys, and none on a breakup at all
 
@@ -208,7 +224,9 @@ No scenario was run.
   `mask.breakup.parameters`.
 - **Severity:** should fix
 
-**Outcome:** fixed: `LayerFlattenTests` and `LayerMaskBakeTests` hold that the key differs when only a label or a breakup's parameters differ. A new server test covers `mask.breakup.parameters` end to end (defined, listed, saved as version 16, reopened, a repeat refused). The layer refusal test checks the model is unchanged.
+**Outcome:** fixed
+
+*Answer:* `LayerFlattenTests` and `LayerMaskBakeTests` hold that the key differs when only a label or a breakup's parameters differ. A new server test covers `mask.breakup.parameters` end to end (defined, listed, saved as version 16, reopened, a repeat refused). The layer refusal test checks the model is unchanged.
 
 ### Layer graph channels' and breakups' notes are never warned
 
@@ -221,7 +239,9 @@ No scenario was run.
   `define_layer` too.
 - **Severity:** should fix
 
-**Outcome:** fixed: `GraphSlotProblem.Notes` walks each layer's graph channels and its breakup, worded `layers['<name>'].<channel>: <graph>: <note>`. `define_layer` returns them in `warnings`, `check` in `notes` and `open` in `material_warnings`. Tested.
+**Outcome:** fixed
+
+*Answer:* `GraphSlotProblem.Notes` walks each layer's graph channels and its breakup, worded `layers['<name>'].<channel>: <graph>: <note>`. `define_layer` returns them in `warnings`, `check` in `notes` and `open` in `material_warnings`. Tested.
 
 ### `check`'s note warning has no test
 
@@ -230,7 +250,9 @@ No scenario was run.
 - **What is wrong:** removing `.Concat(GraphSlotProblem.Notes(m))` fails no unit test.
 - **Severity:** should fix
 
-**Outcome:** fixed: `Check_lists_a_glyph_note_with_its_material_among_its_notes_and_ok_stays_true`.
+**Outcome:** fixed
+
+*Answer:* `Check_lists_a_glyph_note_with_its_material_among_its_notes_and_ok_stays_true`.
 
 ### The labels scenario's luma-spread check can hardly fail
 
@@ -241,7 +263,9 @@ No scenario was run.
 - **Fix:** measure the spread over the face pixels only, or drop the check.
 - **Severity:** nit
 
-**Outcome:** fixed: the spread is taken over the sampled label-face sites (ink, plastic, glow, glass), and a frame with none fails. `scenario-labels` passed with it.
+**Outcome:** fixed
+
+*Answer:* The spread is taken over the sampled label-face sites (ink, plastic, glow, glass), and a frame with none fails. `scenario-labels` passed with it.
 
 ### `graphs-unit`, `server-unit` and `scenario-replay` read `samples/fonts/` but don't list it as an input
 
@@ -251,7 +275,9 @@ No scenario was run.
   same as the whole-diff reviewer's finding.
 - **Severity:** should fix
 
-**Outcome:** fixed: `samples/fonts/**` added to `graphs-unit`, `server-unit`, `patina-regression`, `scenario-patina` and `scenario-replay`.
+**Outcome:** fixed
+
+*Answer:* `samples/fonts/**` added to `graphs-unit`, `server-unit`, `patina-regression`, `scenario-patina` and `scenario-replay`.
 
 ### T-390's `**Verify:**` leaves out `graphs-regression`, though `LayerMaskBake` and `LayerFlatten` changed
 
@@ -261,7 +287,9 @@ No scenario was run.
   milestone verify ran it.
 - **Severity:** nit
 
-**Outcome:** fixed: T-390's Verify line lists `graphs-regression`. The milestone verify ran it.
+**Outcome:** fixed
+
+*Answer:* T-390's Verify line lists `graphs-regression`. The milestone verify ran it.
 
 ### `Every_committed_sample_but_the_layered_crate_is_below_version_15` now passes a version 16 sample silently
 
@@ -271,7 +299,9 @@ No scenario was run.
 - **Fix:** assert `version < 15` for every sample but the two named.
 - **Severity:** nit
 
-**Outcome:** fixed: the crate must be version 15, `labels.carve` version 16, and every other sample below 15. The test is renamed to say so.
+**Outcome:** fixed
+
+*Answer:* The crate must be version 15, `labels.carve` version 16, and every other sample below 15. The test is renamed to say so.
 
 ### The refactor `b58565e8` changed behaviour, and nothing tests the change
 
@@ -283,7 +313,9 @@ No scenario was run.
   `Malformed_parameters_are_refused_naming_where`.
 - **Severity:** nit
 
-**Outcome:** fixed: `{"label":1e400}` is added to `Every_refusal_names_the_argument_and_changes_nothing` and `Malformed_parameters_are_refused_naming_where`.
+**Outcome:** fixed
+
+*Answer:* `{"label":1e400}` is added to `Every_refusal_names_the_argument_and_changes_nothing` and `Malformed_parameters_are_refused_naming_where`.
 
 ### A value error doesn't list the graph's parameters, though the Reference says it does
 
@@ -294,7 +326,9 @@ No scenario was run.
   - A text too long for its box is reported against `.graph`, not `.parameters['label']`.
 - **Severity:** nit
 
-**Outcome:** fixed: the `define_material` Reference now says what the code does. Only a name the graph does not expose lists the graph's parameters. An overflowing text stays reported against `.graph` as a fault, per the person's ruling.
+**Outcome:** fixed
+
+*Answer:* The `define_material` Reference now says what the code does. Only a name the graph does not expose lists the graph's parameters. An overflowing text stays reported against `.graph` as a fault, per the person's ruling.
 
 ### `MaterialText` lost its doc comment to `GraphSlotText`
 
@@ -302,7 +336,9 @@ No scenario was run.
 - **Rubric:** 7.
 - **Severity:** nit
 
-**Outcome:** fixed: each `<summary>` is back on its own method.
+**Outcome:** fixed
+
+*Answer:* Each `<summary>` is back on its own method.
 
 Checked, no finding:
 
@@ -333,7 +369,9 @@ Reviewed `git diff origin/main...HEAD` at `0bfe192a`. `dotnet build Carve.slnx` 
   - The `a8aa7f2d` conflict fix of the `samples/` row is correct. This is a separate break.
 - **Severity:** should fix
 
-**Outcome:** fixed: the rows are split again; neither row's text changed.
+**Outcome:** fixed
+
+*Answer:* The rows are split again; neither row's text changed.
 
 ### Literal newlines inside code spans in two guide pages
 
@@ -358,7 +396,9 @@ Reviewed `git diff origin/main...HEAD` at `0bfe192a`. `dotnet build Carve.slnx` 
   re-run.
 - **Severity:** should fix
 
-**Outcome:** fixed: added to all five (see the carve side's matching finding).
+**Outcome:** fixed
+
+*Answer:* Added to all five (see the carve side's matching finding).
 
 ### carve `check`: a glyph note makes `ok` false, and the warning does not name its material
 
@@ -376,7 +416,9 @@ Reviewed `git diff origin/main...HEAD` at `0bfe192a`. `dotnet build Carve.slnx` 
   only.
 - **Severity:** should fix
 
-**Outcome:** fixed: the person ruled "separate notes field". carve's `check` gains `notes`, each worded `materials['<name>'].base_colour_texture: legend.texgraph: ...`, and a note alone leaves `ok` true. The description is unchanged at 3,679 (wording went to its `help` Reference). `guide/tools.md`, `guide/asking-the-mesh.md` and `guide/materials.md` are updated. `define_material` and `open` still call their note output warnings; that would change two JSON shapes, so it is left for the person.
+**Outcome:** fixed
+
+*Answer:* The person ruled "separate notes field". carve's `check` gains `notes`, each worded `materials['<name>'].base_colour_texture: legend.texgraph: ...`, and a note alone leaves `ok` true. The description is unchanged at 3,679 (wording went to its `help` Reference). `guide/tools.md`, `guide/asking-the-mesh.md` and `guide/materials.md` are updated. `define_material` and `open` still call their note output warnings; that would change two JSON shapes, so it is left for the person.
 
 ### Stale text after the overflow ruling and the string kind
 
@@ -405,7 +447,9 @@ Reviewed `git diff origin/main...HEAD` at `0bfe192a`. `dotnet build Carve.slnx` 
   - "Known and left" omits T-390's disclosed gap: a layer's graph channel or breakup gives no note warnings.
 - **Severity:** should fix
 
-**Outcome:** fixed: the retrospective now says T-390 ran on Sonnet in one agent against its note's Opus and two agents, cites the cleanup by its post-rebase commit with the history rewrite, and lists the layer-notes gap (closed in this review).
+**Outcome:** fixed
+
+*Answer:* The retrospective now says T-390 ran on Sonnet in one agent against its note's Opus and two agents, cites the cleanup by its post-rebase commit with the history rewrite, and lists the layer-notes gap (closed in this review).
 
 ### Run output is still in the branch history
 
@@ -414,7 +458,9 @@ Reviewed `git diff origin/main...HEAD` at `0bfe192a`. `dotnet build Carve.slnx` 
 - **What is wrong:** the final tree is clean, but a merge commit would carry those blobs into `main`'s history.
 - **Severity:** nit (it depends on the landing strategy)
 
-**Outcome:** fixed: the person ruled to rewrite. `git filter-branch` removed `test-artifacts/` from every commit over `origin/main`, leaving the final tree unchanged, and the branch was pushed at `329f2254`.
+**Outcome:** fixed
+
+*Answer:* The person ruled to rewrite. `git filter-branch` removed `test-artifacts/` from every commit over `origin/main`, leaving the final tree unchanged, and the branch was pushed at `329f2254`.
 
 ### "All levels down" for notes has no test
 
@@ -424,7 +470,9 @@ Reviewed `git diff origin/main...HEAD` at `0bfe192a`. `dotnet build Carve.slnx` 
   would still pass.
 - **Severity:** nit
 
-**Outcome:** fixed: `TextNodeTests.A_nested_text_nodes_notes_come_up_all_levels_down`.
+**Outcome:** fixed
+
+*Answer:* `TextNodeTests.A_nested_text_nodes_notes_come_up_all_levels_down`.
 
 Checked, no finding:
 
