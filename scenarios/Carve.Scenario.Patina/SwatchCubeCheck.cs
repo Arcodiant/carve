@@ -123,7 +123,11 @@ internal static class SwatchCubeCheck
         for (var at = 0; at < predicted.Length; at++)
         {
             if (predicted[at] == 0) continue;
-            var face = grid.Hits[at % N, at / N]!.Value.Face;
+            var (x, y) = (at % N, at / N);
+            var face = grid.Hits[x, y]!.Value.Face;
+            // T-380, the person's ruling A: a pixel is judged only with all four neighbours on its own face, so none half on the background.
+            bool On(int nx, int ny) => nx >= 0 && ny >= 0 && grid.Hits[nx, ny] is { } n && n.Face == face;
+            if (!On(x - 1, y) || !On(x + 1, y) || !On(x, y - 1) || !On(x, y + 1)) continue;
             var luma = 0.2126 * frame.Pixels[at * 4] + 0.7152 * frame.Pixels[at * 4 + 1] + 0.0722 * frame.Pixels[at * 4 + 2];
             judged[face]++;
             if (predicted[at] > 0 ? luma < SwatchTiling.WhiteMin : luma > SwatchTiling.BlackMax)
