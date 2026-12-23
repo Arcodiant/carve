@@ -15,8 +15,9 @@ public static class Flattening
 
     /// <summary>
     /// The most steps one curve is cut into, a backstop never reached by what the nodes take: a full turn of radius 1 at
-    /// 8192 needs about 3,217, and within <c>path</c>'s <see cref="PathData.MostReach"/> the most any curve needs at 8192
-    /// is about 14,600 (an <c>S</c> whose reflected control point lies at 48), so the 1/256 bound holds.
+    /// 8192 needs about 3,217, and within <c>path</c>'s <see cref="PathData.MostReach"/> (which bounds an <c>A</c>'s radii
+    /// after F.6.6 scales them too, RV-213) the most any curve needs at 8192 is about 14,600 (an <c>S</c> whose reflected
+    /// control point lies at 48), so the 1/256 bound holds.
     /// </summary>
     public const int MostSteps = 1 << 16;
 

@@ -115,7 +115,6 @@ internal sealed class DrawingStage : IPatinaStage
             var mine = Path.Combine(folder, file);
             checks.Check(File.Exists(mine) && File.ReadAllBytes(mine).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(committed, file))), $"drawing: {s.Name}'s exported {file} is not the committed file byte for byte");
             files[file] = DecodeAt(Path.Combine(committed, file), Size);
-            Measured(s.Name, $"{file}: texels of the outer 2 not the corner's colour", $"{CheckBorder(checks, s.Name, file, files[file])}");
         }
         // The drawing samples have base colour and named outputs only: base_colour first, then the names a to z.
         string[] columns = [.. kept.Where(f => f == "base_colour.png"), .. kept.Where(f => f != "base_colour.png")];
@@ -149,31 +148,6 @@ internal sealed class DrawingStage : IPatinaStage
             for (var x = 0; x < side; x++)
                 Buffer.BlockCopy(image, (y * side + side - 1 - x) * 4, mirrored, (y * side + x) * 4, 4);
         return mirrored;
-    }
-
-    /// <summary>The image moved half its side in u and v, wrapping: the break that puts marks across the tile's edge.</summary>
-    private static byte[] Rolled(byte[] image, int side)
-    {
-        var rolled = new byte[image.Length];
-        for (var y = 0; y < side; y++)
-            for (var x = 0; x < side; x++)
-                Buffer.BlockCopy(image, (((y + side / 2) % side) * side + (x + side / 2) % side) * 4, rolled, (y * side + x) * 4, 4);
-        return rolled;
-    }
-
-    /// <summary>
-    /// No mark crosses a tile's edge: every texel of an export's outer 2 is its corner texel's colour. The tiled cell is the export
-    /// tiled, so a mark wrapped across the image's edge by the core would be in the export, the prediction and the cell alike; here it
-    /// shows.
-    /// </summary>
-    private static int CheckBorder(PatinaChecks checks, string name, string file, byte[] texels)
-    {
-        var off = 0;
-        for (var y = 0; y < Size; y++)
-            for (var x = 0; x < Size; x++)
-                if ((x < 2 || y < 2 || x >= Size - 2 || y >= Size - 2) && !texels.AsSpan((y * Size + x) * 4, 3).SequenceEqual(texels.AsSpan(0, 3))) off++;
-        checks.Check(off == 0, $"drawing: {name} {file}: {off} texel(s) of the outer 2 are not the corner's colour, so a mark reaches the tile's edge");
-        return off;
     }
 
     private static (int Outside, int SlateInside, int Inside) CheckSilhouette(PatinaChecks checks, string name, ScenarioFrame frame, float angle)
@@ -396,6 +370,31 @@ internal sealed class DrawingStage : IPatinaStage
         await ExportAsync(checks, open, Size, "trace", "glow");
         var (openTrace, openGlow) = (DecodeAt(Path.Combine(open, "trace.png"), Size), DecodeAt(Path.Combine(open, "glow.png"), Size));
         Caught(driver, checks, breaks, "the trace's rect opened to the whole image", p => CheckHalo(p, openTrace, openGlow), "glow: [1-9]\\d* texel\\(s\\) within 16 of the image's edge have glow");
+
+        // RV-213: the same export is where a mark crosses the image's edge, so it is where a wrapping core would show. The break is
+        // what that core would draw: the trace's texels at the right edge copied to the left edge.
+        var (reach, wrapped) = CheckWrap(checks, openTrace);
+        Measured(d.Name, "rect opened: rows the trace reaches the right edge in, trace texels within 8 of the left edge", $"{reach}, {wrapped}");
+        var wrappedTrace = openTrace.ToArray();
+        for (var y = 0; y < Size; y++) Buffer.BlockCopy(openTrace, (y * Size + Size - 1) * 4, wrappedTrace, y * Size * 4, 4);
+        Caught(driver, checks, breaks, "the trace wrapped across the image's edge", p => CheckWrap(p, wrappedTrace), "rect opened: [1-9]\\d* trace texel\\(s\\) within 8 of the image's left edge");
+    }
+
+    /// <summary>
+    /// No mark wraps across the image's edge: with phosphor-trace's rect opened to 0..1 the trace (u 0.1 to 1, ending at v 0.67, width
+    /// 0.006) crosses the right edge, so the right column holds it, and the left 8 columns, where a core wrapping what lies past u 1
+    /// would put it, stay background (the trace starts 51 texels in).
+    /// </summary>
+    private static (int Reach, int Wrapped) CheckWrap(PatinaChecks checks, byte[] trace)
+    {
+        int reach = 0, wrapped = 0;
+        for (var y = 0; y < Size; y++)
+        {
+            if (trace[(y * Size + Size - 1) * 4] >= 128) reach++;
+            for (var x = 0; x < 8; x++) if (trace[(y * Size + x) * 4] != 0) wrapped++;
+        }
+        checks.Check(reach > 0 && wrapped == 0, $"drawing: phosphor-trace rect opened: {wrapped} trace texel(s) within 8 of the image's left edge, the trace reaching its right edge in {reach} row(s)");
+        return (reach, wrapped);
     }
 
     /// <summary>
@@ -431,9 +430,8 @@ internal sealed class DrawingStage : IPatinaStage
     /// </summary>
     private async Task RingAsync(ScenarioDriver driver, PatinaChecks checks, Done d, StringBuilder breaks)
     {
-        var (hidden, shown) = RingBehind(d.Files["base_colour.png"]);
+        var (hidden, shown) = CheckRing(checks, d.Files["base_colour.png"]);
         Measured(d.Name, "back half over the disc not the planet's colour, outside the disc the planet's colour", $"{hidden}, {shown}");
-        checks.Check(hidden == 0 && shown == 0, $"drawing: ringed-planet: {hidden} texel(s) of the ring's back half over the planet are not the planet's colour, {shown} outside the disc are");
         WriteCrop(Path.Combine(driver.RunFolder, "drawing-ringed-planet-behind-crop.png"), d.Files["base_colour.png"], Size, 346 - 64, 177 - 64, 128, 4);
 
         await checks.CallAsync("edit_graph", """{"operations":[{"op":"set_node","node":"under","type":"blend","inputs":{"a":"planet_tone","b":"back_tone","mask":"back"},"params":{"mode":"mix"}}]}""");
@@ -451,11 +449,14 @@ internal sealed class DrawingStage : IPatinaStage
             for (var x = 0; x < Size; x++)
                 if (Math.Sqrt((x + 0.5 - 256) * (x + 0.5 - 256) + (y + 0.5 - 256) * (y + 0.5 - 256)) > 0.22 * Size)
                     Buffer.BlockCopy(hiddenRing, (256 * Size + 256) * 4, hiddenRing, (y * Size + x) * 4, 3);
-        Caught(driver, checks, breaks, "the ring not drawn outside the planet's disc", p =>
-        {
-            var (h, s) = RingBehind(hiddenRing);
-            p.Check(h == 0 && s == 0, $"drawing: ringed-planet: {h} texel(s) of the ring's back half over the planet are not the planet's colour, {s} outside the disc are");
-        }, "ringed-planet: 0 texel\\(s\\) of the ring's back half over the planet are not the planet's colour, [1-9]\\d* outside the disc are");
+        Caught(driver, checks, breaks, "the ring not drawn outside the planet's disc", p => CheckRing(p, hiddenRing), "ringed-planet: 0 texel\\(s\\) of the ring's back half over the planet are not the planet's colour, [1-9]\\d* outside the disc are");
+    }
+
+    private static (int Hidden, int Shown) CheckRing(PatinaChecks checks, byte[] texels)
+    {
+        var (hidden, shown) = RingBehind(texels);
+        checks.Check(hidden == 0 && shown == 0, $"drawing: ringed-planet: {hidden} texel(s) of the ring's back half over the planet are not the planet's colour, {shown} outside the disc are");
+        return (hidden, shown);
     }
 
     /// <summary>
@@ -498,7 +499,7 @@ internal sealed class DrawingStage : IPatinaStage
     }
 
     /// <summary>
-    /// Per sample: marks moved across the image's edge (the border check), a pixel painted outside the sphere (the silhouette), and the
+    /// Per sample: a pixel painted outside the sphere (the silhouette), and the
     /// u-mirror and half-image shift against the sheets the product drew. Each must fail the check named for it.
     /// </summary>
     private void Breaks(ScenarioDriver driver, PatinaChecks checks, List<Done> done, StringBuilder log)
@@ -507,8 +508,6 @@ internal sealed class DrawingStage : IPatinaStage
         foreach (var d in done)
         {
             var n = Regex.Escape(d.Name);
-            Caught($"marks moved across the image's edge, {d.Name}", p => CheckBorder(p, d.Name, "base_colour.png", Rolled(d.Files["base_colour.png"], Size)),
-                $"{n} base_colour.png: [1-9]\\d* texel\\(s\\) of the outer 2");
             var marked = d.Sphere0.Pixels.ToArray();
             marked[0] = marked[1] = marked[2] = 255;
             var frame = new ScenarioFrame(d.Sphere0.Name, d.Sphere0.Path, d.Sphere0.Png, d.Sphere0.Width, d.Sphere0.Height, marked, null);

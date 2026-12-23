@@ -90,7 +90,8 @@ larger and scaled down agrees with itself within 4 levels.
   seen, radii too small scaled up to fit; write its two flags apart from the
   numbers (`1 0 1 x y`, not `101 x y`). Curves are cut into chords within the
   flattening bound. Any other command is a fault naming its place. Every point
-  and `A` radius must lie within ±16 (UV, either way), and a mark may flatten to
+  and `A` radius, also once scaled up to fit, must lie within ±16 (UV, either
+  way), and a mark may flatten to
   at most 4,194,304 points at 8192, the largest size; both are checked when the
   graph is, so a graph that checks clean draws at every size.
 - `arc`: an elliptical arc, or a whole ellipse, from `centre` `[u, v]`,

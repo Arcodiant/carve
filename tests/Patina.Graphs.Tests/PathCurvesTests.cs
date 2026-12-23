@@ -213,6 +213,9 @@ public class PathCurvesTests(ITestOutputHelper output)
     [InlineData("M 0 0 l 10 0 10 0", "command 2 'l' has a point or arc radius past 16 UV either way")]
     [InlineData("M 0 0 A 17 1 0 0 1 0.2 0.2", "command 2 'A' has a point or arc radius past 16 UV either way")]
     [InlineData("M 0 0 C 0 0 0 -16.01 1 1", "command 2 'C' has a point or arc radius past 16 UV either way")]
+    [InlineData("M 0 0 A 16 0.000001 0 0 1 0 1", "command 2 'A' has an arc radius past 16 UV either way once scaled up")] // RV-213: 8e6 UV scaled
+    [InlineData("M 0 0.4 A 16 0.000001 0 0 1 0 0.6", "command 2 'A' has an arc radius past 16 UV either way once scaled up")]
+    [InlineData("M -16 0 A 0.5 0.5 0 1 0 16 0.1", "command 2 'A' has an arc radius past 16 UV either way once scaled up")] // scaled to 16.00008, just past
     [InlineData("M 0 0 C 1 1 1 1 1 1 e", "command 3 'e' is not a path command here (M L H V Z C S Q T A, either case)")]
     public void EveryNewFaultNamesTheCommand(string d, string expected)
     {
@@ -227,20 +230,44 @@ public class PathCurvesTests(ITestOutputHelper output)
     [InlineData("M -16 -16 C 16 16 -16 -16 16 16 S -16 -16 16 16")] // S's reflected control point at 48
     [InlineData("M -16 -16 Q 16 16 -16 -16 T 16 16")] // T's at -48
     [InlineData("M 16 0 A 16 16 0 1 1 16 0.0001")] // a whole turn of radius 16
-    [InlineData("M -16 -16 A 16 16 45 1 0 16 16")] // radii scaled up to half the chord, 22.6
+    [InlineData("M -16 0 A 0.5 0.5 0 1 0 16 0")] // radii scaled up to half the chord, 16: the most a scaled arc may reach (RV-213)
     public void AtTheReachNoCurveComesNearMostStepsAt8192(string d)
     {
         // RV-212 (the person's ruling "Both limits"): within PathData.MostReach no curve is cut short by
         // Flattening.MostSteps at 8192, so every chord keeps the 1/256 bound; the whole run is under it, each curve too.
         var points = Points(d, 8192);
         Assert.True(points.Count - 1 < Flattening.MostSteps / 2, $"{points.Count} points");
-        if (d.Contains("A 16 16 0"))
+        if (d.Contains("A 16 16 0") || d.Contains("A 0.5 0.5 0"))
         {
-            // On a circle a chord of L texels lies L^2 / (8 R) off it at most.
+            // On a circle a chord of L texels lies L^2 / (8 R) off it at most; both circles here have radius 16.
             const double R = 16 * 8192;
             var longest = points.Zip(points.Skip(1), (p, q) => Math.Sqrt(Math.Pow(p.U - q.U, 2) + Math.Pow(p.V - q.V, 2)) * 8192).Max();
             Assert.True(longest * longest / (8 * R) <= Flattening.Tolerance, $"longest chord {longest} texels");
         }
+    }
+
+    [Theory]
+    [InlineData("M -16 0 A 16 0.000001 0 1 1 16 0", 16, 0.000001)] // the flattest half-ellipse at full reach (RV-213)
+    [InlineData("M -16 0 A 0.5 0.000001 0 1 1 16 0", 16, 0.000032)] // both radii scaled up by 32, rx to 16
+    public void AtTheReachAFlatArcStaysUnderMostStepsAndWithinTheBound(string d, double rx, double ry)
+    {
+        // RV-213: the most extreme arcs that still check clean: under MostSteps, and every chord's midpoint within
+        // Flattening.Tolerance texels of the ellipse at the middle of its step (both are centred on 0, 0, unturned).
+        Assert.Empty(TexGraphFile.Read(Graph($"\"d\": \"{d}\"", 64)).Faults);
+        var points = Points(d, 8192);
+        Assert.True(points.Count - 1 < Flattening.MostSteps / 2, $"{points.Count} points");
+        double Param((double U, double V) p) => Math.Atan2(p.V / ry, p.U / rx);
+        var worst = 0.0;
+        for (var k = 1; k < points.Count; k++)
+        {
+            double t0 = Param(points[k - 1]), t1 = Param(points[k]);
+            if (Math.Abs(t1 - t0) > Math.PI) t1 += t1 < t0 ? 2 * Math.PI : -2 * Math.PI;
+            var tm = (t0 + t1) / 2;
+            double eu = rx * Math.Cos(tm), ev = ry * Math.Sin(tm);
+            double mu = (points[k - 1].U + points[k].U) / 2, mv = (points[k - 1].V + points[k].V) / 2;
+            worst = Math.Max(worst, Math.Sqrt((eu - mu) * (eu - mu) + (ev - mv) * (ev - mv)) * 8192);
+        }
+        Assert.True(worst <= Flattening.Tolerance, $"a chord {worst} texels off the ellipse");
     }
 
     [Fact]

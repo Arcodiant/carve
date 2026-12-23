@@ -14,9 +14,9 @@ namespace Patina.Graphs.Nodes.Drawing;
 /// keeps every chord within <see cref="Flattening.Tolerance"/> (1/256) of a texel (<c>dt^2 * max|B''| / 8</c>); an arc is turned from endpoint to centre form
 /// (SVG F.6.5, radii scaled up by F.6.6) and drawn by <see cref="Flattening.Arc"/>. Arc flags must be written apart
 /// from the number after them (<c>1 0 1 x y</c>), not run together. Points depend on the parameters and size only.
-/// Every point and arc radius is within <see cref="MostReach"/> UV either way, so at 8192 no curve comes near
-/// <see cref="Flattening.MostSteps"/> and the 1/256 bound holds; a mark is at most <see cref="MostPoints"/> points at
-/// the size asked (RV-212, the person's ruling "Both limits").
+/// Every point and arc radius, as written and after F.6.6 scales it up (RV-213), is within <see cref="MostReach"/> UV
+/// either way, so at 8192 no curve comes near <see cref="Flattening.MostSteps"/> and the 1/256 bound holds; a mark is at
+/// most <see cref="MostPoints"/> points at the size asked (RV-212, the person's ruling "Both limits").
 /// </summary>
 public static class PathData
 {
@@ -125,7 +125,11 @@ public static class PathData
                                 return null;
                             }
                             var end = (numbers[k + 5] + ox, numbers[k + 6] + oy);
-                            EllipticalArc(run, pen, numbers[k], numbers[k + 1], numbers[k + 2], numbers[k + 3] == 1, numbers[k + 4] == 1, end, size);
+                            if (!EllipticalArc(run, pen, numbers[k], numbers[k + 1], numbers[k + 2], numbers[k + 3] == 1, numbers[k + 4] == 1, end, size))
+                            {
+                                fault = $"command {index} '{c}' has an arc radius past {MostReach} UV either way once scaled up to reach its end point (SVG F.6.6), the most allowed (the image is 0..1)";
+                                return null;
+                            }
                             pen = end;
                             break;
                     }
@@ -203,19 +207,23 @@ public static class PathData
         }
     }
 
-    /// <summary>SVG's arc from the pen to <paramref name="to"/> (F.6.5 endpoint to centre, F.6.6 radii scaled up), as points.</summary>
-    private static void EllipticalArc(List<(double U, double V)> into, (double U, double V) from, double rx, double ry,
+    /// <summary>
+    /// SVG's arc from the pen to <paramref name="to"/> (F.6.5 endpoint to centre, F.6.6 radii scaled up), as points; false,
+    /// drawing nothing, when a radius scaled up passes <see cref="MostReach"/> (RV-213: a tiny radius scales without bound).
+    /// </summary>
+    private static bool EllipticalArc(List<(double U, double V)> into, (double U, double V) from, double rx, double ry,
         double rotation, bool large, bool sweep, (double U, double V) to, int size)
     {
-        if (from == to) return;
+        if (from == to) return true;
         rx = Math.Abs(rx);
         ry = Math.Abs(ry);
-        if (rx == 0 || ry == 0) { into.Add(to); return; }
+        if (rx == 0 || ry == 0) { into.Add(to); return true; }
         var (sin, cos) = ShapeNode.SinCos(rotation * Math.PI / 180);
         double hu = (from.U - to.U) / 2, hv = (from.V - to.V) / 2;
         double x1 = cos * hu + sin * hv, y1 = -sin * hu + cos * hv;
         var lambda = x1 * x1 / (rx * rx) + y1 * y1 / (ry * ry);
         if (lambda > 1) { var s = Math.Sqrt(lambda); rx *= s; ry *= s; }
+        if (rx > MostReach || ry > MostReach) return false;
         var num = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1;
         var den = rx * rx * y1 * y1 + ry * ry * x1 * x1;
         var coef = (large == sweep ? -1 : 1) * Math.Sqrt(Math.Max(0, num / den));
@@ -229,6 +237,7 @@ public static class PathData
         const double Degrees = 180 / Math.PI;
         Flattening.Arc(into, cu, cv, rx, ry, rotation, start * Degrees, delta * Degrees, size, withStart: false);
         into[^1] = to;
+        return true;
     }
 
     private static void SkipSeparators(string d, ref int i)

@@ -39,7 +39,9 @@ description: >-
 
 `AtTheReachNoCurveComesNearMostStepsAt8192` (`PathCurvesTests.cs:231`) tries only scaling with equal radii (22.6), so it misses this case. The fix is to check the scaled radii, or the arc's extent, against MostReach.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: By the filter's ruling (Waystone's filter for the person, 2026-12-23; the person to confirm or overturn): `PathData`'s `A` checks the radii after F.6.6 scales them against `MostReach` and faults past it ("command n 'A' has an arc radius past 16 UV either way once scaled up to reach its end point (SVG F.6.6)..."). Both of the review's cases fault (`EveryNewFaultNamesTheCommand`), as does a half-turn scaled to 16.00008. The old "scaled-up half at 22.6" row now faults too and is replaced by one scaled to exactly 16. The new `AtTheReachAFlatArcStaysUnderMostStepsAndWithinTheBound` checks clean, and holds under half of `MostSteps` with every chord's midpoint within `Flattening.Tolerance` of the true ellipse at 8192, for the flattest arc at full reach (`A 16 0.000001`, unscaled) and for one scaled up by 32 to rx 16. Correction to RV-212's answer: "Under MostReach no curve nears MostSteps at 8192" was false for `A` until this fix; it holds now that the scaled radii are bounded too. `Flattening.cs` and `PathData.cs`'s summaries say so, and `guide/patina/nodes.md` gives the limit "also once scaled up to fit".
 
 ### The border check cannot fail on a core wrap in any sample; its break is a synthetic roll of the image
 `scenarios/Carve.Scenario.Patina/DrawingStage.cs:164-177` (CheckBorder) and `:510` (the "marks moved across the image's edge" break). This is the same pattern as RV-212's halo finding. Every mark in the four samples stays inside the image once its `rect` is applied:
@@ -49,17 +51,23 @@ description: >-
 
 So a core that wrapped marks across the image's edge would draw the same texels, and CheckBorder would still pass. It can fail only when the `rect` clip also fails, and the 2048 clip check already catches that. `Rolled` moves the whole decoded export by half an image. That shows the check can fail on some image. It does not show the stage detects a wrap: RV-212's answer, "a mark the core wrapped ... here it fails ... ringed-planet included", reads more into it than it shows. The check also cannot tell a wrap from a mark correctly clipped at the image's edge, because both put texels in the outer 2. A test that could fail would draw a mark across the edge, as the opened-rect trace export at `:395-398` already does, and check that the opposite edge stays background. The doc comment at `:164-168` says the same as the answer.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: By the filter's ruling (Waystone's filter for the person, 2026-12-23; the person to confirm or overturn): `CheckBorder` and its `Rolled` break are removed. Every sample's marks stay inside its `rect`, which the 2048 clip check already holds. The new `CheckWrap` uses the export with phosphor-trace's `rect` opened to 0..1 (`drawing-phosphor-trace-rect-open`). There the trace crosses the right edge, so the right column must hold it, and the left 8 columns, where a wrapping core would put it, must stay background. Its break "the trace wrapped across the image's edge" copies the trace's right-column texels to the left column of that export, and the check fails on it. A wrap made in the core is held at the unit level: `DrawingCoreTests`' broken copy "the clip wrapping" fails "nothing wraps", a line across the right edge with `rect` 0..1 (T-376), so no unit copy was added.
 
 ### The ring break checks a pasted copy of the check, not the check itself
 `scenarios/Carve.Scenario.Patina/DrawingStage.cs:454-458`. The clip, halo, border and silhouette breaks call the real check functions (`CheckClip`, `CheckHalo`, `CheckBorder`, `CheckSilhouette`). The new "the ring not drawn outside the planet's disc" break instead re-types the condition and message of `:436` inside its lambda. If someone later loosens `:436`, the break still passes against its own copy. Today the two match. A `CheckRing(checks, texels)` called from both places would give the same guarantee the other breaks have.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: `CheckRing(checks, texels)` holds the condition and message. The stage and the "ring not drawn outside the planet's disc" break both call it.
 
 ### CLAUDE.md's Patina.Server.Tests row says "three" regression classes and lists five
 `CLAUDE.md:127`. The fix added `PhosphorTraceBoundedMemoryTests` to a sentence that reads "and three `regression` classes (suite `patina-regression`), each starting the real `patina`". It now lists five: PatinaProcessTests, ExportBoundedMemoryTests, TransformDistanceBoundedMemoryTests, TextBoundedMemoryTests and PhosphorTraceBoundedMemoryTests. The count was already off by one before, and the fix edited the sentence without correcting it.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: The row now says "five `regression` classes".
 
 ## Summary
 
