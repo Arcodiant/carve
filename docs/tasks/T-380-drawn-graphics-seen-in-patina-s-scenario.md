@@ -62,62 +62,59 @@ flat, tiled, on the sphere and on the cube, and the same graph at 512 and at 204
 - M-48 adds no sound or motion, so no listening or real-time pass is owed. The person's look is at each sample's PNG
   (T-376 to T-379) and at this task's first frames.
 
-### Hand-off
+### As built
 
-Written by the first agent, on Claude Opus 5.5, at the tool-call checkpoint (about 60 calls). Not finished: the suite
-fails one check (below), the person has not seen the first frames, no frame review has been run, and `verify` has not
-been run.
+Built by two agents, both on Claude Opus 5.5: the first wrote the stage, the suite and the docs and handed off at its tool-call
+checkpoint; the second ran the frame review and the person's round, applied the ruling, verified and finished.
 
-**Done (committed):**
-- `scenarios/Carve.Scenario.Patina/DrawingStage.cs`, stage group `drawing` in `PatinaStages.cs` (`base` leaves it out),
-  suite `scenario-patina-drawing` in `tests.json` and on the `**Verify:**` line. Per sample: open, check clean, export
-  512 byte for byte, sheet at tiling 1 cell by cell from the 512 texels (`SwatchStage.Under(.., 3 * 512)`), sphere 0/90
-  (silhouette and `LibrarySphere` correlation at 512 texels), cube at tiling 1 by `SwatchCubeCheck.Judge`, the clip at
-  2048 (phosphor-trace on its `trace` mask, since its glow spills past `rect`; orbits and bezel on base colour;
-  ringed-planet has no `rect`, so its close view is the ring's back half behind the planet). phosphor-trace's `trace`
-  and `graticule` masks are added as named outputs by `edit_graph` (the file untouched) and held 512 vs 2048
-  box-filtered 4 x 4 within 4 levels; the halo; the breaks (`drawing-breaks.txt`).
-- Helpers widened, defaults unchanged: `LibrarySphere.Tones(.., size)`, `SwatchTiling.Predict(.., size, whiteMin,
-  blackMax)` (texels now classed by luma, three ways; the grid is 0/255 grey so it splits at 128 as before),
-  `SwatchCubeCheck.Judge` and `FaceWrong` internal, with an optional list of wrong pixels.
-- `StbImageWriteSharp` in the scenario's csproj (for the crops and the side-by-side pair).
-- `guide/patina/samples.md` links each of the four `swatch.png`; `DrawingSamplesDocTests` (Patina.Server.Tests, unit)
-  holds it; `guide/patina/samples.md` is in `patina-unit`'s inputs. The four `samples/graphs/<name>/swatch.png` are the
-  sheets of local run 2 (`artifacts/scenarios/patina/2/frames/drawing-<name>-sheet.png`); recopy from the final run if
-  a sheet changes.
-- `CLAUDE.md`: the Patina scenario row, the `src/Patina.Graphs` row (drawing nodes, `Flattening.Tolerance` 1/256 and
-  why, `PathData`'s curves), `tools/Patina.SampleGraphs` (the four samples), `tests/Patina.Graphs.Tests` (the drawing
-  tests).
-
-**Measured** (local runs 1 and 2, `artifacts/scenarios/patina/<n>/drawing-checks.tsv`): size check trace worst 3
-levels, graticule 2, none over 4; halo 4,676 texels beside the trace all above the bare screen, no glow within 16 of
-the edge; nothing past any clip, the mark reaching each edge; the ring's back half hidden over the disc and shown
-outside it; spheres: silhouette clean (bezel 3 slate pixels inside, under 0.1 %), correlation 0.973 to 0.991 (rule
-0.6) but u-mirrored still 0.973 (phosphor), 0.954 (orbits), 0.859 (bezel), 0.411 (ringed-planet): the sphere
-correlation does not tell a mirrored drawing sample on three of four, so the u-mirror break is required only on the
-sheet. All breaks were caught.
-
-**The one failure, for the person:** bezel's cube: 21 of 3,218 judged pixels on the top face (0.65 %, the rule 0.5 %)
-and 21 of 30,472 on the left are black-predicted at luma 60.2 to 68.4 (the rule 60). They lie along the cube's
-silhouette: the top face's far edges and the left face's outer edge. `SwatchTiling.Predict` asks only that the right
-and lower neighbours hit the sphere/cube, not the left and upper, so a pixel half on the slate is judged. Options:
-(A) also require the left and upper neighbours on the same face (judges fewer pixels; the grid's figures would be
-re-measured); (B) raise `BlackMax` for the drawing cube (loosens a threshold); (C) take the bezel's cube out of the
-judged set. Recommend A. Not decided: goes to the person.
-
-**Timing** (the filter's ask): orbits base colour exported through `export` at 2048 took 5.9 s and at 8192 125.9 s,
-in the suite's Debug patina (run 1). For scale, `export`'s description gives the planks' four outputs at 8192 as 3 to
-4 min in Debug (about 50 s an output), so orbits' one output is about 2.5 times a planks output. No figure from before
-the 1/256 tolerance exists to compare. The 8192 export was then taken out of the suite: it put the run at 257 s
-against the 300 s guard (run 2: 133 s). Say whether this counts as a real slowdown when asking the person.
-
-**Left:**
-1. Ask the person (round 1, `mcp__waystone__review`, files under `G:\My Drive\artifacts\carve\M-48\T-380\round-1`):
-   the cube's edge rule (A/B/C above), with the first frames: a contact sheet per sample (sheet, sphere 0 and 90, cube,
-   clip crop; run 2's frames and `drawing-*-clip-crop.png`, `drawing-ringed-planet-behind-crop.png`,
-   `drawing-phosphor-trace-512-beside-2048.png`), the cube thresholds (`DrawingStage.CubeWhiteMin` 150,
-   `CubeBlackMax` 60 on texel luma), and the timing.
-2. Before that, a frame-review subagent over every new frame (Goal and Scope given to it).
-3. Apply the ruling, run `cairn task T-380 verify` (scenario-patina reruns because `PatinaStages.cs` changed; B-13 is a
-   Vulkan start-up crash there: rerun it), write `### As built`, `cairn lint`, `finish`, and check
-   `git log origin/milestone/M-48` has T-380's merge.
+- **The stage.** `scenarios/Carve.Scenario.Patina/DrawingStage.cs`, stage group `drawing` in `PatinaStages.cs` (`base` leaves it
+  out), suite `scenario-patina-drawing` in `tests.json`. Per sample, through patina's tools only: open, check clean, export 512
+  byte for byte against the committed PNGs, the sheet at tiling 1 worked cell by cell from the 512 texels, the sphere at 0 and
+  90 (silhouette and `LibrarySphere`'s correlation), the cube at tiling 1 by `SwatchCubeCheck.Judge`, and the clip at 2048.
+  phosphor-trace's clip is judged on its `trace` mask (its glow spills past `rect`); orbits' and bezel's on base colour;
+  ringed-planet has no `rect`, so its close view is the ring's back half passing behind the planet. phosphor-trace's `trace`
+  and `graticule` masks are added as outputs by `edit_graph` (the sample's file is untouched) and held 512 against 2048
+  box-filtered 4 x 4 within 4 levels (T-376's rule; `base_colour` and `glow` are held only to their PNGs). The halo, and the
+  breaks in `drawing-breaks.txt`: u-mirror, half-image shift, the ring's back half over the planet, 2048 unfiltered.
+- **Helpers widened, defaults unchanged:** `LibrarySphere.Tones(.., size)`; `SwatchTiling.Predict(.., size, whiteMin,
+  blackMax)`, texels classed by luma three ways; `SwatchCubeCheck.Judge`/`FaceWrong` internal, with a list of wrong pixels.
+  `StbImageWriteSharp` in the scenario's csproj for the crops and the 512-beside-2048 pair.
+- **The cube's edge rules (the person's rulings A and D).** bezel's cube failed: 21 of 3,218 top-face pixels (0.65 %, the
+  rule 0.5 %) and 21 of 30,472 on the left read luma 60 to 68 where black (60 or less) was predicted. Round 1 took A on the
+  first agent's diagnosis that these pixels sit half on the background: `SwatchCubeCheck.ByFace` now judges a pixel only when
+  its left, right, upper and lower neighbours all hit its own face (shared, so the grid's cube checks judge the same way).
+  The rerun failed the same: the top face's pixels were none within 6 pixels of the background, on a smooth ramp towards the
+  bezel's bright outline, the mip filter's blur at the top face's grazing angle. Round 2 took D: for the drawing cubes
+  (`SwatchCubeCheck.Judge`), `SwatchTiling.Predict`'s `spread` is 2, so a texel of the other kind within twice the footprint
+  keeps the pixel out (the grid's checks keep 1). No threshold moved; fewer pixels are judged. After it every drawing cube has
+  0 wrong pixels; bezel's judged pixels are front 54,439, left 26,115, top 2,342 (top 3,218 before A and D).
+  The suite's crops are pixel-identical to the close views the frame review and the person saw.
+- **Close views, after the frame review:** the clip crops draw the first texel row or column past the `rect` red (that texel
+  is held to the background), since on the trace mask the background is black on both sides and the edge could not be
+  seen. The ring crop moved to the back half's 300 degree crossing of the disc (512 texels, 346, 177); before, it showed
+  only the disc's edge.
+- **Docs.** `CLAUDE.md`: the Patina scenario's layout row (the `drawing` group and its suite), the `src/Patina.Graphs` row
+  (the drawing nodes, `Flattening.Tolerance` 1/256 and why, `PathData`'s curves), `tools/Patina.SampleGraphs` (the four
+  samples), `tests/Patina.Graphs.Tests` (the drawing tests). `guide/patina/samples.md` links each sample's `swatch.png`
+  (`samples/graphs/<name>/swatch.png`, the suite's sheets); `DrawingSamplesDocTests` in `patina-unit` holds it.
+- **Measured** (`drawing-checks.tsv`): size check worst 3 levels (trace), 2 (graticule); halo 4,676 texels beside the trace,
+  all above the bare screen, no glow within 16 of the edge; nothing past any clip and the mark reaching each edge; spheres'
+  correlation 0.973 to 0.991 (rule 0.6). The u-mirrored sphere still correlates 0.973, 0.954 and 0.859 on three samples, so
+  the u-mirror break is required on the sheet only.
+- **Timing** (the filter's ask, T-378): orbits' base colour through `export` in the suite's Debug patina took 5.9 to 9.7 s
+  at 2048 and 125.9 s at 8192, about 2.5 times one planks output at 8192. There is no figure from before the 1/256 tolerance
+  to compare against. The 8192 export is not in the suite: it put the run at 257 s against the 300 s guard.
+- **Frames looked at.** Run 2's frames were put together as one contact sheet per sample (sheet, sphere 0 and 90, cube,
+  close view), plus the 512-beside-2048 pair and bezel's cube with the failing pixels circled. A frame-review subagent
+  (Claude Opus 5.5) checked them against the Goal and Scope. It found the two close views above, which were fixed. Its
+  other findings were measured and found not to be defects. Bezel's sphere 0 and 90 differ in 8,087 pixels. key3's tilt is by
+  design. The outer 2 texels of every 512 export are one background colour, so no mark crosses a tile edge. It noted the
+  trace's flattened segments at 2048 as a nit. The person then saw the same set in round 1
+  (`G:\My Drive\artifacts\carve\M-48\T-380\round-1`).
+- **Rulings.**
+  - The person (round 1): the first frames are right. The cube's edge rule is A. The timing is fine ("All good; A"), so the
+    8192 time is not counted as a real slowdown and nothing is filed for it.
+  - The person (round 2, `G:\My Drive\artifacts\carve\M-48\T-380\round-2`): D, the mip spread for the drawing cubes
+    (against B, raising the black limit to 70; C, leaving bezel's cube out; E, leaving the top face out). A stays.
+  - The person (T-376, carried): coverage, and the size figure held on the drawn masks only, never widened.
+  - The filter (T-378, carried): `Flattening.Tolerance` 1/256 texel.
