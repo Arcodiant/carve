@@ -231,3 +231,36 @@ Written 2026-12-22, before the person's go. The rebase onto `main`, the refactor
 - **A failed `finish` can read as a success.** Have every brief check its merge on `origin`, as the later ones did.
 - **Name the time budget.** The suite's 300 s guard, not a plan, decided that 8192 drawing exports stay out of the
   scenario.
+
+**After the go** (2026-12-23).
+
+- **Rebase onto `main`** (Sonnet 5.5): 207 new commits, among them M-47's `text` node. Eight files conflicted and
+  each kept both sides. `define_graph`'s index stays names-only with `text` in it. Nothing broke.
+- **Refactor pass** (Sonnet 5.5): the 2048-against-512 box-filter check, written five times, is now `BoxFilter.Diffs`.
+- **Review**: three rounds, every reviewer Opus 5.5.
+  - **RV-212** had three reviewers, split by area: the core and nodes, the scenario and its shared checks, and the
+    whole diff. They found 13 findings. One was answered by the person's ruling to keep the drawing cubes' 150 / 60
+    classes. The other 12 were fixed:
+    - a fill lost its area at the top and bottom of `rect`;
+    - `path` had no bound on coordinates. Under the person's ruling "both limits", it now faults past ±16 UV and past
+      4,194,304 flattened points, checked at 8192;
+    - T-378's arc-against-`A` test is added;
+    - older cubes are classed by red at 128 again, and only the drawing cubes use luma;
+    - every drawing check is now shown failing;
+    - stale texts are corrected.
+  - **RV-213** had one reviewer and 4 findings, all fixed: `A`'s radii are checked after F.6.6 scales them; the
+    border check could not fail on a wrap and is replaced by a wrap check on the export with the rect opened; the ring
+    break shares its check; and a class count was wrong. Both rulings for this round were **Waystone's filter's, not
+    the person's**: fix both now.
+  - **RV-214** had one reviewer and one finding: the scaled-radius check refuses some flat arcs whose points stay
+    within ±16. It was answered with no change, by **Waystone's filter's ruling, not the person's**: the limit is on
+    the scaled radii, and the refused arcs lie far off the image.
+- **For the person to confirm or overturn**: the filter's three rulings, the 1/256 flattening tolerance (T-378), "fix
+  both now" (RV-213) and "the limit is on the scaled radii" (RV-214).
+- **Never verified after the go**: the new wrap and ring breaks were seen failing only in the queued job's log
+  (J-20261223-204723-6479a5), and no frame of that run was looked at. `scenario-patina-drawing` runs in about 151 s,
+  the mean of four runs; no single run was timed. `path`'s check now flattens at 8192 on every define and edit, which
+  was measured at about 130 ms and 134 MB for a 590-cubic `d` and nowhere else.
+- **For the next plan**: the coordinate limit took three review rounds, because it was set at review time and not at
+  planning. A node that takes free coordinates should have its reach and point budget decided in its plan.
+
