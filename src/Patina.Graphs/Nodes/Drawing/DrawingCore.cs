@@ -99,13 +99,16 @@ public sealed class DrawingCore
         _edges = _fill ? [.. edges] : [];
         _strokeCells = Bin(_strokes, _width / 2 + 1);
         _edgeCells = Bin(_edges, 1);
-        _edgeBands = new int[_cells][];
-        for (var b = 0; b < _cells; b++)
+        // Each edge into the bands it meets, walking only its own bands (RV-212: not every band over every edge).
+        var bands = new List<int>[_cells];
+        for (var b = 0; b < _cells; b++) bands[b] = [];
+        for (var i = 0; i < _edges.Length; i++)
         {
-            double top = b * CellTexels, bottom = top + CellTexels;
-            _edgeBands[b] = [.. Enumerable.Range(0, _edges.Length).Where(i =>
-                Math.Max(_edges[i].Ay, _edges[i].By) >= top && Math.Min(_edges[i].Ay, _edges[i].By) <= bottom)];
+            double lo = Math.Min(_edges[i].Ay, _edges[i].By), hi = Math.Max(_edges[i].Ay, _edges[i].By);
+            for (var b = Clamp(lo); b <= Clamp(hi); b++)
+                if (hi >= b * CellTexels && lo <= (b + 1) * CellTexels) bands[b].Add(i);
         }
+        _edgeBands = [.. bands.Select(l => l.ToArray())];
     }
 
     /// <summary>Each cell's segments: those within <paramref name="reach"/> texels of some point of the cell.</summary>
@@ -167,7 +170,8 @@ public sealed class DrawingCore
                 double sy = y + Offsets[j];
                 crossings[j].Clear();
                 (k[j], winding[j]) = (0, 0);
-                if (!_fill || sy < _v0 || sy > _v1) continue;
+                // Every row whose sample span meets rect: an area clip weighs samples whose centre lies just outside it.
+                if (!_fill || sy + 0.5 / N <= _v0 || sy - 0.5 / N >= _v1) continue;
                 foreach (var i in _edgeBands[y / CellTexels])
                 {
                     var s = _edges[i];

@@ -209,6 +209,10 @@ public class PathCurvesTests(ITestOutputHelper output)
     [InlineData("M 0 0 A 0.1 0.1 0 0 1 0.2", "command 2 'A' has 6 numbers, but takes one or more groups of 7 numbers")]
     [InlineData("M 0 0 A 0.1 0.1 0 2 1 0.2 0.2", "command 2 'A' has an arc flag that is not 0 or 1")]
     [InlineData("M 0 0 a 0.1 0.1 0 0 0.5 0.2 0.2", "command 2 'a' has an arc flag that is not 0 or 1")]
+    [InlineData("M 0 0 L 16.5 0", "command 2 'L' has a point or arc radius past 16 UV either way")]
+    [InlineData("M 0 0 l 10 0 10 0", "command 2 'l' has a point or arc radius past 16 UV either way")]
+    [InlineData("M 0 0 A 17 1 0 0 1 0.2 0.2", "command 2 'A' has a point or arc radius past 16 UV either way")]
+    [InlineData("M 0 0 C 0 0 0 -16.01 1 1", "command 2 'C' has a point or arc radius past 16 UV either way")]
     [InlineData("M 0 0 C 1 1 1 1 1 1 e", "command 3 'e' is not a path command here (M L H V Z C S Q T A, either case)")]
     public void EveryNewFaultNamesTheCommand(string d, string expected)
     {
@@ -217,6 +221,38 @@ public class PathCurvesTests(ITestOutputHelper output)
         var fault = Assert.Single(read.Faults).Message;
         Assert.Contains("node 'p'", fault);
         Assert.Contains(expected, fault);
+    }
+
+    [Theory]
+    [InlineData("M -16 -16 C 16 16 -16 -16 16 16 S -16 -16 16 16")] // S's reflected control point at 48
+    [InlineData("M -16 -16 Q 16 16 -16 -16 T 16 16")] // T's at -48
+    [InlineData("M 16 0 A 16 16 0 1 1 16 0.0001")] // a whole turn of radius 16
+    [InlineData("M -16 -16 A 16 16 45 1 0 16 16")] // radii scaled up to half the chord, 22.6
+    public void AtTheReachNoCurveComesNearMostStepsAt8192(string d)
+    {
+        // RV-212 (the person's ruling "Both limits"): within PathData.MostReach no curve is cut short by
+        // Flattening.MostSteps at 8192, so every chord keeps the 1/256 bound; the whole run is under it, each curve too.
+        var points = Points(d, 8192);
+        Assert.True(points.Count - 1 < Flattening.MostSteps / 2, $"{points.Count} points");
+        if (d.Contains("A 16 16 0"))
+        {
+            // On a circle a chord of L texels lies L^2 / (8 R) off it at most.
+            const double R = 16 * 8192;
+            var longest = points.Zip(points.Skip(1), (p, q) => Math.Sqrt(Math.Pow(p.U - q.U, 2) + Math.Pow(p.V - q.V, 2)) * 8192).Max();
+            Assert.True(longest * longest / (8 * R) <= Flattening.Tolerance, $"longest chord {longest} texels");
+        }
+    }
+
+    [Fact]
+    public void AMarkPastMostPointsAt8192IsAFaultWhenTheGraphIsChecked()
+    {
+        // Each cubic is 7,095 points at 8192: 600 of them pass PathData.MostPoints, 590 stay under it. The check flattens at 8192,
+        // the largest size, whatever the graph's own size, so a graph that checks clean draws at every size.
+        static string D(int cubics) => "M 0 0 C" + string.Concat(Enumerable.Repeat(" 16 0 0 0 0 0", cubics));
+        var read = TexGraphFile.Read(Graph($"\"d\": \"{D(600)}\"", 64));
+        Assert.Contains($"flattens to more than {PathData.MostPoints} points at 8192 texels", Assert.Single(read.Faults).Message);
+        Assert.Empty(TexGraphFile.Read(Graph($"\"d\": \"{D(590)}\"", 64)).Faults);
+        Assert.NotNull(PathData.Parse(D(600), 64, out _));
     }
 
     // The broken copies: the same checks as above, fed what a wrong reading would give. Each must fail.

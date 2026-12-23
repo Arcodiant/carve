@@ -34,12 +34,16 @@ description: >-
 ### A fill loses its samples at rect's top and bottom edges: the area clip is wrong for fills
 `src/Patina.Graphs/Nodes/Drawing/DrawingCore.cs:170` (rubric 1). A sample row's crossings are built only when the sample's centre `sy` is within `[_v0, _v1]`, but line 212 weights a sample by the share of its eighth-texel span inside `rect`, which is above 0 for a sample whose centre is just outside. That sample then gets winding 0 and `Sample` reads it as outside the fill. The result is a texel below the area-clip value by up to 8 x 0.5 / 64 = 1/16, about 16 levels. It happens when `frac(v1 * size)` lies in `(j/8, j/8 + 1/16)`, and the matching case at `v0`. The u direction is not affected, because crossings are counted whatever `sx` is. Strokes are not affected either. Probe (the real core, a scratch copy): a filled square covering the image, size 64, `rect` `[0, 10.05/64, 1, 32.05/64]`. Row 32 reads **0.0000** where its area is 0.05 (13 levels), while a stroke covering the same texels reads 0.0500. Under ruling S the clip is an area clip at an eighth of a texel, so this is a defect, and it would show in the 512-against-2048 check at a fill's clip edge. No test catches it. `TheClipHoldsAtEachEdgeOfRectAndNothingShowsOpposite` (`DrawingCoreTests.cs:166`) uses a stroke and a texel-aligned `rect` (0.25 x 16). In the samples, key3's `v1` 0.84 happens to fall outside the bad bands at both 512 and 2048. Fix direction: build crossings for every row whose span meets `rect`, that is `sy + 0.5/N > _v0 && sy - 0.5/N < _v1`.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: `DrawingCore` builds a row's crossings for every sample row whose span meets `rect` (`sy + 0.5/N > v0 && sy - 0.5/N < v1`); `AFillKeepsTheAreaOfRowsRectCutsAtItsTopAndBottom` reads 0.9 and 0.05 (the old code, shown failing, 0.875 and 0). Every sample regenerated without `--canonical`: no PNG changed (bytes identical).
 
 ### `d` at the cap with large coordinates allocates gigabytes in CheckParameters and stalls evaluation
 `src/Patina.Graphs/Nodes/Drawing/PathData.cs:151-152`, `:21`, `Flattening.cs:57`, `DrawingCore.cs:103-108` (rubric 1). No bound is put on coordinates. Each Bézier or arc is capped at `MostSteps` = 65,536 points, and `MostCharacters` allows about 1,160 cubics. Probe: `"M0 0C" + "9e9 0 0 0 0 0 " x 1160` (16,245 characters, no fault) gives **76,021,761 points and 4.30 GB allocated in 2.1 s at size 1**, which is the `PathNode.CheckParameters` call (`PathNode.cs:264`) that runs on every define or edit. Evaluating it would then build two `Segment[]` of 76M entries (about 4.9 GB). `_edgeBands` is built by scanning every edge once for each of the `size/32` bands, 256 x 76M predicate calls at 8192, so it does not finish in practice. This all runs inside the global `lock (Prepared)` (`DrawingCore.cs:57`), so it also blocks every other drawing node. The cap's comment ("room for about 800 line commands") covers lines only. A cap on total flattened points, or on coordinate magnitude, is missing. The band loop should go over each edge's own bands instead of every band over every edge.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: By the person's ruling "Both limits" (2026-12-23): `path` faults on any point or `A` radius past ±16 UV (`PathData.MostReach`, "command n 'c' has a point or arc radius past 16 UV either way...") and on a mark past `PathData.MostPoints` = 4,194,304 points ("flattens to more than 4194304 points at 8192 texels..."), counted per command group so it stops early; the budget is enforced in `CheckParameters`, which now flattens at `TextureGraph.MaxSize` (8192), so a graph that checks clean draws at every size and evaluation never meets it. `arc` and `rounded_rect` need neither: their parameters are already 0..1 (at most about 3,217 steps a curve). The edge-band build walks each edge's own bands, not every band over every edge (same bands for any crossing, bytes unchanged). Tests: reach faults in `EveryNewFaultNamesTheCommand`, `AMarkPastMostPointsAt8192IsAFaultWhenTheGraphIsChecked` (600 cubics fault, 590 pass). `guide/patina/nodes.md` gives both limits.
 
 ### Flattening's MostSteps cap silently breaks the 1/256 bound, and the bound's numbers in the docs are stale
 `src/Patina.Graphs/Nodes/Drawing/Flattening.cs:56-57,70`, `PathData.cs:152` (rubric 1, rubric 7). At the cap, `n` is clamped with no fault and no note, so the chord error can be far past `Tolerance`. Probe: `Flattening.Arc` of a circle with radius 1e5 UV at 8192 gives 65,536 steps, chords of 78,540 texels and a sagitta of **0.94 texel** (240 times the tolerance). About 0.35 texel of that error falls within an image's width of the start. `path`'s `A` reaches this with `M 0 0.5 A 100000 100000 0 1 1 0 0.50001`, a large-arc flag and huge radii. `arc` and `rounded_rect` (radii up to 1, at most 3,217 steps) do not reach it. The surrounding numbers are stale since T-378 set 1/256:
@@ -49,12 +53,16 @@ description: >-
 - The test `AnArcIsFlattenedWithinAQuarterTexel` (`DrawingCoreTests.cs:187`) is misnamed, since it asserts `Tolerance`.
 - T-376's As built still gives `n = ceil(|sweep| * sqrt(R / 2))`.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: Under `MostReach` no curve nears `MostSteps` at 8192 (the most is about 14,600, an `S` with its reflected control at 48); `AtTheReachNoCurveComesNearMostStepsAt8192` holds the extremes (C+S, Q+T, a whole turn of radius 16 with its chords checked against 1/256, a scaled-up half at 22.6) under half of `MostSteps`. The stale numbers are fixed with the whole-diff finding below.
 
 ### T-378's "a half ellipse equal to path's A" has no test
 `tests/Patina.Graphs.Tests/ArcNodeTests.cs:79` (rubric 2). The Scope bullet asks for `arc` to equal `path`'s `A` for the same arc. `AHalfEllipseIsItsPointsWorkedByHand` compares against hand-worked polyline points instead. T-378's As built defers the comparison until T-377 lands ("with it landed, a test beside it can compare the two"). T-377 has landed, and no such test exists in ArcNodeTests or PathCurvesTests. If `arc` and `A` differed in angle sense or tilt, nothing would fail.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: `ArcNodeTests.AHalfEllipseEqualsPathsAForTheSameArc` draws the tilted half ellipse by `arc` and by `path`'s `A` at 128 and finds no texel more than 1 level apart; `A` with its sweep flag flipped (the other half) differs in over 200.
 
 ## Findings: the scenario stage and shared checks (claude-opus-5-5)
 
@@ -100,7 +108,9 @@ The person's ruling relieves the sphere and cube of the u-mirror only. It says n
 ### The flattening comments still describe T-376's quarter-texel bound after T-378 moved the shared bound to 1/256
 `src/Patina.Graphs/Nodes/Drawing/PathData.cs:12-14` (T-377's doc comment) gives a Bézier's steps as `n = ceil(sqrt(K * size / (8 * 0.25)))`, "which keeps every chord within a quarter texel". The code at `PathData.cs:152` divides by `8 * Flattening.Tolerance` (1/256). `src/Patina.Graphs/Nodes/Drawing/Flattening.cs:16` says of `MostSteps` that "a full turn of radius 1 at 8192 needs about 400". That figure is right at 1/4 (2π·sqrt(8192/2) ≈ 402). At 1/256 the same turn takes 2π·sqrt(8192·32) ≈ 3,217 steps. T-376's As built (`docs/tasks/T-376-...md:119-120`, "n = ceil(|sweep| * sqrt(R / 2)) ... at most a quarter texel off") is the hand-off the other members built against, and the diff no longer does that either. The cause is the same cross-member change in every case: T-378 changed the shared constant and did not update T-376's and T-377's comments. Rubric 1 (correctness of what the code says about itself) and 7 (As built against the diff). The rulings are not in question; only the text is stale.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: `PathData`'s summary gives `8 * Tolerance` and 1/256; `MostSteps`' comment gives 3,217 for radius 1 and about 14,600 within `MostReach`; `DrawingParameters`' `rect` describes ruling S's area clip; the test is renamed `AnArcIsFlattenedWithinTheTolerance`; T-376's As built gives `n = ceil(|sweep| * sqrt(R / (8 * Tolerance)))`, naming the old quarter-texel form.
 
 ### The cube helper now sorts texels by luma rather than red, and M-47's text stage relies on the old split
 T-380 changed `SwatchTiling.Predict`'s default sort from "red >= 128" to luma (`scenarios/Carve.Scenario.Patina/SwatchTiling.cs`, the `Kind` function; its remark at :38 says the defaults "split at 128 as before" because the grid's texels are grey). `TextStage.cs:277` calls `Predict` with those defaults on the legend's coloured texels (`#d8d4c8` over `#202020`). The comment above that call (`TextStage.cs:276`) still says "as SwatchTiling reads its grid: white at 128 or over" of the red channel. On a legend edge texel the split moves from t ≈ 0.522 to t ≈ 0.533, so a few antialiased texels change class. T-380's As built (`docs/tasks/T-380-...md:79`) says "Helpers widened, defaults unchanged", but the defaults did change for this caller. `scenario-patina`, which is in T-380's Verify, passed, so the effect looks harmless. Still, both the As built and the M-47 comment are wrong about it. Rubric 7, and rubric 1 for the stale comment on the other member's side of the interface.
@@ -110,7 +120,9 @@ T-380 changed `SwatchTiling.Predict`'s default sort from "red >= 128" to luma (`
 ### The catalogue tells agents that drawn marks agree "at every size"
 The `arc`, `path` and `rounded_rect` entries (`src/Patina.Server/NodeCatalogue.cs:43-45`) each end with "Edge texels are 8 x 8 sampled, so a mark agrees with itself at every size". What was built and ruled is narrower: 2048, box-filtered 4 x 4, lies within 4 levels of 512, on the drawn masks only (T-376's rulings A and G1). `guide/patina/nodes.md:82` already says this correctly: "agrees with itself within 4 levels". This text is what `nodes` serves to agents, and it promises more than any test holds. Rubric 1 (docs accuracy against the code and the rulings).
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: `arc`, `path` and `rounded_rect` now end "Edge texels are 8 x 8 sampled, so at 2048 box-filtered to 512 a mark is within 4 levels of 512"; `NodeToolTests` (the 3,686 cap) passes.
 
 ## Summary
 

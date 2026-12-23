@@ -13,7 +13,11 @@ public static class Flattening
     /// <summary>How far a chord may lie from the true curve, in texels at the output size. 1/256, not 1/4 (T-378): an inscribed circle at a quarter texel read 67 levels short at its edge against the same circle at 2048, past RV-68's 4 levels.</summary>
     public const double Tolerance = 1.0 / 256;
 
-    /// <summary>The most steps one arc is cut into, whatever its size: a full turn of radius 1 at 8192 needs about 400.</summary>
+    /// <summary>
+    /// The most steps one curve is cut into, a backstop never reached by what the nodes take: a full turn of radius 1 at
+    /// 8192 needs about 3,217, and within <c>path</c>'s <see cref="PathData.MostReach"/> the most any curve needs at 8192
+    /// is about 14,600 (an <c>S</c> whose reflected control point lies at 48), so the 1/256 bound holds.
+    /// </summary>
     public const int MostSteps = 1 << 16;
 
     /// <summary>

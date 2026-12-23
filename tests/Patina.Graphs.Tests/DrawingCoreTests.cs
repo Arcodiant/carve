@@ -158,6 +158,20 @@ public class DrawingCoreTests
         Assert.Equal(0f, thin[7 * N + 5]);
     }
 
+    [Fact]
+    public void AFillKeepsTheAreaOfRowsRectCutsAtItsTopAndBottom()
+    {
+        // RV-212: v0 cuts row 10 where the first sample's centre lies above rect but its span reaches in (0.2 of it), and
+        // v1 cuts row 32 inside the first sample's span (0.4 of it). The fill's area clip keeps those shares: 0.9 and 0.05
+        // of a texel (the broken copy, crossings built only for rows whose centre is inside rect, read 0.875 and 0).
+        const int size = 64;
+        var square = Line(true, (-0.5, -0.5), (1.5, -0.5), (1.5, 1.5), (-0.5, 1.5));
+        var a = Real([square], Frame(fill: "fill", rect: [0, 10.1 / size, 1, 32.05 / size]), size);
+        Assert.Equal(0.9, a[10 * size + 20], 4);
+        Assert.Equal(0.05, a[32 * size + 20], 4);
+        Assert.Equal(1f, a[20 * size + 20]);
+    }
+
     [Theory]
     [InlineData(0)] // left
     [InlineData(1)] // top
@@ -184,7 +198,7 @@ public class DrawingCoreTests
     [InlineData(0.1, 0.1, 64)]
     [InlineData(0.42, 0.12, 512)]
     [InlineData(0.3, 0.05, 8192)]
-    public void AnArcIsFlattenedWithinAQuarterTexel(double ru, double rv, int size)
+    public void AnArcIsFlattenedWithinTheTolerance(double ru, double rv, int size)
     {
         var points = new List<(double U, double V)>();
         Flattening.Arc(points, 0.5, 0.5, ru, rv, -15, 30, 300, size);

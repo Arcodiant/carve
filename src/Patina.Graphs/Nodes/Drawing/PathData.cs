@@ -9,16 +9,25 @@ namespace Patina.Graphs.Nodes.Drawing;
 /// absolute, and after <c>Z</c> the pen is back at the run's start. Commands are counted from 1 as written, for faults.
 /// At most <see cref="MostCharacters"/> characters. T-377 adds the curves <c>C c S s Q q T t A a</c> as SVG defines them
 /// (<c>S</c>/<c>T</c> reflect the previous curve's last control point, else start at the pen), flattened at <c>size</c>:
-/// a Bézier into <c>n = ceil(sqrt(K * size / (8 * 0.25)))</c> equal steps of t, K the largest second derivative's bound
+/// a Bézier into <c>n = ceil(sqrt(K * size / (8 * Tolerance)))</c> equal steps of t, K the largest second derivative's bound
 /// (<c>6 * max |P0 - 2 P1 + P2|, |P1 - 2 P2 + P3|</c> for a cubic, <c>2 |P0 - 2 P1 + P2|</c> for a quadratic), which
-/// keeps every chord within a quarter texel (<c>dt^2 * max|B''| / 8</c>); an arc is turned from endpoint to centre form
+/// keeps every chord within <see cref="Flattening.Tolerance"/> (1/256) of a texel (<c>dt^2 * max|B''| / 8</c>); an arc is turned from endpoint to centre form
 /// (SVG F.6.5, radii scaled up by F.6.6) and drawn by <see cref="Flattening.Arc"/>. Arc flags must be written apart
 /// from the number after them (<c>1 0 1 x y</c>), not run together. Points depend on the parameters and size only.
+/// Every point and arc radius is within <see cref="MostReach"/> UV either way, so at 8192 no curve comes near
+/// <see cref="Flattening.MostSteps"/> and the 1/256 bound holds; a mark is at most <see cref="MostPoints"/> points at
+/// the size asked (RV-212, the person's ruling "Both limits").
 /// </summary>
 public static class PathData
 {
     /// <summary>The longest <c>d</c> taken, in characters: room for about 800 line commands of four-decimal points.</summary>
     public const int MostCharacters = 16384;
+
+    /// <summary>The farthest a point or an arc radius may be, in UV either way from 0.</summary>
+    public const double MostReach = 16;
+
+    /// <summary>The most points a mark may flatten to at the size asked (about 64 MB of points, 0.3 GB of segments drawn).</summary>
+    public const int MostPoints = 1 << 22;
 
     public const string Known = "M L H V Z C S Q T A, either case";
 
@@ -34,6 +43,12 @@ public static class PathData
         var i = 0;
         var index = 0;
         var numbers = new List<double>();
+        var done = 0;
+        string? Overflowing() => done + (run?.Count ?? 0) <= MostPoints ? null
+            : $"flattens to more than {MostPoints} points at {size} texels, the most a mark may have; draw it with fewer or flatter curves";
+        static bool Far((double U, double V) p) => !(Math.Abs(p.U) <= MostReach && Math.Abs(p.V) <= MostReach);
+        string Beyond(int index, char c) =>
+            $"command {index} '{c}' has a point or arc radius past {MostReach} UV either way, the most allowed (the image is 0..1)";
         var prev = ' ';
         (double U, double V) ctrl = (0, 0);
         while (true)
@@ -73,7 +88,7 @@ public static class PathData
             }
             if (upper == 'Z')
             {
-                if (run is { Count: > 0 }) marks.Add(new Polyline(run, true));
+                if (run is { Count: > 0 }) { marks.Add(new Polyline(run, true)); done += run.Count; }
                 run = null;
                 pen = start;
                 prev = 'Z';
@@ -81,6 +96,7 @@ public static class PathData
             }
             for (var k = 0; k < numbers.Count; k += take)
             {
+                if ((fault = Overflowing()) is not null) return null;
                 if (take > 2 || upper == 'T')
                 {
                     run ??= [pen];
@@ -88,6 +104,14 @@ public static class PathData
                     var oy = relative ? pen.V : 0;
                     (double U, double V) At(int j) => (numbers[k + j] + ox, numbers[k + j + 1] + oy);
                     (double U, double V) Reflected(char a, char b) => prev == a || prev == b ? (2 * pen.U - ctrl.U, 2 * pen.V - ctrl.V) : pen;
+                    var far = upper switch
+                    {
+                        'C' => Far(At(0)) || Far(At(2)) || Far(At(4)),
+                        'S' or 'Q' => Far(At(0)) || Far(At(2)),
+                        'T' => Far(At(0)),
+                        _ => Far((numbers[k], numbers[k + 1])) || Far(At(5)),
+                    };
+                    if (far) { fault = Beyond(index, c); return null; }
                     switch (upper)
                     {
                         case 'C': ctrl = At(2); Cubic(run, pen, At(0), ctrl, At(4), size); pen = At(4); break;
@@ -117,9 +141,10 @@ public static class PathData
                     _ => numbers[k + 1] + (rel ? pen.V : 0),
                 };
                 pen = (u, v);
+                if (Far(pen)) { fault = Beyond(index, c); return null; }
                 if (upper == 'M' && k == 0)
                 {
-                    if (run is { Count: > 0 }) marks.Add(new Polyline(run, false));
+                    if (run is { Count: > 0 }) { marks.Add(new Polyline(run, false)); done += run.Count; }
                     run = [pen];
                     start = pen;
                 }
@@ -127,6 +152,7 @@ public static class PathData
                 prev = upper;
             }
         }
+        if ((fault = Overflowing()) is not null) return null;
         if (run is { Count: > 0 }) marks.Add(new Polyline(run, false));
         return marks;
     }

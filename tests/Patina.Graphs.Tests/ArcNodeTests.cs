@@ -85,6 +85,24 @@ public class ArcNodeTests
     }
 
     [Fact]
+    public void AHalfEllipseEqualsPathsAForTheSameArc()
+    {
+        // T-378's scope: arc equals path's A drawing the same half ellipse; A with its sweep flag flipped (the other half,
+        // the broken copy of an angle sense) must differ.
+        double cu = 0.45, cv = 0.55, ru = 0.35, rv = 0.15, tilt = 20 * Math.PI / 180;
+        (double U, double V) At(double degrees)
+        {
+            double a = degrees * Math.PI / 180, x = ru * Math.Cos(a), y = rv * Math.Sin(a);
+            return (cu + x * Math.Cos(tilt) - y * Math.Sin(tilt), cv + x * Math.Sin(tilt) + y * Math.Cos(tilt));
+        }
+        var (from, to) = (At(200), At(380));
+        string A(int sweep) => $"\"d\": \"M {F(from.U)} {F(from.V)} A {F(ru)} {F(rv)} 20 0 {sweep} {F(to.U)} {F(to.V)}\", \"width\": 0.02";
+        var node = Grey("\"centre\": [0.45, 0.55], \"radii\": [0.35, 0.15], \"tilt\": 20, \"start\": 200, \"sweep\": 180, \"width\": 0.02", 128);
+        Assert.Equal(0, Differing(node, Grey(A(1), 128, type: "path"), 1));
+        Assert.True(Differing(node, Grey(A(0), 128, type: "path"), 12) > 200, "the other half must differ");
+    }
+
+    [Fact]
     public void TiltTurnsClockwiseAsSeenAndTheWrongSenseFails()
     {
         const string p = "\"radii\": [0.4, 0.1], \"width\": 0.02";

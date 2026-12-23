@@ -116,8 +116,8 @@ catalogue, the 8192 export and the docs. Frame reviews were on Sonnet.
 **How T-377 to T-379 plug in.** A drawing node's `Parameters` is `[.. DrawingParameters.Shared, its own...]`, its
 `CheckParameters` yields `DrawingParameters.Check(p)` then its own faults, and its `Evaluate` is one line,
 `DrawingCore.Evaluate(e, size => its mark as polylines in UV)`. Curves are flattened by `Flattening.Arc(points, cu, cv,
-ru, rv, tilt, start, sweep, size)` (n = ceil(|sweep| * sqrt(R / 2)) steps, R the larger radius in texels: at most a
-quarter texel off at that size). The core caches the prepared mark per node and size, so the mark function runs once.
+ru, rv, tilt, start, sweep, size)` (n = ceil(|sweep| * sqrt(R / (8 * Tolerance))) steps, R the larger radius in texels: at most
+Tolerance off at that size; T-378 set Tolerance to 1/256, first a quarter texel, n = ceil(|sweep| * sqrt(R / 2))). The core caches the prepared mark per node and size, so the mark function runs once.
 `path`'s `A` command (T-377) adds a case to `PathData` and calls `Flattening.Arc`.
 
 **The core** (`src/Patina.Graphs/Nodes/Drawing/`; the frame, the coverage rule, the flattening bound and the cap are in

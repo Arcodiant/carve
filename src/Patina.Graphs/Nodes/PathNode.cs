@@ -26,7 +26,8 @@ public sealed class PathNode : NodeType
         foreach (var fault in DrawingParameters.Check(parameters)) yield return fault;
         if (!parameters.Has("d"))
             yield return ("d", "is missing; give SVG path data, for example \"M 0.1 0.5 L 0.9 0.5\"");
-        else if (PathData.Parse(parameters.Text("d"), 1, out var fault) is null)
+        // Flattened at the largest size, so a graph that checks clean is under PathData.MostPoints at every size.
+        else if (PathData.Parse(parameters.Text("d"), TextureGraph.MaxSize, out var fault) is null)
             yield return ("d", fault!);
     }
 
