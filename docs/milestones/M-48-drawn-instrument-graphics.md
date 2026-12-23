@@ -104,3 +104,124 @@ set.
 - [ ] [T-380](../tasks/T-380-drawn-graphics-seen-in-patina-s-scenario.md) — Patina's scenario draws the four drawing samples in every swatch view, and holds 512 and 2048 to one layout
 
 ## Retrospective
+
+Written 2026-12-22, before the person's go. The rebase onto `main`, the refactor pass and the review come after it.
+
+**As planned.**
+
+- **Three node types on one drawing core.** `path` (SVG path data, lines in T-376, `C S Q T A` in T-377), `arc` (T-378)
+  and `rounded_rect` (T-379) share `src/Patina.Graphs/Nodes/Drawing/`: the shared `rect`, `width`, `fill` and
+  `rotation`, `Flattening.Arc`, and `DrawingCore.Evaluate`. A texel outside `rect` is exactly 0 and nothing wraps.
+- **Room in `define_graph`** (T-376): its index is the type names alone, and `nodes` gives each type's gist. It is
+  3,098 of 3,686 characters with `path` in, a margin of 588 before the later types were added.
+- **Content**: the four agreed samples (phosphor-trace, orbits, ringed-planet, bezel) at 512. The person approved each
+  base colour PNG before it was committed. Each has a catalogue entry with a worked example that a test runs, and a row
+  in `guide/patina/nodes.md` and `guide/patina/samples.md`.
+- **The scenario** (T-380): stage group `drawing`, suite `scenario-patina-drawing` (133 s). For each sample it runs
+  `check`, compares the 512 export byte for byte, then the sheet, the sphere at 0 and 90, the cube, and a 2048 crop at
+  the clip edge with the first texel past `rect` drawn in red. It also runs the size check and the halo check. Each of
+  the four breaks fails it.
+- **The order held**: T-376 first, then T-377, T-378 and T-379 side by side, then T-380.
+- **`cairn milestone M-48 verify`** (2026-12-22): every check passes but `review`, which is written after the go.
+  5 of 5 members are done and merged; 49 suites pass, 35 ran and 14 carried. It warns that `CLAUDE.md` is an input of no
+  suite.
+- **Models:**
+
+  | Member | Model | Agents (calls) |
+  |---|---|---|
+  | T-376 | Opus 5.5 | 2 (58, 90): one hand-off at the call checkpoint; the second ran 30 calls past it |
+  | T-377 | Sonnet 5.5 | 1 (56) |
+  | T-378 | Sonnet 5.5 | 1 (46) |
+  | T-379 | Sonnet 5.5 | 2 (57, 10): the second rebased and finished again (below) |
+  | T-380 | Opus 5.5 (the plan's note; the opening table had Sonnet) | 2 (62, 56): one hand-off at the call checkpoint |
+
+  Frame reviews ran on Sonnet 5.5, except T-380's on Opus 5.5. Sonnet held on the three node members with no
+  rework of their code. Each found and measured the curve-flattening miss itself.
+
+**Not as planned.**
+
+- **The coverage rule changed.** The plan held centre sampling and the 4-level size figure. They could not both hold.
+  - Under centre sampling the drawn masks missed the figure by up to 128 levels, at the clip edges and where lines
+    cross.
+  - The person ruled S (T-376 round 2): a texel at an outline or at `rect`'s edge takes the mean of 8 x 8 samples, and
+    the clip is by area. 4 x 4 left the trace at 4.5 levels.
+  - The person also ruled which outputs the figure holds, over two rounds. Option A (round 1) holds it on the drawn
+    masks, not on `base_colour`. G1 (round 3) takes `glow` out too and holds it only to its PNG, since blur at a
+    5-texel radius misses by 4.75 levels by itself.
+  - The figure was never widened.
+- **The flattening bound changed** from 1/4 to 1/256 texel (`Flattening.Tolerance`, T-378).
+  - At 1/4 a filled circle missed the size figure by 67 levels, the orbits by 69 and bezel's corners by 48. 1/64 still
+    missed.
+  - All three node members found it. T-378 landed it in the shared core.
+  - **The ruling is Waystone's filter's, not the person's**, for the person to confirm or overturn. The filter judged
+    1/4 a means and not a ruling, and asked for the time.
+  - Orbits through `export` in the Debug build takes 5.9 s at 2048 and 126 s at 8192, about 2.5 times one planks
+    output there. The person judged the time fine (T-380 round 1). There is no figure from before the change.
+- **The cube checks changed** (T-380).
+  - Bezel's cube had 21 pixels past the dark limit, on a mip-blur ramp at the top face's grazing angle. The first
+    agent's reading, that they lay on the silhouette, was wrong.
+  - The person ruled A: a pixel is judged only with all four neighbours on its own face. This is in the shared
+    `SwatchCubeCheck`, so the older cube checks judge the same way.
+  - A alone did not clear bezel's cube, so the person ruled D (round 2). For the drawing cubes only, a texel of the
+    other class within twice the footprint keeps a pixel out of the check. Bezel's top face now judges 2,342 pixels
+    where it judged 3,218.
+- **T-379's first `finish` reported success and did not land.** Its branch ended at `cairn: finish T-379`, unmerged,
+  on a base without T-377, which landed at the same time. No log was kept to say why. A second agent rebased (a
+  `NodeCatalogue.cs` conflict, both sides kept) and finished it, and the merge was checked on `origin`. The briefs after
+  that asked each member to confirm its merge on `origin`.
+- **Choices members made that the spec did not settle**, reported here and not ruled:
+  - T-376 adds a levels step (0..1 to 0.1..0.95) before phosphor-trace's gradient map, so `check`'s 20..245 rule
+    passes. The person kept it.
+  - T-377 refuses run-together arc flags (`101`), which SVG allows. It has its own series `Angle` and no `Pow`, because
+    the engine-free guard bans `Atan2` and `Pow`.
+  - T-377's transfer Bézier leaves the inner orbit and crosses the outer. The person asked about it in round 1 and
+    approved it in round 2.
+  - `ArcNode` and `RoundedRectNode` sit in `Nodes/` beside `PathNode`, not in `Nodes/Drawing/`.
+  - T-379 added an optional `turnsAboutRect` to `DrawingCore.Evaluate`. `rounded_rect` turns about its own centre, not
+    `rect`'s.
+  - T-380 reaches the drawn masks with `edit_graph` during the run, so the samples carry no test outputs.
+  - The u-mirror break is required on the sheet only (below).
+
+**Never verified.**
+
+- **The sphere cannot tell a mirrored drawing.** A u-mirrored sample still correlates 0.86 to 0.97, against a rule of
+  0.6, so the u-mirror break is caught on the sheet only. The person was not asked.
+- **Speed.** 8192 was timed for phosphor-trace (9.7 s, 618 MB in Release) and orbits (126 s in Debug) only. The cost
+  of 8 x 8 sampling and of 1/256 flattening was measured on no other graph. The 8192 export of orbits was taken out of
+  the suite (257 s against its 300 s guard). Bezel and ringed-planet were never exported at 8192.
+- **Rule A's effect on the older cube checks.** They pass in `scenario-patina`, but their per-face counts were not
+  compared with the earlier ones.
+- **The frames.** No T-380 agent opened a frame itself; an Opus subagent judged them and the person saw the contact
+  sheets. Its nits were left: the phosphor trace shows straight segments at 2048, and each sheet panel also holds a
+  sphere cell.
+- **The half ellipse against `path`'s `A`.** T-378's test compares against hand-worked points, because T-377 had not
+  landed. The direct comparison was not added.
+- **Export through Carve.** No drawing graph was exported or baked through a Carve graph slot. `server-regression`
+  ran in the milestone's verify and passed.
+
+**Known and left.**
+
+- **Blur at small radii misses RV-68's 4 levels across sizes** (T-376: 4.75 levels at a 5-texel radius). Not filed, for
+  the person.
+- **Worktree folders** `D:\Repos\carve\branches\task\T-376` to `T-380`: each `finish` could not remove its folder,
+  because a shell was in it. Git no longer has them, so they can be deleted by hand.
+- **Files written outside the worktrees**: `D:\Repos\carve\verify-t379.log`, `C:\temp\t376`, `/tmp/v377.txt`, and logs
+  in `%TEMP%`. The review files are in `G:\My Drive\artifacts\carve\M-48\`.
+- **Test report** (`cairn test report --since 2d`, a window that holds other work too):
+  - one flaky run each in `server-unit` (T-302's kind), `core-timing` (B-23) and `patina-unit`. The `patina-unit` one
+    was not traced.
+  - `scenario-patina-drawing` failed twice and was flaky once; those are T-380's runs while its cube rule was still
+    being settled.
+  - `patina-regression` is the costliest suite again and caught nothing.
+  - Nothing new was filed: the flakes are already tracked, and the `patina-unit` one has no log here to file from.
+
+**For the next plan.**
+
+- **Measure a rule before binding it.** The size figure, centre sampling and the 1/4 bound were each set at planning
+  without a measurement. Two of them gave way in the first member, and the flattening bound in all three later ones.
+  Before the plan binds a sampling rule and a tolerance together, it should measure one sample at both sizes.
+- **Plan shared-core changes as their own step.** Three members needed the same fix to the shared core at the same
+  time. One landed it; the others had already worked round it, and their brief was changed mid-run.
+- **A failed `finish` can read as a success.** Have every brief check its merge on `origin`, as the later ones did.
+- **Name the time budget.** The suite's 300 s guard, not a plan, decided that 8192 drawing exports stay out of the
+  scenario.
