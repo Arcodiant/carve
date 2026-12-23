@@ -76,10 +76,14 @@ checkpoint; the second ran the frame review and the person's round, applied the 
   and `graticule` masks are added as outputs by `edit_graph` (the sample's file is untouched) and held 512 against 2048
   box-filtered 4 x 4 within 4 levels (T-376's rule; `base_colour` and `glow` are held only to their PNGs). The halo, and the
   breaks in `drawing-breaks.txt`: u-mirror, half-image shift, the ring's back half over the planet, 2048 unfiltered. RV-212
-  added the border check (every 512 export's outer 2 texels are its corner's colour, so no mark crosses a tile's edge) and a
-  break for each check that had none: marks moved across the image's edge, a pixel painted outside the sphere, one texel past
-  each rect changed, each mark cleared from the band inside its rect, the glow left out, the trace's rect opened to the whole
-  image through `edit_graph` (blur wraps, so its glow reaches past the edge), the ring not drawn outside the planet's disc.
+  added a break for each check that had none: a pixel painted outside the sphere, one texel past each rect changed, each mark
+  cleared from the band inside its rect, the glow left out, the trace's rect opened to the whole image through `edit_graph`
+  (blur wraps, so its glow reaches past the edge), the ring not drawn outside the planet's disc. RV-213 replaced RV-212's
+  border check (and its `Rolled` break, a roll of the whole image), which could not fail on a core wrap, with `CheckWrap`: on
+  that open-rect export the trace crosses the right edge, so the right column must hold it and the left 8 columns stay
+  background; its break, "the trace wrapped across the image's edge", copies the right column's texels to the left column. A
+  wrap made in the core is held by `DrawingCoreTests`' broken copy "the clip wrapping". The ring's check is `CheckRing`,
+  called by the stage and its break alike.
 - **Helpers widened, defaults unchanged:** `LibrarySphere.Tones(.., size)`; `SwatchTiling.Predict(.., size, whiteMin,
   blackMax)`: left null (every caller before T-380, TextStage among them) a texel is white at red 128 or more as before; given
   (the drawing cubes, 150 / 60, the person's ruling of 2026-12-23 in RV-212), texels are classed by luma three ways. Until
