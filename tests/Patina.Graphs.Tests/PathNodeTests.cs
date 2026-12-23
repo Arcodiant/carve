@@ -192,17 +192,7 @@ public class PathNodeTests(ITestOutputHelper output)
         var evaluator = new GraphEvaluator(SampleWithMaskOutputs());
         var small = OutputImage.Rgba8(evaluator, name, 512);
         var large = OutputImage.Rgba8(evaluator, name, 2048);
-        var worst = new List<(int Diff, int X, int Y, int C)>();
-        for (var y = 0; y < 512; y++)
-            for (var x = 0; x < 512; x++)
-                for (var c = 0; c < 3; c++)
-                {
-                    var sum = 0;
-                    for (var dy = 0; dy < 4; dy++)
-                        for (var dx = 0; dx < 4; dx++) sum += large[((y * 4 + dy) * 2048 + x * 4 + dx) * 4 + c];
-                    var diff = Math.Abs(sum / 16.0 - small[(y * 512 + x) * 4 + c]);
-                    worst.Add(((int)Math.Ceiling(diff - 1e-9), x, y, c));
-                }
+        var worst = BoxFilter.Diffs(small, large, 4, 3).Select(d => (Diff: (int)Math.Ceiling(d.Diff - 1e-9), d.X, d.Y, d.C)).ToList();
         var top = worst.OrderByDescending(w => w.Diff).Take(12).ToList();
         // A texel whose 4 x 4 block straddles an edge of the screen rect, where the clip is a hard step at each size.
         bool AtClip((int Diff, int X, int Y, int C) w) =>

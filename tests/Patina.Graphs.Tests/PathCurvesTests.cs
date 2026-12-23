@@ -296,18 +296,9 @@ public class PathCurvesTests(ITestOutputHelper output)
         var evaluator = new GraphEvaluator(SampleWithMaskOutputs());
         var small = OutputImage.Rgba8(evaluator, name, 512);
         var large = OutputImage.Rgba8(evaluator, name, 2048);
-        var worst = (Diff: 0.0, X: 0, Y: 0);
-        var over = 0;
-        for (var y = 0; y < 512; y++)
-            for (var x = 0; x < 512; x++)
-            {
-                var sum = 0;
-                for (var dy = 0; dy < 4; dy++)
-                    for (var dx = 0; dx < 4; dx++) sum += large[((y * 4 + dy) * 2048 + x * 4 + dx) * 4];
-                var diff = Math.Abs(sum / 16.0 - small[(y * 512 + x) * 4]);
-                if (diff > 4 + 1e-9) over++;
-                if (diff > worst.Diff) worst = (diff, x, y);
-            }
+        var diffs = BoxFilter.Diffs(small, large, 4, 1).ToList();
+        var worst = diffs.MaxBy(d => d.Diff);
+        var over = diffs.Count(d => d.Diff > 4 + 1e-9);
         output.WriteLine($"{name}: worst {worst.Diff:F2} levels at ({worst.X}, {worst.Y}), {over} texels over 4");
         Assert.True(over == 0, $"{name}: {over} texels over 4 levels, the worst {worst.Diff:F2} at ({worst.X}, {worst.Y})");
     }

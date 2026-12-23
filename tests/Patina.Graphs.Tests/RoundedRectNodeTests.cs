@@ -155,16 +155,8 @@ public class RoundedRectNodeTests
     {
         var small = Grey(P, 512);
         var large = Grey(P, 2048);
-        var worst = 0.0;
-        (int, int, byte) at = default;
-        for (var y = 0; y < 512; y++)
-            for (var x = 0; x < 512; x++)
-            {
-                var sum = 0;
-                for (var dy = 0; dy < 4; dy++)
-                    for (var dx = 0; dx < 4; dx++) sum += large[(y * 4 + dy) * 2048 + x * 4 + dx];
-                { var d = Math.Abs(sum / 16.0 - small[y * 512 + x]); if (d > worst) { worst = d; at = (x, y, small[y * 512 + x]); } }
-            }
+        var (worst, x, y, _) = BoxFilter.Diffs(small, large, 1, 1).MaxBy(d => d.Diff);
+        var at = (x, y, small[y * 512 + x]);
         Assert.True(worst <= 4, $"worst {worst} levels at {at}");
     }
 
@@ -239,16 +231,7 @@ public class RoundedRectNodeTests
         var evaluator = new GraphEvaluator(Sample());
         var small = OutputImage.Rgba8(evaluator, "base_colour", 512);
         var large = OutputImage.Rgba8(evaluator, "base_colour", 2048);
-        var worst = 0.0;
-        for (var y = 0; y < 512; y++)
-            for (var x = 0; x < 512; x++)
-                for (var c = 0; c < 3; c++)
-                {
-                    var sum = 0;
-                    for (var dy = 0; dy < 4; dy++)
-                        for (var dx = 0; dx < 4; dx++) sum += large[((y * 4 + dy) * 2048 + x * 4 + dx) * 4 + c];
-                    worst = Math.Max(worst, Math.Abs(sum / 16.0 - small[(y * 512 + x) * 4 + c]));
-                }
+        var worst = BoxFilter.Diffs(small, large, 4, 3).Max(d => d.Diff);
         Assert.True(worst <= 4, $"worst {worst} levels");
     }
 }

@@ -103,6 +103,12 @@ set.
 - [ ] [T-379](../tasks/T-379-the-rounded-rect-node.md) — A rounded_rect node draws a stroked or filled rounded rectangle, turned about its centre, with the bezel sample
 - [ ] [T-380](../tasks/T-380-drawn-graphics-seen-in-patina-s-scenario.md) — Patina's scenario draws the four drawing samples in every swatch view, and holds 512 and 2048 to one layout
 
+## Notes
+
+### Refactor pass
+
+Edited: the 2048-box-filtered-4x4-against-512 check (RV-68) was written out five times, in `PathNodeTests`, `PathCurvesTests`, `ArcNodeTests` and twice in `RoundedRectNodeTests`. The loop now lives once in `tests/Patina.Graphs.Tests/BoxFilter.cs` (`BoxFilter.Diffs`), and each test keeps its own channels, its own clip-edge accounting (`PathNodeTests`), its own over-count (`PathCurvesTests`) and its own 4-level threshold, so no tolerance or target moved. Looked at and left: `DrawingCore.Evaluate`'s `turnsAboutRect` is still needed (`RoundedRectNode` turns its own mark about its centre), `DrawingParameters` already holds the shared parameter list, check and frame once, and the three nodes' own `CheckParameters` and marks differ. Re-run: `cairn milestone M-48 verify`.
+
 ## Retrospective
 
 Written 2026-12-22, before the person's go. The rebase onto `main`, the refactor pass and the review come after it.

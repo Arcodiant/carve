@@ -166,15 +166,7 @@ public class ArcNodeTests
     {
         var small = Grey(p, 512);
         var large = Grey(p, 2048);
-        var worst = 0.0;
-        for (var y = 0; y < 512; y++)
-            for (var x = 0; x < 512; x++)
-            {
-                var sum = 0;
-                for (var dy = 0; dy < 4; dy++)
-                    for (var dx = 0; dx < 4; dx++) sum += large[(y * 4 + dy) * 2048 + x * 4 + dx];
-                worst = Math.Max(worst, Math.Abs(sum / 16.0 - small[y * 512 + x]));
-            }
+        var worst = BoxFilter.Diffs(small, large, 1, 1).Max(d => d.Diff);
         Assert.True(worst <= 4, $"the worst texel is {worst} levels off");
     }
 
