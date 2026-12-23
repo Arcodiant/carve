@@ -115,9 +115,9 @@ internal static class SwatchCubeCheck
     /// that read above <see cref="SwatchTiling.BlackMax"/>, and the pixels judged, per face. A face's wrong pixels are held to 0.5 %
     /// of its own judged pixels, so a fault on the top face, which a third of the frame's whole could hide, still fails.
     /// </summary>
-    private static (int[] Wrong, int[] Judged) ByFace(ScenarioFrame frame, byte[] texels, Grid grid, int tiling, int size = 64, double whiteMin = 128, double blackMax = 127.99, List<string>? wrongAt = null)
+    private static (int[] Wrong, int[] Judged) ByFace(ScenarioFrame frame, byte[] texels, Grid grid, int tiling, int size = 64, double whiteMin = 128, double blackMax = 127.99, List<string>? wrongAt = null, float spread = 1)
     {
-        var predicted = SwatchTiling.Predict(texels, 0, tiling, tiling, grid.Plain, Facing, size, whiteMin, blackMax);
+        var predicted = SwatchTiling.Predict(texels, 0, tiling, tiling, grid.Plain, Facing, size, whiteMin, blackMax, spread);
         var wrong = new int[6];
         var judged = new int[6];
         for (var at = 0; at < predicted.Length; at++)
@@ -141,7 +141,7 @@ internal static class SwatchCubeCheck
 
     /// <summary>T-380: another graph's cube at angle 0 and tiling 1, judged face by face as the grid's is, its texels <paramref name="size"/> a side and classed white or black by luma.</summary>
     internal static (int[] Wrong, int[] Judged) Judge(ScenarioFrame frame, byte[] texels, int size, double whiteMin, double blackMax, bool mirror = false, List<string>? wrongAt = null) =>
-        ByFace(frame, texels, Trace(0, mirror ? (_, h) => h with { U = 1 - h.U } : null), 1, size, whiteMin, blackMax, wrongAt);
+        ByFace(frame, texels, Trace(0, mirror ? (_, h) => h with { U = 1 - h.U } : null), 1, size, whiteMin, blackMax, wrongAt, 2);
 
     internal static bool FaceWrong((int[] Wrong, int[] Judged) r) => Enumerable.Range(0, 6).Any(f => r.Wrong[f] > r.Judged[f] / 200);
 

@@ -35,9 +35,10 @@ internal static class SwatchTiling
     /// <summary>Per pixel: +1 predicted white, -1 predicted black, 0 not judged, from the 64 px red channel at tiling (tu, tv).</summary>
     /// <remarks>T-380: <paramref name="size"/> is the texels' side; a texel is white at luma <paramref name="whiteMin"/> or more,
     /// black at <paramref name="blackMax"/> or less, and between them neither, so a pixel over it is not judged (the grid's
-    /// texels are 0 or 255 grey, so its luma is its red, and its defaults split at 128 as before).</remarks>
+    /// texels are 0 or 255 grey, so its luma is its red, and its defaults split at 128 as before). A texel of another kind within <paramref name="spread"/> footprints keeps the pixel out
+    /// (the person's ruling D: 2 for the drawing cubes, how far a mip filter reaches at the top face's grazing angle).</remarks>
     public static sbyte[] Predict(byte[] texels, float angle, int tu, int tv, SwatchSphere.Hit?[,]? given = null, float facing = Facing,
-        int size = Size, double whiteMin = 128, double blackMax = 127.99)
+        int size = Size, double whiteMin = 128, double blackMax = 127.99, float spread = 1)
     {
         var hits = given ?? SwatchSphere.HitsAt(angle);
         sbyte Kind(int x, int y)
@@ -55,7 +56,7 @@ internal static class SwatchTiling
                 var footprint = MathF.Max(
                     MathF.Max(Wrapped((right.U - hit.U) * tu), Wrapped((below.U - hit.U) * tu)),
                     MathF.Max(Wrapped((right.V - hit.V) * tv), Wrapped((below.V - hit.V) * tv))) * size;
-                var reach = (int)MathF.Ceiling(footprint) + 1;
+                var reach = (int)MathF.Ceiling(footprint * spread) + 1;
                 var tx = (int)MathF.Floor(hit.U * tu * size);
                 var ty = (int)MathF.Floor(hit.V * tv * size);
                 var kind = Kind(tx, ty);
