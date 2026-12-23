@@ -273,7 +273,7 @@ internal sealed class TextStage : IPatinaStage
     private List<string> JudgeCube(string what, ScenarioFrame frame, byte[] texels, SwatchCubeCheck.Grid grid, Func<int, SwatchSphere.Hit, SwatchSphere.Hit>? flaw)
     {
         var plain = flaw is null ? grid.Plain : SwatchCubeCheck.Trace(0, flaw).Plain;
-        // Plastic is the light texel (red 216) and ink the dark (32), as SwatchTiling reads its grid: white at 128 or over.
+        // Plastic is the light texel (red 216) and ink the dark (32), as SwatchTiling reads its grid by default: white at red 128 or over.
         var predicted = SwatchTiling.Predict(texels, 0, 1, 1, plain, 0.3f);
         var failures = new List<string>();
         foreach (var face in new[] { 0, 3, 4 })

@@ -69,17 +69,23 @@ Fix: `ArcNodeTests.AHalfEllipseEqualsPathsAForTheSameArc` draws the tilted half 
 ### SwatchTiling.Predict's new luma classing changes what TextStage's cube judges
 `scenarios/Carve.Scenario.Patina/SwatchTiling.cs:44-48` (the new `Kind`), reached with defaults from `TextStage.cs:277`. Rubric 1 (it breaks something elsewhere). The old rule classed a texel white on **red** >= 128. The new default classes it on **luma** >= 128, black <= 127.99, neither between. For the grid's grey texels this is the same: I checked all 256 grey levels and none changes class or falls in the gap. But TextStage hands `Predict` the legend's texels, which are not grey: plastic `#d8d4c8` mixed with ink `#202020`. Any edge texel with a mask of about 0.467 to 0.478 is now black where it was white. Example: (129.5, 127.4, 121) has red 129.5 (white before) and luma 127.4 (black now). In the committed `samples/graphs/legend/base_colour.png`, 5 texels change class. So the set of pixels the text cube judges has changed. Ruling A doesn't cover this: it lives in `ByFace`, which TextStage doesn't call. The remark at `SwatchTiling.cs:36-38` ("its defaults split at 128 as before") and the As built's "defaults unchanged" are both false for TextStage. Reading red when `whiteMin`/`blackMax` are left at their defaults would keep the old behaviour.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: `SwatchTiling.Predict`'s `whiteMin`/`blackMax` (and `SwatchCubeCheck.ByFace`'s) default to null, and left null a texel is white at red 128 or more and black below, the code before T-380 exactly; luma classing is used only where they are given, by the drawing cubes (`SwatchCubeCheck.Judge`, 150 / 60). Ruling A stays in `ByFace` for every cube. The remark and `TextStage.cs:276` ("white at red 128 or over") now say what the code does. `scenario-patina-drawing` passes.
 
 ### No check that a mark stays inside its tile ("no mark crosses a tile's edge")
 `DrawingStage.cs:190-191` (the tiled cell). Rubric 2. The Scope bullet says the tiled cell shows the clip: no mark crosses a tile's edge. The tiled cell is checked against the same 512 export, tiled. If the drawing core wrapped a mark across the image edge, the export would hold the wrapped texels, the prediction would hold them too, and the cell would still pass. The byte-for-byte check against the committed PNGs doesn't help, because `tools/Patina.SampleGraphs` remakes those PNGs from the same code. The half-image shift break (`DrawingStage.cs:426`) shifts the prediction, not the product, so it shows a wrong prediction failing, not a wrap. The As built's "the outer 2 texels of every 512 export are one background colour" was measured by the frame review; the stage doesn't check it. ringed-planet has no `rect` and no clip check at all, so nothing in this stage would catch its ring wrapping.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: `DrawingStage.CheckBorder`: every 512 export's outer 2 texels must be its corner texel's colour (measured 0 off on all five exports, in `drawing-checks.tsv`). A mark the core wrapped across the image's edge would be in the export and so in the prediction; here it fails. Break "marks moved across the image's edge" (the base colour moved half an image, wrapping) fails it on all four samples (96 to 4,073 texels), ringed-planet included.
 
 ### The halo's "no glow past the image edge" check cannot fail on a wrap in this sample
 `DrawingStage.cs:346` and `:357`. Rubric 2. The trace's `rect` is u/v 0.08 to 0.92, so at 512 it stays at least 40 texels from every edge. The glow is `blur` `smooth` at radius 0.01: 5 texels a pass, 15 at most over three passes. So the glow is 0 within 16 texels of the edge whether or not the blur wraps, and the check holds for the very fault it names. It would only fail if the clip failed and the trace ran to u 1. No break is made for it.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: `blur` wraps by design (so that it tiles), so a glow reaches past the image's edge only when the trace comes within the blur's reach of it, which the `rect` clip prevents. The check stays (no glow within 16 texels of the edge) and is now shown failing on that fault: break "the trace's rect opened to the whole image" sets the trace's `rect` to 0..1 through `edit_graph`, exports `trace` and `glow` at 512, and the check fails (906 texels of glow within 16 of the edge, the wrapped glow at u 0 among them).
 
 ### Several checks are never shown failing (Goal: "Every check is shown failing")
 Rubric 2. These have no break, required or recorded, in `drawing-breaks.txt`:
@@ -91,17 +97,23 @@ Rubric 2. These have no break, required or recorded, in `drawing-breaks.txt`:
 
 The person's ruling relieves the sphere and cube of the u-mirror only. It says nothing about the clip, halo or ring checks. A one-texel change to the far side of `rect` in the decoded 2048 texels, made on the scenario's side as the 2048-unfiltered break is, would show the clip check failing.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: each now has a required break in `drawing-breaks.txt`, made on the scenario side, that fails the check it names: one texel past each `rect` changed in the decoded 2048 texels (the clip check, 1 texel, on phosphor-trace, orbits and bezel); each mark cleared from the band inside its `rect` ("the mark does not reach its rect's edge", all three); the glow left out (the halo beside the trace, 4,676 of 4,676) and the trace's `rect` opened (the halo at the edge, above); the ring not drawn outside the planet's disc (every texel past radius 0.22 painted the planet's colour: 0 hidden, 122 shown); a pixel painted outside the sphere (the silhouette, 1 pixel, on all four samples). Only the cube's u-mirror stays recorded, as ruled.
 
 ### The drawing cubes' texel classes (luma 150 / 60) are a new rule with no recorded ruling
 `DrawingStage.cs:31-32`, used at `:165`. Rubric 1 and the task's Notes ("a rule the existing library checks do not settle goes back to the person"). The grid splits texels at 128. The drawing cubes leave every texel with luma between 60 and 150 unjudged, along with every pixel whose footprint (twice the footprint, under D) touches one. The As built lists rulings A and D and says "no threshold moved", but neither the As built nor the stage's comment records where 150 and 60 come from or that the person ruled them. Judged counts are healthy (front 54,439 to 64,286), so the check is not empty. The finding is that this band was chosen, not ruled.
 
-**Outcome:** —
+**Outcome:** no change needed: the person ruled 2026-12-23 to keep 150 / 60 for the drawing cubes
+
+The ruling is recorded at the constants (`DrawingStage.cs`, `CubeWhiteMin`/`CubeBlackMax`) and in T-380's As built.
 
 ### PhosphorTraceBoundedMemoryTests is not in CLAUDE.md and the suite estimate is unchanged
 `tests/Patina.Server.Tests/PhosphorTraceBoundedMemoryTests.cs` (an 8192 export with a 10-minute deadline, in `patina-regression`). Rubric 7. The `tests/Patina.Server.Tests` row of `CLAUDE.md` names the regression classes (`PatinaProcessTests`, `ExportBoundedMemoryTests`, `TransformDistanceBoundedMemoryTests`, `TextBoundedMemoryTests`) but not this one. `patina-regression`'s `est-seconds` (`tests.json`, 1240) was not raised for it, though orbits' 8192 export alone took 125.9 s in Debug (As built).
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: `CLAUDE.md`'s `tests/Patina.Server.Tests` row names `PhosphorTraceBoundedMemoryTests` (the phosphor-trace base colour at 8192, a 10-minute deadline); `patina-regression`'s `est-seconds` is 1450, from `cairn test report --since 12h` (wall 1,452.6 s).
 
 ## Findings: the whole diff (claude-opus-5-5)
 
@@ -115,7 +127,9 @@ Fix: `PathData`'s summary gives `8 * Tolerance` and 1/256; `MostSteps`' comment 
 ### The cube helper now sorts texels by luma rather than red, and M-47's text stage relies on the old split
 T-380 changed `SwatchTiling.Predict`'s default sort from "red >= 128" to luma (`scenarios/Carve.Scenario.Patina/SwatchTiling.cs`, the `Kind` function; its remark at :38 says the defaults "split at 128 as before" because the grid's texels are grey). `TextStage.cs:277` calls `Predict` with those defaults on the legend's coloured texels (`#d8d4c8` over `#202020`). The comment above that call (`TextStage.cs:276`) still says "as SwatchTiling reads its grid: white at 128 or over" of the red channel. On a legend edge texel the split moves from t ≈ 0.522 to t ≈ 0.533, so a few antialiased texels change class. T-380's As built (`docs/tasks/T-380-...md:79`) says "Helpers widened, defaults unchanged", but the defaults did change for this caller. `scenario-patina`, which is in T-380's Verify, passed, so the effect looks harmless. Still, both the As built and the M-47 comment are wrong about it. Rubric 7, and rubric 1 for the stale comment on the other member's side of the interface.
 
-**Outcome:** —
+**Outcome:** fixed
+
+Fix: as the scenario-stage finding above: left at its defaults `Predict` classes on red 128 again, so TextStage's legend texels class as before T-380; `TextStage.cs:276` says "white at red 128 or over"; T-380's As built says the defaults classed by luma until RV-212 and now read red as before, with luma only for the drawing cubes.
 
 ### The catalogue tells agents that drawn marks agree "at every size"
 The `arc`, `path` and `rounded_rect` entries (`src/Patina.Server/NodeCatalogue.cs:43-45`) each end with "Edge texels are 8 x 8 sampled, so a mark agrees with itself at every size". What was built and ruled is narrower: 2048, box-filtered 4 x 4, lies within 4 levels of 512, on the drawn masks only (T-376's rulings A and G1). `guide/patina/nodes.md:82` already says this correctly: "agrees with itself within 4 levels". This text is what `nodes` serves to agents, and it promises more than any test holds. Rubric 1 (docs accuracy against the code and the rulings).

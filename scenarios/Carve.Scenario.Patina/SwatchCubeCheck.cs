@@ -115,7 +115,7 @@ internal static class SwatchCubeCheck
     /// that read above <see cref="SwatchTiling.BlackMax"/>, and the pixels judged, per face. A face's wrong pixels are held to 0.5 %
     /// of its own judged pixels, so a fault on the top face, which a third of the frame's whole could hide, still fails.
     /// </summary>
-    private static (int[] Wrong, int[] Judged) ByFace(ScenarioFrame frame, byte[] texels, Grid grid, int tiling, int size = 64, double whiteMin = 128, double blackMax = 127.99, List<string>? wrongAt = null, float spread = 1)
+    private static (int[] Wrong, int[] Judged) ByFace(ScenarioFrame frame, byte[] texels, Grid grid, int tiling, int size = 64, double? whiteMin = null, double? blackMax = null, List<string>? wrongAt = null, float spread = 1)
     {
         var predicted = SwatchTiling.Predict(texels, 0, tiling, tiling, grid.Plain, Facing, size, whiteMin, blackMax, spread);
         var wrong = new int[6];

@@ -184,7 +184,7 @@
         "samples/fonts/**"
       ],
       "resources": "cpu",
-      "est-seconds": 1240
+      "est-seconds": 1450
     },
     {
       "id": "finish-acceptance-unit",

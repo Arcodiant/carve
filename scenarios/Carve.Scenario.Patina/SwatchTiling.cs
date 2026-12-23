@@ -33,18 +33,21 @@ internal static class SwatchTiling
         """;
 
     /// <summary>Per pixel: +1 predicted white, -1 predicted black, 0 not judged, from the 64 px red channel at tiling (tu, tv).</summary>
-    /// <remarks>T-380: <paramref name="size"/> is the texels' side; a texel is white at luma <paramref name="whiteMin"/> or more,
-    /// black at <paramref name="blackMax"/> or less, and between them neither, so a pixel over it is not judged (the grid's
-    /// texels are 0 or 255 grey, so its luma is its red, and its defaults split at 128 as before). A texel of another kind within <paramref name="spread"/> footprints keeps the pixel out
+    /// <remarks>T-380: <paramref name="size"/> is the texels' side. With <paramref name="whiteMin"/> and <paramref name="blackMax"/>
+    /// left null a texel is white at red 128 or more and black below, exactly as before T-380 (the grid and TextStage's legend rely
+    /// on it). Given, a texel is white at luma <paramref name="whiteMin"/> or more, black at <paramref name="blackMax"/> or less, and
+    /// between them neither, so a pixel over it is not judged. A texel of another kind within <paramref name="spread"/> footprints keeps the pixel out
     /// (the person's ruling D: 2 for the drawing cubes, how far a mip filter reaches at the top face's grazing angle).</remarks>
     public static sbyte[] Predict(byte[] texels, float angle, int tu, int tv, SwatchSphere.Hit?[,]? given = null, float facing = Facing,
-        int size = Size, double whiteMin = 128, double blackMax = 127.99, float spread = 1)
+        int size = Size, double? whiteMin = null, double? blackMax = null, float spread = 1)
     {
         var hits = given ?? SwatchSphere.HitsAt(angle);
         sbyte Kind(int x, int y)
         {
-            var luma = SwatchStage.Luma(texels.AsSpan(((((y % size) + size) % size) * size + (((x % size) + size) % size)) * 4, 4));
-            return (sbyte)(luma >= whiteMin ? 1 : luma <= blackMax ? -1 : 0);
+            var at = ((((y % size) + size) % size) * size + (((x % size) + size) % size)) * 4;
+            if (whiteMin is not { } light || blackMax is not { } dark) return (sbyte)(texels[at] >= 128 ? 1 : -1);
+            var luma = SwatchStage.Luma(texels.AsSpan(at, 4));
+            return (sbyte)(luma >= light ? 1 : luma <= dark ? -1 : 0);
         }
         static float Wrapped(float d) => MathF.Abs(d - MathF.Round(d));
         var judged = new sbyte[N * N];

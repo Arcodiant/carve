@@ -28,6 +28,7 @@ internal sealed class DrawingStage : IPatinaStage
     private const int SheetTop = 24;
 
     /// <summary>A texel at this luma or more is white for the cube, at <see cref="CubeBlackMax"/> or less black, between them not judged.</summary>
+    /// <remarks>The person ruled 2026-12-23 (RV-212): keep 150 / 60 for the drawing cubes (the grid's cubes keep red 128).</remarks>
     internal const double CubeWhiteMin = 150;
     internal const double CubeBlackMax = 60;
 
@@ -69,7 +70,7 @@ internal sealed class DrawingStage : IPatinaStage
         {
             var d = await SampleAsync(driver, checks, samples, sample);
             done.Add(d);
-            if (sample.Clip is { } clip) await ClipAsync(driver, checks, sample.Name, clip, sample.Name == "orbits" ? times : null);
+            if (sample.Clip is { } clip) await ClipAsync(driver, checks, sample.Name, clip, sample.Name == "orbits" ? times : null, breaks);
             if (sample.Name == "phosphor-trace") await TraceAsync(driver, checks, d, breaks);
             if (sample.Name == "ringed-planet") await RingAsync(driver, checks, d, breaks);
         }
@@ -114,6 +115,7 @@ internal sealed class DrawingStage : IPatinaStage
             var mine = Path.Combine(folder, file);
             checks.Check(File.Exists(mine) && File.ReadAllBytes(mine).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(committed, file))), $"drawing: {s.Name}'s exported {file} is not the committed file byte for byte");
             files[file] = DecodeAt(Path.Combine(committed, file), Size);
+            Measured(s.Name, $"{file}: texels of the outer 2 not the corner's colour", $"{CheckBorder(checks, s.Name, file, files[file])}");
         }
         // The drawing samples have base colour and named outputs only: base_colour first, then the names a to z.
         string[] columns = [.. kept.Where(f => f == "base_colour.png"), .. kept.Where(f => f != "base_colour.png")];
@@ -128,10 +130,8 @@ internal sealed class DrawingStage : IPatinaStage
         foreach (var (frame, angle) in new[] { (sphere0, 0f), (sphere90, 90f) })
         {
             if (frame.Width != SwatchSphere.Size || frame.Height != SwatchSphere.Size) { checks.Check(false, $"drawing: {s.Name} sphere {angle} is {frame.Width} x {frame.Height}"); continue; }
-            var (outside, slateInside, inside) = LibrarySphere.Silhouette(frame, angle);
+            var (outside, slateInside, inside) = CheckSilhouette(checks, s.Name, frame, angle);
             Measured(s.Name, $"sphere {angle} silhouette outside / slate inside / inside", $"{outside} / {slateInside} / {inside}");
-            checks.Check(outside == 0 && slateInside <= inside * SwatchStage.SlateInside,
-                $"drawing: {s.Name} sphere {angle}: {outside} pixel(s) outside the silhouette are not the slate, {slateInside} of {inside} inside are");
         }
         var (r, n) = SphereCorrelation(d, mirror: false);
         Measured(s.Name, "sphere correlation (r over pixels)", $"{r:0.000} over {n}");
@@ -149,6 +149,39 @@ internal sealed class DrawingStage : IPatinaStage
             for (var x = 0; x < side; x++)
                 Buffer.BlockCopy(image, (y * side + side - 1 - x) * 4, mirrored, (y * side + x) * 4, 4);
         return mirrored;
+    }
+
+    /// <summary>The image moved half its side in u and v, wrapping: the break that puts marks across the tile's edge.</summary>
+    private static byte[] Rolled(byte[] image, int side)
+    {
+        var rolled = new byte[image.Length];
+        for (var y = 0; y < side; y++)
+            for (var x = 0; x < side; x++)
+                Buffer.BlockCopy(image, (((y + side / 2) % side) * side + (x + side / 2) % side) * 4, rolled, (y * side + x) * 4, 4);
+        return rolled;
+    }
+
+    /// <summary>
+    /// No mark crosses a tile's edge: every texel of an export's outer 2 is its corner texel's colour. The tiled cell is the export
+    /// tiled, so a mark wrapped across the image's edge by the core would be in the export, the prediction and the cell alike; here it
+    /// shows.
+    /// </summary>
+    private static int CheckBorder(PatinaChecks checks, string name, string file, byte[] texels)
+    {
+        var off = 0;
+        for (var y = 0; y < Size; y++)
+            for (var x = 0; x < Size; x++)
+                if ((x < 2 || y < 2 || x >= Size - 2 || y >= Size - 2) && !texels.AsSpan((y * Size + x) * 4, 3).SequenceEqual(texels.AsSpan(0, 3))) off++;
+        checks.Check(off == 0, $"drawing: {name} {file}: {off} texel(s) of the outer 2 are not the corner's colour, so a mark reaches the tile's edge");
+        return off;
+    }
+
+    private static (int Outside, int SlateInside, int Inside) CheckSilhouette(PatinaChecks checks, string name, ScenarioFrame frame, float angle)
+    {
+        var (outside, slateInside, inside) = LibrarySphere.Silhouette(frame, angle);
+        checks.Check(outside == 0 && slateInside <= inside * SwatchStage.SlateInside,
+            $"drawing: {name} sphere {angle}: {outside} pixel(s) outside the silhouette are not the slate, {slateInside} of {inside} inside are");
+        return (outside, slateInside, inside);
     }
 
     private static (double R, int Pixels) SphereCorrelation(Done d, bool mirror)
@@ -205,7 +238,7 @@ internal sealed class DrawingStage : IPatinaStage
     /// The clipped edge at 2048: every texel from the edge to its depth is the background, the band just inside holds the mark (so
     /// the clip is not met by nothing drawn there), and a crop where the mark meets the edge, 4 x, is kept for a person.
     /// </summary>
-    private async Task ClipAsync(ScenarioDriver driver, PatinaChecks checks, string name, Clip c, StringBuilder? times)
+    private async Task ClipAsync(ScenarioDriver driver, PatinaChecks checks, string name, Clip c, StringBuilder? times, StringBuilder breaks)
     {
         if (c.Output != "base_colour") await AddMasksAsync(checks);
         var folder = Path.Combine(driver.RunFolder, $"drawing-{name}-2048");
@@ -213,17 +246,38 @@ internal sealed class DrawingStage : IPatinaStage
         await ExportAsync(checks, folder, Big, c.Output);
         times?.AppendLine(CultureInfo.InvariantCulture, $"{name} {c.Output} at {Big}: {watch.Elapsed.TotalSeconds:0.0} s");
         var texels = DecodeAt(Path.Combine(folder, c.Output + ".png"), Big);
-        ReadOnlySpan<byte> At(int along, int across) => c.Vertical ? texels.AsSpan((along * Big + across) * 4, 4) : texels.AsSpan((across * Big + along) * 4, 4);
-        var background = texels.AsSpan((c.By * Big + c.Bx) * 4, 4).ToArray();
+        var (wrong, peak, floor, peakAt) = CheckClip(checks, name, c, texels);
+        Measured(name, "texels past the clip that are not the background", $"{wrong}");
+        Measured(name, "mark's peak luma just inside the clip, background", $"{peak:0.0}, {floor:0.0}");
+        var (cx, cy) = c.Vertical ? (c.Edge, peakAt) : (peakAt, c.Edge);
+        WriteCrop(Path.Combine(driver.RunFolder, $"drawing-{name}-clip-crop.png"), texels, Big, cx - 48, cy - 48, 96, 4, (c.Vertical, c.Edge));
 
+        // The breaks, made on the decoded 2048 texels: one texel past the rect changed, and the band just inside held to the background.
+        var n = Regex.Escape(name);
+        var background = texels.AsSpan((c.By * Big + c.Bx) * 4, 4).ToArray();
+        var past = texels.ToArray();
+        var one = Index(c, (c.From + c.To) / 2, c.Edge + c.Depth / 2);
+        for (var i = 0; i < 3; i++) past[one + i] = (byte)(255 - past[one + i]);
+        Caught(driver, checks, breaks, $"one texel past {name}'s rect changed", p => CheckClip(p, name, c, past), $"{n}: 1 texel\\(s\\) of .* past its rect's edge");
+        var bare = texels.ToArray();
+        for (var along = c.From; along < c.To; along++)
+            for (var across = c.Edge - 9; across < c.Edge - 1; across++) background.CopyTo(bare, Index(c, along, across));
+        Caught(driver, checks, breaks, $"{name}'s mark cleared from the band inside its rect", p => CheckClip(p, name, c, bare), $"{n}: the mark does not reach its rect's edge");
+    }
+
+    private static int Index(Clip c, int along, int across) => (c.Vertical ? along * Big + across : across * Big + along) * 4;
+
+    /// <summary>The clip at 2048: every texel past the edge is the background, and the mark reaches the edge (its brightest texel in the band just inside, leaving out the texel the edge cuts).</summary>
+    private static (int Wrong, double Peak, double Floor, int PeakAt) CheckClip(PatinaChecks checks, string name, Clip c, byte[] texels)
+    {
+        ReadOnlySpan<byte> At(int along, int across) => texels.AsSpan(Index(c, along, across), 4);
+        var background = texels.AsSpan((c.By * Big + c.Bx) * 4, 4).ToArray();
         var wrong = 0;
         for (var along = c.From; along < c.To; along++)
             for (var across = c.Edge; across < c.Edge + c.Depth; across++)
                 if (!At(along, across)[..3].SequenceEqual(background.AsSpan(0, 3))) wrong++;
-        Measured(name, "texels past the clip that are not the background", $"{wrong}");
         checks.Check(wrong == 0, $"drawing: {name}: {wrong} texel(s) of {c.Output} at {Big} past its rect's edge ({(c.Vertical ? "x" : "y")} {c.Edge} on) are not the background");
 
-        // The mark reaches the edge: its brightest texel in the band just inside (leaving out the texel the edge cuts).
         var (peak, peakAt) = (0.0, c.From);
         for (var along = c.From; along < c.To; along++)
             for (var across = c.Edge - 9; across < c.Edge - 1; across++)
@@ -232,10 +286,8 @@ internal sealed class DrawingStage : IPatinaStage
                 if (luma > peak) (peak, peakAt) = (luma, along);
             }
         var floor = SwatchStage.Luma(background);
-        Measured(name, "mark's peak luma just inside the clip, background", $"{peak:0.0}, {floor:0.0}");
         checks.Check(peak >= floor + 64, $"drawing: {name}: the mark does not reach its rect's edge at {Big} (peak luma {peak:0.0} just inside, the background {floor:0.0})");
-        var (cx, cy) = c.Vertical ? (c.Edge, peakAt) : (peakAt, c.Edge);
-        WriteCrop(Path.Combine(driver.RunFolder, $"drawing-{name}-clip-crop.png"), texels, Big, cx - 48, cy - 48, 96, 4, (c.Vertical, c.Edge));
+        return (wrong, peak, floor, peakAt);
     }
 
     /// <summary>phosphor-trace's drawn masks as named outputs, added through edit_graph (the sample's file is not changed).</summary>
@@ -333,10 +385,25 @@ internal sealed class DrawingStage : IPatinaStage
             }
         WritePng(Path.Combine(driver.RunFolder, "drawing-phosphor-trace-512-beside-2048.png"), pair, 1024, 512);
 
-        // The halo: beside the trace (no trace there, the trace within 2 texels) the glow is above the bare screen's (the glow at a
-        // corner far from every mark); and within 16 texels of the image's edge there is no glow, so none wraps across it.
-        var trace = masks["trace"].Small;
-        var glow = d.Files["glow.png"];
+        var (beside, dim, edge) = CheckHalo(checks, masks["trace"].Small, d.Files["glow.png"]);
+        Measured(d.Name, "halo: texels beside the trace, of them not above the bare screen, glow within 16 of the edge", $"{beside}, {dim}, {edge}");
+
+        // The breaks: the glow left out (all 0), and the trace's rect opened to the whole image through edit_graph, so the trace runs
+        // to u 1 and its glow (blur wraps, so that it tiles) reaches past the image's edge.
+        Caught(driver, checks, breaks, "the glow left out", p => CheckHalo(p, masks["trace"].Small, new byte[Size * Size * 4]), "glow: [1-9]\\d* of \\d+ texels beside the trace are no brighter");
+        await checks.CallAsync("edit_graph", """{"operations":[{"op":"set_params","node":"trace","params":{"rect":[0,0,1,1]}}]}""");
+        var open = Path.Combine(driver.RunFolder, "drawing-phosphor-trace-rect-open");
+        await ExportAsync(checks, open, Size, "trace", "glow");
+        var (openTrace, openGlow) = (DecodeAt(Path.Combine(open, "trace.png"), Size), DecodeAt(Path.Combine(open, "glow.png"), Size));
+        Caught(driver, checks, breaks, "the trace's rect opened to the whole image", p => CheckHalo(p, openTrace, openGlow), "glow: [1-9]\\d* texel\\(s\\) within 16 of the image's edge have glow");
+    }
+
+    /// <summary>
+    /// The halo: beside the trace (no trace there, the trace within 2 texels) the glow is above the bare screen's (the glow at a
+    /// corner far from every mark); and within 16 texels of the image's edge there is no glow, so none wraps across it.
+    /// </summary>
+    private static (int Beside, int Dim, int Edge) CheckHalo(PatinaChecks checks, byte[] trace, byte[] glow)
+    {
         var bare = glow[0];
         int beside = 0, dim = 0, edge = 0;
         for (var y = 0; y < Size; y++)
@@ -352,9 +419,9 @@ internal sealed class DrawingStage : IPatinaStage
                 beside++;
                 if (glow[at] <= bare) dim++;
             }
-        Measured(d.Name, "halo: texels beside the trace, of them not above the bare screen, glow within 16 of the edge", $"{beside}, {dim}, {edge}");
         checks.Check(beside > 1000 && dim == 0 && bare == 0, $"drawing: phosphor-trace glow: {dim} of {beside} texels beside the trace are no brighter than the bare screen ({bare})");
         checks.Check(edge == 0, $"drawing: phosphor-trace glow: {edge} texel(s) within 16 of the image's edge have glow");
+        return (beside, dim, edge);
     }
 
     /// <summary>
@@ -377,6 +444,18 @@ internal sealed class DrawingStage : IPatinaStage
         probe.Check(over.Hidden == 0, $"drawing: ringed-planet back half over the planet: {over.Hidden} texel(s) over the disc are not the planet's colour");
         Logged(breaks, "the ring's back half drawn over the planet", probe);
         checks.Check(probe.Failures.Count == 1, "drawing: the break the ring's back half over the planet was not caught");
+
+        // The break for "outside the disc": every texel past the planet's radius painted the planet's colour, so the ring is not drawn there.
+        var hiddenRing = d.Files["base_colour.png"].ToArray();
+        for (var y = 0; y < Size; y++)
+            for (var x = 0; x < Size; x++)
+                if (Math.Sqrt((x + 0.5 - 256) * (x + 0.5 - 256) + (y + 0.5 - 256) * (y + 0.5 - 256)) > 0.22 * Size)
+                    Buffer.BlockCopy(hiddenRing, (256 * Size + 256) * 4, hiddenRing, (y * Size + x) * 4, 3);
+        Caught(driver, checks, breaks, "the ring not drawn outside the planet's disc", p =>
+        {
+            var (h, s) = RingBehind(hiddenRing);
+            p.Check(h == 0 && s == 0, $"drawing: ringed-planet: {h} texel(s) of the ring's back half over the planet are not the planet's colour, {s} outside the disc are");
+        }, "ringed-planet: 0 texel\\(s\\) of the ring's back half over the planet are not the planet's colour, [1-9]\\d* outside the disc are");
     }
 
     /// <summary>
@@ -402,26 +481,38 @@ internal sealed class DrawingStage : IPatinaStage
         return (hidden, shown);
     }
 
+    /// <summary>A break: <paramref name="run"/> against a probe, logged; each pattern in <paramref name="by"/> must be among its failures (none: recorded only).</summary>
+    private static void Caught(ScenarioDriver driver, PatinaChecks checks, StringBuilder log, string name, Action<PatinaChecks> run, params string[] by)
+    {
+        var probe = new PatinaChecks(driver);
+        run(probe);
+        Logged(log, name, probe);
+        foreach (var pattern in by)
+            checks.Check(probe.Failures.Any(f => Regex.IsMatch(f, pattern)), $"drawing: the break {name} was not caught by /{pattern}/");
+    }
+
     private static void Logged(StringBuilder log, string name, PatinaChecks probe)
     {
         log.AppendLine("== " + name);
         foreach (var failure in probe.Failures.Take(12)) log.AppendLine("  " + failure);
     }
 
-    /// <summary>The u-mirror and the half-image shift, against the sheets the product drew. Each must fail the check named for it.</summary>
+    /// <summary>
+    /// Per sample: marks moved across the image's edge (the border check), a pixel painted outside the sphere (the silhouette), and the
+    /// u-mirror and half-image shift against the sheets the product drew. Each must fail the check named for it.
+    /// </summary>
     private void Breaks(ScenarioDriver driver, PatinaChecks checks, List<Done> done, StringBuilder log)
     {
-        void Caught(string name, Action<PatinaChecks> run, params string[] by)
-        {
-            var probe = new PatinaChecks(driver);
-            run(probe);
-            Logged(log, name, probe);
-            foreach (var pattern in by)
-                checks.Check(probe.Failures.Any(f => Regex.IsMatch(f, pattern)), $"drawing: the break {name} was not caught by /{pattern}/");
-        }
+        void Caught(string name, Action<PatinaChecks> run, params string[] by) => DrawingStage.Caught(driver, checks, log, name, run, by);
         foreach (var d in done)
         {
             var n = Regex.Escape(d.Name);
+            Caught($"marks moved across the image's edge, {d.Name}", p => CheckBorder(p, d.Name, "base_colour.png", Rolled(d.Files["base_colour.png"], Size)),
+                $"{n} base_colour.png: [1-9]\\d* texel\\(s\\) of the outer 2");
+            var marked = d.Sphere0.Pixels.ToArray();
+            marked[0] = marked[1] = marked[2] = 255;
+            var frame = new ScenarioFrame(d.Sphere0.Name, d.Sphere0.Path, d.Sphere0.Png, d.Sphere0.Width, d.Sphere0.Height, marked, null);
+            Caught($"a pixel painted outside the sphere, {d.Name}", p => CheckSilhouette(p, d.Name, frame, 0), $"{n} sphere 0: 1 pixel\\(s\\) outside the silhouette");
             Caught($"u-mirror, {d.Name} sheet", p => CheckSheet(p, d, mirror: true, shift: 0), $"{n} sheet base_colour flat", $"{n} sheet base_colour tiled");
             Caught($"half-image shift, {d.Name} sheet", p => CheckSheet(p, d, mirror: false, shift: Size / 2), $"{n} sheet base_colour tiled");
             // Recorded, not required: a sample near mirror symmetry cannot fail these.

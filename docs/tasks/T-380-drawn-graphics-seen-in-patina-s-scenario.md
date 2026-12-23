@@ -75,9 +75,15 @@ checkpoint; the second ran the frame review and the person's round, applied the 
   ringed-planet has no `rect`, so its close view is the ring's back half passing behind the planet. phosphor-trace's `trace`
   and `graticule` masks are added as outputs by `edit_graph` (the sample's file is untouched) and held 512 against 2048
   box-filtered 4 x 4 within 4 levels (T-376's rule; `base_colour` and `glow` are held only to their PNGs). The halo, and the
-  breaks in `drawing-breaks.txt`: u-mirror, half-image shift, the ring's back half over the planet, 2048 unfiltered.
+  breaks in `drawing-breaks.txt`: u-mirror, half-image shift, the ring's back half over the planet, 2048 unfiltered. RV-212
+  added the border check (every 512 export's outer 2 texels are its corner's colour, so no mark crosses a tile's edge) and a
+  break for each check that had none: marks moved across the image's edge, a pixel painted outside the sphere, one texel past
+  each rect changed, each mark cleared from the band inside its rect, the glow left out, the trace's rect opened to the whole
+  image through `edit_graph` (blur wraps, so its glow reaches past the edge), the ring not drawn outside the planet's disc.
 - **Helpers widened, defaults unchanged:** `LibrarySphere.Tones(.., size)`; `SwatchTiling.Predict(.., size, whiteMin,
-  blackMax)`, texels classed by luma three ways; `SwatchCubeCheck.Judge`/`FaceWrong` internal, with a list of wrong pixels.
+  blackMax)`: left null (every caller before T-380, TextStage among them) a texel is white at red 128 or more as before; given
+  (the drawing cubes, 150 / 60, the person's ruling of 2026-12-23 in RV-212), texels are classed by luma three ways. Until
+  RV-212 the defaults classed by luma at 128, which moved a few of TextStage's legend texels; `SwatchCubeCheck.Judge`/`FaceWrong` internal, with a list of wrong pixels.
   `StbImageWriteSharp` in the scenario's csproj for the crops and the 512-beside-2048 pair.
 - **The cube's edge rules (the person's rulings A and D).** bezel's cube failed: 21 of 3,218 top-face pixels (0.65 %, the
   rule 0.5 %) and 21 of 30,472 on the left read luma 60 to 68 where black (60 or less) was predicted. Round 1 took A on the
