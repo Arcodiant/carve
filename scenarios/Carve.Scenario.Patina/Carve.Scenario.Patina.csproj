@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Carve.Extensibility/Carve.Extensibility.csproj" />
     <ProjectReference Include="../../extensions/Carve.Debug/Carve.Debug.csproj" />
+    <ProjectReference Include="../../src/Patina.Graphs/Patina.Graphs.csproj" />
     <PackageReference Include="StbImageWriteSharp" Version="$(StbImageWriteSharpVersion)" />
   </ItemGroup>
 

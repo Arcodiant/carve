@@ -70,6 +70,8 @@ public static class ParameterOverrides
             case JsonValueKind.String: return ParamValue.Of(v.GetString()!);
             case JsonValueKind.Array:
                 var items = v.EnumerateArray().ToList();
+                if (items.Count > 0 && items.All(e => e.ValueKind == JsonValueKind.Object))
+                    return ReadEntries(items); // T-401: edit_graph can set an atlas's entries
                 if (items.All(e => e.ValueKind == JsonValueKind.Number && double.IsFinite(e.GetDouble())))
                     return ParamValue.Of([.. items.Select(e => e.GetDouble())]);
                 if (items.All(e => e.ValueKind == JsonValueKind.String))
@@ -77,6 +79,30 @@ public static class ParameterOverrides
                 return null;
             default: return null;
         }
+    }
+
+    /// <summary>An array of <c>{"name": ..., "parameters": {...}}</c> objects as an entries value; null if one is not exactly that, or a parameter is not a number, a string or an array of them.</summary>
+    private static ParamValue? ReadEntries(List<JsonElement> items)
+    {
+        var entries = new List<ParamEntry>();
+        foreach (var item in items)
+        {
+            if (item.EnumerateObject().Any(p => p.Name is not ("name" or "parameters"))) return null;
+            if (!item.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String) return null;
+            var parameters = System.Collections.Immutable.ImmutableSortedDictionary.Create<string, ParamValue>(StringComparer.Ordinal);
+            if (item.TryGetProperty("parameters", out var given))
+            {
+                if (given.ValueKind != JsonValueKind.Object) return null;
+                foreach (var p in given.EnumerateObject())
+                {
+                    if (p.Value.ValueKind == JsonValueKind.Array && p.Value.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.Object)) return null;
+                    if (Read(p.Value) is not { } v) return null;
+                    parameters = parameters.SetItem(p.Name, v);
+                }
+            }
+            entries.Add(new ParamEntry(name.GetString()!, parameters));
+        }
+        return ParamValue.OfEntries([.. entries]);
     }
 
     /// <summary><see cref="WhyNot"/>'s words after <see cref="GraphParameters.Where"/>: a colon before its first "is", and only there (RV-76).</summary>
