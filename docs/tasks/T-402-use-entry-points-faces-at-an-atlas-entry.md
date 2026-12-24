@@ -4,7 +4,7 @@ description: >-
 ---
 # T-402 — use_entry points faces at an atlas entry
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -111,3 +111,45 @@ by name and resolved when drawn, so a re-packed atlas re-points every face.
   `EveryToolStage.cs`, the tests, `guide/tools.md` and the guide page, and `CLAUDE.md`. T-401 runs beside this task
   in patina's scenario only. Both edit `CLAUDE.md`: keep both sides.
 - No sound or motion.
+
+### As built
+
+Three agents, all Opus 5.5: the first built the storage, the remap, resolution, the tool and the server tests; the second the core and
+graphs tests, `EveryToolStage`, the pins and the docs; the third checked the frames and the overlap warning, fixed the guide's worked
+case and finished.
+
+**For T-403:**
+- **File version: 18** (`CarveFile.FaceEntriesVersion`; it was free on `main`, M-48 and M-49 at dispatch).
+- **Stored shape:** a mesh's (and a kept level's) `face_entries`, `{"<entry>": [face ids]}`, entries in ordinal order, ids ascending,
+  after `face_masks`, written only when some face has an entry. An empty map, other malformed maps and the key in version 17 or
+  earlier are refused on read. In memory: `FaceStyle.Entries` / `WithEntry`, a face layer `StandardLayers.Entry` (last in
+  `LayerRegistry.Standard`).
+- **Face-edit rules:** `LayerRules.AgreeAcrossFaces`, as materials: a split face's pieces keep the entry, a new face takes what its
+  sources agree on (none if they differ), a deleted face's entry goes.
+- **Resolution:** `Carve.Graphs.MaterialAtlas.Of(Material)` gives the atlas layout feeding the material's slots, scaled to the slot's
+  size (`AtlasLayout.ScaledTo`), and refuses a material whose atlas-fed slots disagree. `Carve.Server.AtlasEntries` resolves a
+  (material, entry) to a cell, `null` when the entry has left its atlas (warned by `AtlasEntries.Warnings`, drawn with stored UVs).
+- **The remap:** `Carve.Core.FaceEntries.Remapped(PolygonMesh, Func<int face, string entry, cell?>)`, and a `Model` overload. It is
+  applied by `AtlasEntries.Shown` at the end of `GraphBakes.Resolve` (render and export) and in `check`'s `MeshHealth`. Stored UVs never
+  change; `get_mesh` reports them and lists `face_entries` only when present. **Instances hook in** by calling the mesh overload on the
+  instance's mesh with a resolver that returns the instance's own entry for the faces it overrides.
+
+**The overlap warning.** `check` on the key top warns "940 faces have UVs that overlap another face" after `use_entry` and not before.
+It is not a false warning: the top's faces land in the entry's cell, inside 0..1, where the sides' stored UVs also lie, and the sides had
+no material; T-80's rule checks a face with no material against any. With a plain material on the sides there is no warning (checked by
+hand from this worktree's `carve.exe`). A side face of the atlas's own material would really show atlas texels there, so the guide's worked
+case, which put `keys` on every face, was wrong: it now puts `keys` on `top` and `plastic` on the rest, and says why.
+
+**The frames** (`artifacts/T-402-frames/`, from this worktree's `carve.exe` by `drive.py`: keys on `top`, `use_entry` A then PGU, close
+from `+y` and three-quarter): all four checked by a subagent (Sonnet): one legend, the right one, upright, not mirrored, centred, plain
+sides, no bleed. Not checked: centring to the pixel.
+
+**Docs:** `guide/tools.md` row for `use_entry`; `guide/materials.md` "One texture, many labels" with the key-top worked example (the
+sides on their own material, and the overlap note); the `help` entry; `CLAUDE.md`'s Carve file rule gains 18 and the *Layout* rows for
+`FaceEntries`, `MaterialAtlas` and `AtlasEntries`.
+
+**Pins moved** (mechanical counts, not loosenings): `ToolHarnessTests` 74 to 75 tools, `CarveFileTests` and `SaveOpenToolTests` version
+lists gain 18 (the "future" version is 19), `AttributeLayerTests` registry order gains `entry`, `VerbosityToolTests.Tools` gains a
+`use_entry` row; `HelpToolTests` held by moving the description's pointer sentence to the end.
+
+**Not checked:** whether `define_material` itself refuses a slot size that makes the atlas fractional (`use_entry` refuses then).

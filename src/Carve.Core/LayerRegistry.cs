@@ -19,7 +19,8 @@ public sealed class LayerRegistry
     /// <summary>The layers every mesh has, in the order they are carried (<see cref="StandardLayers"/>).</summary>
     public static LayerRegistry Standard { get; } = Empty
         .With(StandardLayers.Colour).With(StandardLayers.Material).With(StandardLayers.Groups).With(StandardLayers.FaceMasks)
-        .With(StandardLayers.Weights).With(StandardLayers.Hard).With(StandardLayers.Uvs).With(StandardLayers.Seams).With(StandardLayers.Targets);
+        .With(StandardLayers.Weights).With(StandardLayers.Hard).With(StandardLayers.Uvs).With(StandardLayers.Seams).With(StandardLayers.Targets)
+        .With(StandardLayers.Entry);
 
     public IReadOnlyList<AttributeLayer> Layers => _layers;
 
@@ -260,6 +261,12 @@ public static class StandardLayers
     public static FaceLayer<string> Material { get; } = new("material", null!,
         m => m.Style?.Materials ?? Empty<int, string>(),
         (_, edited, values) => edited.WithStyle((edited.Style ?? FaceStyle.None).WithMaterials(values)),
+        LayerRules.AgreeAcrossFaces);
+
+    /// <summary>A face's atlas entry name (M-49, T-402): carried as <see cref="Material"/> is (<see cref="LayerRules.AgreeAcrossFaces{T}"/>).</summary>
+    public static FaceLayer<string> Entry { get; } = new("entry", null!,
+        m => m.Style?.Entries ?? Empty<int, string>(),
+        (_, edited, values) => edited.WithStyle((edited.Style ?? FaceStyle.None).WithEntries(values)),
         LayerRules.AgreeAcrossFaces);
 
     /// <summary>The groups a face is in, in the groups' definition order: a new face joins its source face's, or, when its

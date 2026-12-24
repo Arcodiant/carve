@@ -15,20 +15,22 @@ public sealed class FaceStyle
     private readonly List<(string Name, int[] Faces)> _groups;
     private readonly SortedDictionary<int, string> _materials;
     private readonly List<(string Material, string Layer, int[] Faces)> _masks;
+    private readonly SortedDictionary<int, string> _entries;
 
     private FaceStyle(SortedDictionary<int, string> colours, List<(string Name, int[] Faces)> groups, SortedDictionary<int, string> materials,
-        List<(string Material, string Layer, int[] Faces)> masks)
+        List<(string Material, string Layer, int[] Faces)> masks, SortedDictionary<int, string>? entries = null)
     {
         _colours = colours;
         _groups = groups;
         _materials = materials;
         _masks = masks;
+        _entries = entries ?? [];
     }
 
     /// <summary>The style with no colours, no groups, no materials and no face masks.</summary>
-    public static FaceStyle None { get; } = new([], [], [], []);
+    public static FaceStyle None { get; } = new([], [], [], [], []);
 
-    public bool IsEmpty => _colours.Count == 0 && _groups.Count == 0 && _materials.Count == 0 && _masks.Count == 0;
+    public bool IsEmpty => _colours.Count == 0 && _groups.Count == 0 && _materials.Count == 0 && _masks.Count == 0 && _entries.Count == 0;
 
     /// <summary>
     /// The face masks on this mesh (M-30, T-265): for a layer of a material whose mask has a <c>faces</c> term, the faces of
@@ -53,7 +55,7 @@ public sealed class FaceStyle
         if (members.Length == 0) { if (at >= 0) masks.RemoveAt(at); }
         else if (at >= 0) masks[at] = (material, layer, members);
         else masks.Add((material, layer, members));
-        return new FaceStyle(_colours, _groups, _materials, masks);
+        return new FaceStyle(_colours, _groups, _materials, masks, _entries);
     }
 
     /// <summary>Face id to the name of its material (one of the model's), for the faces given one only, in id order (T-74).</summary>
@@ -145,7 +147,7 @@ public sealed class FaceStyle
             colours[f] = hex;
             if (materials.Count > 0) materials.Remove(f);
         }
-        return new FaceStyle(colours, _groups, materials, _masks);
+        return new FaceStyle(colours, _groups, materials, _masks, _entries);
     }
 
     /// <summary>This style with <paramref name="faces"/> using the material <paramref name="name"/>; any colour they had is cleared (T-74).</summary>
@@ -160,7 +162,7 @@ public sealed class FaceStyle
             materials[f] = name;
             colours.Remove(f);
         }
-        return new FaceStyle(colours, _groups, materials, _masks);
+        return new FaceStyle(colours, _groups, materials, _masks, _entries);
     }
 
     /// <summary>This style with the group <paramref name="name"/> set to <paramref name="faces"/> (replacing a group of that name in place, or added last).</summary>
@@ -170,22 +172,41 @@ public sealed class FaceStyle
         var groups = new List<(string Name, int[] Faces)>(_groups);
         var at = groups.FindIndex(g => g.Name == name);
         if (at >= 0) groups[at] = (name, members); else groups.Add((name, members));
-        return new FaceStyle(_colours, groups, _materials, _masks);
+        return new FaceStyle(_colours, groups, _materials, _masks, _entries);
     }
 
     /// <summary>This style with exactly these colours (the colour layer's write, T-71).</summary>
     internal FaceStyle WithColours(IReadOnlyDictionary<int, string> colours) =>
-        new(new SortedDictionary<int, string>(colours.ToDictionary()), _groups, _materials, _masks);
+        new(new SortedDictionary<int, string>(colours.ToDictionary()), _groups, _materials, _masks, _entries);
 
     /// <summary>This style with exactly these materials (the material layer's write, T-71).</summary>
     internal FaceStyle WithMaterials(IReadOnlyDictionary<int, string> materials) =>
-        new(_colours, _groups, new SortedDictionary<int, string>(materials.ToDictionary()), _masks);
+        new(_colours, _groups, new SortedDictionary<int, string>(materials.ToDictionary()), _masks, _entries);
 
     /// <summary>This style with exactly these groups, in this order, each's faces ascending (the groups layer's write, T-71).</summary>
-    internal FaceStyle WithGroups(List<(string Name, int[] Faces)> groups) => new(_colours, groups, _materials, _masks);
+    internal FaceStyle WithGroups(List<(string Name, int[] Faces)> groups) => new(_colours, groups, _materials, _masks, _entries);
 
     /// <summary>This style with exactly these face masks, in this order, each's faces ascending (the face masks layer's write, T-265).</summary>
-    internal FaceStyle WithFaceMasks(List<(string Material, string Layer, int[] Faces)> masks) => new(_colours, _groups, _materials, masks);
+    internal FaceStyle WithFaceMasks(List<(string Material, string Layer, int[] Faces)> masks) => new(_colours, _groups, _materials, masks, _entries);
+
+    /// <summary>
+    /// Face id to the atlas entry it shows (M-49, T-402), by name, for the faces given one only, in id order. Carried through
+    /// edits as <see cref="Materials"/> is; the name is resolved against the face's material's atlas when drawn.
+    /// </summary>
+    public IReadOnlyDictionary<int, string> Entries => _entries;
+
+    /// <summary>This style with <paramref name="faces"/> showing atlas entry <paramref name="name"/>, or none when it is null (T-402).</summary>
+    public FaceStyle WithEntry(IEnumerable<int> faces, string? name)
+    {
+        var entries = new SortedDictionary<int, string>(_entries);
+        foreach (var f in faces)
+            if (name is null) entries.Remove(f); else entries[f] = name;
+        return new FaceStyle(_colours, _groups, _materials, _masks, entries);
+    }
+
+    /// <summary>This style with exactly these entries (the entry layer's write, T-402).</summary>
+    internal FaceStyle WithEntries(IReadOnlyDictionary<int, string> entries) =>
+        new(_colours, _groups, _materials, _masks, new SortedDictionary<int, string>(entries.ToDictionary()));
 
     /// <summary>The colours and the materials alone, with every face id moved up by <paramref name="faceOffset"/> (groups and face masks are not carried).</summary>
     internal (IEnumerable<KeyValuePair<int, string>> Colours, IEnumerable<KeyValuePair<int, string>> Materials) LooksOffset(int faceOffset) =>

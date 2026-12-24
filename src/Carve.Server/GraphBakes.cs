@@ -256,6 +256,7 @@ internal sealed class GraphBakes(Func<double>? clockMs = null, long capBytes = G
                 Levels = [.. part.Levels.Select(l => levels.TryGetValue((part.Name, l.Number), out var c) ? l with { Mesh = Renamed(l.Mesh, c) } : l)],
             });
 
+        next = AtlasEntries.Shown(next, model); // T-402: faces showing an atlas entry, their UVs mapped onto its cell
         if (held > capBytes) for (var i = 0; i < baked.Count; i++) baked[i] = baked[i] with { Held = held };
         var made = renamed.SelectMany(r => r.Value.Select(c => (Copy: c.Value, Material: c.Key, Mesh: r.Key))).ToList();
         var drawn = new Drawn(next, string.Join(",", keys), baked, Warnings(baked), made);

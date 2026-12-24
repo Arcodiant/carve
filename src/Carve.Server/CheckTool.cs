@@ -129,7 +129,8 @@ public sealed class CheckTool(ModelStore store)
         if (Target(model, "check", name, out var error) is not { } target) return error!;
 
         // The mesh is checked at the weights given; its targets are checked at weight 1 against the mesh at rest either way.
-        var health = MeshHealth.Create(weights is null ? target : target.Morphed(weights.ByName), model.Materials, target,
+        // T-402: the UV checks see the UVs drawn, each atlas entry's faces mapped onto its cell.
+        var health = MeshHealth.Create(AtlasEntries.Shown(weights is null ? target : target.Morphed(weights.ByName), model), model.Materials, target,
             model.Meshes.Any(n => n.Interior && ReferenceEquals(n.Mesh, target)),
             model.Meshes.Any(n => n.Tiling && ReferenceEquals(n.Mesh, target)));
         var stats = health.Stats;
@@ -148,7 +149,7 @@ public sealed class CheckTool(ModelStore store)
             ["volume"] = stats.Volume,
         };
         var envelope = model.EnvelopeWarnings().Select(w => w.Message).Concat(GraphMaterialWarnings(model, target))
-            .Concat(RelationsReport.Warnings(model)).Concat(LodReport.Warnings(model)).ToArray(); // T-339: each broken relationship, after the envelopes; T-328: then the LODs and the collision mesh
+            .Concat(AtlasEntries.Warnings(model, model.Meshes.FirstOrDefault(n => ReferenceEquals(n.Mesh, target))?.Name)).Concat(RelationsReport.Warnings(model)).Concat(LodReport.Warnings(model)).ToArray(); // T-339: each broken relationship, after the envelopes; T-328: then the LODs and the collision mesh
         if (stats.Uvs is { } uvs) shown["uvs"] = new { mapped = uvs.Mapped, unmapped = uvs.Unmapped };
         var ok = health.Ok && envelope.Length == 0;
         // Silent answers check's own ok, not true: true over a broken mesh would mislead (M-23's ruling 3).
