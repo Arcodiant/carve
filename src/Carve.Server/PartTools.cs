@@ -87,7 +87,7 @@ internal static class PartToolSupport
             world = Box(mesh.LiveVertices.Select(v => Vector3.Transform(mesh.Vertices[v], placed)));
         }
         var q = part.Rotation;
-        return new
+        var entry = new
         {
             name = part.Name,
             parent = part.Parent,
@@ -107,6 +107,11 @@ internal static class PartToolSupport
             world_bounds = world,
             warnings = warnings.Where(w => w.Part == part.Name).Select(w => w.Message).ToArray(),
         };
+        if (part.Entry is null) return entry;
+        // T-403: the key only on a part that has one, after uv_offset, so every other part reads as it did.
+        var node = System.Text.Json.JsonSerializer.SerializeToNode(entry)!.AsObject();
+        node.Insert(node.IndexOf("uv_offset") + 1, "entry", part.Entry);
+        return node;
     }
 
     private static object Box(IEnumerable<Vector3> points)
@@ -307,7 +312,7 @@ public sealed class GetPartsTool(ModelStore store)
         + "geometry true when the part owns geometry (an instance and an empty part do not); vertices and faces the counts of the geometry it shows (an instance's source's, 0 for an empty part); "
         + "levels the kept level numbers it shows, ascending (keep_level; an instance shows its source's); local_bounds {min, max} of that geometry's vertices in the part's own space, the space mesh=<part> edits work in, "
         + "and world_bounds {min, max} of the same vertices placed in the model by the part and every ancestor, both null for an empty part; "
-        + "warnings the part's envelope warnings: its geometry leaving its own envelope, or its envelope, placed in its parent, leaving the parent's (warnings only, never refused; check gives the same ones). "
+        + "entry the atlas entry the part shows (use_entry), present only on a part that has one; warnings the part's envelope warnings: its geometry leaving its own envelope, or its envelope, placed in its parent, leaving the parent's (warnings only, never refused; check gives the same ones). "
         + "world_bounds are placed in single precision, so 0.3 may read 0.29999998. "
         + "A model with relationships (relate) also gets relationships:[{name, kind, a, on|b, axis, axes, at, min, tolerance (as relate stores them), holds, measured, message, note?}] beside parts, in declaration order, measured on the live geometry; note says what was not tested (clear_of against an open part). "
         + "A model with LODs (define_lod) also gets lods:[{lod, budget, triangles, over_budget, cuts:[{part or depth, level or drop}]}], by number, triangles the LOD draws with instances counted and budget and over_budget null when it has none; one with a collision level (set_collision) gets collision:{level, parts:[{part, points, convex}]}, the parts the collision mesh takes with their distinct points. check warns of the same. "

@@ -629,7 +629,7 @@ public sealed class Model
     public Part? ParentOf(Part part) => part.Parent is null ? null : FindPart(part.Parent);
 
     /// <summary>The geometry <paramref name="part"/> shows: its own, its source's for an instance, or null for an empty.</summary>
-    public PolygonMesh? Shown(Part part) => Find(part.InstanceOf ?? part.Name);
+    public PolygonMesh? Shown(Part part) => part.DrawnMesh ?? Find(part.InstanceOf ?? part.Name);
 
     /// <summary>The part names, quoted and comma-separated, in definition order.</summary>
     public string ListPartNames() => NameList.Quoted(_parts.Select(p => p.Name));
@@ -697,6 +697,10 @@ public sealed class Model
         }
         if (part.UvOffset != default && part.InstanceOf is null && !owns(part.Name))
             yield return ("uv_offset", $"'{part.Name}' is an empty part with no geometry, so it has no UVs to shift");
+        if (part.Entry is not null && part.InstanceOf is null && !owns(part.Name))
+            yield return ("entry", $"'{part.Name}' is an empty part with no geometry, so it has no atlas faces to point at an entry");
+        if (part.Entry is not null && (part.UvOffset.X != MathF.Floor(part.UvOffset.X) || part.UvOffset.Y != MathF.Floor(part.UvOffset.Y)))
+            yield return ("uv_offset", $"'{part.Name}' shows atlas entry '{part.Entry}', and a fractional uv_offset would shift the legend out of its cell; use whole units, or clear the entry first");
         if (part.Levels.Count > 0)
         {
             if (part.InstanceOf is { } shows)

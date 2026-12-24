@@ -16,14 +16,15 @@ namespace Carve.Server;
 public sealed class UseEntryTool(ModelStore store)
 {
     public const string Text =
-        "Points faces of a mesh at an entry of their material's atlas, by name: use_entry(entry, and either faces or group). "
+        "Points faces of a mesh, or a part, at an entry of their material's atlas, by name: use_entry(entry, and one of faces, group or part). "
         + "An atlas is a graph output fed by patina's atlas node, packing many named entries (a keycap legend each, say) into one texture; the faces' material must have a graph slot fed by one, set with define_material and set_material first. "
         + "When the mesh is drawn (render, check's UV checks) and exported, the UV box of all its faces that carry one entry is mapped onto that entry's cell, with no rotation and no mirror; every other face keeps its UVs, so the plastic around a label is untouched. "
         + "The stored UVs never change and get_mesh reports them; the entry is kept by name and looked up when drawn, so editing the atlas re-points every face. entry null clears the faces' entries. "
+        + "part names an instance (or a source part), not faces: every atlas face of its source mesh shows the entry on that part alone, over any stored on the faces, so instances of one keycap carry different legends; each exports as its own glTF mesh. "
         + "Faces keep their entry through edits as they keep their material, and through undo, save and open. "
-        + "Returns JSON {mesh, entry, faces:[ids], atlas:{graph, output}, cell:[u0, v0, u1, v1]} (v down, as UVs are); for null, {mesh, entry:null, faces}. "
-        + "Errors, each a tool error that changes nothing: an entry the atlas lacks (up to five nearest names listed), a face with no UVs, a face whose material has no slot fed by an atlas (the material named), a material whose atlas-fed slots disagree, faces of materials with different atlases, faces whose UVs have no width or no height, a face id the mesh lacks, an unknown group or mesh, both or neither of faces and group. "
-        + "check and open warn, never refuse, when a stored entry has since left its atlas; those faces draw with their own UVs. "
+        + "Returns JSON {mesh, entry, faces:[ids], atlas:{graph, output}, cell:[u0, v0, u1, v1]} (v down, as UVs are); for null, {mesh, entry:null, faces}; for a part {part, entry, mesh (its source), faces, atlas, cell}. "
+        + "Errors, each a tool error that changes nothing: an entry the atlas lacks (up to five nearest names listed), a face with no UVs, a face whose material has no slot fed by an atlas (the material named), a material whose atlas-fed slots disagree, faces of materials with different atlases, faces whose UVs have no width or no height, a face id the mesh lacks, an unknown group or mesh, both or neither of faces and group; for a part, an unknown or empty part, a source mesh with no atlas face, part with mesh, faces or group, and a fractional uv_offset on the part (whole units are fine). "
+        + "check and open warn, never refuse, when a stored entry (or a part's) has since left its atlas; those faces draw with their own UVs. "
         + "Worked example: samples/key-top.carve's top group, projected planar from above, wearing a material whose base_colour_texture is samples/graphs/keycaps.texgraph's base_colour at 2048, shows the A legend:\n"
         + ExampleMarker + """{"entry":"A","group":"top"}""" + "\n"
         + """More: help {"tool":"use_entry"} gives the remap's numbers, the face-edit rules, the file form and every message's wording.""";
@@ -32,6 +33,7 @@ public sealed class UseEntryTool(ModelStore store)
         "use_entry's remap: for each entry on a mesh, the box [u0, v0, u1, v1] of the stored UVs of every face of that mesh carrying the entry is mapped onto the entry's cell [c0, c1, c2, c3], u' = c0 + (u - u0) * (c2 - c0) / (u1 - u0) and v' = c1 + (v - v0) * (c3 - c1) / (v1 - v0): no rotation, no mirror, both frames u right and v down, so a legend upright in the atlas is upright where the UVs put the image's top. "
         + "The cell is the atlas layout's (patina's atlas node, at its own size) scaled to the slot's size, the same in UV at every size; a size that makes a cell or its padding fractional is refused, naming the smallest size allowed. "
         + "Faces carrying one entry share one box, so a dished, tessellated key top keeps its shape inside the cell. The faces' material decides the atlas: each slot of the material that an atlas node feeds must agree (one graph, one atlas node). "
+        + "Parts: Part.entry is kept by name after uv_offset in the part record (version 18), written only when set, and get_parts gives entry on a part that has one. A part's entry overrides every atlas face of its source mesh's own entries, in one box per entry (the faces of one source share one remap); a source part with an entry and its instances with the same entry share one glTF mesh, an instance with another own its own, and instances with none share the source's. define_part refuses a fractional uv_offset on a part with an entry. Warning: \"part '<p>': faces[ids] of mesh '<m>' show entry '<e>', which ...\". "
         + "Edits: a face's entry is carried as its material is: a split face's pieces keep it, a new face takes the entry the faces it is made from agree on and none where they differ, and a deleted face's goes. "
         + "File: Carve file version 18 keeps a mesh's (or a kept level's) face_entries after face_masks, {\"<entry>\": [face ids]}, entries in ordinal order and ids ascending, written only when some face has an entry; a file without entries is written as before. "
         + "get_mesh lists face_entries (entry to face ids) only when the mesh has some, with the stored UVs. "
@@ -44,6 +46,7 @@ public sealed class UseEntryTool(ModelStore store)
         ["properties"] = new JsonObject
         {
             ["entry"] = new JsonObject { ["description"] = "The name of an entry of the faces' material's atlas, or null to clear.", ["type"] = new JsonArray("string", "null") },
+            ["part"] = new JsonObject { ["description"] = "A part name (an instance, or the source itself): every atlas face of its source mesh shows the entry, on this part alone. Give this alone, without mesh, faces or group.", ["type"] = "string" },
             ["faces"] = FaceArguments.FacesSchema("Face ids to point at the entry. Give this or group, not both."),
             ["group"] = new JsonObject { ["description"] = "A group name from define_group. Give this or faces, not both.", ["type"] = "string" },
         },
@@ -51,9 +54,9 @@ public sealed class UseEntryTool(ModelStore store)
     })));
 
     public CallToolResult Run(RequestContext<CallToolRequestParams> context,
-        JsonElement? entry = null, JsonElement? faces = null, JsonElement? group = null, JsonElement? mesh = null, JsonElement? verbosity = null)
+        JsonElement? entry = null, JsonElement? faces = null, JsonElement? group = null, JsonElement? mesh = null, JsonElement? part = null, JsonElement? verbosity = null)
     {
-        var errors = UnknownArguments("use_entry", context, "entry", "faces", "group", "mesh", "verbosity");
+        var errors = UnknownArguments("use_entry", context, "entry", "faces", "group", "mesh", "part", "verbosity");
         var level = ReadVerbosity(verbosity, errors);
         var meshName = MeshName(mesh, errors);
         string? name = null;
@@ -63,11 +66,16 @@ public sealed class UseEntryTool(ModelStore store)
         if (entry is { ValueKind: JsonValueKind.String } && name is null) errors.Add("entry: the name is empty; give an entry name, or null to clear");
         var f = Ids("faces", faces, errors);
         var groupName = OptionalString("group", group, errors);
-        if (f is not null && groupName is not null) errors.Add("faces, group: give faces or group, not both");
+        var partName = OptionalString("part", part, errors);
+        if (partName is not null && (f is not null || groupName is not null || meshName is not null))
+            errors.Add("part: give part alone; mesh, faces and group name faces of a mesh, and part names a whole part");
+        else if (partName is not null) { }
+        else if (f is not null && groupName is not null) errors.Add("faces, group: give faces or group, not both");
         else if (f is null && groupName is null && errors.Count == 0) errors.Add("faces, group: give one of faces or group");
         else if (f is { Count: 0 }) errors.Add("faces: nothing to point at an entry: list at least one face");
         if (errors.Count > 0) return Failed("use_entry", errors);
 
+        if (partName is not null) return RunPart(partName, name, level);
         IReadOnlyList<int>? given = null;
         MaterialAtlas? atlas = null;
         var snapshot = store.Restyle("use_entry", meshName, (model, m) =>
@@ -95,6 +103,51 @@ public sealed class UseEntryTool(ModelStore store)
         return Quiet(atlas is null
             ? Ok(new { mesh = shown, entry = (string?)null, faces = given })
             : Ok(new { mesh = shown, entry = name, faces = given, atlas = new { graph = atlas.Graph, output = atlas.Output }, cell = atlas.Layout.Find(name!)!.Uv }), level);
+    }
+
+    /// <summary>use_entry on a part (T-403): its source mesh's atlas faces show <paramref name="name"/>, on this part alone.</summary>
+    private CallToolResult RunPart(string partName, string? name, Verbosity level)
+    {
+        var problems = new List<string>();
+        MaterialAtlas? atlas = null;
+        IReadOnlyList<int> faces = [];
+        string sourceName = "";
+        var snapshot = store.Change("use_entry", model =>
+        {
+            if (model.FindPart(partName) is not { } part)
+            {
+                problems.Add($"part: no part named '{partName}'; the parts are {model.ListPartNames()}");
+                return (null, "refused");
+            }
+            if (name is null) return (model.WithPart(part with { Entry = null }), null);
+            sourceName = part.InstanceOf ?? part.Name;
+            if (model.Find(sourceName) is not { } mesh)
+            {
+                problems.Add($"part: '{partName}' is an empty part with no geometry, so it has no atlas faces to point at an entry");
+                return (null, "refused");
+            }
+            var style = mesh.Style ?? FaceStyle.None;
+            var atlased = new List<int>();
+            foreach (var material in style.Materials.Values.Distinct().Order(StringComparer.Ordinal))
+            {
+                var (found, fault) = model.FindMaterial(material) is { } defined ? MaterialAtlas.Of(defined) : (null, null);
+                if (fault is not null) problems.Add(fault);
+                else if (found is not null) atlased.AddRange(style.Materials.Where(p => p.Value == material).Select(p => p.Key));
+            }
+            if (problems.Count == 0 && atlased.Count == 0)
+                problems.Add($"part: '{partName}' shows mesh '{sourceName}', which has no face whose material has a graph slot fed by an atlas node; set_material one first");
+            if (problems.Count > 0) return (null, "refused");
+            faces = [.. atlased.Order()];
+            atlas = Atlas(model, mesh, faces, name, problems);
+            if (problems.Count > 0) return (null, "refused");
+            var next = model.WithPart(part with { Entry = name }, out var problem);
+            if (next is null) problems.Add(problem!);
+            return (next, problem is null ? null : "refused");
+        }, out var refusal);
+        if (snapshot is null) return Failed("use_entry", problems.Count > 0 ? problems : [refusal!]);
+        return Quiet(atlas is null
+            ? Ok(new { part = partName, entry = (string?)null })
+            : Ok(new { part = partName, entry = name, mesh = sourceName, faces, atlas = new { graph = atlas.Graph, output = atlas.Output }, cell = atlas.Layout.Find(name!)!.Uv }), level);
     }
 
     /// <summary>The one atlas <paramref name="faces"/> point into, with every refusal the spec names added to <paramref name="problems"/>.</summary>

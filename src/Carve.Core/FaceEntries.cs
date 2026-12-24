@@ -51,6 +51,16 @@ public static class FaceEntries
         return changed.Count == 0 ? mesh : mesh.WithUvs(uvs.WithFaces(changed));
     }
 
+    /// <summary>
+    /// <paramref name="mesh"/> with <paramref name="entry"/> on every face that has a material (T-403): what a part's own entry
+    /// shows. The remap skips the faces whose material has no atlas, so only atlas faces move.
+    /// </summary>
+    public static PolygonMesh WithEntryOnMaterialFaces(PolygonMesh mesh, string entry)
+    {
+        var style = mesh.Style ?? FaceStyle.None;
+        return mesh.WithStyle(style.WithEntry(style.Materials.Keys.Order().ToArray(), entry));
+    }
+
     /// <summary>The bounding box of <paramref name="faces"/>' stored UVs, or null when none of them is mapped.</summary>
     public static (double U0, double V0, double U1, double V1)? Box(MeshUvs uvs, IEnumerable<int> faces)
     {

@@ -223,6 +223,7 @@ public static class CarveFile
     private static readonly string[] MapKeys = ["occlusion", "curvature", "range", "invert"];
     private static readonly string[] PartRecordKeys = ["name", "parent", "translation", "rotation", "scale", "envelope", "instance_of", "moves"];
     private static readonly string[] PartRecordKeysV13 = [.. PartRecordKeys, "keep", "uv_offset"];
+    private static readonly string[] PartRecordKeysV18 = [.. PartRecordKeysV13, "entry"];
     private static readonly string[] EnvelopeKeys = ["min", "max"];
     private static readonly string[] TargetKeys = ["name", "deltas"];
     private static readonly string[] GraphSlotKeys = ["graph", "output", "size"];
@@ -327,8 +328,8 @@ public static class CarveFile
         // Version 15 for any model with a material that has a layer (M-30, T-265): version 14's shape (relationships written, if empty).
         // Version 16 for any model with an LOD or a collision level (M-12, T-327): version 15's shape.
         // Version 17 for any model with a graph slot or a layer's graph that sets parameters (M-47, T-390): version 16's shape (layers, relationships, LODs and collision written as 16 writes them).
-        // Version 18 for any model with a face showing an atlas entry, on a mesh or a kept level (M-49, T-402): version 17's shape.
-        var version = model.Meshes.Any(m => m.Mesh.Style?.Entries.Count > 0) || model.Parts.Any(p => p.Levels.Any(l => l.Mesh.Style?.Entries.Count > 0)) ? FaceEntriesVersion
+        // Version 18 for any model with a face showing an atlas entry, on a mesh or a kept level (M-49, T-402), or a part with an entry (T-403): version 17's shape.
+        var version = model.Parts.Any(p => p.Entry is not null) || model.Meshes.Any(m => m.Mesh.Style?.Entries.Count > 0) || model.Parts.Any(p => p.Levels.Any(l => l.Mesh.Style?.Entries.Count > 0)) ? FaceEntriesVersion
             : model.Materials.Any(m => m.Textures.Any(t => t.Texture is MaterialGraph { Parameters.IsEmpty: false }) || m.LayerGraphs.Any(g => !g.Parameters.IsEmpty)) ? SlotParametersVersion
             : model.Lods.Count > 0 || model.CollisionLevel is not null ? LodsVersion
             : model.Materials.Any(m => m.Layers.Count > 0) ? LayersVersion
@@ -563,6 +564,7 @@ public static class CarveFile
         if (p.Moves) text += ", \"moves\": true";
         if (p.Keep) text += ", \"keep\": true";
         if (p.UvOffset != default) text += $", \"uv_offset\": {Uv(p.UvOffset)}";
+        if (p.Entry is { } entry) text += $", \"entry\": {Text(entry)}";
         return text + "}";
     }
 
@@ -1687,7 +1689,7 @@ public static class CarveFile
     private static Part? ReadPart(JsonElement item, string at, int version, List<MeshError> errors)
     {
         var before = errors.Count;
-        if (Fields(item, at, "a part", version >= PlacementsVersion ? PartRecordKeysV13 : PartRecordKeys, errors) is not { } f) return null;
+        if (Fields(item, at, "a part", version >= FaceEntriesVersion ? PartRecordKeysV18 : version >= PlacementsVersion ? PartRecordKeysV13 : PartRecordKeys, errors) is not { } f) return null;
         var name = Required(f, at, "name", "a part", errors) is { } n ? Str(n, $"{at}.name", errors) : null;
         string? parent = null;
         if (Required(f, at, "parent", "a part", errors) is { } pe && pe.ValueKind != JsonValueKind.Null)
@@ -1713,6 +1715,12 @@ public static class CarveFile
         }
         var (moves, keep) = (Flag("moves"), Flag("keep"));
         var uvOffset = f.TryGetValue("uv_offset", out var uo) ? Floats(uo, $"{at}.uv_offset", 2, "a uv_offset is [u, v]", errors) : null;
+        string? entry = null;
+        if (f.TryGetValue("entry", out var en))
+        {
+            entry = Str(en, $"{at}.entry", errors, "an atlas entry name");
+            if (entry is { Length: 0 }) { errors.Add(new MeshError($"{at}.entry", "an entry name is empty; it is left out when the part has none")); entry = null; }
+        }
         if (errors.Count > before || name is null) return null;
         return new Part(name)
         {
@@ -1725,6 +1733,7 @@ public static class CarveFile
             Moves = moves,
             Keep = keep,
             UvOffset = uvOffset is null ? default : new Vector2(uvOffset[0], uvOffset[1]),
+            Entry = entry,
         };
     }
 

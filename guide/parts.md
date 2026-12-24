@@ -11,6 +11,18 @@ The meshes of a model are the parts of a part tree, which places them as the gam
 - `export` keeps a glTF node only for a part marked `moves` or `keep`: the rest are merged into the root node, each kept part is a child node under its nearest kept ancestor, and instances share one glTF mesh. `export` with `mode: "scene"` gives every part a node under its name (empties too, a `/` in a name kept) with its own local transform and nothing merged, for a game that reads it with `SplitParts`; a skeleton or morph targets are refused there. The root node is named after the file, so an export (either mode) of a file named like a part that gets its own node (a part that moves or is marked `keep`; every part in scene mode) is refused, naming the part: rename the file or the part. An instance whose `uv_offset` differs from the others' gets its own glTF mesh with its UVs shifted (the game's loader reads no `KHR_texture_transform`). `export`'s description works through the rover.
 - `export` of a model with an LOD 1 or higher writes the LOD chain as `<node>_LODn` nodes, in modes `model` and `scene`: see [LODs and collision](#lods-and-collision).
 
+## One key, many legends
+
+A keycap written once and placed many times can carry a different legend on each instance. Give the key's mesh a material fed by an atlas ([Materials](materials.md#one-texture-many-labels)) on its label faces, make the instances, and point each at its entry with `use_entry` and `part`:
+
+```json
+{"part":"k1","entry":"A"}
+```
+
+Three keys on one source mesh, `k1`, `k2` and `k3`, take `A`, `B` and `A`: `{"part":"k1","entry":"A"}`, `{"part":"k2","entry":"B"}`, `{"part":"k3","entry":"A"}`. Every face of the source mesh whose material has an atlas-fed slot shows the entry on that part alone, over any entry stored on the faces; the stored mesh is unchanged, so the instances still share it, and the plastic faces keep their UVs. `part` may name the source part too. `entry` `null` clears it. In a part-function script the statement works as any tool does, after the `place` it names: `use_entry(part: "k1", entry: "A")`, and a rerun of the script puts it back. `get_parts` gives `entry` on a part that has one, and `check` and `open` warn, naming the part, when an entry has left its atlas.
+
+On export an instance whose entry differs from its source's has its own glTF mesh (its UVs differ), so the three keys above are three meshes beside the source's, and instances with no entry still share one. A fractional `uv_offset` on a part with an entry is refused, as it would shift the legend out of its cell; whole units are allowed. A file with a part entry is written as Carve file version 18.
+
 ## Relationships
 
 A model keeps named relationships between its parts, declared with `relate` and dropped with `unrelate`. They are kept through every edit and undo, written by `save_script` as statements and saved in the Carve file (version 14, 15 with a layered material, 16 with an LOD or a collision level, 17 with a graph slot's parameters). Declaring one moves nothing; it records what should stay true.
