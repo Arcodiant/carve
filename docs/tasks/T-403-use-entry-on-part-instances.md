@@ -4,7 +4,7 @@ description: >-
 ---
 # T-403 — use_entry on part instances
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -79,3 +79,16 @@ instance stays the source's.
 - **Byte-comparing checks:** `GetMeshPartsTests`' digests and the parts samples (`samples/terminal-parts.carve` and
   the room's) must not move. If one does, stop and ask.
 - Show the landing with `git log origin/milestone/M-49`.
+
+### As built
+
+One agent, Sonnet 5.5.
+
+- **Storage.** `Part.Entry` (string?), after `uv_offset` in the part record as `"entry": "<name>"`, written only when set; any model with a part entry is version 18 (`CarveFile.FaceEntriesVersion`), earlier versions refuse the key; empty names refused on read. `Part.IsPlain` needs no entry. `Model.PartProblems` refuses an entry on an empty part and a fractional `uv_offset` on a part with an entry (so `define_part`, `use_entry` and the file reader all refuse it; whole units allowed).
+- **Drawn.** No second remap. `AtlasEntries.Shown(drawn, source)` (the end of `GraphBakes.Resolve`) gives each part with an entry `Part.DrawnMesh`: its source's stored UVs with `FaceEntries.WithEntryOnMaterialFaces(mesh, entry)` (the entry on every material face, so it overrides stored entries; the resolver returns no cell for non-atlas materials, so only atlas faces move) fed to T-402's `FaceEntries.Remapped(PolygonMesh, resolver)`. `Model.Shown(part)` returns `DrawnMesh` first, so `Combined`, `Occurrences`, LODs and `GlbParts` all see it. `DrawnMesh` is never stored. Kept levels are not affected by a part's entry.
+- **Export mesh count.** A part (or instance) whose entry differs from its source part's gets its own `DrawnMesh`, so its own glTF mesh; a part with the same entry as its source shares the source's. Parts with none share one, as before. The test's three kept instances A, B, A of a static source: 4 meshes (the root's, which holds the source, and one per instance); with k1 at A and three no-entry instances, 3 meshes (the root's, k1's, and one shared by the other three).
+- **For T-404, naming an instance.** In a part-function script, after the `place` that names it: `use_entry(part: "k1", entry: "A")` (the placement's `name`, `parent/child` for a body's children). `place` itself takes no entry; a rerun replaces the placement, so the statement must stay in the script (tested, `UseEntryOnPlacedParts`). `use_entry {part}` refuses `mesh`/`faces`/`group` alongside; the source part may be named; `entry: null` clears.
+- **Reports.** `get_parts` gives `entry` (after `uv_offset`) only on a part that has one; `check` and `open` warn `part '<p>': faces[ids] of mesh '<m>' show entry '<e>', which their material's atlas no longer holds...`.
+- **Tests.** core-unit `PartEntryFileTests`; server-unit `UseEntryPartTests` (three instances A/B/A, shared mesh, override against a stored face entry, undo, every refusal, warning, save/open); parts-functions-unit `UseEntryOnPlacedParts`; server-regression `UseEntryPartExportTests` (engine split loader, per-node UVs). Breaks run by hand: sharing one mesh across instances fails `Three_instances...`; no `DrawnMesh` fails three server-unit tests.
+- **Frames** (`artifacts/T-403-frames/`, `drive.py`, from this worktree's `carve.exe`; `samples/key-top.carve` x3 at 22 mm, ESC, F1, ESC, close from +y and three-quarter): checked by a Sonnet subagent: right legends, upright, not mirrored, centred, plain sides, no bleed, no overlap. Not checked: centring to the pixel; the sides were the default look, not the `plastic` the script meant (my rest-of-faces step did not run).
+- **Docs.** `guide/tools.md` row (`part`), `guide/parts.md` "One key, many legends" (linked from `guide/materials.md`), the tool description and `help` entry, `get_parts` text, `CLAUDE.md` (file rule and *Layout*).

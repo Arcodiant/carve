@@ -44,6 +44,12 @@ public sealed record Part(string Name)
     /// <summary>Shifts the UVs this part shows, in metres (the part-local UV unit); the stored mesh is unchanged, so instances share it (M-36). Finite; none on an empty.</summary>
     public Vector2 UvOffset { get; init; }
 
+    /// <summary>The atlas entry this part's drawn geometry shows on every face whose material has an atlas-fed slot, overriding the entries stored on its source mesh's faces (M-49, T-403); null for none. The stored mesh is unchanged, so instances share it.</summary>
+    public string? Entry { get; init; }
+
+    /// <summary>The geometry this part draws, set only on a drawn copy of a model by the server once its <see cref="Entry"/> is remapped; never stored.</summary>
+    public PolygonMesh? DrawnMesh { get; init; }
+
     /// <summary>The kept levels, by ascending level number, each number once. Only a part that owns geometry has any.</summary>
     public IReadOnlyList<PartLevel> Levels { get; init; } = [];
 
@@ -51,7 +57,7 @@ public sealed record Part(string Name)
     public static Part Of(string name) => new(name);
 
     /// <summary>True when the part is as a plain named mesh's (<see cref="Of"/>): nothing but its name.</summary>
-    public bool IsPlain => Parent is null && !HasTransform && Envelope is null && InstanceOf is null && !Moves && !Keep && UvOffset == default && Levels.Count == 0;
+    public bool IsPlain => Parent is null && !HasTransform && Envelope is null && InstanceOf is null && !Moves && !Keep && UvOffset == default && Entry is null && Levels.Count == 0;
 
     /// <summary>True when the part's own transform is not the identity: a translation, a rotation or a scale.</summary>
     public bool HasTransform => Translation != Vector3.Zero || Rotation != Quaternion.Identity || Scale != Vector3.One;

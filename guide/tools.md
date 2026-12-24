@@ -97,7 +97,7 @@ more than one) and `verbosity` (`silent`, `summary` or `full`; see
 |---|---|---|---|
 | `define_material` | Defines a named PBR material, with PNG or graph textures | **`name`**, `base_colour`, `metallic`, `roughness`, `emissive`, the five `*_texture` slots (a graph slot takes `parameters`) | [Materials](materials.md), `help {"tool":"define_material"}` |
 | `set_material` | Puts a material on faces or a group | **`material`**, `faces`, `group` | [Materials](materials.md) |
-| `use_entry` | Points faces at an entry of their material's atlas by name; their UVs are mapped into its cell when drawn and exported | **`entry`**, `faces`, `group`, `mesh` | [Materials](materials.md#one-texture-many-labels), `help {"tool":"use_entry"}` |
+| `use_entry` | Points faces, or a part instance's atlas faces, at an entry of their material's atlas by name; their UVs are mapped into its cell when drawn and exported | **`entry`**, `faces`, `group`, `part`, `mesh` | [Materials](materials.md#one-texture-many-labels), [Parts](parts.md#one-key-many-legends), `help {"tool":"use_entry"}` |
 | `define_layer` | Adds a layer to a material's stack, or replaces the layer of that name | **`material`**, **`name`**, **`mask`**, `index`, the six channels (a graph channel takes `parameters`), `mode`, `opacity` | [Materials](materials.md), `help {"tool":"define_layer"}` |
 | `move_layer` | Moves a layer to another place in the stack | **`material`**, **`name`**, **`index`** | [Materials](materials.md) |
 | `delete_layer` | Removes a layer and its face masks | **`material`**, **`name`** | [Materials](materials.md) |
