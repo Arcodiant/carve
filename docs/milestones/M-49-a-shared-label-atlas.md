@@ -4,7 +4,7 @@ description: >-
 ---
 # M-49 — A shared label atlas
 
-**Status:** Planned
+**Status:** Active
 
 **Depends on:** M-47, M-36
 
