@@ -36,6 +36,9 @@ to phosphor green `#40ff70`. `export {"folder": "out", "parameters": {"label": "
 committed variants are `legend/variants/b/` (the legend with `label` `B`) and `screen/variants/titan/` (the screen with
 `label` `TITAN`), the same PNGs `export` writes with those parameters, or after `edit_graph` `set_parameters` has set the
 label.
+`keycap-legend` (128) is `legend` sized for an atlas cell: its text size, 0.35, is the largest at which every one of
+the 82 keyboard legends lays out on one line in its box. `keycaps` (2048, T-400) packs it once per legend with an
+`atlas` node, 82 cells of 128 with 8 of padding (see [Nodes](nodes.md#atlas)).
 `phosphor-trace` is an oscilloscope screen drawn by two `path` nodes: a faint graticule and a waveform
 clipped at the screen's right edge, blurred and added back as a glow, then coloured black to `#40ff80`;
 it has the named output `glow` beside its base colour. Its swatch sheet: [swatch](../../samples/graphs/phosphor-trace/swatch.png).

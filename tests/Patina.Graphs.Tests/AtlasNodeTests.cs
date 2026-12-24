@@ -17,7 +17,7 @@ public sealed class AtlasNodeTests : IDisposable
     /// <summary>
     /// SHA-256 of <c>keycaps</c>' base_colour at 2048 as RGBA8, row-major. Pinned at T-400 (2026-12-23, StbTrueTypeSharp 1.26.12, .NET 10).
     /// </summary>
-    public const string CanaryHash = "6e46b9ef272c57fe33cb7db7c8e41321e1c94d81b33471a66349940c35420f48";
+    public const string CanaryHash = "fea2797bc4b9f7f31ec1fac4bde5c1bbfcba6f2bd44472d98e1817ac742c66cd";
 
     private static readonly string Samples = Path.Combine(PlexFont.RepoRoot, "samples", "graphs");
 
@@ -292,14 +292,19 @@ public sealed class AtlasNodeTests : IDisposable
     private static readonly string[] Labels = File.ReadAllText(Path.Combine(Samples, "keycaps.texgraph")) is var text
         ? [.. TexGraphFile.Read(text, folder: Samples).Graph!.Nodes["keys"].Params["entries"].Entries.Select(e => e.Name)] : [];
 
-    /// <summary>Whether every label sets in the legend's box at text size <paramref name="size"/> with no fault and no note.</summary>
+    private static readonly Patina.Graphs.Fonts.FontFace Plex = Patina.Graphs.Fonts.FontFace.Load(PlexFont.Bytes);
+
+    /// <summary>Whether every label sets in the legend's box at text size <paramref name="size"/> on one line, with no fault and no note.</summary>
     private static bool AllFit(TextureGraph legend, double size)
     {
         var sized = legend.WithNode("label", legend.Nodes["label"].WithParam("size", ParamValue.Of(size)));
+        var box = legend.Nodes["label"].Params["box"].Numbers.ToArray();
         return Labels.All(label =>
         {
             var set = GraphParameters.WithOverrides(sized, new Dictionary<string, ParamValue> { ["label"] = ParamValue.Of(label) }).Graph!;
-            return GraphValidator.Validate(set).Count == 0 && GraphValidator.Notes(set).Count == 0;
+            // the text node breaks a line too wide for its box rather than faulting, so one line is checked on its own
+            return GraphValidator.Validate(set).Count == 0 && GraphValidator.Notes(set).Count == 0
+                && Patina.Graphs.Fonts.TextLayout.Lay(Plex, label, box, size).Lines.Count == 1;
         });
     }
 
@@ -311,6 +316,7 @@ public sealed class AtlasNodeTests : IDisposable
         var size = legend.Nodes["label"].Params["size"].Number;
         var largest = Enumerable.Range(1, 100).Select(i => i / 100.0).Last(s => AllFit(legend, s));
         Assert.Equal(largest, size);
+        Assert.Equal("HOM", Labels.MaxBy(l => Patina.Graphs.Fonts.TextLayout.Lay(Plex, l, [0, 0, 10, 10], 1).Lines[0].Width));
     }
 
     [Fact]
@@ -318,6 +324,6 @@ public sealed class AtlasNodeTests : IDisposable
     {
         var graph = TexGraphFile.ReadFile(Path.Combine(Samples, "keycaps.texgraph")).Graph!;
         var hash = Convert.ToHexStringLower(SHA256.HashData(Rgba(graph, 2048)));
-        Assert.Equal(CanaryHash, hash);
+        Assert.True(CanaryHash == hash, $"the canary moved: {hash}");
     }
 }
