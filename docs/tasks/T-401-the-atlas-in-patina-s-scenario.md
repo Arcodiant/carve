@@ -65,3 +65,15 @@ committed sample.
 - `cairn test artifacts` writes `test-artifacts/` by default, which is not to be committed (M-47's retro, twice
   now). Pass `--out` under `artifacts/`, or check `git status` before every commit.
 - Show the landing with `git log origin/milestone/M-49`, not only `VERIFY PASS`.
+
+### As built
+
+Model: Sonnet 5.5. User docs: nothing needed to change; T-400's atlas guide example held.
+
+- `scenarios/Carve.Scenario.Patina/AtlasStage.cs`, one line in `PatinaStages.cs` (in `base`), plus a selection `atlas` (the stage alone, for a quick run). The scenario project now references `Patina.Graphs` so the cell rectangles come from `AtlasLayout`. All six scope steps are asserted; the stage runs in about 30 s alone.
+- **Two small server changes the stage needed** (not in the spec, flagged for review):
+  - `ParameterOverrides.Read` now reads an array of `{name, parameters}` objects as an atlas's `entries`, so `edit_graph` `set_params` can set them (T-400 had left this out; the spec's "add an entry" needs it). Tests: `AtlasEntriesOverrideTests`. The mixed-array refusals are unchanged.
+  - `ExportTool` caught nothing for `GraphFaultException`, so export at 64 answered "An error occurred invoking 'export'". It now refuses with the fault's words, naming the smallest allowed size (256).
+- Ink is a texel 60 luma away from its cell's corner. `check` is expected to give base-colour-range once and does-not-tile twice (T-400's ruling).
+- **Frames** (Sonnet subagent look): flat, flat top-left 4x2 crop and the 512 A-cell crop pass: legends legible, centred, unclipped, padding plain. Sheet and tiled pass. Sphere and cube show the whole atlas mapped onto the shape (sphere legends tiny and mirrored near the pole, as for any texture), so they show the atlas wearing, not per-key legends. No frame goes to the person: no choice in them.
+- Not checked: centring numerically (the ring and ink checks are by luma), roughness colours by eye.

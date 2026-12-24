@@ -196,6 +196,12 @@ public sealed class ExportTool(GraphStore store, NodeRegistry registry, ToolFold
                     }
                     File.Move(temporary, path, overwrite: true);
                 }
+                catch (GraphFaultException e)
+                {
+                    // T-401: an atlas at a size where its padding is fractional, refused with its words and the smallest size allowed.
+                    try { File.Delete(temporary); } catch (IOException) { }
+                    return Error($"export: at size {pixels} the graph has {Faults(e.Faults)}");
+                }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     try { File.Delete(temporary); } catch (IOException) { }
