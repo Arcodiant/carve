@@ -33,10 +33,22 @@ internal static class SwatchTiling
         """;
 
     /// <summary>Per pixel: +1 predicted white, -1 predicted black, 0 not judged, from the 64 px red channel at tiling (tu, tv).</summary>
-    public static sbyte[] Predict(byte[] texels, float angle, int tu, int tv, SwatchSphere.Hit?[,]? given = null, float facing = Facing)
+    /// <remarks>T-380: <paramref name="size"/> is the texels' side. With <paramref name="whiteMin"/> and <paramref name="blackMax"/>
+    /// left null a texel is white at red 128 or more and black below, exactly as before T-380 (the grid and TextStage's legend rely
+    /// on it). Given, a texel is white at luma <paramref name="whiteMin"/> or more, black at <paramref name="blackMax"/> or less, and
+    /// between them neither, so a pixel over it is not judged. A texel of another kind within <paramref name="spread"/> footprints keeps the pixel out
+    /// (the person's ruling D: 2 for the drawing cubes, how far a mip filter reaches at the top face's grazing angle).</remarks>
+    public static sbyte[] Predict(byte[] texels, float angle, int tu, int tv, SwatchSphere.Hit?[,]? given = null, float facing = Facing,
+        int size = Size, double? whiteMin = null, double? blackMax = null, float spread = 1)
     {
         var hits = given ?? SwatchSphere.HitsAt(angle);
-        bool White(int x, int y) => texels[((((y % Size) + Size) % Size) * Size + (((x % Size) + Size) % Size)) * 4] >= 128;
+        sbyte Kind(int x, int y)
+        {
+            var at = ((((y % size) + size) % size) * size + (((x % size) + size) % size)) * 4;
+            if (whiteMin is not { } light || blackMax is not { } dark) return (sbyte)(texels[at] >= 128 ? 1 : -1);
+            var luma = SwatchStage.Luma(texels.AsSpan(at, 4));
+            return (sbyte)(luma >= light ? 1 : luma <= dark ? -1 : 0);
+        }
         static float Wrapped(float d) => MathF.Abs(d - MathF.Round(d));
         var judged = new sbyte[N * N];
         for (var y = 0; y < N; y++)
@@ -46,16 +58,16 @@ internal static class SwatchTiling
                 if (hits[x, y] is not { } hit || hit.Facing < facing || hits[x + 1, y] is not { } right || hits[x, y + 1] is not { } below) continue;
                 var footprint = MathF.Max(
                     MathF.Max(Wrapped((right.U - hit.U) * tu), Wrapped((below.U - hit.U) * tu)),
-                    MathF.Max(Wrapped((right.V - hit.V) * tv), Wrapped((below.V - hit.V) * tv))) * Size;
-                var reach = (int)MathF.Ceiling(footprint) + 1;
-                var tx = (int)MathF.Floor(hit.U * tu * Size);
-                var ty = (int)MathF.Floor(hit.V * tv * Size);
-                var kind = White(tx, ty);
+                    MathF.Max(Wrapped((right.V - hit.V) * tv), Wrapped((below.V - hit.V) * tv))) * size;
+                var reach = (int)MathF.Ceiling(footprint * spread) + 1;
+                var tx = (int)MathF.Floor(hit.U * tu * size);
+                var ty = (int)MathF.Floor(hit.V * tv * size);
+                var kind = Kind(tx, ty);
                 var same = true;
                 for (var dy = -reach; dy <= reach && same; dy++)
                     for (var dx = -reach; dx <= reach && same; dx++)
-                        same = White(tx + dx, ty + dy) == kind;
-                if (same) judged[y * N + x] = (sbyte)(kind ? 1 : -1);
+                        same = Kind(tx + dx, ty + dy) == kind;
+                if (same) judged[y * N + x] = kind;
             }
         }
         return judged;

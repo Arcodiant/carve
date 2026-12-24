@@ -32,6 +32,9 @@ public sealed class NodeRegistry
         new TransformNode(),
         new DistanceNode(),
         new TextNode(),
+        new PathNode(),
+        new ArcNode(),
+        new RoundedRectNode(),
     ]);
 
     private readonly IReadOnlyDictionary<string, NodeType> _types;

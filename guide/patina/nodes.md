@@ -63,3 +63,49 @@ Expose `text` as a string parameter (`"label": {"value": "SATURN", "drives":
 ["label.text"]}`, see
 [parameters](parameters-and-nested-graphs.md)) to set it per call with
 `swatch`'s, `export`'s or `check`'s `parameters`.
+
+## Drawing
+
+A drawing node draws one mark where it is placed, as an antialiased greyscale
+mask. Coordinates are the image's own UV: u right, v down, 0 to 1. Every
+drawing node shares these parameters:
+
+- `rect` `[u0, v0, u1, v1]` (default `[0, 0, 1, 1]`): the mark is clipped to it,
+  by area, and never wraps across the image's edge. It does not move or scale
+  the mark.
+- `width`: the stroke's full width as a part of the image's side, 0 to 0.25
+  (default 0.004). A stroke thinner than a texel is not widened; it fades.
+- `fill`: `stroke`, `fill` (nonzero winding, as SVG) or `both`.
+- `rotation`: degrees, -360 to 360, about the centre of `rect`.
+
+Texels at an outline or at `rect`'s edge are sampled 8 x 8, so a mark exported
+larger and scaled down agrees with itself within 4 levels.
+
+- `path`: SVG path data `d` with the commands `M L H V Z C S Q T A` (lower case
+  relative, implicit repeats as SVG has them), at most 16,384 characters, for
+  example `"M 0.1 0.6 L 0.3 0.4 0.5 0.6"` or `"M 0.1 0.7 C 0.2 0.2 0.5 0.2 0.6
+  0.6 S 0.9 0.9 0.95 0.5"`. `S` and `T` reflect the last control point of the
+  curve before them (else start at the pen). `A` is `rx ry x-axis-rotation
+  large-arc sweep x y` as SVG has it, rotation in degrees, sweep 1 clockwise as
+  seen, radii too small scaled up to fit; write its two flags apart from the
+  numbers (`1 0 1 x y`, not `101 x y`). Curves are cut into chords within the
+  flattening bound. Any other command is a fault naming its place. Every point
+  and `A` radius, also once scaled up to fit, must lie within ±16 (UV, either
+  way), and a mark may flatten to
+  at most 4,194,304 points at 8192, the largest size; both are checked when the
+  graph is, so a graph that checks clean draws at every size.
+- `arc`: an elliptical arc, or a whole ellipse, from `centre` `[u, v]`,
+  `radii` `[rx, ry]` (each above 0, up to 1, along the ellipse's own axes),
+  `tilt` (degrees, the ellipse's own turn), `start` and `sweep` (degrees,
+  `sweep` -360 to 360, default 360 = the whole ellipse, closed). Angles run
+  from +u toward +v, and v is down, so they run clockwise as seen: `start` 0 is
+  3 o'clock, 90 is 6 o'clock, and a positive `sweep` goes on clockwise; `tilt`
+  and `rotation` turn the same way. `fill` on an open arc fills the segment its
+  chord cuts off, as SVG fills an open path. Faults: a radius of 0, and a
+  `sweep` of 0 with `fill` or `both`. A tilted ring passing behind a planet is
+  two `arc` nodes (see `ringed-planet`).
+- `rounded_rect`: `centre` `[u, v]` and `size` `[width, height]` (each 0 to 1, the
+  full width and height) and `radius` (0 to 0.5, held to half the shorter side;
+  0 is sharp). Unlike `path`, its `rotation` turns it about its own `centre`, not
+  `rect`'s. `rect` only clips. Corners are quarter arcs flattened to 1/256 texel
+  so a stroked bezel agrees with itself across sizes.

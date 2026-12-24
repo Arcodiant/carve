@@ -4,7 +4,7 @@ description: >-
 ---
 # T-379 — The rounded_rect node
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -57,3 +57,16 @@ filled and turned. The bezel sample shows it.
 - Runs beside T-377 and T-378 and only adds to their shared files, so settle a conflict by keeping both sides. Do not
   edit `CLAUDE.md`. List what it should gain in As built, for T-380.
 - A Sonnet member is enough.
+
+### As built
+
+Built by one agent on Claude Sonnet 5.5; the frame review was on Sonnet (no defects found).
+
+- `RoundedRectNode` (`src/Patina.Graphs/Nodes/`): shared parameters plus `centre`, `size`, `radius` (held to half the shorter side), `rotation` about its own centre. The outline is one closed polyline, corners by `Flattening.Arc`; radius 0 emits the four corners alone, so it equals `path`'s `M L L L Z` byte for byte. Registered in `NodeRegistry`.
+- **Core edit (one, additive).** `DrawingCore.Evaluate` has `turnsAboutRect = true`; the node passes false and turns its own mark. I first found that 0.25-texel chords left stroked corners 48 levels off between 512 and 2048 (a chord lies inside the arc, so edges are biased) and added a finer tolerance of my own; T-378 then landed `Flattening.Tolerance = 1/256`, so I dropped mine, rebased and use the default (the bezel PNG changed by at most 1 level, so the person's approval stands). The size test holds at that default.
+- Sample `bezel.texgraph` (512): base colour only. The person approved its PNG (round 1, 2026-12-22).
+- Catalogue description, worked example (`WorkedRoundedRect`), `guide/patina/nodes.md`, `guide/patina/samples.md`. Index is generated from the registry.
+- Tests `RoundedRectNodeTests`: rounded-box distance texels, radius 0 vs path (3 fill modes), rotation 90 vs swapped size, radius held, clip, tile/cap invariance, 2048 vs 512 within 4 levels (stroke, fill, turned, clipped, and the sample), broken copies (about image centre, radius doubled), every fault, sample PNG and clipped key.
+- For T-380's `CLAUDE.md`: `rounded_rect` in the drawing nodes list; rotation about own centre; `Flattening.Tolerance` 1/256 and why.
+- The bezel is committed in the format's own byte order (`--canonical` on that file only); `GraphFaultTests`' type list gained `rounded_rect`.
+- Rebased again onto T-377: one conflict (`NodeCatalogue.cs`, kept T-377's `path` description and example plus `rounded_rect`'s); `verify` passed with no fix-up, the bezel PNG untouched. Done by Claude Sonnet 5.5.

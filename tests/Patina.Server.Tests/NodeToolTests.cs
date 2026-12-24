@@ -36,7 +36,7 @@ public class NodeToolTests
         var registry = Program.Registry;
         var text = DefineGraphTool.Text(registry);
         Assert.Contains("(nodes gives each one's inputs, outputs, parameters with ranges and defaults, and a worked example", text, StringComparison.Ordinal);
-        foreach (var name in registry.Names) Assert.Contains(name + " (", text, StringComparison.Ordinal);
+        foreach (var name in registry.Names) Assert.Contains(name, NodeCatalogue.Index(registry).Split(", "));
         Assert.Contains(NodeCatalogue.Index(registry), text, StringComparison.Ordinal);
     }
 

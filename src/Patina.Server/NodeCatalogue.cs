@@ -40,38 +40,10 @@ public static class NodeCatalogue
         ["mesh_occlusion"] = "grey from the mesh: 1 where open, toward 0 where other geometry shadows it; rays 1 to 1024 cast per texel, reach in metres (above 0 to 10). In patina a stand-in: 1 everywhere, and the real map comes from the mesh when a carve material names the graph",
         ["mesh_mask"] = "grey from the mesh: 1 on the faces of one group or one material, 0 elsewhere; give exactly one of group or material, a name as carve has it. In patina a stand-in: 1 everywhere, and the real map comes from the mesh when a carve material names the graph",
         ["mesh_position"] = "colour from the mesh: r, g, b are the x, y, z of the surface, each 0 to 1 across the mesh's own bounding box at rest. In patina a stand-in: #808080 everywhere, and the real map comes from the mesh when a carve material names the graph",
+        ["arc"] = "greyscale, one antialiased elliptical arc, or a whole ellipse: centre [u, v], radii [rx, ry] (each above 0, up to 1, along the ellipse's own axes), tilt the ellipse's own turn, start and sweep in degrees (sweep -360 to 360, 360 the whole ellipse, 0 only with fill stroke); angles run from +u toward +v with v down, so clockwise as seen: start 0 is 3 o'clock, 90 is 6 o'clock, a positive sweep goes on clockwise, and tilt and rotation turn the same way. Stroked (width the full width as a part of the image, 0 to 0.25), filled by the nonzero rule (an open arc fills the segment its chord cuts off), or both; rect [u0, v0, u1, v1] only clips and rotation turns about its centre, as path's do. Edge texels are 8 x 8 sampled, so at 2048 box-filtered to 512 a mark is within 4 levels of 512",
+        ["path"] = "greyscale, one antialiased mark where it is placed: d is SVG path data in the image's UV (u right, v down, 0..1) with the commands M L H V Z C S Q T A (lower case relative; an arc's two flags are written apart), stroked (width the full width as a part of the image, 0 to 0.25), filled by the nonzero rule, or both; rotation degrees about the centre of rect, and rect [u0, v0, u1, v1] only clips: nothing outside it is drawn and nothing wraps across the image's edge. Edge texels are 8 x 8 sampled, so at 2048 box-filtered to 512 a mark is within 4 levels of 512",
+        ["rounded_rect"] = "greyscale, one antialiased rounded rectangle, stroked (width the full width as a part of the image, 0 to 0.25), filled or both: centre [u, v] and size [width, height], each 0 to 1 in the image's UV (u right, v down), radius 0 to 0.5 held to half the shorter side (0 is sharp), rotation degrees about its own centre (not rect's, as path's is), and rect [u0, v0, u1, v1] only clips: nothing outside it is drawn and nothing wraps across the image's edge. Edge texels are 8 x 8 sampled, so at 2048 box-filtered to 512 a mark is within 4 levels of 512",
         ["output"] = "one of the material's images, at most one per role or name: base_colour takes colour or grey, normal colour, roughness, metallic, occlusion and height grey; with a name in place of a role, an extra image <name>.png, colour or grey",
-    };
-
-    /// <summary>A few words for each type, for define_graph's index.</summary>
-    private static readonly Dictionary<string, string> Gist = new(StringComparer.Ordinal)
-    {
-        ["colour"] = "a flat colour",
-        ["noise"] = "value noise",
-        ["gradient"] = "a ramp",
-        ["levels"] = "remap a range",
-        ["blend"] = "combine two by a mode",
-        ["height_to_normal"] = "a normal from a height",
-        ["normal_blend"] = "bump on a normal",
-        ["tiles"] = "tiles or bricks",
-        ["stripes"] = "bands",
-        ["shape"] = "a shape per cell",
-        ["worley"] = "cells and their edges",
-        ["fbm"] = "fractal noise",
-        ["warp"] = "bend by another image",
-        ["blur"] = "a wrapping blur",
-        ["gradient_map"] = "colour a grey",
-        ["graph"] = ".texgraph as a node",
-        ["image"] = "a PNG read in",
-        ["text"] = "a string's mask",
-        ["input"] = "an input of this graph",
-        ["transform"] = "move, repeat, mirror, turn, scale",
-        ["distance"] = "distance to a mask's edge",
-        ["mesh_curvature"] = "curvature of the mesh (stand-in)",
-        ["mesh_occlusion"] = "occlusion of the mesh (stand-in)",
-        ["mesh_mask"] = "a mesh group or material (stand-in)",
-        ["mesh_position"] = "position on the mesh (stand-in)",
-        ["output"] = "one of the material's images",
     };
 
     /// <summary>T-170's worked examples, for the types define_graph's own examples did not show. Tests run them as written.</summary>
@@ -114,6 +86,15 @@ public static class NodeCatalogue
     public const string WorkedMeshPosition =
         """{"graph":{"version":1,"size":256,"seed":0,"nodes":{"where":{"type":"mesh_position"},"out":{"type":"output","inputs":{"in":"where"},"params":{"role":"base_colour"}}}}}""";
 
+    public const string WorkedArc =
+        """{"graph":{"version":1,"size":256,"seed":0,"nodes":{"ring":{"type":"arc","params":{"centre":[0.5,0.5],"radii":[0.4,0.12],"tilt":-15,"start":180,"sweep":180,"width":0.012}},"out":{"type":"output","inputs":{"in":"ring"},"params":{"name":"ring"}}}}}""";
+
+    public const string WorkedPath =
+        """{"graph":{"version":1,"size":256,"seed":0,"nodes":{"zigzag":{"type":"path","params":{"d":"M 0.1 0.7 C 0.2 0.2 0.5 0.2 0.6 0.6 S 0.9 0.9 0.95 0.5","width":0.01,"rect":[0.1,0.1,0.8,0.9]}},"out":{"type":"output","inputs":{"in":"zigzag"},"params":{"name":"trace"}}}}}""";
+
+    public const string WorkedRoundedRect =
+        """{"graph":{"version":1,"size":256,"seed":0,"nodes":{"key":{"type":"rounded_rect","params":{"centre":[0.5,0.5],"size":[0.6,0.3],"radius":0.05,"fill":"both","width":0.01,"rotation":8}},"out":{"type":"output","inputs":{"in":"key"},"params":{"name":"key"}}}}}""";
+
     public const string WorkedImage =
         """{"graph":{"version":2,"size":256,"seed":0,"nodes":{"baked":{"type":"image","params":{"path":"bricks/normal.png","kind":"normal"}},"out":{"type":"output","inputs":{"in":"baked"},"params":{"role":"normal"}}}}}""";
 
@@ -147,6 +128,9 @@ public static class NodeCatalogue
         "input" => [("a filter darkening its input in (a graph node using this file connects it; on its own it evaluates at the default)", WorkedInput, Evaluates(3))],
         "transform" => [("stripes turned 30 degrees. It evaluates, but a turn that is not a quarter turn does not tile, so the image shows a seam where it repeats and check's seam rule reports it; rotation 90 would tile", DefineGraphTool.WorkedTurn, DefineGraphTool.WorkedTurnResult)],
         "distance" => [("a bevel inside each tile, written as the named output bevel", WorkedDistance, Evaluates(3))],
+        "arc" => [("the back half of a tilted ring (start 180, sweep 180), 0.012 wide, as the named output ring", WorkedArc, Evaluates(2))],
+        "path" => [("an S-shaped Bézier 0.01 wide, its end clipped at u = 0.8 by rect, as the named output trace", WorkedPath, Evaluates(2))],
+        "rounded_rect" => [("a key cap, 0.6 by 0.3 with 0.05 corners, filled and outlined, turned 8 degrees about its own centre, as the named output key", WorkedRoundedRect, Evaluates(2))],
         "output" => [("the metal plate: grey, metallic from a gradient across u, roughness its inverse, and a named output edge (a triangle gradient down v); export's and swatch's examples use it", DefineGraphTool.WorkedMetal, DefineGraphTool.WorkedMetalResult)],
         "mesh_curvature" => [("a mesh_curvature node, narrowed by levels and multiplied by a noise (fbm through levels), as the mask of a blend that wears a base colour toward bright steel: wear that comes and goes along an edge reads as wear, an even band as an outline (in patina the stand-in gives 0.5, so the mask is 0 and the image is the base colour)", WorkedMesh, Evaluates(9))],
         "mesh_occlusion" => [("a grime mask: one minus the occlusion (32 rays, reach 0.15 m), as a named output; in patina the stand-in is 1, so it is 0 everywhere", WorkedMeshOcclusion, Evaluates(3))],
@@ -155,9 +139,8 @@ public static class NodeCatalogue
         _ => [],
     };
 
-    /// <summary>define_graph's index: every type's name and a few words, in the registry's order.</summary>
-    public static string Index(NodeRegistry registry) =>
-        string.Join("; ", registry.Names.Select(n => Gist.TryGetValue(n, out var g) ? $"{n} ({g})" : n));
+    /// <summary>define_graph's index: every type's name, in the registry's order (T-376: names alone, so the description has room; nodes says what each does).</summary>
+    public static string Index(NodeRegistry registry) => string.Join(", ", registry.Names);
 
     /// <summary>One type's entry: what it does, its ports and parameters, then its worked examples.</summary>
     public static string Entry(NodeRegistry registry, string name)
