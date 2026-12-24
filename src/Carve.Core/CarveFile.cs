@@ -114,7 +114,7 @@ public sealed class CarveFileResult
 /// <c>weights</c>; two-space indent, one vertex, face, colour, group, weighted vertex, bone or clip key per line, <c>\n</c>
 /// line ends and a newline at the end. Each float is the shortest text that reads back to the same <see cref="float"/>,
 /// each weight the shortest that reads back to the same <see cref="double"/>.</para>
-/// <para>Reading takes version 1 (one mesh, named <see cref="Model.DefaultName"/>) and versions 2 to 17, keys in any order and
+/// <para>Reading takes version 1 (one mesh, named <see cref="Model.DefaultName"/>) and versions 2 to 18, keys in any order and
 /// any whitespace, and holds the file to exactly what the tools accept: geometry to <see cref="PolygonMesh.Create"/>, bones
 /// to <see cref="Skeleton.Create"/>, weights to <see cref="VertexWeights.Raw"/>, clips to <see cref="Clip.Create"/>, the
 /// whole to <see cref="Model.Create"/>. An unknown key or another version is refused, so a newer file is never half-read.
@@ -129,7 +129,7 @@ public static class CarveFile
     public const int Version = 8;
 
     /// <summary>The versions <see cref="Read(string)"/> reads.</summary>
-    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+    public static IReadOnlyList<int> ReadableVersions { get; } = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18];
 
     /// <summary>The version that holds graph slots: version 9 with a slot naming a <c>.texgraph</c> output (M-29, T-160).</summary>
     public const int GraphSlotsVersion = 10;
@@ -153,6 +153,8 @@ public static class CarveFile
     public const int LodsVersion = 16;
     /// <summary>Version 17 (M-47, T-390): version 16 (LODs) with a graph slot's <c>parameters</c> after <c>size</c>, written only when a slot, or a layer's graph, has some.</summary>
     public const int SlotParametersVersion = 17;
+    /// <summary>Version 18 (M-49, T-402): version 17 with a mesh's (or a kept level's) <c>face_entries</c> after <c>face_masks</c>, written only when some face shows an atlas entry.</summary>
+    public const int FaceEntriesVersion = 18;
 
     /// <summary>The version that holds a part tree and kept levels (M-9, T-92).</summary>
     public const int PartTreeVersion = 7;
@@ -160,8 +162,8 @@ public static class CarveFile
     /// <summary>The version that holds a part tree and kept levels beside morph targets (M-9, T-132).</summary>
     public const int PartsAndTargetsVersion = 9;
 
-    /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7 and 9 to 17.</summary>
-    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion or InteriorVersion or PlacementsVersion or RelationshipsVersion or LayersVersion or LodsVersion or SlotParametersVersion;
+    /// <summary>Whether <paramref name="version"/> holds <c>parts</c> and <c>levels</c>: 7 and 9 to 18.</summary>
+    private static bool HoldsParts(int version) => version is PartTreeVersion or PartsAndTargetsVersion or GraphSlotsVersion or GeneratedVersion or InteriorVersion or PlacementsVersion or RelationshipsVersion or LayersVersion or LodsVersion or SlotParametersVersion or FaceEntriesVersion;
 
     private const string VersionKey = "carve";
     private const string VerticesKey = "vertices";
@@ -211,6 +213,10 @@ public static class CarveFile
     private const string LayersKey = "layers";
     private static readonly string[] MeshKeysV15 = [.. MeshKeysV12, FaceMasksKey];
     private static readonly string[] LevelKeysV15 = [.. LevelKeysV9, FaceMasksKey];
+    // Version 18 (T-402): "face_entries" after "face_masks", an object of entry name to face ids.
+    private const string FaceEntriesKey = "face_entries";
+    private static readonly string[] MeshKeysV18 = [.. MeshKeysV15, FaceEntriesKey];
+    private static readonly string[] LevelKeysV18 = [.. LevelKeysV15, FaceEntriesKey];
     private static readonly string[] FaceMaskKeys = ["material", "layer", "faces"];
     private static readonly string[] LayerKeys = ["name", "base_colour", "metallic", "roughness", "emissive", "occlusion", "normal", "mode", "opacity", "mask"];
     private static readonly string[] MaskKeys = ["group", "material", "faces", "map", "breakup"];
@@ -246,7 +252,7 @@ public static class CarveFile
         return Write(Model.Of(Model.DefaultName, mesh));
     }
 
-    /// <summary>The file's text for a model, version 2 to 17 as the remarks say. The same model always gives the same text.</summary>
+    /// <summary>The file's text for a model, version 2 to 18 as the remarks say. The same model always gives the same text.</summary>
     /// <exception cref="ArgumentException">A material has a texture, whose path needs the file's folder: use <see cref="Write(Model, string)"/>.</exception>
     public static string Write(Model model)
     {
@@ -321,7 +327,9 @@ public static class CarveFile
         // Version 15 for any model with a material that has a layer (M-30, T-265): version 14's shape (relationships written, if empty).
         // Version 16 for any model with an LOD or a collision level (M-12, T-327): version 15's shape.
         // Version 17 for any model with a graph slot or a layer's graph that sets parameters (M-47, T-390): version 16's shape (layers, relationships, LODs and collision written as 16 writes them).
-        var version = model.Materials.Any(m => m.Textures.Any(t => t.Texture is MaterialGraph { Parameters.IsEmpty: false }) || m.LayerGraphs.Any(g => !g.Parameters.IsEmpty)) ? SlotParametersVersion
+        // Version 18 for any model with a face showing an atlas entry, on a mesh or a kept level (M-49, T-402): version 17's shape.
+        var version = model.Meshes.Any(m => m.Mesh.Style?.Entries.Count > 0) || model.Parts.Any(p => p.Levels.Any(l => l.Mesh.Style?.Entries.Count > 0)) ? FaceEntriesVersion
+            : model.Materials.Any(m => m.Textures.Any(t => t.Texture is MaterialGraph { Parameters.IsEmpty: false }) || m.LayerGraphs.Any(g => !g.Parameters.IsEmpty)) ? SlotParametersVersion
             : model.Lods.Count > 0 || model.CollisionLevel is not null ? LodsVersion
             : model.Materials.Any(m => m.Layers.Count > 0) ? LayersVersion
             : model.Relationships.Count > 0 ? RelationshipsVersion
@@ -471,6 +479,16 @@ public static class CarveFile
         var masks = style.FaceMasks.Where(m => faceLayers?.Contains((m.Material, m.Layer)) == true).ToArray();
         if (masks.Length > 0)
             w.List(d, FaceMasksKey, masks.Length, i => $"{{\"material\": {Text(masks[i].Material)}, \"layer\": {Text(masks[i].Layer)}, \"faces\": {Ids(masks[i].Faces)}}}", ",");
+        // Version 18 (T-402): "face_entries", left out when no face shows an entry, one entry a line in ordinal order, ids ascending.
+        var entries = style.Entries.GroupBy(e => e.Value, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
+            .Select(g => (Entry: g.Key, Faces: g.Select(e => e.Key).Order().ToArray())).ToArray();
+        if (entries.Length > 0)
+        {
+            w.Line(d, $"\"{FaceEntriesKey}\": {{");
+            for (var i = 0; i < entries.Length; i++)
+                w.Line(d + 1, $"{Text(entries[i].Entry)}: {Ids(entries[i].Faces)}" + (i < entries.Length - 1 ? "," : ""));
+            w.Line(d, "},");
+        }
 
         // A weighted mesh is only ever in a model with a skeleton (Model.Create, ModelStore.SetWeights).
         var weights = mesh.Weights ?? VertexWeights.None;
@@ -1437,8 +1455,8 @@ public static class CarveFile
         Dictionary<string, PartLevel[]>? levels = null, bool level = false)
     {
         var before = errors.Count;
-        if (Fields(item, at, level ? "a level" : "a mesh", level ? version >= LayersVersion ? LevelKeysV15 : version >= PartsAndTargetsVersion ? LevelKeysV9 : LevelKeys
-            : version >= LayersVersion ? MeshKeysV15 : version >= InteriorVersion ? MeshKeysV12 : version >= PartsAndTargetsVersion ? MeshKeysV9 : version == PartTreeVersion ? MeshKeysV7 : version >= 8 ? MeshKeysV8 : version >= 6 ? MeshKeysV6 : version >= 5 ? MeshKeysV5 : version >= 3 ? MeshKeysV3 : MeshKeys, errors) is not { } f) return null;
+        if (Fields(item, at, level ? "a level" : "a mesh", level ? version >= FaceEntriesVersion ? LevelKeysV18 : version >= LayersVersion ? LevelKeysV15 : version >= PartsAndTargetsVersion ? LevelKeysV9 : LevelKeys
+            : version >= FaceEntriesVersion ? MeshKeysV18 : version >= LayersVersion ? MeshKeysV15 : version >= InteriorVersion ? MeshKeysV12 : version >= PartsAndTargetsVersion ? MeshKeysV9 : version == PartTreeVersion ? MeshKeysV7 : version >= 8 ? MeshKeysV8 : version >= 6 ? MeshKeysV6 : version >= 5 ? MeshKeysV5 : version >= 3 ? MeshKeysV3 : MeshKeys, errors) is not { } f) return null;
         var name = level ? "" : Required(f, at, "name", "a mesh", errors) is { } n ? Str(n, $"{at}.name", errors) : null;
         f.TryGetValue(VerticesKey, out var vs);
         f.TryGetValue(FacesKey, out var fs);
@@ -1534,6 +1552,28 @@ public static class CarveFile
                 if (style.FacesOfMask(material, layer) is not null)
                     errors.Add(new MeshError($"{e}.layer", $"a face mask of the layer '{layer}' of '{material}' comes earlier; give each layer one face mask a mesh"));
                 else style = style.WithFaceMask(material, layer, ids);
+            }
+        }
+
+        if (f.TryGetValue(FaceEntriesKey, out var fes))
+        {
+            // Version 18 (T-402): entry name to face ids; never written empty, so an empty object is refused.
+            var fe = $"{at}.{FaceEntriesKey}";
+            if (fes.ValueKind != JsonValueKind.Object) errors.Add(new MeshError(fe, $"face_entries is {Describe(fes)}, not an object of entry names to face ids"));
+            else if (!fes.EnumerateObject().Any()) errors.Add(new MeshError(fe, "face_entries is empty; it is left out when no face shows an entry"));
+            else
+            {
+                var given = new HashSet<int>();
+                foreach (var p in fes.EnumerateObject())
+                {
+                    var e = $"{fe}.{p.Name}";
+                    if (p.Name.Length == 0) { errors.Add(new MeshError(e, "an entry name is empty")); continue; }
+                    var ids = FaceList(new Dictionary<string, JsonElement> { ["faces"] = p.Value }, e, "an entry's faces", mesh, "nothing shows the entry: list at least one face", errors);
+                    if (ids is null) continue;
+                    var twice = ids.Where(i => !given.Add(i)).ToArray();
+                    if (twice.Length > 0) errors.Add(new MeshError(e, $"faces {string.Join(", ", twice)} are given an entry earlier; give each face one entry"));
+                    else style = style.WithEntry(ids, p.Name);
+                }
             }
         }
 

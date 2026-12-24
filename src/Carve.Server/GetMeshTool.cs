@@ -194,6 +194,10 @@ public sealed class GetMeshTool(ModelStore store)
         if (model.Materials.Count > 0) body["materials"] = model.Materials.Select(m => MaterialJson.Of(m, model)).ToArray();
         if (style?.Materials is { Count: > 0 } used)
             body["face_materials"] = used.Where(m => Keep(m.Key)).GroupBy(m => m.Value).Select(g => new { material = g.Key, faces = g.Select(m => m.Key).Order().ToArray() }).ToArray();
+        // T-402: listed only when present, so a mesh without entries reports what it always did.
+        if (style?.Entries is { Count: > 0 } entryFaces)
+            body["face_entries"] = entryFaces.Where(e => Keep(e.Key)).GroupBy(e => e.Value, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Select(e => e.Key).Order().ToArray());
         if (mesh0.Uvs is { MappedFaces.Count: > 0 } uvs)
             body["uvs"] = uvs.MappedFaces.Where(Keep).Select(f => new { face = f, uv = uvs.Of(f)!.Select(p => new[] { p.X, p.Y }).ToArray() }).ToArray();
         if (mesh0.Seams.Count > 0) body["seams"] = mesh0.Seams.Where(e => chosen is null || edgeSet.Contains((e.Lo, e.Hi))).Select(e => new[] { e.Lo, e.Hi }).ToArray();

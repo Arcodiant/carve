@@ -50,6 +50,7 @@
     <Compile Include="../../src/Carve.Server/RenderQueue.cs" Link="RenderQueue.cs" />
     <Compile Include="../../src/Carve.Server/RenderPump.cs" Link="RenderPump.cs" />
     <Compile Include="../../src/Carve.Server/GraphBakes.cs" Link="GraphBakes.cs" />
+    <Compile Include="../../src/Carve.Server/AtlasEntries.cs" Link="AtlasEntries.cs" />
     <Compile Include="../../src/Carve.Server/GraphSlotProblem.cs" Link="GraphSlotProblem.cs" />
     <Compile Include="../../src/Carve.Server/TargetWeights.cs" Link="TargetWeights.cs" />
     <Compile Include="../../src/Carve.Server/WeightHeat.cs" Link="WeightHeat.cs" />

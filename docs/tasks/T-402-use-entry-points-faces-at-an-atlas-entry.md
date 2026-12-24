@@ -111,3 +111,42 @@ by name and resolved when drawn, so a re-packed atlas re-points every face.
   `EveryToolStage.cs`, the tests, `guide/tools.md` and the guide page, and `CLAUDE.md`. T-401 runs beside this task
   in patina's scenario only. Both edit `CLAUDE.md`: keep both sides.
 - No sound or motion.
+
+### Hand-off
+
+First agent: Opus 5.5. Stopped at the call checkpoint (about 60 tool calls); everything below is committed on `task/T-402`.
+
+- **Version 18 was free** at dispatch: `origin/main`, `origin/milestone/M-48` and `milestone/M-49` all end at 17 (`SlotParametersVersion`).
+- **Done (built, and the new server tests pass, 10 of 10; `verify` not yet run):**
+  - Storage: `FaceStyle.Entries` (face id to entry name), `WithEntry(faces, name|null)`, internal `WithEntries`; carried by a new
+    `StandardLayers.Entry` face layer registered last in `LayerRegistry.Standard`, with `LayerRules.AgreeAcrossFaces` (the material's
+    rule: a split face's pieces keep it, a new face takes what its sources agree on, a deleted face's goes).
+  - `CarveFile`: `FaceEntriesVersion = 18`; `face_entries` after `face_masks` in a mesh and a level, `{"<entry>": [ids]}` one entry a
+    line, ordinal, ids ascending, written only when present; read refuses a non-object, an empty object, an empty name, a face in two
+    entries, and the key in version 17 or lower (by the mesh/level key lists). `ReadableVersions` and `HoldsParts` gain 18.
+  - The remap: `Carve.Core.FaceEntries.Remapped(PolygonMesh, Func<int face, string entry, IReadOnlyList<double>? cell>)` and
+    `Remapped(Model, Func<string material, string entry, cell>)` (meshes and kept levels), plus `FaceEntries.Box`. **For T-403:** an
+    instance override calls the mesh overload with its own resolver.
+  - Resolution: `Carve.Graphs.MaterialAtlas.Of(Material)` reads each graph slot now (`GraphSlotBake.Load`), takes
+    `GraphValidator.AtlasFeeding`, scales by `ScaledTo(slot.Size)`, and faults when slots disagree (graph, node or layout).
+  - Server: `AtlasEntries` (Carve.Server, linked into Carve.Server.Tests' csproj as GraphBakes is) resolves per material (a copy
+    `m@mesh` as `m`) and is applied at the end of `GraphBakes.Resolve` (render's and export's drawn model), in `check`'s `MeshHealth`
+    (UV checks see the drawn UVs) with a warning, and in `open`'s `material_warnings`. `get_mesh` lists `face_entries` only when present.
+  - `UseEntryTool` (`use_entry {entry, faces|group, mesh}`), registered after `set_material` in `CarveServer`; `HelpTool` entry
+    `use_entry` with `UseEntryTool.Reference`. Refusals as the spec lists, plus a face with no material.
+  - Tests: `tests/Carve.Server.Tests/UseEntryToolTests.cs` (answer, undo, clear, five refusals with the model unchanged, two
+    atlases, a zero-width box, two entries, the drawn model's UVs for label and plastic faces, the `.glb`'s TEXCOORD_0, save in 18,
+    the warning at open and check after the atlas drops `A`, description length, help).
+- **Left:**
+  - core-unit: the remap's numbers on `samples/key-top.carve`'s `top` group; the v18 round trip bit-exact; byte-identical without
+    entries; refusals on read (empty map, key in 17).
+  - graphs-unit: `MaterialAtlas.Of` on a `keycaps.texgraph` slot at 2048 and 512.
+  - The pins the tool list moves: `QuickReferenceTests`, `HelpToolTests`, the acceptance guard tests, `EveryToolStage` (call
+    `use_entry` once on a small model wearing a 4-entry atlas written into the run folder). A pin to re-take goes to the person first.
+  - Docs: `guide/tools.md` row, "One texture, many labels" in `guide/materials.md`, `CLAUDE.md`'s Carve file rule (version 18) and
+    the Layout clause for the remap; the `CarveFile` remarks for version 18.
+  - The frame: key top of `samples/key-top.carve` wearing `keycaps.texgraph`, at `A` then `PGU`, close and three-quarter, under
+    `artifacts/`; legend upright, centred, not mirrored. Both frames are glTF's (u right, v down), so the remap has no flip; not yet seen.
+  - `cairn task T-402 verify`, `### As built`, `cairn lint`, `finish`.
+- **Not checked:** whether `define_material` refuses a slot size that makes the atlas fractional (`MaterialAtlas.Of` faults on it,
+  and use_entry refuses then); the description length was only checked ≤ 3,686 by the test, not measured.
