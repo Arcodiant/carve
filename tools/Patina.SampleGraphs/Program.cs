@@ -51,6 +51,7 @@ return 0;
 
 static void WritePngs(TextureGraph graph, NodeRegistry registry, string outFolder, string label)
 {
+    var clock = System.Diagnostics.Stopwatch.StartNew();
     var evaluator = new GraphEvaluator(graph, registry);
     Directory.CreateDirectory(outFolder);
     // Each output's file: metallic is packed into roughness.png, so it has none of its own.
@@ -58,7 +59,7 @@ static void WritePngs(TextureGraph graph, NodeRegistry registry, string outFolde
     {
         var image = OutputImage.Make(evaluator, output, graph.Size);
         File.WriteAllBytes(Path.Combine(outFolder, OutputRoles.FileOf(output)), image.Png);
-        Console.Error.WriteLine($"{label}/{OutputRoles.FileOf(output)}: {image.Png.Length} bytes");
+        Console.Error.WriteLine($"{label}/{OutputRoles.FileOf(output)}: {image.Png.Length} bytes, {clock.ElapsedMilliseconds} ms from the start of the graph");
     }
 }
 

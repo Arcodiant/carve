@@ -17,7 +17,43 @@ range, default) and a worked example; `nodes {"type":"tiles"}` gives one.
   over a base normal by reoriented normal mapping, so a bump keeps its tilt on a
   bevel; `strength` 0 to 1 fades the detail).
 - Structure: `output` (one per role), `input` (an image input of a graph used
-  as a node) and `graph` (another `.texgraph` used as one node).
+  as a node), `graph` (another `.texgraph` used as one node) and `atlas`
+  (another `.texgraph` evaluated once per named entry and packed into one
+  texture, [below](#atlas)).
+
+## Atlas
+
+`atlas` (version 2) evaluates one nested graph once per named entry, each with
+its own parameters, and packs every output of that graph into one texture of
+equal square cells, row by row from the top left. Its outputs are the nested
+graph's, referenced as a `graph` node's are: `keys.base_colour`, `keys.glow`.
+
+| Parameter | What it is |
+|---|---|
+| `graph` | a `.texgraph` beside this graph, as `graph` names one |
+| `entries` | `[{"name": "A", "parameters": {"label": "A"}}, ...]`: 1 to 1,024, names unique, 1 to 32 characters; `parameters` are the nested graph's exposed ones |
+| `size` | the layout's size in pixels, a power of two 64 to 8,192 (default the graph's size) |
+| `cell` | a cell in pixels at `size`, a power of two 8 to 2,048 (default 128) |
+| `padding` | pixels round each cell at `size`, 0 to 64 (default 8) |
+
+Exported at another size the whole layout scales with it; a size at which a
+cell or its padding is not a whole number of texels is a fault naming the
+smallest size allowed. The padding is dilated: each padding texel takes the
+nearest texel of its own cell, so the 2 x 2 box-filtered mips at levels 1, 2
+and 3 take nothing from a neighbour with padding 8 (at level 4 neighbours may
+meet). Outside the padded cells every output is 0.
+
+Two keys that print the same legend share one entry by name. Entries that do
+not fit are one fault naming every one, with the smallest size that holds all.
+A nested graph that reads the mesh or has `input` nodes is refused, as is an
+entry parameter the nested graph does not expose; a nested fault or a note (a
+missing glyph) is named with its entry, `entries['F11']: ...`.
+
+The worked example is `samples/graphs/keycaps.texgraph`: one `atlas` node over
+`keycap-legend.texgraph` (ink on plastic, the label `A` by default), 82 entries
+named by their legends (`ESC`, `F1`, ... `>`), `size` 2048, `cell` 128,
+`padding` 8, its `base_colour` and `roughness` the atlas's. Carve's parts point
+at one entry each by name.
 
 ## Text
 

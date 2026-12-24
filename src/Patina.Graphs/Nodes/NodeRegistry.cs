@@ -35,6 +35,7 @@ public sealed class NodeRegistry
         new PathNode(),
         new ArcNode(),
         new RoundedRectNode(),
+        new AtlasNode(),
     ]);
 
     private readonly IReadOnlyDictionary<string, NodeType> _types;

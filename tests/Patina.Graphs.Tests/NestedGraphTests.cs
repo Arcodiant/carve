@@ -582,7 +582,7 @@ public sealed class NestedGraphTests : IDisposable
         {
             var graph = Load(path);
             Assert.Equal(File.ReadAllText(path).ReplaceLineEndings("\n"), TexGraphFile.Write(graph));
-            if (graph.Nodes.Values.Any(n => n.Type is NestedGraphNode.TypeName or InputNode.TypeName)) continue;
+            if (graph.Nodes.Values.Any(n => n.Type is NestedGraphNode.TypeName or InputNode.TypeName or AtlasNode.TypeName)) continue;
             Assert.Empty(GraphValidator.Uses(graph));
         }
     }

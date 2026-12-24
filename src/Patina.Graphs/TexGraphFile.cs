@@ -135,6 +135,9 @@ public static class TexGraphFile
         ParamValueKind.Number => FormatNumber(value.Number),
         ParamValueKind.Text => Quote(value.Text!),
         ParamValueKind.Texts => "[" + string.Join(", ", value.Texts.Select(Quote)) + "]",
+        // One entry a line (T-400): an atlas of 82 keys reads as a list.
+        ParamValueKind.Entries => "[\n" + string.Join(",\n", value.Entries.Select(e => "      { \"name\": " + Quote(e.Name)
+            + (e.Parameters.Count == 0 ? "" : ", \"parameters\": { " + string.Join(", ", e.Parameters.Select(p => Quote(p.Key) + ": " + Value(p.Value))) + " }") + " }")) + "\n    ]",
         _ => "[" + string.Join(", ", value.Numbers.Select(FormatNumber)) + "]",
     };
 
@@ -328,7 +331,7 @@ public static class TexGraphFile
             _drivenBy.Add((id, name, by, at));
         }
 
-        private ParamValue Param(string id, string name)
+        private ParamValue Param(string id, string name, bool entriesAllowed = true)
         {
             var what = $"node '{id}' parameter '{name}': a parameter is a number, a string, or an array of numbers or of strings";
             switch (_reader.TokenType)
@@ -340,6 +343,8 @@ public static class TexGraphFile
                     var texts = new List<string>();
                     while (Next() != JsonTokenType.EndArray)
                     {
+                        // An array of objects is an atlas's entries (T-400): its first item says so.
+                        if (entriesAllowed && numbers.Count == 0 && texts.Count == 0 && _reader.TokenType == JsonTokenType.StartObject) return Entries(id, name);
                         // An array is all numbers or all strings: its first item says which.
                         if (numbers.Count == 0 && texts.Count == 0 && _reader.TokenType == JsonTokenType.String) texts.Add(_reader.GetString()!);
                         else if (texts.Count > 0)
@@ -356,6 +361,45 @@ public static class TexGraphFile
                     return texts.Count > 0 ? ParamValue.OfTexts([.. texts]) : ParamValue.Of([.. numbers]);
                 default: throw new ShapeException(_reader.TokenStartIndex, what);
             }
+        }
+
+        /// <summary>An atlas's entries (T-400), the reader on the first item's StartObject: <c>[{"name": "A", "parameters": {"label": "A"}}, ...]</c>.</summary>
+        private ParamValue Entries(string id, string name)
+        {
+            var what = $"node '{id}' parameter '{name}': an array of entries is all objects {{\"name\": \"A\", \"parameters\": {{...}}}}, a name a string and parameters an object of a number, a string or an array each";
+            var entries = new List<ParamEntry>();
+            do
+            {
+                Expect(JsonTokenType.StartObject, what);
+                string? entryName = null;
+                var parameters = ImmutableSortedDictionary.CreateBuilder<string, ParamValue>(StringComparer.Ordinal);
+                while (Next() != JsonTokenType.EndObject)
+                {
+                    Expect(JsonTokenType.PropertyName, what);
+                    var key = _reader.GetString()!;
+                    Next();
+                    if (key == "name" && entryName is null)
+                    {
+                        Expect(JsonTokenType.String, what);
+                        entryName = _reader.GetString()!;
+                    }
+                    else if (key == "parameters" && parameters.Count == 0)
+                    {
+                        Expect(JsonTokenType.StartObject, what);
+                        while (Next() != JsonTokenType.EndObject)
+                        {
+                            Expect(JsonTokenType.PropertyName, what);
+                            var parameter = _reader.GetString()!;
+                            Next();
+                            if (!parameters.TryAdd(parameter, Param(id, name, entriesAllowed: false))) throw new ShapeException(_reader.TokenStartIndex, what);
+                        }
+                    }
+                    else throw new ShapeException(_reader.TokenStartIndex, what);
+                }
+                entries.Add(new(entryName ?? throw new ShapeException(_reader.TokenStartIndex, what), parameters.ToImmutable()));
+            }
+            while (Next() != JsonTokenType.EndArray);
+            return ParamValue.OfEntries([.. entries]);
         }
 
         private double Number(string what) =>
@@ -425,7 +469,7 @@ public sealed class TexGraphFormat
     public static TexGraphFormat Version1 { get; } = new([], ImmutableSortedDictionary.Create<string, int>(StringComparer.Ordinal));
 
     /// <summary>The format this build uses: version 2 adds <c>parameters</c> (T-139).</summary>
-    public static TexGraphFormat Current { get; } = Version1.With(ParametersField.Instance).WithNodeType(NestedGraphNode.TypeName, 2).WithNodeType(InputNode.TypeName, 2).WithNodeType(ImageNode.TypeName, 2).WithNodeType(TextNode.TypeName, 2);
+    public static TexGraphFormat Current { get; } = Version1.With(ParametersField.Instance).WithNodeType(NestedGraphNode.TypeName, 2).WithNodeType(InputNode.TypeName, 2).WithNodeType(ImageNode.TypeName, 2).WithNodeType(TextNode.TypeName, 2).WithNodeType(AtlasNode.TypeName, 2);
 
     public ImmutableArray<TexGraphField> Fields { get; }
 

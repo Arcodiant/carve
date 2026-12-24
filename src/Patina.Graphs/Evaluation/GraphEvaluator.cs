@@ -52,6 +52,13 @@ public sealed class GraphEvaluator
         Graph = graph;
     }
 
+    /// <summary>An evaluator of a graph already validated with no fault (an atlas's entry, T-400), its analysis taken as it is.</summary>
+    internal GraphEvaluator(TextureGraph graph, GraphAnalysis analysis)
+    {
+        _analysis = analysis;
+        Graph = graph;
+    }
+
     public TextureGraph Graph { get; }
 
     /// <summary>The roles the graph has an output for, in role order.</summary>
