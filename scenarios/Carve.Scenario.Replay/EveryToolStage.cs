@@ -15,7 +15,7 @@ internal sealed class EveryToolStage : IReplayStage
     public static readonly string[] ModelChanging =
     [
         "define_mesh", "primitive", "wall", "prism", "sweep", "move", "rotate", "scale", "mirror", "extrude", "delete", "merge_faces", "bridge", "plane_cut", "loop_cut", "bevel", "solidify", "knife", "align", "subdivide", "tessellate", "decimate",
-        "displace", "bulge", "unwrap", "project_uvs", "pack_uvs", "set_uvs", "set_colour", "define_material", "set_material", "define_layer", "move_layer", "delete_layer", "set_shading", "mark_edges",
+        "displace", "bulge", "unwrap", "project_uvs", "pack_uvs", "set_uvs", "set_colour", "define_material", "set_material", "use_entry", "define_layer", "move_layer", "delete_layer", "set_shading", "mark_edges",
         "define_group", "define_part", "keep_level", "define_skeleton", "set_weights", "weigh", "define_clip", "delete_clip",
         "define_target", "delete_target", "open", "clear", "run_script", "detach", "delete_mesh", "relate", "unrelate", "define_lod", "delete_lod", "set_collision",
     ];
@@ -79,6 +79,14 @@ internal sealed class EveryToolStage : IReplayStage
         File.WriteAllText(Path.Combine(inputs, "label.texgraph"),
             """{ "version": 2, "size": 64, "seed": 0, "parameters": { "label": { "value": "A", "drives": ["t.text"] } }, "nodes": { "t": { "type": "text", "params": { "box": [0.1, 0.1, 0.8, 0.8], "font": "IBMPlexSans-Bold.ttf", "size": 0.6 } }, "o": { "type": "output", "inputs": { "in": "t" }, "params": { "role": "base_colour" } } } }""");
         await Ok(d, "define_material", new { name = "tag", base_colour_texture = new { graph = Path.Combine(inputs, "label.texgraph"), output = "base_colour", size = 64, parameters = new { label = "B" } } });
+        // An atlas entry (M-49, T-402): a 4-entry atlas of label.texgraph written here, on a small key whose top shows entry C.
+        File.WriteAllText(Path.Combine(inputs, "four.texgraph"),
+            """{ "version": 2, "size": 64, "seed": 0, "nodes": { "o": { "type": "output", "inputs": { "in": "keys.base_colour" }, "params": { "role": "base_colour" } }, "keys": { "type": "atlas", "params": { "cell": 16, "padding": 4, "size": 64, "graph": "label.texgraph", "entries": [ { "name": "A", "parameters": { "label": "A" } }, { "name": "B", "parameters": { "label": "B" } }, { "name": "C", "parameters": { "label": "C" } }, { "name": "D", "parameters": { "label": "D" } } ] } } } }""");
+        await Ok(d, "primitive", new { kind = "box", name = "key", size = new[] { 0.2, 0.1, 0.2 }, centre = new[] { -3, 0, 0 } });
+        await Ok(d, "project_uvs", new { mesh = "key", method = "box" });
+        await Ok(d, "define_material", new { name = "legends", base_colour_texture = new { graph = Path.Combine(inputs, "four.texgraph"), output = "base_colour", size = 64 } });
+        await Ok(d, "set_material", new { mesh = "key", material = "legends", faces = new[] { 0, 1, 2, 3, 4, 5 } });
+        await Ok(d, "use_entry", new { mesh = "key", entry = "C", faces = new[] { 3 } });
         // Layers (M-30, T-267): two on iron, the second moved under the first, the first replaced (by name, to index 1), a third added and removed.
         await Ok(d, "define_layer", new { material = "iron", name = "rust", base_colour = "#8B4A22", roughness = 1, mode = "multiply", mask = new { faces = new Dictionary<string, int[]> { ["plate"] = [1] } } });
         await Ok(d, "define_layer", new { material = "iron", name = "paint", base_colour = "#2E5E3A", opacity = 0.8, mask = new { group = "top", map = new { occlusion = new { rays = 16, reach = 0.1 }, range = new[] { 0.5, 0.9 }, invert = true } } });

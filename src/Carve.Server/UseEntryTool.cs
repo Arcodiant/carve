@@ -25,8 +25,8 @@ public sealed class UseEntryTool(ModelStore store)
         + "Errors, each a tool error that changes nothing: an entry the atlas lacks (up to five nearest names listed), a face with no UVs, a face whose material has no slot fed by an atlas (the material named), a material whose atlas-fed slots disagree, faces of materials with different atlases, faces whose UVs have no width or no height, a face id the mesh lacks, an unknown group or mesh, both or neither of faces and group. "
         + "check and open warn, never refuse, when a stored entry has since left its atlas; those faces draw with their own UVs. "
         + "Worked example: samples/key-top.carve's top group, projected planar from above, wearing a material whose base_colour_texture is samples/graphs/keycaps.texgraph's base_colour at 2048, shows the A legend:\n"
-        + "More: help {\"tool\":\"use_entry\"} gives the remap's numbers, the face-edit rules, the file form and every message's wording.\n"
-        + ExampleMarker + """{"entry":"A","group":"top"}""";
+        + ExampleMarker + """{"entry":"A","group":"top"}""" + "\n"
+        + """More: help {"tool":"use_entry"} gives the remap's numbers, the face-edit rules, the file form and every message's wording.""";
 
     public const string Reference =
         "use_entry's remap: for each entry on a mesh, the box [u0, v0, u1, v1] of the stored UVs of every face of that mesh carrying the entry is mapped onto the entry's cell [c0, c1, c2, c3], u' = c0 + (u - u0) * (c2 - c0) / (u1 - u0) and v' = c1 + (v - v0) * (c3 - c1) / (v1 - v0): no rotation, no mirror, both frames u right and v down, so a legend upright in the atlas is upright where the UVs put the image's top. "

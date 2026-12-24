@@ -20,6 +20,20 @@ Each value is checked when you define the material, in patina's words and naming
 
 The worked case is `samples/labels.carve`: a key (18 x 8 x 18 mm, top face UV 0..1, `key-legend` on `legend.texgraph`, label `A` at `size` 256) and a screen (160 x 90 x 10 mm, its +z face UV 0..1, `screen-label` on `screen.texgraph` with its `glow` as the `emissive_texture`, label `SATURN` at `size` 512). The file is saved after both were relabelled, so it holds `B` and `TITAN`; open it with `graphs/` and `fonts/` from `samples/` beside it, `render`, and relabel either with `define_material` as above. The glyphs are drawn into the baked textures, so `export` writes no PNG beside the model and adds no triangle.
 
+### One texture, many labels
+
+An atlas packs many labels into one texture: patina's `atlas` node draws one graph once per named entry into a grid of cells, with padding between them (`samples/graphs/keycaps.texgraph` holds a keyboard's 82 legends at 2048, cells of 128 and padding 8). A material whose slots are fed by the atlas is worn by many keys, and `use_entry` points each key's label faces at the entry it shows, by name:
+
+```json
+{"mesh":"Key top","group":"top","entry":"A"}
+```
+
+When the mesh is drawn (`render`, `check`'s UV checks) and exported, the UV box of all its faces that carry one entry is mapped onto the entry's cell, with no rotation and no mirror, so a dished, tessellated key top keeps its shape inside the cell; every other face keeps its UVs and texture, so the plastic around the label is untouched. The answer names the faces, the atlas (`graph`, `output`) and the cell `[u0, v0, u1, v1]` (v down, as UVs are). The stored UVs never change, and `get_mesh` reports them, with `face_entries` (entry to face ids) when the mesh has some. The entry is kept by name and looked up when drawn, so editing the atlas re-points every face; `entry` `null` clears it. Faces keep their entry through edits as they keep their material.
+
+Nothing changes, and the call is refused, for an entry the atlas lacks (the answer lists up to five nearest names), a face with no UVs, a face whose material has no slot fed by an atlas, a material whose atlas-fed slots disagree, and faces of materials with different atlases. When an atlas is edited and an entry leaves it, `open` and `check` warn, naming the mesh, the faces and the entry, and those faces draw with their own UVs. A file with entries is written as Carve file version 18 (version 17 with each mesh's `face_entries`); any other file is written exactly as before. `help {"tool":"use_entry"}` gives the remap's numbers and every message.
+
+The worked case: open `samples/key-top.carve`, `define_material` `{"name":"keys","base_colour_texture":{"graph":"samples/graphs/keycaps.texgraph","output":"base_colour","size":2048}}`, `set_material` it on every face, then `use_entry` as above and `render`; `use_entry` `{"group":"top","entry":"PGU"}` relabels it.
+
 Texture and graph paths are relative to carve's working folder, or absolute; the `.carve` file keeps them relative to itself. A texture is drawn only on faces with UVs, and `check` and `set_material` warn of faces without them. `render` draws a material face with the engine's PBR shading under a fixed sky, so metal reads. `export` writes each material as a glTF metallic-roughness material with its PNGs embedded.
 
 `samples/barrel-textured.carve` is the barrel with `staves`, `iron`, `end-grain` and `rune-stave` materials from `samples/textures/`, and `samples/barrel-planks.carve` is the same barrel with its staves from patina's planks graph. `samples/barrel-weathered.carve` is the barrel with raised hoops and two materials that read the mesh, `samples/graphs/weathered-iron.texgraph` on the hoops (worn bright on their rims, from `mesh_curvature`) and `samples/graphs/weathered-staves.texgraph` on the staves (grime beside the hoops, from `mesh_occlusion`); open it and `render` to see the bake, or `render` `{"mode":"uvs","image":{"graph":"samples/graphs/weathered-iron.texgraph","output":"wear"}}` (from the repo root) to see the wear map in the layout.
