@@ -4,7 +4,7 @@ description: >-
 ---
 # T-399 — Atlas layout in Patina.Graphs
 
-**Status:** Open
+**Status:** Done
 
 **Pri:** P1
 
@@ -79,3 +79,25 @@ layout from here.
   - the exact fault wordings.
 - Do not copy or move Carve's `UvPackSkyline`. A grid is all equal square cells need.
 - No tool, node or doc changes here. The `nodes` text and the guide page come with the node in T-400.
+
+### As built
+
+Model: Sonnet 5.5. User docs: nothing needed to change (no tool, node or doc changes in this member).
+
+- File `src/Patina.Graphs/Imaging/AtlasLayout.cs`, namespace `Patina.Graphs.Imaging`. Tests: `tests/Patina.Graphs.Tests/AtlasLayoutTests.cs`.
+- API:
+  - `AtlasLayout.Create(int size, int cell, int padding, IReadOnlyList<string> names, string node = "atlas") : AtlasLayoutResult`
+  - `AtlasLayoutResult(AtlasLayout? Layout, IReadOnlyList<GraphFault> Faults)`: Layout is null iff there are faults.
+  - `AtlasLayout`: `Size`, `Cell`, `Padding`, `Across`, `Capacity` (= Across²), `Entries` (`IReadOnlyList<AtlasEntry>`), `Find(string name) : AtlasEntry?` (ordinal), `ScaledTo(int outputSize, string node = "atlas") : AtlasLayoutResult`, consts `MaxEntries = 1024`, `MaxNameLength = 32`.
+  - `AtlasEntry(string Name, TexelRect Cell, TexelRect Block, double[] Uv)`.
+- Convention: texels y down, v down; `Uv = [u0, v0, u1, v1]` = the cell exactly / size (no inset, since the padding is dilated). `Block` is the cell grown by padding. After `ScaledTo(n)` the layout's Size/Cell/Padding are at n and the UVs are unchanged.
+- Faults are `GraphFault(node, null, parameter, message)`, message starting `node 'atlas': `:
+  - `parameter 'size' is N; it must be a power of two from 64 to 8192` / `parameter 'cell' is N; it must be a power of two from 8 to 2048` / `parameter 'padding' is N; it must be from 0 to 64`
+  - `parameter 'entries' has no entries; give at least one` / `parameter 'entries' has N entries; the most is 1024`
+  - `an entry has an empty name` / `entry 'X' has a name of N characters; the most is 32`
+  - `entry 'X' is named N times; names must be unique` (one fault per duplicated name)
+  - `entries 'F11', 'F12' do not fit: 2048 holds 196 cells of 128 + 2×8; 4096 holds all` (parameter `size`; ends `no size up to 8192 holds all` if none does)
+  - `a cell of C + 2×P is wider than size S; no cell fits`
+  - scaling: `at output size N the cell (C) or padding (P) of size S is not a whole number of texels (a and b); the smallest output size allowed is M` (parameter `size`).
+- Range faults (size/cell/padding) suppress the fit check. Not checked: the nested-graph node wording T-400 will wrap these in.
+- Note: `cairn task verify` waited ~55 min in the shared queue behind other jobs; not a code issue.
