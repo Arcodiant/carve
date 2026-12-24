@@ -145,7 +145,7 @@ Agents: the first on Opus 5.5 (node, file form, validator, samples, tests, `node
     looked only for faults and notes. The text node breaks a line too wide for its box rather than faulting, so ESC, F10, ALT and
     others wrapped onto a clipped second line, and a subagent's look at the PNGs caught it. The test now also requires
     `TextLayout.Lay(...).Lines.Count == 1`.
-  - **Canary**, `keycaps` base_colour at 2048 (SHA-256 of the RGBA floats as bytes):
+  - **Canary**, `keycaps` base_colour at 2048 (SHA-256 of `OutputImage.Rgba8`'s 8-bit RGBA bytes):
     `fea2797bc4b9f7f31ec1fac4bde5c1bbfcba6f2bd44472d98e1817ac742c66cd`.
   - **Word checks (Sonnet subagents).** Labels are in spec order, each on one line and unclipped (rows 0, 2 and 5 checked at full
     scale, rows 1, 3 and 4 at half scale). Every padding ring equals the nearest texel of its own cell (0 mismatches in both atlas
