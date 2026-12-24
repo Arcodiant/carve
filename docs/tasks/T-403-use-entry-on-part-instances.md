@@ -4,7 +4,7 @@ description: >-
 ---
 # T-403 — use_entry on part instances
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
