@@ -120,7 +120,7 @@ public sealed record SeparablePasses(int RowReach, int ColumnReach);
 /// <summary>An input port: its name, what it takes, and whether a graph must connect it.</summary>
 public sealed record InputPort(string Name, PortKind Kind, bool Required = true);
 
-public enum ParamKind { Int, Float, Enum, IntPair, Colour, Floats, Colours, Name, GreyOrColour, FilePath, Text, String }
+public enum ParamKind { Int, Float, Enum, IntPair, Colour, Floats, Colours, Name, GreyOrColour, FilePath, Text, String, Entries }
 
 /// <summary>
 /// A parameter: its name, kind, range or choices, and default. <see cref="Check"/> says what is wrong with a value in
@@ -157,6 +157,9 @@ public sealed class ParamSpec
 
     /// <summary>A whole number from <paramref name="min"/> to <paramref name="max"/>.</summary>
     public static ParamSpec Int(string name, int min, int max, int @default) => new(name, ParamKind.Int, min, max, [], ParamValue.Of(@default));
+
+    /// <summary>An optional whole number from <paramref name="min"/> to <paramref name="max"/>, with no default: the node works one out when it is not given (an atlas's <c>size</c>, T-400).</summary>
+    public static ParamSpec OptionalInt(string name, int min, int max) => new(name, ParamKind.Int, min, max, [], ParamValue.Of(min), optional: true);
 
     /// <summary>A number from <paramref name="min"/> to <paramref name="max"/>, both included.</summary>
     public static ParamSpec Float(string name, double min, double max, double @default) => new(name, ParamKind.Float, min, max, [], ParamValue.Of(@default));
@@ -197,6 +200,9 @@ public sealed class ParamSpec
     /// <summary>Optional free text, not empty, with no default (a carve group or material name, M-29's <c>mesh_mask</c>, T-161).</summary>
     public static ParamSpec Text(string name) => new(name, ParamKind.Text, 0, 0, [], ParamValue.Of(""), optional: true);
 
+    /// <summary>An atlas's entries (T-400), with no default: <c>[{"name": "A", "parameters": {"label": "A"}}, ...]</c>; their count and names are <c>AtlasLayout</c>'s to check.</summary>
+    public static ParamSpec Entries(string name) => new(name, ParamKind.Entries, 0, 0, [], ParamValue.Of(""), optional: true);
+
     /// <summary>What a value must be, for a message: "a whole number from 1 to 4".</summary>
     public string Describe() => Kind switch
     {
@@ -211,6 +217,7 @@ public sealed class ParamSpec
         ParamKind.FilePath => $"a path to {_file}, relative to this graph's file",
         ParamKind.Text => "text, not empty",
         ParamKind.String => $"a text of 1 to {N(Max)} UTF-16 code units",
+        ParamKind.Entries => "a list of entries [{\"name\": \"A\", \"parameters\": {...}}, ...]",
         _ => "a colour \"#rrggbb\"",
     };
 
@@ -234,6 +241,7 @@ public sealed class ParamSpec
             ParamKind.FilePath => value.Kind == ParamValueKind.Text && IsRelativePath(value.Text!) ? null : wrong,
             ParamKind.Text => value.Kind == ParamValueKind.Text && value.Text!.Length > 0 ? null : wrong,
             ParamKind.String => value.Kind == ParamValueKind.Text && value.Text!.Length >= 1 && value.Text.Length <= Max ? null : wrong,
+            ParamKind.Entries => value.Kind == ParamValueKind.Entries ? null : wrong,
             _ => value.Kind == ParamValueKind.Text && TryParseColour(value.Text!, out _) ? null : wrong,
         };
     }
@@ -285,6 +293,9 @@ public sealed class NodeParameters
 
     /// <summary>A <c>text</c> node's font and layout (T-388), read and laid out at validation, once per graph; null for every other node and for one at fault.</summary>
     internal Fonts.TextPlan? TextPlan { get; set; }
+
+    /// <summary>One output of an <c>atlas</c> node (T-400), as validation made it: the atlas and which of its nested graph's outputs; null for every other node.</summary>
+    internal AtlasOutput? Atlas { get; init; }
 
     public ParamValue Value(string name)
     {

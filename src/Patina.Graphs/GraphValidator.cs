@@ -72,6 +72,35 @@ public static class GraphValidator
             .Select(i => new ImageUse(i.Key, i.Value.File, i.Value.Image?.Width ?? 0, i.Value.Image?.Height ?? 0))];
     }
 
+    /// <summary>
+    /// The atlas that feeds output <paramref name="output"/> of <paramref name="graph"/> (T-400, for carve's <c>use_entry</c>, T-402): the one
+    /// <c>atlas</c> node whose outputs the output reads, all the way up, with its layout at its own size; or a fault, when the graph has
+    /// faults, has no such output, or the output reads no atlas or more than one. What lies between the atlas and the output is not
+    /// checked: a node that moves texels (transform, warp) moves them off the cells.
+    /// </summary>
+    public static AtlasFeed AtlasFeeding(TextureGraph graph, string output, NodeRegistry? registry = null)
+    {
+        var a = Analyse(graph, registry ?? NodeRegistry.BuiltIn);
+        if (a.Faults.Count > 0) return new(null, null, $"the graph has faults: {string.Join("; ", a.Faults.Select(f => f.Message))}");
+        if (!a.Outputs.TryGetValue(output, out var outputId))
+            return new(null, null, $"the graph has no {output} output; it has {string.Join(", ", OutputRoles.Order(a.Outputs.Keys))}");
+        var plans = new SortedDictionary<string, AtlasPlan>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var todo = new Stack<string>([outputId]);
+        while (todo.TryPop(out var id))
+        {
+            if (!seen.Add(id) || !a.Nodes.TryGetValue(id, out var node)) continue;
+            if (node.Parameters.Atlas is { } atlas) plans[atlas.Plan.Node] = atlas.Plan;
+            foreach (var (from, _) in node.Sources.Values) todo.Push(from);
+        }
+        return plans.Count switch
+        {
+            0 => new(null, null, $"output {output} reads no atlas node"),
+            1 => new(plans.Keys.Single(), plans.Values.Single().Layout, null),
+            _ => new(null, null, $"output {output} reads {plans.Count} atlas nodes ({string.Join(", ", plans.Keys)}); an output an entry points into reads one"),
+        };
+    }
+
     /// <summary>The absolute path a <c>graph</c> node's <paramref name="path"/> names: against <see cref="TextureGraph.Folder"/> (the working directory when null), <c>.texgraph</c> added when missing; null for a path that is not one, or is not relative (<see cref="ParamSpec.IsRelativePath"/>).</summary>
     public static string? ResolvePath(TextureGraph graph, string path) =>
         Resolve(graph, path.EndsWith(TexGraphFile.Extension, StringComparison.OrdinalIgnoreCase) ? path : path + TexGraphFile.Extension);
@@ -131,6 +160,11 @@ public static class GraphValidator
         {
             // The graph's own node with an id expansion also makes (an outer "g/c" beside graph node "g" whose file has "c",
             // RV-76) stays the graph's own, so its id is checked as one, and the nested node is not put over it.
+            if (registry.Find(node.Type) is AtlasNode atlasType)
+            {
+                a.Uses[id] = Atlas(id, node, atlasType, graph, registry, chain, depth, budget, useFaults[id] = [], a, exposed);
+                continue;
+            }
             if (registry.Find(node.Type) is not NestedGraphNode) { nodes[id] = node; continue; }
             var faults = useFaults[id] = [];
             a.Uses[id] = Expand(id, node, graph, registry, chain, depth, budget, faults, nodes, a, wiredHere, exposed);
@@ -425,54 +459,9 @@ public static class GraphValidator
         void Fault(string? port, string? parameter, string message) => faults.Add(new(id, port, parameter, message));
         if (!GraphNames.IsValid(id))
             Fault(null, null, $"node '{id}': an id is {GraphNames.Pattern} (lower case letters, digits and _, starting with a letter)");
-        if (!node.Params.TryGetValue("path", out var pathValue))
-        {
-            Fault(null, "path", $"node '{id}' parameter 'path': a graph node needs path, the .texgraph it uses, relative to this graph's file");
-            return use;
-        }
-        var spec = ParamSpec.FilePath("path");
-        var full = spec.Check(pathValue) is null ? ResolvePath(graph, pathValue.Text!) : null;
-        if (full is null)
-        {
-            Fault(null, "path", $"node '{id}' parameter 'path' {spec.Check(pathValue) ?? $"is {pathValue}, which is not a path"}");
-            return use;
-        }
-        use.File = full;
+        if (ReadNested(id, node, "path", "a graph node needs path", graph, chain, depth, Fault, a, use) is not { } nested) return use;
+        var full = use.File!;
         var fileName = use.FileName;
-        var at = chain.ToList().FindIndex(f => string.Equals(f, full, StringComparison.OrdinalIgnoreCase));
-        if (at >= 0)
-        {
-            Fault(null, "path", $"node '{id}' parameter 'path': uses {fileName}, a cycle through files: {string.Join(" -> ", chain.Skip(at).Append(full).Select(Path.GetFileName))} (each file uses the next as a node)");
-            return use;
-        }
-        if (depth >= MaxDepth)
-        {
-            Fault(null, "path", $"node '{id}' parameter 'path': uses {fileName}, nesting deeper than {MaxDepth} files ({string.Join(" -> ", chain.Append(full).Select(Path.GetFileName))})");
-            return use;
-        }
-        if (!File.Exists(full))
-        {
-            Fault(null, "path", $"node '{id}' parameter 'path': {Missing(full, TexGraphFile.Extension)}");
-            return use;
-        }
-        string text;
-        try
-        {
-            text = File.ReadAllText(full);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            Fault(null, "path", $"node '{id}' parameter 'path': could not read {full}: {e.Message}");
-            return use;
-        }
-        a.Files.Add(full);
-        use.Files.Add(full);
-        var read = TexGraphFile.Parse(text, null, Path.GetDirectoryName(full));
-        if (read.Graph is not { } nested)
-        {
-            Fault(null, "path", $"node '{id}' parameter 'path': {full} is not a graph patina reads: {read.Error}");
-            return use;
-        }
 
         // The values set on the node: the nested graph's exposed parameters by name, each checked alone so every one at fault is named.
         // A value an outer parameter drives ("wall.mortar") is that parameter's, already checked against this range by
@@ -527,6 +516,13 @@ public static class GraphValidator
             Fault(input.Name, null, $"node '{id}' input '{input.Name}': {fileName}'s input '{input.Name}' has no default, so a graph node using it must connect it, and it is not");
         if (faults.Count > 0) return use;
 
+        // An atlas resolves into nodes with a plan validation made (T-400), which inline expansion cannot carry.
+        if (inner.Nodes.Values.FirstOrDefault(n => n.Type is AtlasNode) is { } atlasInside)
+        {
+            Fault(null, "path", $"node '{id}' parameter 'path': {fileName} has an atlas node ('{atlasInside.Id.Split('/')[0]}'), and a graph with an atlas cannot be used as a graph node; use it as a material's graph, or as an atlas's graph");
+            return use;
+        }
+
         // An outer graph node with an id this expansion makes ("g/c" a graph node beside "g", RV-77) has no node of its own to
         // stand in the nested node's place, so what named that node would name nothing: the use is left unexpanded, as a use
         // at fault is, and the outer node's id fault is the one said.
@@ -555,6 +551,162 @@ public static class GraphValidator
         foreach (var (nestedId, font) in inner.Fonts) a.Fonts[$"{id}/{nestedId}"] = font;
         use.Failed = false;
         return use;
+    }
+
+
+    /// <summary>
+    /// An <c>atlas</c> node (T-400): its nested graph read once, then analysed once per entry with that entry's parameters; with no
+    /// fault, one node of <see cref="AtlasNode"/> stands in for each of the nested graph's outputs, id <c>&lt;node&gt;/&lt;output&gt;</c>,
+    /// and the use maps each output to it, so a source names <c>keys.base_colour</c> as a graph node's. Every fault is on the atlas
+    /// node, a nested one prefixed by its entry, <c>entries['F1']: </c>; a nested note is the atlas node's, prefixed the same way.
+    /// </summary>
+    private static GraphUse Atlas(string id, GraphNode node, AtlasNode type, TextureGraph graph, NodeRegistry registry, IReadOnlyList<string> chain,
+        int depth, NodeBudget budget, List<GraphFault> faults, GraphAnalysis a, ParameterAnalysis exposed)
+    {
+        var use = new GraphUse(id);
+        void Fault(string? port, string? parameter, string message) => faults.Add(new(id, port, parameter, message));
+        if (!GraphNames.IsValid(id))
+            Fault(null, null, $"node '{id}': an id is {GraphNames.Pattern} (lower case letters, digits and _, starting with a letter)");
+        var values = new Dictionary<string, ParamValue>(node.Params, StringComparer.Ordinal);
+        foreach (var ((driven, name), value) in exposed.Values)
+            if (driven == id) values[name] = value;
+        foreach (var (name, value) in values.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            if (exposed.DrivenBy.ContainsKey((id, name))) continue;
+            if (type.Parameter(name) is not { } spec)
+                Fault(null, name, $"node '{id}' parameter '{name}': atlas has no such parameter; its parameters are {List(type.Parameters.Select(p => p.Name))}");
+            else if (name != "graph" && spec.Check(value) is { } wrong)
+                Fault(null, name, $"node '{id}' parameter '{name}' {wrong}");
+        }
+        if (!values.TryGetValue("entries", out var entriesValue))
+            Fault(null, "entries", $"node '{id}' parameter 'entries': an atlas needs entries, [{{\"name\": \"A\", \"parameters\": {{...}}}}, ...], one cell each");
+        if (faults.Count > 0) return use;
+        var given = new NodeParameters(type, values);
+        var entries = entriesValue!.Entries;
+        var laid = AtlasLayout.Create(given.Has("size") ? given.Int("size") : graph.Size, given.Int("cell"), given.Int("padding"), [.. entries.Select(e => e.Name)], id);
+        faults.AddRange(laid.Faults);
+        if (ReadNested(id, node, "graph", "an atlas needs graph", graph, chain, depth, Fault, a, use) is not { } nested || faults.Count > 0) return use;
+        var full = use.File!;
+        var fileName = use.FileName;
+        if (budget.Taken + nested.Nodes.Count > MaxNodes)
+        {
+            Fault(null, "graph", $"node '{id}' parameter 'graph': uses {fileName}, which takes the nodes validated past {MaxNodes} (the graph's own and each nested file's each time it is used, all levels down)");
+            return use;
+        }
+
+        // Each entry is the same graph with other values, so it is charged once against the budget: the entries after the
+        // first cost what the first did, and 1,024 of them never take a small graph past MaxNodes.
+        budget.Taken += nested.Nodes.Count;
+        var charged = -1;
+        var analysed = new List<(string Name, TextureGraph Graph, GraphAnalysis Analysis)>();
+        foreach (var entry in entries)
+        {
+            var at = $"node '{id}' parameter 'entries': entries['{entry.Name}']";
+            var before = faults.Count;
+            foreach (var (name, value) in entry.Parameters)
+                if (GraphParameters.WithOverrides(nested, new Dictionary<string, ParamValue> { [name] = value }, registry, [.. chain, full], budget).Error is { } error)
+                    Fault(null, "entries", $"{at}: {error} ({fileName})");
+            if (faults.Count > before) continue;
+            var set = GraphParameters.WithOverrides(nested, entry.Parameters, registry, [.. chain, full], budget).Graph!;
+            var inner = Analyse(set, registry, [.. chain, full], depth + 1, budget);
+            if (charged < 0) charged = budget.Taken; else budget.Taken = charged;
+            foreach (var file in inner.Files)
+                if (!a.Files.Contains(file, StringComparer.OrdinalIgnoreCase)) { a.Files.Add(file); use.Files.Add(file); }
+            foreach (var f in inner.Faults)
+                faults.Add(new(id, null, "entries", $"{at}: {f.Message}{(f.File is null ? $" ({fileName})" : "")}") { File = f.File ?? full });
+            foreach (var n in inner.Notes)
+                a.Notes.Add(new GraphNote(id, "entries", $"nodes['{id}'].params['entries']: entries['{entry.Name}']: {n.Message}"));
+            if (analysed.Count == 0)
+            {
+                // What the graph is does not change with an entry's values, so the first entry's analysis says it.
+                if (inner.Nodes.Values.Where(n => n.Type is InputNode && !inner.Expanded.Contains(n.Id)).Select(n => n.Id).ToList() is { Count: > 0 } inputs)
+                {
+                    Fault(null, "graph", $"node '{id}' parameter 'graph': {fileName} has input nodes ({string.Join(", ", inputs)}); an atlas's graph takes no inputs, so give it parameters instead");
+                    return use;
+                }
+                if (inner.Nodes.Values.FirstOrDefault(n => NodeRegistry.BuiltIn.Find(n.Type.Name) is null) is { } foreign)
+                {
+                    Fault(null, "graph", $"node '{id}' parameter 'graph': {fileName} has node '{foreign.Id}' of type {foreign.Type.Name}, which is not one of patina's own types (a mesh node reads the mesh); an atlas's graph may not read the mesh");
+                    return use;
+                }
+            }
+            analysed.Add((entry.Name, set, inner));
+        }
+        if (faults.Count > 0) return use;
+
+        var first = analysed[0].Analysis;
+        var plan = new AtlasPlan(id, laid.Layout!, analysed);
+        use.Order = [.. OutputRoles.Order(first.Outputs.Keys)];
+        foreach (var output in use.Order)
+        {
+            var (from, port) = first.Nodes[first.Outputs[output]].Sources["in"];
+            var resolvedId = $"{id}/{output}";
+            a.Nodes[resolvedId] = new ResolvedNode(resolvedId, type,
+                new NodeParameters(type, values) { Atlas = new AtlasOutput(plan, output, first.Nodes[from].OutputKinds[port]) }, values);
+            a.Expanded.Add(resolvedId);
+            use.Outputs[output] = (resolvedId, "out");
+        }
+        use.Failed = false;
+        return use;
+    }
+
+    /// <summary>
+    /// The nested graph a <c>graph</c> node's <c>path</c> or an <c>atlas</c>'s <c>graph</c> names (T-400), read but not validated, its file in
+    /// <paramref name="use"/>'s and <paramref name="a"/>'s files; null, with a fault on <paramref name="parameter"/>, when it is not given, not
+    /// a path, a cycle, too deep, missing, unreadable or not a graph.
+    /// </summary>
+    private static TextureGraph? ReadNested(string id, GraphNode node, string parameter, string needs, TextureGraph graph, IReadOnlyList<string> chain,
+        int depth, Action<string?, string?, string> Fault, GraphAnalysis a, GraphUse use)
+    {
+        if (!node.Params.TryGetValue(parameter, out var pathValue))
+        {
+            Fault(null, parameter, $"node '{id}' parameter '{parameter}': {needs}, the .texgraph it uses, relative to this graph's file");
+            return null;
+        }
+        var spec = ParamSpec.FilePath(parameter);
+        var full = spec.Check(pathValue) is null ? ResolvePath(graph, pathValue.Text!) : null;
+        if (full is null)
+        {
+            Fault(null, parameter, $"node '{id}' parameter '{parameter}' {spec.Check(pathValue) ?? $"is {pathValue}, which is not a path"}");
+            return null;
+        }
+        use.File = full;
+        var fileName = use.FileName;
+        var at = chain.ToList().FindIndex(f => string.Equals(f, full, StringComparison.OrdinalIgnoreCase));
+        if (at >= 0)
+        {
+            Fault(null, parameter, $"node '{id}' parameter '{parameter}': uses {fileName}, a cycle through files: {string.Join(" -> ", chain.Skip(at).Append(full).Select(Path.GetFileName))} (each file uses the next as a node)");
+            return null;
+        }
+        if (depth >= MaxDepth)
+        {
+            Fault(null, parameter, $"node '{id}' parameter '{parameter}': uses {fileName}, nesting deeper than {MaxDepth} files ({string.Join(" -> ", chain.Append(full).Select(Path.GetFileName))})");
+            return null;
+        }
+        if (!File.Exists(full))
+        {
+            Fault(null, parameter, $"node '{id}' parameter '{parameter}': {Missing(full, TexGraphFile.Extension)}");
+            return null;
+        }
+        string text;
+        try
+        {
+            text = File.ReadAllText(full);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Fault(null, parameter, $"node '{id}' parameter '{parameter}': could not read {full}: {e.Message}");
+            return null;
+        }
+        a.Files.Add(full);
+        use.Files.Add(full);
+        var read = TexGraphFile.Parse(text, null, Path.GetDirectoryName(full));
+        if (read.Graph is null)
+        {
+            Fault(null, parameter, $"node '{id}' parameter '{parameter}': {full} is not a graph patina reads: {read.Error}");
+            return null;
+        }
+        return read.Graph;
     }
 
     /// <summary>
@@ -911,3 +1063,6 @@ public sealed record NestedGraphUse(string Node, string? File, bool Expanded, IR
 /// <summary>A nested graph's parameters as an outer parameter driving its graph node reads them: see <see cref="GraphValidator.NestedParameters"/>.
 /// <c>OverBudget</c>: reading it would take the nodes validated past <see cref="GraphValidator.MaxNodes"/>, so it was not analysed.</summary>
 internal sealed record NestedParameterSet(string FileName, IReadOnlyList<string> Declared, IReadOnlyDictionary<string, ExposedParameter> Exposed, bool OverBudget = false);
+
+/// <summary>What <see cref="GraphValidator.AtlasFeeding"/> found (T-400): the atlas node and its layout at its own size, or the fault (the others null).</summary>
+public sealed record AtlasFeed(string? Node, Imaging.AtlasLayout? Layout, string? Fault);

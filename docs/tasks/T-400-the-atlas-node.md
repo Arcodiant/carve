@@ -116,3 +116,38 @@ content: the keycap legend graph and the 82-entry keycap atlas that M-49's keybo
   the two samples and their PNGs, the tests, the `nodes` text, `define_graph`'s index, and the `guide/patina/` pages.
   `CLAUDE.md`'s *Layout* row for `Patina.Graphs`: add one clause. T-401 and T-402 both start after this task lands,
   run side by side, and both edit `CLAUDE.md`. On a conflict, keep both sides.
+
+### Hand-off
+
+First agent: Opus 5.5 (claude-opus-5-5). Handed off at the 60-call checkpoint; nothing is verified by `cairn task T-400 verify` yet.
+
+**Done (committed):**
+- File format: `ParamValueKind.Entries` and `ParamEntry(Name, Parameters)` in `TextureGraph.cs`; the parser reads an array whose
+  first item is an object as entries (`{"name", "parameters"}` only), the writer writes one entry a line. `ParamKind.Entries`,
+  `ParamSpec.Entries`, `ParamSpec.OptionalInt` in `NodeType.cs`. `atlas` is format version 2 (`TexGraphFormat.Current`).
+- `src/Patina.Graphs/Nodes/AtlasNode.cs`: the type, `AtlasOutput`, `AtlasPlan` (cells evaluated in parallel, one evaluator per entry,
+  held for the last size; a cell under 32 is evaluated at 32 and box-filtered down). Registered in `NodeRegistry`.
+- `GraphValidator`: `Atlas(...)` analyses the nested graph once per entry (budget charged once), stands one `AtlasNode` resolved node in
+  per nested output, id `<node>/<output>`, and registers a `GraphUse` so `keys.base_colour` resolves as a graph node's output does.
+  `ReadNested` factored out of `Expand` (wording unchanged). `Expand` refuses a nested file holding an atlas. Public API for T-402:
+  `GraphValidator.AtlasFeeding(graph, output, registry) : AtlasFeed(Node, Layout, Fault)`. Internal `GraphEvaluator(graph, analysis)` ctor.
+- Samples: `samples/graphs/keycap-legend.texgraph` (text size measured: 0.55) and `keycaps.texgraph` (82 entries), PNGs made by
+  `tools/Patina.SampleGraphs` (which now prints ms per graph). Every other sample PNG came out byte-identical (git shows no change).
+- `tests/Patina.Graphs.Tests/AtlasNodeTests.cs`: 19 tests, all pass (cells, dilation, mip claim 1-3 with padding 8 and padding 0 failing
+  at level 1, tile-size independence, fractional-size fault, round trip, faults, AtlasFeeding, legend size, canary).
+- `NodeCatalogue`: the `atlas` entry and a worked example over `bricks.texgraph` (`WorkedAtlas`). NodeToolTests and QuickReference pass.
+
+**Measured:** keycaps at 2048: Release 337 ms base_colour, 413 ms both outputs; Debug 722 ms / 1254 ms (tool run, cold).
+Canary `6e46b9ef272c57fe33cb7db7c8e41321e1c94d81b33471a66349940c35420f48`. define_graph description 3,130 (limit 3,686), nodes 1,586.
+
+**Left:**
+- `guide/patina/` atlas page or section in `nodes.md` with the keycap worked example, linked from the guide index; a `samples.md` row
+  for the two samples. Run QuickReferenceTests.
+- `CLAUDE.md` Layout row for `Patina.Graphs`: one clause for the atlas.
+- Full `cairn task T-400 verify` (patina-unit, graphs-unit): the whole suites were not run, only the filters above. Watch
+  `CheckSamplesTests`/`TextSamplesTests`-style tests that open every sample, and `PngWriterTests`' canary.
+- A subagent's word check of the new PNGs (`samples/graphs/keycaps/*.png`, `keycap-legend/*.png`): not looked at yet.
+- `### As built` (the spec's list), then commit, lint, finish.
+
+**Not done, by choice:** `edit_graph`'s `params` cannot set `entries` (its `ParameterOverrides.Read` takes no array of objects);
+`define_graph` can. Entry faults from a broken nested graph repeat once per entry.

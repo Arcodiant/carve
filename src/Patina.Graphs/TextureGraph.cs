@@ -91,15 +91,26 @@ public static partial class GraphNames
     }
 }
 
-/// <summary>What a parameter holds in the file: a number, a string, an array of numbers or an array of strings (an empty array is <see cref="Numbers"/>).</summary>
-public enum ParamValueKind { Number, Text, Numbers, Texts }
+/// <summary>What a parameter holds in the file: a number, a string, an array of numbers or an array of strings (an empty array is <see cref="Numbers"/>), or an array of entries (an <c>atlas</c>'s, T-400).</summary>
+public enum ParamValueKind { Number, Text, Numbers, Texts, Entries }
+
+/// <summary>One item of an <see cref="ParamValueKind.Entries"/> value (T-400): <c>{"name": "A", "parameters": {"label": "A"}}</c>, its parameters a number, a string or an array each.</summary>
+public sealed record ParamEntry(string Name, ImmutableSortedDictionary<string, ParamValue> Parameters)
+{
+    public bool Equals(ParamEntry? other) =>
+        other is not null && Name == other.Name && Parameters.Count == other.Parameters.Count
+        && Parameters.All(p => other.Parameters.TryGetValue(p.Key, out var v) && p.Value.Equals(v));
+
+    public override int GetHashCode() => HashCode.Combine(Name, Parameters.Count);
+}
 
 /// <summary>A parameter's value as written, before its type's <c>ParamSpec</c> reads it.</summary>
 public sealed class ParamValue : IEquatable<ParamValue>
 {
-    private ParamValue(ParamValueKind kind, double number, string? text, ImmutableArray<double> numbers, ImmutableArray<string> texts = default)
+    private ParamValue(ParamValueKind kind, double number, string? text, ImmutableArray<double> numbers, ImmutableArray<string> texts = default,
+        ImmutableArray<ParamEntry> entries = default)
     {
-        Kind = kind; Number = number; Text = text; Numbers = numbers; Texts = texts.IsDefault ? [] : texts;
+        Kind = kind; Number = number; Text = text; Numbers = numbers; Texts = texts.IsDefault ? [] : texts; Entries = entries.IsDefault ? [] : entries;
     }
 
     public ParamValueKind Kind { get; }
@@ -107,6 +118,7 @@ public sealed class ParamValue : IEquatable<ParamValue>
     public string? Text { get; }
     public ImmutableArray<double> Numbers { get; }
     public ImmutableArray<string> Texts { get; }
+    public ImmutableArray<ParamEntry> Entries { get; }
 
     public static ParamValue Of(double number) =>
         double.IsFinite(number) ? new(ParamValueKind.Number, number, null, []) : throw new ArgumentOutOfRangeException(nameof(number), "a parameter is a finite number");
@@ -120,9 +132,13 @@ public sealed class ParamValue : IEquatable<ParamValue>
     public static ParamValue OfTexts(params string[] texts) =>
         texts.Length > 0 ? new(ParamValueKind.Texts, 0, null, [], [.. texts]) : throw new ArgumentException("an empty array is a list of numbers", nameof(texts));
 
+    /// <summary>An array of entries, at least one (T-400).</summary>
+    public static ParamValue OfEntries(params ParamEntry[] entries) =>
+        entries.Length > 0 ? new(ParamValueKind.Entries, 0, null, [], [], [.. entries]) : throw new ArgumentException("an empty array is a list of numbers", nameof(entries));
+
     public bool Equals(ParamValue? other) =>
         other is not null && Kind == other.Kind && Number.Equals(other.Number) && Text == other.Text && Numbers.SequenceEqual(other.Numbers)
-        && Texts.SequenceEqual(other.Texts, StringComparer.Ordinal);
+        && Texts.SequenceEqual(other.Texts, StringComparer.Ordinal) && Entries.SequenceEqual(other.Entries);
 
     public override bool Equals(object? obj) => Equals(obj as ParamValue);
 
@@ -133,6 +149,7 @@ public sealed class ParamValue : IEquatable<ParamValue>
         ParamValueKind.Number => TexGraphFile.FormatNumber(Number),
         ParamValueKind.Text => $"\"{Text}\"",
         ParamValueKind.Texts => "[" + string.Join(", ", Texts.Select(t => $"\"{t}\"")) + "]",
+        ParamValueKind.Entries => $"a list of {Entries.Length} entries",
         _ => "[" + string.Join(", ", Numbers.Select(TexGraphFile.FormatNumber)) + "]",
     };
 }
