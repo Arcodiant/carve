@@ -4,7 +4,7 @@ description: >-
 ---
 # T-402 — use_entry points faces at an atlas entry
 
-**Status:** Open
+**Status:** In Progress
 
 **Pri:** P1
 
