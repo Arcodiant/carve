@@ -112,43 +112,44 @@ by name and resolved when drawn, so a re-packed atlas re-points every face.
   in patina's scenario only. Both edit `CLAUDE.md`: keep both sides.
 - No sound or motion.
 
-### Hand-off
+### As built
 
-First agent: Opus 5.5 (storage, remap, resolution, the tool, server tests). Second agent: Opus 5.5, stopped at the call checkpoint
-(about 60 tool calls); everything is committed on `task/T-402`.
+Three agents, all Opus 5.5: the first built the storage, the remap, resolution, the tool and the server tests; the second the core and
+graphs tests, `EveryToolStage`, the pins and the docs; the third checked the frames and the overlap warning, fixed the guide's worked
+case and finished.
 
-- **Version 18 was free** at dispatch: `origin/main`, `origin/milestone/M-48` and `milestone/M-49` all end at 17.
-- **Done by the first agent:** `FaceStyle.Entries` / `WithEntry`, the `entry` face layer (`StandardLayers.Entry`, last in
-  `LayerRegistry.Standard`, `LayerRules.AgreeAcrossFaces`: a split face's pieces keep it, a new face takes what its sources agree on,
-  a deleted face's goes); `CarveFile.FaceEntriesVersion = 18`, `face_entries` after `face_masks` in a mesh and a level; the remap
-  `Carve.Core.FaceEntries.Remapped(PolygonMesh, Func<int face, string entry, cell?>)` and `Remapped(Model, Func<material, entry, cell?>)`
-  (T-403: an instance calls the mesh overload with its own resolver); `Carve.Graphs.MaterialAtlas.Of(Material)`; `Carve.Server.AtlasEntries`
-  applied at the end of `GraphBakes.Resolve`, in `check`'s `MeshHealth` and `open`'s `material_warnings`; `UseEntryTool`, its help entry;
-  `UseEntryToolTests` (server-unit).
-- **Done by the second agent:**
-  - core-unit `FaceEntriesFileTests`: the remap's numbers on `samples/key-top.carve`'s `top` group (1,000-odd faces, one box, the box
-    lands on the cell, every other face's UVs exact: the "remap on every face" break), no cell leaves UVs as stored, two entries boxed
-    apart, version 18 round trip bit-exact, cleared entries write the plain file byte for byte (the "entry dropped on save" break),
-    five malformed `face_entries` refused, the key refused in versions 17 and 5. Every committed sample unchanged is
-    `MorphTargetFileTests.Every_committed_file_rereads_and_rewrites_equal` (passes).
-  - graphs-unit `MaterialAtlasTests`: `keycaps.texgraph` at 2048 (cell 128, padding 8) and 512 (32, 2), same UVs; 128 refused naming 256.
-  - `EveryToolStage` calls `use_entry` once (a 4-entry atlas of `label.texgraph`, 64 / cell 16 / padding 4, written into the run's
-    `inputs`, on a small `key` box); scenario-replay **passed** in verify.
-  - Description: the pointer sentence moved to the end (`HelpToolTests`). Pins moved by the new tool and version, each a mechanical
-    count, not a loosening: `ToolHarnessTests` 74 to 75, `CarveFileTests` and `SaveOpenToolTests` version lists gain 18 (the "future"
-    version is now 19), `AttributeLayerTests` registry order gains `entry` (Face), `VerbosityToolTests.Tools` gains a `use_entry` row
-    (keycaps at 256 on the cube's face 2; `A`, and `NOPE` refused). Those five classes pass alone after the change.
-  - Docs: `guide/tools.md` row; `guide/materials.md` "One texture, many labels" (keycaps holds 82 legends); `CLAUDE.md` Carve file
-    rule gains 18, *Layout* rows for `FaceEntries` (Core), `MaterialAtlas` (Graphs) and `AtlasEntries` (Server).
-  - The frame: rendered from this worktree's `carve.exe` by `artifacts/T-402-frames/drive.py` (open key-top.carve, keycaps at 2048 on
-    the `top` group, `use_entry` A then PGU, `+y` zoom 1.6 and direction (0.6, 0.9, 1) zoom 1.3): `A-close.png`, `PGU-three-quarter.png`
-    looked at: legend upright, centred, not mirrored (PGU reads left to right, its base toward +z). `A-three-quarter.png` and
-    `PGU-close.png` not opened. The close zoom is tight (the top fills the frame).
-- **Left:**
-  - Run `cairn task T-402 verify` again. The first run (at `fff1d1d5`) failed only on the pins above, now fixed in the next commit;
-    scenario-replay and graphs-unit passed in it.
-  - Fold this into `### As built` (with the models: both agents Opus 5.5, and the docs changed), commit, `cairn lint`, `cairn task T-402
-    finish`, then `git fetch` and confirm the merge on `origin/milestone/M-49`.
-- **Noticed:** `check` on the sample key top with the top remapped warns "940 faces have UVs that overlap another face": the remapped top
-  sits inside 0..1 where the plastic's stored UVs also are. Expected for an atlas cell over a UV-overlapping plastic; not a refusal.
-  Not checked: whether `define_material` itself refuses a slot size that makes the atlas fractional (use_entry refuses then).
+**For T-403:**
+- **File version: 18** (`CarveFile.FaceEntriesVersion`; it was free on `main`, M-48 and M-49 at dispatch).
+- **Stored shape:** a mesh's (and a kept level's) `face_entries`, `{"<entry>": [face ids]}`, entries in ordinal order, ids ascending,
+  after `face_masks`, written only when some face has an entry. An empty map, other malformed maps and the key in version 17 or
+  earlier are refused on read. In memory: `FaceStyle.Entries` / `WithEntry`, a face layer `StandardLayers.Entry` (last in
+  `LayerRegistry.Standard`).
+- **Face-edit rules:** `LayerRules.AgreeAcrossFaces`, as materials: a split face's pieces keep the entry, a new face takes what its
+  sources agree on (none if they differ), a deleted face's entry goes.
+- **Resolution:** `Carve.Graphs.MaterialAtlas.Of(Material)` gives the atlas layout feeding the material's slots, scaled to the slot's
+  size (`AtlasLayout.ScaledTo`), and refuses a material whose atlas-fed slots disagree. `Carve.Server.AtlasEntries` resolves a
+  (material, entry) to a cell, `null` when the entry has left its atlas (warned by `AtlasEntries.Warnings`, drawn with stored UVs).
+- **The remap:** `Carve.Core.FaceEntries.Remapped(PolygonMesh, Func<int face, string entry, cell?>)`, and a `Model` overload. It is
+  applied by `AtlasEntries.Shown` at the end of `GraphBakes.Resolve` (render and export) and in `check`'s `MeshHealth`. Stored UVs never
+  change; `get_mesh` reports them and lists `face_entries` only when present. **Instances hook in** by calling the mesh overload on the
+  instance's mesh with a resolver that returns the instance's own entry for the faces it overrides.
+
+**The overlap warning.** `check` on the key top warns "940 faces have UVs that overlap another face" after `use_entry` and not before.
+It is not a false warning: the top's faces land in the entry's cell, inside 0..1, where the sides' stored UVs also lie, and the sides had
+no material; T-80's rule checks a face with no material against any. With a plain material on the sides there is no warning (checked by
+hand from this worktree's `carve.exe`). A side face of the atlas's own material would really show atlas texels there, so the guide's worked
+case, which put `keys` on every face, was wrong: it now puts `keys` on `top` and `plastic` on the rest, and says why.
+
+**The frames** (`artifacts/T-402-frames/`, from this worktree's `carve.exe` by `drive.py`: keys on `top`, `use_entry` A then PGU, close
+from `+y` and three-quarter): all four checked by a subagent (Sonnet): one legend, the right one, upright, not mirrored, centred, plain
+sides, no bleed. Not checked: centring to the pixel.
+
+**Docs:** `guide/tools.md` row for `use_entry`; `guide/materials.md` "One texture, many labels" with the key-top worked example (the
+sides on their own material, and the overlap note); the `help` entry; `CLAUDE.md`'s Carve file rule gains 18 and the *Layout* rows for
+`FaceEntries`, `MaterialAtlas` and `AtlasEntries`.
+
+**Pins moved** (mechanical counts, not loosenings): `ToolHarnessTests` 74 to 75 tools, `CarveFileTests` and `SaveOpenToolTests` version
+lists gain 18 (the "future" version is 19), `AttributeLayerTests` registry order gains `entry`, `VerbosityToolTests.Tools` gains a
+`use_entry` row; `HelpToolTests` held by moving the description's pointer sentence to the end.
+
+**Not checked:** whether `define_material` itself refuses a slot size that makes the atlas fractional (`use_entry` refuses then).
