@@ -28,6 +28,8 @@ committed sample.
   (`base` picks it up). Through the tools:
   1. `open` `samples/graphs/keycaps.texgraph`, which must be copied into the run folder with its nested graph and
      font, as the other stages copy samples. `check` reports no fault and no note.
+     (T-400: `check` reports exactly three problems, base-colour-range on base_colour and does-not-tile on base_colour and on
+     roughness, by Waystone's filter's ruling. Expect those three, as `CheckSamplesTests` pins them. T-405 asks whether that changes.)
   2. `swatch` in every view (`sheet`, `flat`, `tiled`, `sphere`, `cube`), captured. The flat view is the one judged
      for legibility. On it, measure and assert:
      - each of four named cells (`ESC`, `A`, `0`, `>`) has ink texels inside its cell rectangle (from T-399's
