@@ -4,7 +4,7 @@ description: >-
 ---
 # T-399 — Atlas layout in Patina.Graphs
 
-**Status:** In Progress
+**Status:** Done
 
 **Pri:** P1
 
